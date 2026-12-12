@@ -1,92 +1,171 @@
-# K-Fitness. Plan: programa de ejercicio, cinta, báscula y alimentación
+# K-Fitness. Plan del programa
 
-Fecha: 2026-12-12 · Estado: solo planificación, no hay nada hecho.
+Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: solo planificación, no hay nada programado.
 
 ## Objetivo
 
-Bajar de peso y hacer más ejercicio. Un programa en el PC que lleve el plan de cada día, compruebe que se cumple y bloquee el PC hasta que esté hecho.
+Bajar de peso y hacer más ejercicio. Un programa en el PC que prepare el plan de cada persona, compruebe que se cumple,
+lleve el historial de todo y bloquee el PC hasta que lo del día esté hecho.
+
+## Tecnología
+
+**Tauri 2 (Rust y React) con un servidor web dentro.** Un solo programa que arranca con Windows y se queda en la
+bandeja. La misma interfaz sirve en la ventana del PC y en el navegador del móvil.
+
+- Una web sola no vale: no puede bloquear el PC ni registrar la cinta con todo cerrado.
+- K-Scale ya está hecho así: se aprovechan el Bluetooth, las fórmulas, los perfiles y las pantallas.
+- La alternativa era C# (lo de K-Desktop). Solo se cambiaría si falla la prueba del bloqueo.
+
+### Organización
+
+```
+K-Fitness/
+  core/      perfiles, plan, historial, dieta y reglas (sin interfaz)
+  devices/   Bluetooth: cinta, báscula y banda de pulso
+  vision/    postura y conteo de repeticiones
+  server/    web para el móvil y entrada de vídeo
+  app/       Tauri: ventanas, bandeja y bloqueo
+  ui/        React, para el PC y el móvil
+  android/   app de la cámara, en Kotlin
+  docs/      protocolos y notas
+```
+
+- Una sola base de datos SQLite, en el PC y fuera del repo. Se importa lo que haya en K-Scale.
+- Todo pasa por `core`: la cinta, la cámara y la báscula solo avisan de lo que ha ocurrido, y `core` decide si el día
+  está cumplido.
 
 ## Piezas
 
-### 1. Programa del PC (el centro)
+### 1. Perfiles y asistente
 
-- Tablas de ejercicios por día, que vayan variando, con días de descanso y que se ajusten a lo que se va cumpliendo.
-- Historial de todo: ejercicios, cinta, peso, comidas.
-- Desde aquí se gestionan las cámaras, la cinta y la báscula.
+- Varios perfiles, cada uno con su plan, su historial y su dieta.
+- El asistente pregunta edad, sexo, altura, peso, objetivo, experiencia, lesiones, material, días y tiempo disponibles.
+- Preguntas de salud previas. Si alguna respuesta lo aconseja, recomienda consultar a un médico antes de empezar.
+- Pruebas físicas iniciales, sin llegar al límite: caminar a ritmo fijo en la cinta, sentadillas, flexiones y plancha.
+  Dan el punto de partida y se repiten cada 4 semanas para ajustar el plan y ver el progreso.
 
-### 2. Cinta de correr: MERACH T12 (plegable, inclinación del 15 %, probablemente el modelo T12B2)
+### 2. Plan de ejercicio
 
-- Cuenta como ejercicio del plan, por ejemplo minutos o kilómetros.
-- Si se usa cuando no toca, también se registra y el programa lo tiene en cuenta.
-- Lectura de velocidad, inclinación, distancia y tiempo por Bluetooth, si lo tiene.
+- Por semanas: qué toca cada día, de qué tipo (fuerza, cardio) y cuándo se descansa.
+- Subidas graduales y semanas más suaves. Se ajusta a lo que se va cumpliendo y a lo que ha costado cada sesión.
+- Referencia de la OMS para adultos: 150-300 minutos semanales de actividad moderada y fuerza 2 días o más. Se llega
+  poco a poco.
+- Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
+- Día de enfermo o de lesión: el plan se adapta y el bloqueo no obliga a entrenar.
+- Catálogo de ejercicios a partir de free-exercise-db (más de 800, con imágenes, licencia Unlicense). Hay que traducir
+  los que se usen.
+
+### 3. Historial
+
+- Peso y composición corporal.
+- Sesiones de ejercicios, con sus series y repeticiones.
+- Cinta, separando caminar y correr por la velocidad (por ejemplo, correr a partir de unos 7 km/h).
+- Bicicleta estática.
+- Comidas y calorías.
+- Lo que se haga fuera del plan también cuenta.
+
+### 4. Báscula
+
+- K-Scale pasa a ser parte de K-Fitness y en el futuro se elimina como programa aparte. No se toca hasta que su parte
+  funcione aquí.
+- Protocolo Bluetooth y fórmulas ya resueltos, comprobados con la app oficial.
+
+### 5. Cinta: MERACH T12 (plegable, inclinación del 15 %, probablemente el modelo T12B2)
+
+- Velocidad, inclinación, distancia y tiempo por Bluetooth, si lo tiene.
   - MERACH dice que funciona con su app, con Kinomap y con Zwift, lo que apunta al estándar **FTMS**. No está confirmado.
-  - Si es FTMS, también se le pueden enviar órdenes, como cambiar la inclinación.
-  - Si usa un protocolo propio, se descifra como se hizo con la báscula de K-Scale.
-- Andar o correr se distingue por la velocidad (por ejemplo, a partir de unos 7 km/h es correr).
-- Idea opcional: ver un recorrido real mientras se anda.
-  - Street View avanzando según la distancia recorrida. Da saltos de unos 10 m entre fotos, así que parece un pase de fotos.
-  - Alternativa más fluida: el mapa 3D fotorrealista de Google, con la cámara moviéndose a la altura de la calle.
-  - Con la altura de la ruta, la cinta podría subir la inclinación sola en las cuestas, si acepta órdenes.
-  - La API de Google Maps necesita clave y tiene un tramo gratuito: mirar los límites antes de elegir.
-- Pendiente: dónde guardarla cuando no se usa. No cabe debajo de la cama. Si se puede quedar montada delante de una pantalla, mejor, porque así cuesta menos ponerse.
+  - Si es FTMS, quizá también acepte órdenes, como cambiar la inclinación.
+  - Si usa un protocolo propio, se descifra como se hizo con la báscula.
+- Pendiente: dónde guardarla cuando no se usa, porque no cabe debajo de la cama. Mejor si se puede quedar montada
+  delante de una pantalla.
 
-### 3. Detección de ejercicios con cámara
+### 6. Bicicleta estática
 
-- Detección de postura (tipo MediaPipe Pose) **en el programa del PC**, en la CPU, sin usar la gráfica. Así no compite con los modelos ni con los juegos y no necesita turno de GPU Swap.
-- Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas, por ejemplo que la sentadilla baje lo suficiente.
+- No tiene Bluetooth: la resistencia y los metros se ponen a mano.
+- La cámara puede comprobar que se está pedaleando y contar las pedaladas y el tiempo.
+
+### 7. Banda de pulso Bluetooth (opcional)
+
+- Mediría el esfuerzo igual en cinta, bici y ejercicios, y mejoraría las pruebas y el cálculo de calorías.
+
+### 8. Dieta
+
+- Calorías y proteína de cada día según el perfil y el objetivo, con límites para que el déficit no sea excesivo.
+- Se corrigen cada semana con la tendencia real del peso, en vez de fiarse de las calorías que dan las máquinas.
+- Recetas según lo que quede del día, menú semanal y lista de la compra.
+- Para apuntar lo que se come:
+  - Código de barras con el móvil, en Open Food Facts.
+  - Texto libre («dos huevos y una tostada»): Qwen4 lo interpreta y las calorías salen de la base de datos de alimentos.
+  - Comidas y recetas guardadas, para repetirlas con un toque.
+- Qwen4 puede proponer recetas, pero no decide calorías ni cargas.
+- Pendiente: la base de datos de alimentos frescos. BEDCA es la española; hay que mirar sus condiciones de uso.
+
+### 9. Bloqueo del PC
+
+- Pantalla propia a pantalla completa y siempre delante, no el bloqueo de Windows. Debajo siguen funcionando todos los
+  servicios (Claude, Radio Slop, GPU Swap, Jellyfin, Anyone…).
+- Muestra lo que falta del día, por ejemplo «te quedan 20 sentadillas».
+- Con el PC bloqueado se puede usar YouTube, Jellyfin y la música, para ver o escuchar algo mientras se anda.
+- Salida de emergencia: existe, pero cada uso queda registrado a la vista en la app, para que no tiente usarla.
+- Ctrl+Alt+Supr no se puede bloquear.
+- Pendiente: cuándo bloquea (al encender, a una hora fija o cada cierto tiempo).
+
+### 10. Cámaras y detección de ejercicios
+
+- Detección de postura en el PC, en la CPU, sin usar la gráfica: no compite con los modelos ni con los juegos.
+  - Candidato: RTMPose con ONNX Runtime. Su artículo da más de 90 FPS en un i7-11700, y hacen falta 10 o 15. Falta
+    probarlo desde Rust. Alternativa: MediaPipe dentro de la interfaz.
+- Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas.
 - Se empieza con pocos ejercicios y se van añadiendo:
   - Fáciles: sentadillas, flexiones, saltos de tijera, zancadas, elevaciones de rodillas y plancha (por tiempo).
   - Más difíciles: abdominales en el suelo y ejercicios con material que tape el cuerpo.
-- Desde el programa se pueden añadir varias cámaras. Con varios ángulos se ve mejor lo que una sola cámara no ve, y es más difícil hacer trampa.
-- Se muestra en pantalla lo que ve la cámara, con el esqueleto encima.
+- Lo que la cámara no sepa detectar se marca a mano.
+- Se pueden añadir varias cámaras. En pantalla se ve la imagen con el esqueleto encima.
+- El vídeo se analiza al momento y no se guarda.
 
-### 4. Móviles como cámaras
+### 11. Móviles como cámaras
 
-- Móviles dedicados solo a esto (vale uno viejo), siempre enchufados. Si el móvil lo permite, con la carga limitada al 80 %.
-- Una app pequeña de Android, porque una página web no puede despertarse sola:
+- Móviles dedicados solo a esto (vale uno viejo), siempre enchufados. Si lo permiten, con la carga limitada al 80 %.
+- App pequeña de Android, porque una página web no puede despertarse sola:
   - En reposo: pantalla y cámara apagadas, solo una conexión mínima con el PC.
-  - El programa del PC la enciende a distancia cuando toca hacer ejercicio, y la apaga al terminar.
+  - El PC la enciende a distancia cuando toca y la apaga al terminar.
   - Al enviar: 640×480 a 10 o 15 fotogramas por segundo, comprimido con el chip del propio móvil.
 - Para añadir una cámara: código QR en el programa del PC y escanearlo con el móvil.
-- Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto (por ejemplo, un servicio en primer plano o encender la pantalla al recibir la orden). En Xiaomi hay que configurar el inicio automático y quitar el ahorro de batería.
+- Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que
+  configurar el inicio automático y quitar el ahorro de batería.
 
-### 5. Bloqueo del PC
+### Extras
 
-- Pantalla propia a pantalla completa y siempre delante, no el bloqueo de Windows. Debajo siguen funcionando todos los servicios (Claude, Radio Slop, GPU Swap, Jellyfin, Anyone…).
-- Muestra lo que falta del día, por ejemplo «te quedan 20 sentadillas».
-- Con el PC bloqueado se puede usar YouTube, Jellyfin y la música, para ver o escuchar algo mientras se anda.
-- Salida de emergencia: existe, pero cada vez que se usa queda registrada a la vista en la app, para que no tiente usarla.
-- Pendiente: cuándo bloquea (al encender, a una hora fija o cada cierto tiempo).
+- Ver un recorrido mientras se anda: Street View (saltos de unos 10 m entre fotos) o el mapa 3D fotorrealista de
+  Google, más fluido. Con la altura de la ruta, la cinta podría subir la inclinación sola. Mirar antes los límites y
+  el precio de la API.
+- Que Echo cuente las repeticiones en voz alta o anime.
 
-### 6. Báscula: K-Scale
+## Orden
 
-- Ya están resueltos el protocolo Bluetooth y las fórmulas, comprobadas con la app oficial. También está hecha la app (Tauri 2, Rust y React).
-- Decidido (2026-12-12): K-Scale pasa a ser una parte de K-Fitness, y en el futuro se eliminará como programa aparte. El peso es lo que dice si el plan funciona.
+Pruebas previas, en pequeño, porque son las que podrían cambiar el diseño:
 
-### 7. Alimentación
+- Bluetooth de la cinta: encenderla con la app de MERACH cerrada y escanear desde el PC.
+- Bloqueo: Alt+Tab, tecla Windows, varios monitores, y YouTube y Jellyfin dentro.
+- Postura en la CPU desde Rust.
 
-- Lo que toca comer y lo que se ha comido.
-- Para no apuntarlo todo a mano, dos opciones a decidir:
-  - Leer el código de barras con el móvil en Open Food Facts (gratuito).
-  - Escribirlo en texto libre y que Qwen4 calcule las calorías.
+Fases:
 
-### Extra para más adelante
-
-- Que Echo cuente las repeticiones en voz alta o te anime.
-
-## Orden propuesto
-
-1. Comprobar si la cinta tiene Bluetooth y qué protocolo usa: encenderla con la app de MERACH cerrada y escanear desde el PC.
-2. Programa del PC con la cinta y el registro de ejercicio.
-3. Pantalla de bloqueo, con YouTube, Jellyfin, música y la salida de emergencia.
-4. Báscula (K-Scale dentro del programa).
-5. Cámaras y detección de ejercicios: primero la app del móvil y la prueba en segundo plano.
-6. Alimentación.
-7. Extras: recorrido con Street View o 3D, segundo móvil, más ejercicios, Echo.
+1. Perfiles, asistente, historial y báscula.
+2. Cinta, y bicicleta a mano.
+3. Pruebas físicas y plan semanal.
+4. Bloqueo.
+5. Dieta.
+6. Cámaras y detección de ejercicios.
+7. Extras.
 
 ## Pendiente de decidir o comprobar
 
 - Si la cinta tiene Bluetooth y si habla FTMS.
 - Qué móvil o móviles se usan como cámara: marca, modelo y versión de Android.
 - Dónde se guarda la cinta.
-- Cuándo bloquea el PC.
+- Cuándo bloquea el PC, y a qué perfiles se aplica.
+- De dónde salen los datos de alimentos frescos.
+- Si se compra la banda de pulso.
+
+Es una ayuda para entrenar y comer mejor, no sustituye a un médico.

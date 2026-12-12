@@ -18,25 +18,33 @@ treadmill, weight and meals will share a single history.
 
 ## What it will do
 
-- **Routines**: varied exercise tables for each day, with rest days, adjusted to what actually gets done.
+- **Profiles**: a setup assistant for each person's characteristics, plus fitness tests to set the starting point.
+- **Weekly plan**: strength, cardio and rest, with gradual increases, adjusted to what actually gets done.
+- **History**: weight, exercises, treadmill, bike and meals.
 - **Treadmill**: speed, incline, distance and time over Bluetooth, if the treadmill allows it. Walking outside the plan
   counts too.
+- **Exercise bike**: resistance and metres entered by hand.
 - **Camera exercises**: pose detection on the PC itself, on the CPU, to count repetitions and check they are done
   properly.
 - **Phones as cameras**: a small Android app that the PC turns on when needed and that uses almost nothing at rest.
 - **PC lock**: a full screen showing what is left for the day. Services keep running, and YouTube, Jellyfin and music
   remain available. There is an emergency exit, but every use stays in plain sight.
 - **Scale**: weight and body composition, building on the work already done in K-Scale.
-- **Food**: what to eat and what has been eaten.
+- **Diet**: calories adjusted to how weight really changes, recipes and a shopping list.
+
+## Technology
+
+Tauri 2 (Rust and React) with a built-in web server, so the same interface works on the PC and the phone.
 
 ## Roadmap
 
-- [ ] Check the treadmill's Bluetooth and its protocol
-- [ ] PC program with the treadmill and exercise log
+- [ ] Early tests: treadmill Bluetooth, PC lock and pose detection on the CPU
+- [ ] Profiles, assistant, history and scale
+- [ ] Treadmill, and bike by hand
+- [ ] Fitness tests and weekly plan
 - [ ] Lock screen
-- [ ] Scale
+- [ ] Diet
 - [ ] Cameras and exercise detection
-- [ ] Food
-- [ ] Extras: Street View or 3D routes, more cameras and more exercises
+- [ ] Extras: Street View or 3D routes
 
 The full plan, including what is still undecided, is in [Plan ejercicio.md](Plan%20ejercicio.md) (in Spanish).
