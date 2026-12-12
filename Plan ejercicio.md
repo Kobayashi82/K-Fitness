@@ -175,6 +175,9 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 - **Sesión:** un muñeco animado que hace el ejercicio a tu ritmo, con los músculos que trabajan resaltados. Al lado, el
   número enorme de repeticiones o segundos. Debajo, una calle por serie con una casilla por repetición, para ver lo hecho
   y lo que falta, y el ejercicio siguiente, también animado.
+- **Sesión de cinta y bici:** el muñeco camina, corre o pedalea a la velocidad real. En vez de series, un perfil por tramos
+  (calentar, ritmo, cuesta, aflojar) que se va pintando. Cinta: velocidad, distancia e inclinación. Bici: pedaladas por
+  minuto que ve la cámara y resistencia, que se pone a mano; los metros se apuntan al acabar.
 - **Muñeco:** cada ejercicio se define con unas pocas posturas y el resto se calcula. Añadir uno nuevo no exige dibujarlo
   entero ni descargar vídeos.
 
