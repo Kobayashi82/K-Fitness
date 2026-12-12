@@ -60,8 +60,8 @@ Bajar de peso y hacer más ejercicio. Un programa en el PC que lleve el plan de 
 
 ### 6. Báscula: K-Scale
 
-- Ya están resueltos el protocolo Bluetooth y las fórmulas, comprobadas con la app oficial. Faltaba la app.
-- Recomendación: que esa app sea una sección de este programa, no una aparte. El peso es lo que dice si el plan funciona.
+- Ya están resueltos el protocolo Bluetooth y las fórmulas, comprobadas con la app oficial. También está hecha la app (Tauri 2, Rust y React).
+- Decidido (2026-12-12): K-Scale pasa a ser una parte de K-Fitness, y en el futuro se eliminará como programa aparte. El peso es lo que dice si el plan funciona.
 
 ### 7. Alimentación
 
