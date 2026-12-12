@@ -1,0 +1,105 @@
+//! Historial de actividad: cinta, bici y ejercicios, dentro o fuera del plan.
+
+use anyhow::{Result, anyhow};
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+
+pub(crate) const SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS activities (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        ts INTEGER NOT NULL,
+        seconds INTEGER NOT NULL,
+        meters REAL,
+        incline REAL,
+        resistance INTEGER,
+        sets TEXT,
+        planned INTEGER NOT NULL,
+        source TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS activities_user_ts ON activities(user_id, ts);";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    /// `walk`, `run`, `bike` o el identificador de un ejercicio.
+    pub kind: String,
+    /// Inicio (segundos Unix).
+    pub ts: i64,
+    pub seconds: i64,
+    pub meters: Option<f64>,
+    /// Inclinación media de la cinta, en %.
+    pub incline: Option<f64>,
+    /// Resistencia de la bici, tal como la marca la máquina.
+    pub resistance: Option<i32>,
+    /// Repeticiones de cada serie.
+    pub sets: Vec<i32>,
+    pub planned: bool,
+    /// `manual`, `treadmill` o `camera`.
+    pub source: String,
+}
+
+pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
+    if a.kind.trim().is_empty() {
+        return Err(anyhow!("falta el tipo de actividad"));
+    }
+    if a.seconds < 0 || a.meters.is_some_and(|m| !m.is_finite() || m < 0.0) || a.sets.iter().any(|r| *r < 0) {
+        return Err(anyhow!("el tiempo, los metros y las repeticiones no pueden ser negativos"));
+    }
+    let sets = a.sets.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+    db.execute(
+        "INSERT INTO activities (user_id, kind, ts, seconds, meters, incline, resistance, sets, planned, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![user_id, a.kind, a.ts, a.seconds, a.meters, a.incline, a.resistance, sets, a.planned, a.source],
+    )?;
+    Ok(db.last_insert_rowid())
+}
+
+/// Actividades de una persona que empiezan en `[from, to)`.
+pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<Activity>> {
+    let mut st = db.prepare(
+        "SELECT kind, ts, seconds, meters, incline, resistance, sets, planned, source
+         FROM activities WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts",
+    )?;
+    let rows = st.query_map(params![user_id, from, to], |r| {
+        let sets: String = r.get(6)?;
+        Ok(Activity {
+            kind: r.get(0)?,
+            ts: r.get(1)?,
+            seconds: r.get(2)?,
+            meters: r.get(3)?,
+            incline: r.get(4)?,
+            resistance: r.get(5)?,
+            sets: sets.split(',').filter_map(|s| s.parse().ok()).collect(),
+            planned: r.get(7)?,
+            source: r.get(8)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{body::Sex, db};
+
+    fn bike(ts: i64) -> Activity {
+        Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into() }
+    }
+
+    #[test]
+    fn saves_and_filters() {
+        let c = db::open(std::path::Path::new(":memory:")).unwrap();
+        let u = db::save_user(&c, &db::UserInput { id: None, name: "A".into(), sex: Sex::Male, birth_date: "1990-01-01".into(), height_cm: 175.0, color: "#fff".into() }).unwrap();
+        let squats = Activity { kind: "squat".into(), seconds: 180, meters: None, resistance: None, sets: vec![12, 12, 9], planned: true, ..bike(2000) };
+        add(&c, u.id, &bike(1000)).unwrap();
+        add(&c, u.id, &squats).unwrap();
+        assert_eq!(between(&c, u.id, 0, 2000).unwrap(), vec![bike(1000)]);
+        assert_eq!(between(&c, u.id, 2000, 3000).unwrap(), vec![squats]);
+        assert!(add(&c, u.id, &Activity { seconds: -1, ..bike(0) }).is_err());
+        assert!(add(&c, 99, &bike(0)).is_err(), "perfil inexistente");
+        db::delete_user(&c, u.id).unwrap();
+        assert!(between(&c, u.id, 0, 9000).unwrap().is_empty());
+    }
+}

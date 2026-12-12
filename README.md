@@ -11,7 +11,7 @@ báscula y alimentación en un solo programa para Windows.
 
 </div>
 
-> **En planificación.** Todavía no hay nada programado. Lo que sigue es lo que hará, y puede cambiar.
+> **En desarrollo.** Está empezado el núcleo y todavía no hay programa que abrir. Lo que sigue es lo que hará.
 
 K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca moverse y comprobará que se cumple. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
 

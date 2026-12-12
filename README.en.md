@@ -11,7 +11,7 @@ scale and food in a single Windows program.
 
 </div>
 
-> **In planning.** Nothing has been built yet. What follows is what it will do, and it may change.
+> **In development.** The core has been started and there is no program to open yet. What follows is what it will do.
 
 K-Fitness will keep each day's exercise plan, tell you when it is time to move and check that it gets done. Exercises,
 treadmill, weight and meals will share a single history.

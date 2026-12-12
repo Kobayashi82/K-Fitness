@@ -1,6 +1,6 @@
 # K-Fitness. Plan del programa
 
-Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: solo planificación, no hay nada programado.
+Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: empezado el núcleo (`core` y `devices`), todavía sin ventana.
 
 ## Objetivo
 
@@ -52,6 +52,8 @@ K-Fitness/
 - Subidas graduales y semanas más suaves. Se ajusta a lo que se va cumpliendo y a lo que ha costado cada sesión.
 - Referencia de la OMS para adultos: 150-300 minutos semanales de actividad moderada y fuerza 2 días o más. Se llega
   poco a poco.
+- Caminar: meta de 1 hora al día, repartida en ratos (por ejemplo, 3 de 20 minutos, que también cortan las horas sentado).
+  Se llega poco a poco, empezando por 20-30 minutos.
 - Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
 - Día de enfermo o de lesión: el plan se adapta y los avisos de ejercicio se paran.
 - Catálogo de ejercicios a partir de free-exercise-db (más de 800, con imágenes, licencia Unlicense). Hay que traducir
@@ -89,7 +91,11 @@ K-Fitness/
 - No tiene Bluetooth: la resistencia y los metros se ponen a mano.
 - La cámara puede comprobar que se está pedaleando y contar las pedaladas y el tiempo.
 
-### 7. Banda de pulso Bluetooth (opcional)
+### 7. Pulso: pulsera Xiaomi o banda de pecho (opcional)
+
+- Candidata: Xiaomi Smart Band 11. Emite el pulso por Bluetooth y debería poder leerse desde el PC con el servicio
+  estándar de pulso. Hay que activarlo a mano en la pulsera, y falta probarlo.
+- Los pasos y el sueño no salen por ahí: se quedan en la app de Xiaomi. Para traerlos haría falta otra vía, sin decidir.
 
 - Mediría el esfuerzo igual en cinta, bici y ejercicios, y mejoraría las pruebas y el cálculo de calorías.
 
@@ -209,6 +215,6 @@ Fases:
 - Qué móvil o móviles se usan como cámara: marca, modelo y versión de Android.
 - Dónde se guarda la cinta.
 - De dónde salen los datos de alimentos frescos.
-- Si se compra la banda de pulso.
+- Si se compra la pulsera.
 
 Es una ayuda para entrenar y comer mejor, no sustituye a un médico.

@@ -1,0 +1,216 @@
+//! Tiempo seguido sentado delante del PC y avisos para levantarse.
+//!
+//! No sabe nada de Windows: quien lo usa llama a `tick` cada pocos segundos con lo que ve del equipo.
+
+use anyhow::Result;
+use rusqlite::{Connection, params};
+
+pub(crate) const SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS sitting (
+        start INTEGER PRIMARY KEY,
+        end INTEGER NOT NULL
+    );";
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// Segundos seguidos hasta el primer aviso.
+    pub limit: i64,
+    /// Segundos entre un aviso ignorado y el siguiente, más insistente.
+    pub step: i64,
+    /// Sin tocar nada durante este tiempo se da por hecho que se ha levantado.
+    pub away: i64,
+    /// Cuánto se puede retrasar un aviso por un juego, un vídeo o una llamada.
+    pub busy_grace: i64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { limit: 50 * 60, step: 10 * 60, away: 5 * 60, busy_grace: 15 * 60 }
+    }
+}
+
+/// Lo que se ve del equipo en un momento dado.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Seen {
+    /// Segundos sin teclado, ratón ni mando.
+    pub idle: i64,
+    /// Juego o vídeo a pantalla completa, o llamada: está delante aunque no toque nada.
+    pub busy: bool,
+    /// Horas de silencio o avisos en pausa: se cuenta el tiempo, pero no se avisa.
+    pub quiet: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    /// Toca levantarse. Nivel de 1 (discreto) a 3 (el último).
+    Alert(u8),
+    /// Se ha levantado: rato que ha estado sentado.
+    Ended { start: i64, end: i64 },
+}
+
+/// Con más tiempo que esto entre dos `tick`, el PC ha estado suspendido.
+const GAP: i64 = 120;
+
+pub struct Tracker {
+    pub config: Config,
+    start: Option<i64>,
+    last: Option<i64>,
+    level: u8,
+    next: i64,
+    /// Cuándo debía haber salido el aviso que se está retrasando.
+    held: Option<i64>,
+}
+
+impl Tracker {
+    pub fn new(config: Config) -> Self {
+        Self { config, start: None, last: None, level: 0, next: 0, held: None }
+    }
+
+    /// Segundos seguidos sentado.
+    pub fn seated(&self, now: i64) -> i64 {
+        self.start.map_or(0, |s| (now - s).max(0))
+    }
+
+    pub fn tick(&mut self, now: i64, seen: Seen) -> Option<Event> {
+        let last = self.last.replace(now);
+        if let Some(last) = last
+            && !(0..=GAP).contains(&(now - last))
+        {
+            // Suspensión o cambio de hora: lo de en medio no cuenta.
+            return self.end(last.min(now));
+        }
+        if seen.idle >= self.config.away && !seen.busy {
+            return self.end(now - seen.idle);
+        }
+        let Some(start) = self.start else {
+            // Quien sigue sin tocar nada después de irse no ha vuelto.
+            if seen.busy || seen.idle < GAP {
+                self.start = Some(now);
+                self.level = 0;
+                self.next = now + self.config.limit;
+            }
+            return None;
+        };
+        debug_assert!(start <= now);
+        if now < self.next || self.level >= 3 || seen.quiet {
+            return None;
+        }
+        let due = *self.held.get_or_insert(now);
+        if seen.busy && now - due < self.config.busy_grace {
+            return None;
+        }
+        self.held = None;
+        self.level += 1;
+        self.next = now + self.config.step;
+        Some(Event::Alert(self.level))
+    }
+
+    /// Se ha levantado de verdad: ha aceptado el aviso o ha usado la cinta.
+    pub fn stood(&mut self, now: i64) -> Option<Event> {
+        self.end(now)
+    }
+
+    /// «En 10 minutos»: repite el mismo nivel de aviso más tarde.
+    pub fn snooze(&mut self, now: i64, seconds: i64) {
+        self.level = self.level.saturating_sub(1);
+        self.next = now + seconds;
+        self.held = None;
+    }
+
+    fn end(&mut self, at: i64) -> Option<Event> {
+        self.held = None;
+        self.level = 0;
+        let start = self.start.take()?;
+        (at > start).then_some(Event::Ended { start, end: at })
+    }
+}
+
+pub fn save(db: &Connection, start: i64, end: i64) -> Result<()> {
+    db.execute("INSERT OR REPLACE INTO sitting (start, end) VALUES (?1, ?2)", params![start, end])?;
+    Ok(())
+}
+
+/// Segundos sentado y rato más largo dentro de `[from, to)`.
+pub fn summary(db: &Connection, from: i64, to: i64) -> Result<(i64, i64)> {
+    Ok(db.query_row(
+        "SELECT COALESCE(SUM(d), 0), COALESCE(MAX(d), 0) FROM
+            (SELECT MIN(end, ?2) - MAX(start, ?1) AS d FROM sitting WHERE end > ?1 AND start < ?2)",
+        params![from, to],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIN: i64 = 60;
+
+    /// Pasa el tiempo de 10 en 10 segundos y devuelve lo ocurrido, con su minuto.
+    fn run(t: &mut Tracker, from: i64, to: i64, seen: impl Fn(i64) -> Seen) -> Vec<(i64, Event)> {
+        (from..to).step_by(10).filter_map(|s| t.tick(s, seen(s)).map(|e| (s / MIN, e))).collect()
+    }
+
+    fn typing(_: i64) -> Seen {
+        Seen::default()
+    }
+
+    #[test]
+    fn insists_three_times() {
+        let mut t = Tracker::new(Config::default());
+        let ev = run(&mut t, 0, 120 * MIN, typing);
+        assert_eq!(ev, vec![(50, Event::Alert(1)), (60, Event::Alert(2)), (70, Event::Alert(3))]);
+    }
+
+    #[test]
+    fn leaving_resets() {
+        let mut t = Tracker::new(Config::default());
+        run(&mut t, 0, 40 * MIN, typing);
+        let ev = run(&mut t, 40 * MIN, 47 * MIN, |s| Seen { idle: s - 40 * MIN, ..Seen::default() });
+        assert_eq!(ev, vec![(45, Event::Ended { start: 0, end: 40 * MIN })]);
+        assert_eq!(t.seated(47 * MIN), 0);
+        let ev = run(&mut t, 47 * MIN, 98 * MIN, typing);
+        assert_eq!(ev, vec![(97, Event::Alert(1))]);
+    }
+
+    #[test]
+    fn film_counts_and_delays_the_alert() {
+        let mut t = Tracker::new(Config::default());
+        let ev = run(&mut t, 0, 70 * MIN, |s| Seen { idle: s, busy: true, quiet: false });
+        assert_eq!(ev, vec![(65, Event::Alert(1))]);
+    }
+
+    #[test]
+    fn snooze_repeats_level() {
+        let mut t = Tracker::new(Config::default());
+        run(&mut t, 0, 50 * MIN + 10, typing);
+        t.snooze(50 * MIN, 10 * MIN);
+        let ev = run(&mut t, 50 * MIN + 10, 61 * MIN, typing);
+        assert_eq!(ev, vec![(60, Event::Alert(1))]);
+    }
+
+    #[test]
+    fn quiet_hours_and_sleep() {
+        let mut t = Tracker::new(Config::default());
+        assert!(run(&mut t, 0, 90 * MIN, |_| Seen { quiet: true, ..Seen::default() }).is_empty());
+        let last = 90 * MIN - 10;
+        assert_eq!(t.tick(500 * MIN, Seen::default()), Some(Event::Ended { start: 0, end: last }));
+    }
+
+    #[test]
+    fn treadmill_resets() {
+        let mut t = Tracker::new(Config::default());
+        run(&mut t, 0, 30 * MIN, typing);
+        assert_eq!(t.stood(30 * MIN), Some(Event::Ended { start: 0, end: 30 * MIN }));
+        assert_eq!(t.stood(30 * MIN), None);
+    }
+
+    #[test]
+    fn day_summary_cuts_at_midnight() {
+        let db = crate::db::open(std::path::Path::new(":memory:")).unwrap();
+        save(&db, 50, 150).unwrap();
+        save(&db, 200, 230).unwrap();
+        assert_eq!(summary(&db, 100, 300).unwrap(), (80, 50));
+        assert_eq!(summary(&db, 300, 400).unwrap(), (0, 0));
+    }
+}
