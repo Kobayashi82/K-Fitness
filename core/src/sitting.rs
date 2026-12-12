@@ -66,6 +66,16 @@ impl Tracker {
         Self { config, start: None, last: None, level: 0, next: 0, held: None }
     }
 
+    /// Cambia el límite, también para el rato en curso.
+    pub fn set_limit(&mut self, limit: i64) {
+        self.config.limit = limit;
+        if let Some(start) = self.start
+            && self.level == 0
+        {
+            self.next = start + limit;
+        }
+    }
+
     /// Segundos seguidos sentado.
     pub fn seated(&self, now: i64) -> i64 {
         self.start.map_or(0, |s| (now - s).max(0))
@@ -128,6 +138,11 @@ impl Tracker {
 pub fn save(db: &Connection, start: i64, end: i64) -> Result<()> {
     db.execute("INSERT OR REPLACE INTO sitting (start, end) VALUES (?1, ?2)", params![start, end])?;
     Ok(())
+}
+
+/// Veces que se ha levantado: ratos que han terminado dentro de `[from, to)`.
+pub fn stands(db: &Connection, from: i64, to: i64) -> Result<i64> {
+    Ok(db.query_row("SELECT COUNT(*) FROM sitting WHERE end >= ?1 AND end < ?2", params![from, to], |r| r.get(0))?)
 }
 
 /// Segundos sentado y rato más largo dentro de `[from, to)`.

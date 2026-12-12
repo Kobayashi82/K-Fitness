@@ -78,7 +78,15 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     db.execute_batch(crate::activity::SCHEMA)?;
     db.execute_batch(crate::sitting::SCHEMA)?;
     db.execute_batch(crate::pressure::SCHEMA)?;
+    db.execute_batch(crate::settings::SCHEMA)?;
     Ok(db)
+}
+
+/// Copia una base de datos entera sin modificar la original, aunque esté en uso.
+pub fn copy(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
+    let src = Connection::open_with_flags(from, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    src.execute("VACUUM INTO ?1", [to.to_string_lossy()])?;
+    Ok(())
 }
 
 fn sex_str(s: Sex) -> &'static str {
@@ -274,6 +282,21 @@ mod tests {
 
     fn add_user(db: &Connection, name: &str) -> User {
         save_user(db, &UserInput { id: None, name: name.into(), sex: Sex::Male, birth_date: "1982-06-15".into(), height_cm: 167.0, color: "#3ddc97".into() }).unwrap()
+    }
+
+    #[test]
+    fn copies_without_touching_the_original() {
+        let dir = std::env::temp_dir().join(format!("kfitness-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.db"), dir.join("b.db"));
+        let db = open(&a).unwrap();
+        add_user(&db, "A");
+        copy(&a, &b).unwrap();
+        let new = open(&b).unwrap();
+        add_user(&new, "B");
+        assert_eq!((users(&db).unwrap().len(), users(&new).unwrap().len()), (1, 2));
+        drop((db, new));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

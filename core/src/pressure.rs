@@ -15,7 +15,8 @@ pub(crate) const SCHEMA: &str = "
         ts INTEGER NOT NULL,
         systolic INTEGER NOT NULL,
         diastolic INTEGER NOT NULL,
-        pulse INTEGER
+        pulse INTEGER,
+        standing INTEGER
     );
     CREATE INDEX IF NOT EXISTS pressure_user_ts ON pressure(user_id, ts);";
 
@@ -25,6 +26,8 @@ pub struct Reading {
     pub systolic: i32,
     pub diastolic: i32,
     pub pulse: Option<i32>,
+    /// Minutos que lleva de pie. `None`, sentado, que es la toma normal.
+    pub standing: Option<i32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -55,15 +58,15 @@ pub fn add(db: &Connection, user_id: i64, r: &Reading) -> Result<()> {
         return Err(anyhow!("ese pulso no parece correcto"));
     }
     db.execute(
-        "INSERT INTO pressure (user_id, ts, systolic, diastolic, pulse) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![user_id, r.ts, r.systolic, r.diastolic, r.pulse],
+        "INSERT INTO pressure (user_id, ts, systolic, diastolic, pulse, standing) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![user_id, r.ts, r.systolic, r.diastolic, r.pulse, r.standing],
     )?;
     Ok(())
 }
 
 pub fn all(db: &Connection, user_id: i64) -> Result<Vec<Reading>> {
-    let mut st = db.prepare("SELECT ts, systolic, diastolic, pulse FROM pressure WHERE user_id=?1 ORDER BY ts, id")?;
-    let rows = st.query_map([user_id], |r| Ok(Reading { ts: r.get(0)?, systolic: r.get(1)?, diastolic: r.get(2)?, pulse: r.get(3)? }))?;
+    let mut st = db.prepare("SELECT ts, systolic, diastolic, pulse, standing FROM pressure WHERE user_id=?1 ORDER BY ts, id")?;
+    let rows = st.query_map([user_id], |r| Ok(Reading { ts: r.get(0)?, systolic: r.get(1)?, diastolic: r.get(2)?, pulse: r.get(3)?, standing: r.get(4)? }))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -73,8 +76,26 @@ pub fn slot(ts: i64) -> (NaiveDate, Moment) {
     (t.date_naive(), if t.hour() < 14 { Moment::Morning } else { Moment::Evening })
 }
 
+fn seated(readings: &[Reading]) -> Vec<Reading> {
+    readings.iter().filter(|r| r.standing.is_none()).copied().collect()
+}
+
+/// Cuánto baja la tensión (alta, baja) al ponerse de pie, en las tomas de un mismo rato: la mayor bajada
+/// respecto a la media sentado. `None` si falta alguna de las dos partes.
+pub fn standing_drop(readings: &[Reading]) -> Option<(i32, i32)> {
+    let (s, d) = mean(readings)?;
+    let up = || readings.iter().filter(|r| r.standing.is_some());
+    Some((s - up().map(|r| r.systolic).min()?, d - up().map(|r| r.diastolic).min()?))
+}
+
+/// Una bajada de 20 en la alta o de 10 en la baja es la que se considera hipotensión ortostática.
+pub fn drops_too_much((systolic, diastolic): (i32, i32)) -> bool {
+    systolic >= 20 || diastolic >= 10
+}
+
 /// ¿Cuántas tomas faltan ahora? `readings`, por orden de fecha.
 pub fn due(readings: &[Reading], now: i64) -> usize {
+    let readings = &seated(readings);
     let (today, moment) = slot(now);
     let done = readings.iter().filter(|r| slot(r.ts) == (today, moment)).count();
     let missing = READINGS_EACH_TIME.saturating_sub(done);
@@ -93,6 +114,7 @@ pub fn due(readings: &[Reading], now: i64) -> usize {
 
 /// Media, sin el primer día si hay al menos tres (los primeros valores suelen salir más altos).
 pub fn mean(readings: &[Reading]) -> Option<(i32, i32)> {
+    let readings = &seated(readings);
     let first = slot(readings.first()?.ts).0;
     let mut days: Vec<_> = readings.iter().map(|r| slot(r.ts).0).collect();
     days.dedup();
@@ -127,7 +149,7 @@ mod tests {
     }
 
     fn r(ts: i64, systolic: i32, diastolic: i32) -> Reading {
-        Reading { ts, systolic, diastolic, pulse: None }
+        Reading { ts, systolic, diastolic, pulse: None, standing: None }
     }
 
     #[test]
@@ -152,6 +174,18 @@ mod tests {
         assert_eq!(mean(&[]), None);
         assert_eq!(mean(&[r(at(0, 8), 150, 95), r(at(1, 8), 130, 85)]), Some((140, 90)));
         assert_eq!(mean(&[r(at(0, 8), 160, 99), r(at(1, 8), 120, 80), r(at(2, 8), 124, 78)]), Some((122, 79)));
+    }
+
+    #[test]
+    fn standing_readings_are_apart() {
+        let up = |min, s, d| Reading { standing: Some(min), ..r(at(0, 10) + 60 * min as i64, s, d) };
+        let v = [r(at(0, 10), 122, 78), r(at(0, 10), 120, 76), up(1, 98, 70), up(3, 110, 74)];
+        assert_eq!(mean(&v), Some((121, 77)));
+        assert_eq!(due(&v, at(0, 11)), 0);
+        assert_eq!(due(&v[2..], at(0, 11)), 2);
+        assert_eq!(standing_drop(&v), Some((23, 7)));
+        assert_eq!(standing_drop(&v[..2]), None);
+        assert!(drops_too_much((23, 7)) && drops_too_much((5, 10)) && !drops_too_much((19, 9)));
     }
 
     #[test]

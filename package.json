@@ -1,0 +1,5 @@
+{
+  "name": "k-fitness",
+  "private": true,
+  "scripts": { "tauri": "node scripts/tauri.mjs" }
+}

@@ -4,3 +4,4 @@ dist/
 bin/
 *.db
 *.log
+app/gen/

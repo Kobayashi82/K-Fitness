@@ -11,7 +11,8 @@ báscula y alimentación en un solo programa para Windows.
 
 </div>
 
-> **En desarrollo.** Está empezado el núcleo y todavía no hay programa que abrir. Lo que sigue es lo que hará.
+> **En desarrollo.** Ya funcionan los avisos para levantarse, la guía para tomarse la tensión y pesarse, y la versión
+> web. Lo demás de esta lista está por hacer.
 
 K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca moverse y comprobará que se cumple. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
 
@@ -46,5 +47,16 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 - [ ] Dieta
 - [ ] Cámaras y detección de ejercicios
 - [ ] Extras: recorridos con Street View o en 3D
+
+## Compilar
+
+Hacen falta Node y Rust.
+
+```
+npm --prefix ui install
+npm run tauri build
+```
+
+Deja el programa en `bin/K-Fitness.exe`. La web queda en el puerto 7110.
 
 El plan completo, con lo que falta por decidir, está en [Plan ejercicio.md](Plan%20ejercicio.md).

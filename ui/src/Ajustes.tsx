@@ -1,0 +1,74 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { enVentana, type Hoy, invoke, type User, usar } from "./api";
+
+type Props = { user: User; users: User[]; elegir: (id: number) => void; alGuardar: () => void };
+
+export default function Ajustes({ user, users, elegir, alGuardar }: Props) {
+  const { data: h, pedir } = usar<Hoy>("get_today");
+  const [auto, setAuto] = useState<boolean>();
+  const leer = () => invoke<boolean>("get_autostart").then(setAuto);
+  useEffect(() => {
+    if (enVentana) leer();
+  }, []);
+  if (!h) return null;
+  const min = h.limit / 60;
+  const limite = (m: number) => invoke("set_limit", { minutes: m }).then(pedir);
+  return (
+    <>
+      <h1>Ajustes</h1>
+      <div className="ajustes">
+        <div>
+          <h2>Avisarme de que me levante cada</h2>
+          <span className="paso">
+            <button aria-label="Menos tiempo" disabled={min <= 20} onClick={() => limite(min - 5)}>−</button>
+            <b className="num">{min} min</b>
+            <button aria-label="Más tiempo" disabled={min >= 120} onClick={() => limite(min + 5)}>+</button>
+          </span>
+        </div>
+        <div>
+          <h2>Avisos de hoy</h2>
+          <button className="go b" onClick={() => invoke("set_paused", { paused: !h.paused }).then(pedir)}>{h.paused ? "Reanudar" : "Pausar hasta mañana"}</button>
+        </div>
+        {enVentana && <div>
+          <h2>Arrancar con Windows</h2>
+          <button className="go b" onClick={() => invoke("set_autostart", { on: !auto }).then(leer)}>{auto ? "Activado" : "Desactivado"}</button>
+        </div>}
+        {users.length > 1 && (
+          <div>
+            <h2>Quién usa este PC</h2>
+            <select aria-label="Quién usa este PC" value={user.id} onChange={(e) => elegir(+e.target.value)}>
+              {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+      <h2>Tu perfil</h2>
+      <Perfil key={user.id} user={user} alGuardar={alGuardar} />
+    </>
+  );
+}
+
+export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void }) {
+  const [v, set] = useState({ name: user?.name ?? "", sex: user?.sex ?? "", birthDate: user?.birthDate ?? "", heightCm: user ? String(user.heightCm) : "" });
+  const [msg, setMsg] = useState("");
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    invoke("save_user", { user: { ...v, id: user?.id ?? null, heightCm: +v.heightCm.replace(",", "."), color: user?.color ?? "#a6daf5" } })
+      .then(() => (setMsg("Guardado"), alGuardar()), (x) => setMsg(String(x)));
+  };
+  return (
+    <form onSubmit={guardar}>
+      <div className="campos">
+        <label>Nombre<input required value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} /></label>
+        <label>Sexo
+          <select required value={v.sex} onChange={(e) => set({ ...v, sex: e.target.value })}>
+            <option value="" disabled>Elige</option><option value="male">Hombre</option><option value="female">Mujer</option>
+          </select>
+        </label>
+        <label>Nacimiento<input required type="date" value={v.birthDate} onChange={(e) => set({ ...v, birthDate: e.target.value })} /></label>
+        <label>Altura (cm)<input required inputMode="decimal" value={v.heightCm} onChange={(e) => set({ ...v, heightCm: e.target.value })} /></label>
+      </div>
+      <div className="fila"><button className="go">Guardar</button><span role="status">{msg}</span></div>
+    </form>
+  );
+}

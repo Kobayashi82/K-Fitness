@@ -1,6 +1,6 @@
 # K-Fitness. Plan del programa
 
-Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: empezado el núcleo (`core` y `devices`), todavía sin ventana.
+Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: primera versión con avisos para levantarse, tensión, peso y web.
 
 ## Objetivo
 
@@ -93,7 +93,7 @@ K-Fitness/
 
 ### 7. Pulso: pulsera Xiaomi o banda de pecho (opcional)
 
-- Candidata: Xiaomi Smart Band 11. Emite el pulso por Bluetooth y debería poder leerse desde el PC con el servicio
+- Primero, probar la pulsera antigua que hay por casa (Mi Band 5 o 6). Si no sirve, la Xiaomi Smart Band 11. Emite el pulso por Bluetooth y debería poder leerse desde el PC con el servicio
   estándar de pulso. Hay que activarlo a mano en la pulsera, y falta probarlo.
 - Los pasos y el sueño no salen por ahí: se quedan en la app de Xiaomi. Para traerlos haría falta otra vía, sin decidir.
 
@@ -111,11 +111,21 @@ K-Fitness/
 - La proteína sale sobre todo de las legumbres, de los huevos, los lácteos y el atún, completadas con
   cereales. El pollo congelado es un apoyo, no la base.
 - Si se come poco de origen animal, vigilar la vitamina B12.
-- Recetas según lo que quede del día y lo que haya en casa, menú semanal y lista de la compra.
+- Recetas según lo que quede del día y lo que haya en casa.
+- **Menú de la semana y compra** (desde el PC y el móvil):
+  - Cada día trae sus comidas recomendadas. Se marcan las que se van a hacer, y cada una se puede cambiar por otra.
+  - De las marcadas sale lo que hace falta, sumando cantidades y raciones: si dos recetas llevan tomate, una sola línea.
+  - En «Lo que tengo» se marca lo que ya hay en casa, y la lista de la compra se queda con lo que falta.
+  - En la tienda se tacha desde el móvil. Lo comprado pasa a «Lo que tengo», y al hacer una receta se descuenta.
+  - Lo básico (aceite, sal, especias) se marca como que siempre hay.
+  - Se aprovecha lo fresco: las recetas de la semana comparten verduras, y lo que antes se estropea va primero.
+  - La lista tiene que poder verse sin cobertura en la tienda.
 - Para apuntar lo que se come:
   - Código de barras con el móvil, en Open Food Facts.
   - Texto libre («dos huevos y una tostada»): Qwen4 lo interpreta y las calorías salen de la base de datos de alimentos.
   - Comidas y recetas guardadas, para repetirlas con un toque.
+  - Foto del plato (opcional, sin decidir): solo para reconocer los alimentos. La cantidad y el aceite se confirman a
+    mano y las calorías salen de la base de datos. Como estimación directa falla bastante, sobre todo en la cantidad.
 - Qwen4 puede proponer recetas, pero no decide calorías ni cargas.
 - Pendiente: la base de datos de alimentos frescos. BEDCA es la española; hay que mirar sus condiciones de uso.
 
@@ -201,8 +211,31 @@ comparar.
   - Media de 135/85 o más en casa: recomendar consultarlo con el médico.
   - 180/110 o más en reposo: ese día no se propone ejercicio. Repetir la toma y, si sigue así, consultarlo.
 - Si se salta una medición, no pasa nada: se espera a la siguiente, sin recuperarla a deshora.
-- El aviso de la mañana tiene que llegar al móvil, porque a esa hora aún no se está en el PC. Falta decidir cómo.
-- Tensiómetro: si tiene Bluetooth, se intenta leer solo; si no, se apuntan los números a mano.
+- El aviso de la mañana sale en el PC a partir de las 10:30. Más adelante, con el despertador.
+- El tensiómetro no tiene Bluetooth: se apuntan los números a mano.
+- Guía ilustrada paso a paso, con el muñeco: postura, manguito, esperas con cuenta atrás y báscula.
+- **Mareo al levantarse:** pasa a menudo, sobre todo después de agacharse. Pendiente de consultar con el médico. Mientras:
+  - Prueba del mareo en el programa: tensión sentado, y al minuto y a los 3 minutos de pie. Se señala una bajada de 20 en
+    la alta o 10 en la baja.
+  - Los avisos dicen que se levante despacio.
+  - En los ejercicios, evitar los cambios rápidos del suelo a de pie y los que bajan la cabeza, agrupar los de suelo,
+    hacer pausas al incorporarse y tener un apoyo cerca. Si hay mareo, parar.
+
+### 15. Despertador con el PC
+
+- A las 10:00 la Raspberry enciende el PC (ya sabe hacerlo con `k-wake`) y K-Fitness despierta con música que sube poco a
+  poco.
+- A las 10:30, hora de estar levantado, recuerda la tensión y el peso, y abre la guía.
+- Después da un resumen del día, escrito y con la voz de Libra: qué ejercicio toca, qué hay de comer y cómo va el peso.
+- Horario por día de la semana, posponer y saltar un día.
+- Mantener la alarma del móvil como respaldo: un corte de luz, una actualización o la sesión sin iniciar lo dejarían mudo.
+- Por comprobar: que Windows entre solo en la sesión al encenderse, y por qué altavoces suena.
+
+### 16. Web y KobaNet
+
+- El programa sirve la misma interfaz en el puerto 7110, abierta a la red de casa. Desde fuera, `fitness.<dominio>`, con
+  Authelia y WireGuard, y con su tarjeta dentro de KobaNet.
+- Solo funciona con el PC encendido.
 
 ### Extras
 
@@ -233,7 +266,6 @@ Fases:
 - Dónde se guarda la cinta.
 - De dónde salen los datos de alimentos frescos.
 - Si se compra la pulsera.
-- Marca y modelo del tensiómetro, y si tiene Bluetooth.
-- Cómo llega al móvil el aviso de la mañana.
+- Si el tensiómetro es de brazo o de muñeca.
 
 Es una ayuda para entrenar y comer mejor, no sustituye a un médico.

@@ -1,0 +1,66 @@
+import { invoke as tauri, isTauri } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useState } from "react";
+
+export type Hoy = { seated: number; limit: number; total: number; longest: number; stands: number; paused: boolean };
+export type User = { id: number; name: string; sex: string; birthDate: string; heightCm: number; color: string };
+export type Peso = { id: number; timestamp: number; weight: number };
+export type Toma = { ts: number; systolic: number; diastolic: number; pulse: number | null; standing: number | null };
+type Par = [number, number];
+export type Tension = {
+  due: number;
+  readings: Toma[];
+  mean: Par | null;
+  level: "normal" | "borderline" | "high" | null;
+  current: Par | null;
+  rest: boolean;
+  drop: Par | null;
+  dropHigh: boolean;
+};
+export type Bascula =
+  | { type: "searching" | "disconnected" | "connected" }
+  | { type: "live" | "measured" | "stored"; weight: number }
+  | { type: "error"; message: string };
+
+/** En la ventana hay avisos y arranque con Windows; en la web, no. */
+export const enVentana = isTauri();
+
+const SOLO_VENTANA = ["open_measure", "get_autostart", "set_autostart"];
+
+export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (enVentana) return SOLO_VENTANA.includes(cmd) ? tauri<T>(cmd, args) : tauri<T>("api", { cmd, args });
+  const r = await fetch(`/api/${cmd}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) }).catch(() => {
+    throw "No hay conexión con el PC.";
+  });
+  // Authelia ha caducado: al recargar, pide entrar otra vez.
+  if (r.status === 401 || r.redirected) location.reload();
+  if (!r.ok) throw (await r.text()) || `Error ${r.status}`;
+  return r.json();
+}
+
+/** Llama a un comando al abrir, cada `ms` y cuando se pida. */
+export function usar<T>(cmd: string, args?: Record<string, unknown>, ms?: number) {
+  const [data, set] = useState<T>();
+  const [error, setError] = useState("");
+  const key = JSON.stringify(args);
+  const pedir = useCallback(
+    () => invoke<T>(cmd, key ? JSON.parse(key) : undefined).then((d) => (set(d), setError("")), (e) => setError(String(e))),
+    [cmd, key],
+  );
+  useEffect(() => {
+    pedir();
+    if (!ms) return;
+    const t = setInterval(pedir, ms);
+    return () => clearInterval(t);
+  }, [pedir, ms]);
+  return { data, error, pedir };
+}
+
+export const num = (n: number, d = 1) => n.toFixed(d).replace(".", ",");
+export const rato = (s: number) => {
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+export const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+export const fechaCorta = (ts: number) => new Date(ts * 1000).toLocaleDateString("es", { day: "numeric", month: "long" });
+export const fechaHora = (ts: number) =>
+  new Date(ts * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

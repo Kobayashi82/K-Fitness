@@ -1,0 +1,457 @@
+// En release, sin consola.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod pc;
+mod web;
+
+use std::{path::Path, sync::Mutex, time::Duration};
+
+use anyhow::Result;
+use chrono::{Datelike, Days, Local, NaiveTime, TimeZone, Timelike};
+use kfitness_core::{
+    db::{self, MeasurementView, User, UserInput},
+    pressure::{self, Level, Reading},
+    settings,
+    sitting::{self, Config, Seen, Tracker},
+};
+use kfitness_devices::scale::{self, Event as Scale};
+use rusqlite::Connection;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use tauri::{
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+};
+use tauri_plugin_autostart::ManagerExt;
+
+const TICK: Duration = Duration::from_secs(5);
+/// Arranque con Windows: sin abrir la ventana.
+const HIDDEN: &str = "--oculto";
+/// Hora de la medición de la mañana, en minutos: 10:30.
+const MORNING: i64 = 10 * 60 + 30;
+
+struct App {
+    db: Mutex<Connection>,
+    tracker: Mutex<Tracker>,
+    scale: Mutex<Scale>,
+}
+
+type Cmd<T> = Result<T, String>;
+
+fn err(e: impl std::fmt::Display) -> String {
+    format!("{e:#}")
+}
+
+fn now() -> i64 {
+    Local::now().timestamp()
+}
+
+/// Comienzo y fin del día de hoy.
+fn today() -> (i64, i64) {
+    let day = Local::now().date_naive();
+    let at = |d: chrono::NaiveDate| Local.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest().map_or(0, |t| t.timestamp());
+    (at(day), at(day + Days::new(1)))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Today {
+    seated: i64,
+    limit: i64,
+    total: i64,
+    longest: i64,
+    stands: i64,
+    paused: bool,
+}
+
+fn paused(db: &Connection) -> bool {
+    settings::number(db, "paused_until").is_some_and(|t| t > now())
+}
+
+fn get_today(app: &App) -> Cmd<Today> {
+    let (seated, limit) = {
+        let t = app.tracker.lock().unwrap();
+        (t.seated(now()), t.config.limit)
+    };
+    let db = app.db.lock().unwrap();
+    let (from, to) = today();
+    let (total, longest) = sitting::summary(&db, from, to).map_err(err)?;
+    let current = seated.min(now() - from);
+    let stands = sitting::stands(&db, from, to).map_err(err)?;
+    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db) })
+}
+
+fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
+    if !(20..=120).contains(&minutes) {
+        return Err("el aviso tiene que estar entre 20 y 120 minutos".into());
+    }
+    settings::set(&app.db.lock().unwrap(), "limit", minutes * 60).map_err(err)?;
+    app.tracker.lock().unwrap().set_limit(minutes * 60);
+    Ok(())
+}
+
+fn set_user(app: &App, id: i64) -> Cmd<()> {
+    settings::set(&app.db.lock().unwrap(), "user", id).map_err(err)
+}
+
+fn get_user(app: &App) -> Option<i64> {
+    settings::number(&app.db.lock().unwrap(), "user")
+}
+
+/// «Vamos» en el aviso de medirse: abre la ventana por la guía.
+#[tauri::command]
+async fn open_measure(handle: AppHandle, go: bool) -> Cmd<()> {
+    if let Some(w) = handle.get_webview_window("aviso") {
+        w.close().map_err(err)?;
+    }
+    if go {
+        show_main(&handle);
+        handle.emit_to("main", "go", "medirme").map_err(err)?;
+    }
+    Ok(())
+}
+
+fn set_paused(app: &App, paused: bool) -> Cmd<()> {
+    settings::set(&app.db.lock().unwrap(), "paused_until", if paused { today().1 } else { 0 }).map_err(err)
+}
+
+fn answer_alert(handle: &AppHandle, app: &App, stand: bool) -> Cmd<()> {
+    let ended = {
+        let mut t = app.tracker.lock().unwrap();
+        if stand {
+            t.stood(now())
+        } else {
+            t.snooze(now(), 10 * 60);
+            None
+        }
+    };
+    save_sitting(app, ended);
+    if let Some(w) = handle.get_webview_window("aviso") {
+        w.close().map_err(err)?;
+    }
+    Ok(())
+}
+
+fn get_users(app: &App) -> Cmd<Vec<User>> {
+    db::users(&app.db.lock().unwrap()).map_err(err)
+}
+
+fn save_user(app: &App, user: UserInput) -> Cmd<User> {
+    db::save_user(&app.db.lock().unwrap(), &user).map_err(err)
+}
+
+fn get_weights(app: &App, user_id: i64) -> Cmd<Vec<MeasurementView>> {
+    let all = db::measurements(&app.db.lock().unwrap()).map_err(err)?;
+    Ok(all.into_iter().filter(|m| m.user_id == Some(user_id)).collect())
+}
+
+fn add_weight(app: &App, user_id: i64, weight: f64) -> Cmd<()> {
+    if !(20.0..=300.0).contains(&weight) {
+        return Err("ese peso no parece correcto".into());
+    }
+    let db = app.db.lock().unwrap();
+    if let Some(a) = db::add_measurement(&db, now(), weight, 0, 0, "manual").map_err(err)? {
+        db::assign(&db, a.id, Some(user_id)).map_err(err)?;
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Pressure {
+    due: usize,
+    readings: Vec<Reading>,
+    mean: Option<(i32, i32)>,
+    level: Option<Level>,
+    /// Media de las tomas de esta misma mañana o noche, y si aconseja no hacer ejercicio.
+    current: Option<(i32, i32)>,
+    rest: bool,
+    /// Bajada al ponerse de pie en la última prueba, y si es para consultarla.
+    drop: Option<(i32, i32)>,
+    drop_high: bool,
+}
+
+fn get_pressure(app: &App, user_id: i64) -> Cmd<Pressure> {
+    let readings = pressure::all(&app.db.lock().unwrap(), user_id).map_err(err)?;
+    let slot = pressure::slot(now());
+    let these: Vec<_> = readings.iter().filter(|r| pressure::slot(r.ts) == slot).copied().collect();
+    // Para la media cuenta la última semana con tomas.
+    let last = readings.last().map_or(0, |r| r.ts);
+    let week: Vec<_> = readings.iter().filter(|r| r.ts > last - 7 * 86400).copied().collect();
+    let mean = pressure::mean(&week);
+    let current = pressure::mean(&these);
+    let tested = readings.iter().rev().find(|r| r.standing.is_some()).map(|r| pressure::slot(r.ts));
+    let drop = tested.and_then(|s| pressure::standing_drop(&readings.iter().filter(|r| pressure::slot(r.ts) == s).copied().collect::<Vec<_>>()));
+    Ok(Pressure { due: pressure::due(&readings, now()), mean, level: mean.map(pressure::level), current, rest: current.is_some_and(pressure::rest_today), drop, drop_high: drop.is_some_and(pressure::drops_too_much), readings })
+}
+
+fn add_pressure(app: &App, user_id: i64, systolic: i32, diastolic: i32, pulse: Option<i32>, standing: Option<i32>) -> Cmd<()> {
+    pressure::add(&app.db.lock().unwrap(), user_id, &Reading { ts: now(), systolic, diastolic, pulse, standing }).map_err(err)
+}
+
+fn get_scale(app: &App) -> Scale {
+    app.scale.lock().unwrap().clone()
+}
+
+fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Cmd<T> {
+    serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null)).map_err(|_| format!("falta «{name}» o no es válido"))
+}
+
+fn out(v: impl Serialize) -> Cmd<Value> {
+    serde_json::to_value(v).map_err(err)
+}
+
+/// Órdenes comunes a la ventana y a la web.
+pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
+    let state = handle.state::<App>();
+    let app = state.inner();
+    match cmd {
+        "get_today" => out(get_today(app)?),
+        "set_limit" => out(set_limit(app, arg(v, "minutes")?)?),
+        "set_paused" => out(set_paused(app, arg(v, "paused")?)?),
+        "answer_alert" => out(answer_alert(handle, app, arg(v, "stand")?)?),
+        "get_users" => out(get_users(app)?),
+        "save_user" => out(save_user(app, arg(v, "user")?)?),
+        "get_user" => out(get_user(app)),
+        "set_user" => out(set_user(app, arg(v, "id")?)?),
+        "get_weights" => out(get_weights(app, arg(v, "userId")?)?),
+        "add_weight" => out(add_weight(app, arg(v, "userId")?, arg(v, "weight")?)?),
+        "get_pressure" => out(get_pressure(app, arg(v, "userId")?)?),
+        "add_pressure" => out(add_pressure(
+            app,
+            arg(v, "userId")?,
+            arg(v, "systolic")?,
+            arg(v, "diastolic")?,
+            arg(v, "pulse")?,
+            arg(v, "standing")?,
+        )?),
+        "get_scale" => out(get_scale(app)),
+        _ => Err(format!("no existe la orden «{cmd}»")),
+    }
+}
+
+#[tauri::command]
+fn api(handle: AppHandle, cmd: String, args: Value) -> Cmd<Value> {
+    run(&handle, &cmd, &args)
+}
+
+#[tauri::command]
+fn get_autostart(handle: AppHandle) -> Cmd<bool> {
+    handle.autolaunch().is_enabled().map_err(err)
+}
+
+#[tauri::command]
+fn set_autostart(handle: AppHandle, on: bool) -> Cmd<()> {
+    let a = handle.autolaunch();
+    if on { a.enable() } else { a.disable() }.map_err(err)
+}
+
+fn save_sitting(app: &App, ev: Option<sitting::Event>) {
+    if let Some(sitting::Event::Ended { start, end }) = ev
+        && let Err(e) = sitting::save(&app.db.lock().unwrap(), start, end)
+    {
+        eprintln!("no se pudo guardar el rato sentado: {e:#}");
+    }
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("K-Fitness")
+        .inner_size(1320.0, 860.0)
+        .min_inner_size(760.0, 560.0)
+        .background_color(tauri::window::Color(23, 73, 77, 255))
+        .center()
+        .build();
+    if let Err(e) = w {
+        eprintln!("no se pudo abrir la ventana: {e}");
+    }
+}
+
+/// ¿Toca medirse y aún no se ha avisado esta mañana o esta noche? Por la mañana, desde la hora de estar
+/// levantado; por la noche, desde las 21:30.
+fn measure_due(db: &Connection) -> Result<bool> {
+    let t = Local::now();
+    let minute = (t.hour() * 60 + t.minute()) as i64;
+    let morning = settings::number(db, "morning").unwrap_or(MORNING);
+    let key = match minute {
+        m if m >= morning && m < 14 * 60 => 0,
+        m if m >= 21 * 60 + 30 => 1,
+        _ => return Ok(false),
+    } + t.num_days_from_ce() as i64 * 2;
+    if settings::number(db, "measure_notified") == Some(key) {
+        return Ok(false);
+    }
+    let users = db::users(db)?;
+    let active = settings::number(db, "user");
+    let Some(user) = users.iter().find(|u| Some(u.id) == active).or(users.first()) else { return Ok(false) };
+    let due = pressure::due(&pressure::all(db, user.id)?, now()) > 0;
+    if due {
+        settings::set(db, "measure_notified", key)?;
+    }
+    Ok(due)
+}
+
+/// Aviso: para levantarse, de la esquina (1) al centro (3); para medirse (0), en la esquina. No quita el foco.
+fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
+    if let Some(w) = app.get_webview_window("aviso") {
+        // `destroy` es inmediato; con `close` la etiqueta seguiría ocupada al crear la siguiente.
+        w.destroy()?;
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let (w, h) = [(470.0, 190.0), (640.0, 270.0), (800.0, 350.0)][level.clamp(1, 3) as usize - 1];
+    let mut b = WebviewWindowBuilder::new(app, "aviso", WebviewUrl::App(format!("index.html#aviso-{level}").into()))
+        .title("K-Fitness")
+        .inner_size(w, h)
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .background_color(tauri::window::Color(16, 54, 57, 255));
+    if let Some(m) = app.primary_monitor()? {
+        let k = m.scale_factor();
+        let area = m.work_area();
+        let (x, y) = (area.position.x as f64 / k, area.position.y as f64 / k);
+        let (aw, ah) = (area.size.width as f64 / k, area.size.height as f64 / k);
+        b = if level >= 3 { b.position(x + (aw - w) / 2.0, y + (ah - h) / 2.0) } else { b.position(x + aw - w - 20.0, y + ah - h - 20.0) };
+    }
+    b.build()?;
+    Ok(())
+}
+
+/// Cuenta el tiempo sentado mientras el programa esté abierto.
+fn watch_sitting(app: AppHandle) {
+    loop {
+        std::thread::sleep(TICK);
+        let st = app.state::<App>();
+        let (idle, busy) = pc::seen();
+        let (quiet, measure) = {
+            let db = st.db.lock().unwrap();
+            let quiet = paused(&db);
+            (quiet, !quiet && !busy && idle < 60 && measure_due(&db).unwrap_or(false))
+        };
+        if measure && let Err(e) = show_alert(&app, 0) {
+            eprintln!("no se pudo mostrar el aviso: {e:#}");
+        }
+        let ev = st.tracker.lock().unwrap().tick(now(), Seen { idle, busy, quiet });
+        match ev {
+            Some(sitting::Event::Alert(level)) => {
+                if let Err(e) = show_alert(&app, level) {
+                    eprintln!("no se pudo mostrar el aviso: {e:#}");
+                }
+            }
+            Some(_) => {
+                save_sitting(&st, ev);
+                // Ya se ha levantado: el aviso sobra.
+                if let Some(w) = app.get_webview_window("aviso") {
+                    let _ = w.close();
+                }
+            }
+            None => {}
+        }
+    }
+}
+
+/// Guarda lo que llega de la báscula.
+async fn watch_scale(app: AppHandle, mut rx: tokio::sync::mpsc::UnboundedReceiver<Scale>) {
+    while let Some(ev) = rx.recv().await {
+        let st = app.state::<App>();
+        let saved = match &ev {
+            Scale::Measured { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock().unwrap(), *timestamp, *weight, *r50, *r500, "live"),
+            Scale::Stored { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock().unwrap(), *timestamp, *weight, *r50, *r500, "stored"),
+            _ => Ok(None),
+        };
+        if let Err(e) = saved {
+            *st.scale.lock().unwrap() = Scale::Error { message: format!("no se pudo guardar la pesada: {e:#}") };
+        } else if !matches!(ev, Scale::Stored { .. }) {
+            *st.scale.lock().unwrap() = ev;
+        }
+    }
+}
+
+/// La primera vez, parte de una copia de los datos de K-Scale. Los originales no se tocan.
+fn open_db(dir: &Path) -> Result<Connection> {
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join("kfitness.db");
+    let old = dir.with_file_name("com.kobayashi82.kscale").join("kscale.db");
+    if !path.exists() && old.exists() {
+        db::copy(&old, &path)?;
+    }
+    db::open(&path)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
+        .setup(|app| {
+            let conn = open_db(&app.path().app_local_data_dir()?)?;
+            let mut config = Config::default();
+            if let Some(limit) = settings::number(&conn, "limit") {
+                config.limit = limit;
+            }
+            app.manage(App { db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching) });
+
+            let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().expect("falta el icono").clone())
+                .tooltip("K-Fitness")
+                .menu(&Menu::with_items(app, &[&open, &quit])?)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "open" => {
+                        let app = app.clone();
+                        std::thread::spawn(move || show_main(&app));
+                    }
+                    "quit" => {
+                        let st = app.state::<App>();
+                        let ended = st.tracker.lock().unwrap().stood(now());
+                        save_sitting(&st, ended);
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, e| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                        let app = tray.app_handle().clone();
+                        std::thread::spawn(move || show_main(&app));
+                    }
+                })
+                .build(app)?;
+
+            if !std::env::args().any(|a| a == HIDDEN) {
+                show_main(app.handle());
+            }
+            // Para ver un aviso sin esperar: K-Fitness.exe --aviso=2
+            if let Some(level) = std::env::args().find_map(|a| a.strip_prefix("--aviso=").and_then(|n| n.parse().ok())) {
+                show_alert(app.handle(), level)?;
+            }
+            let handle = app.handle().clone();
+            std::thread::spawn(move || watch_sitting(handle));
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            tauri::async_runtime::spawn(web::serve(app.handle().clone()));
+            tauri::async_runtime::spawn(scale::watch(tx));
+            tauri::async_runtime::spawn(watch_scale(app.handle().clone(), rx));
+            Ok(())
+        })
+        // Cerrar la ventana la esconde: el programa sigue en la bandeja.
+        .on_window_event(|w, e| {
+            if let WindowEvent::CloseRequested { api, .. } = e
+                && w.label() == "main"
+            {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![api, open_measure, get_autostart, set_autostart])
+        .run(tauri::generate_context!())
+        .expect("error al arrancar K-Fitness");
+}

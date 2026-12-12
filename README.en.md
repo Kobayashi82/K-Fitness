@@ -11,7 +11,8 @@ scale and food in a single Windows program.
 
 </div>
 
-> **In development.** The core has been started and there is no program to open yet. What follows is what it will do.
+> **In development.** Stand-up reminders, the guide for taking blood pressure and weight, and the web version already
+> work. Everything else on this list is still to be done.
 
 K-Fitness will keep each day's exercise plan, tell you when it is time to move and check that it gets done. Exercises,
 treadmill, weight and meals will share a single history.
@@ -47,5 +48,16 @@ Tauri 2 (Rust and React) with a built-in web server, so the same interface works
 - [ ] Diet
 - [ ] Cameras and exercise detection
 - [ ] Extras: Street View or 3D routes
+
+## Building
+
+Node and Rust are required.
+
+```
+npm --prefix ui install
+npm run tauri build
+```
+
+The program ends up in `bin/K-Fitness.exe`. The web version uses port 7110.
 
 The full plan, including what is still undecided, is in [Plan ejercicio.md](Plan%20ejercicio.md) (in Spanish).
