@@ -187,6 +187,23 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 - **Muñeco:** cada ejercicio se define con unas pocas posturas y el resto se calcula. Añadir uno nuevo no exige dibujarlo
   entero ni descargar vídeos.
 
+### 14. Mediciones: peso y tensión
+
+El programa dice cuándo medirse, siempre a la misma hora y en las mismas condiciones, para que los datos se puedan
+comparar.
+
+- **Rutina de la mañana:** levantarse, ir al baño, sentarse 5 minutos, tomarse la tensión y pesarse. Antes de desayunar,
+  del café y del ejercicio.
+- **Peso:** cada mañana, con poca ropa o siempre la misma.
+- **Tensión:** la primera semana, mañana y noche, con dos tomas separadas por un minuto. Después, una mañana a la semana.
+  - Sentado, con la espalda apoyada, los pies en el suelo, el brazo a la altura del corazón y sin hablar.
+  - Se guardan la alta, la baja y el pulso. Cuenta la media, sin el primer día, no un valor suelto.
+  - Media de 135/85 o más en casa: recomendar consultarlo con el médico.
+  - 180/110 o más en reposo: ese día no se propone ejercicio. Repetir la toma y, si sigue así, consultarlo.
+- Si se salta una medición, no pasa nada: se espera a la siguiente, sin recuperarla a deshora.
+- El aviso de la mañana tiene que llegar al móvil, porque a esa hora aún no se está en el PC. Falta decidir cómo.
+- Tensiómetro: si tiene Bluetooth, se intenta leer solo; si no, se apuntan los números a mano.
+
 ### Extras
 
 - Ver un recorrido mientras se anda: Street View (saltos de unos 10 m entre fotos) o el mapa 3D fotorrealista de
@@ -216,5 +233,7 @@ Fases:
 - Dónde se guarda la cinta.
 - De dónde salen los datos de alimentos frescos.
 - Si se compra la pulsera.
+- Marca y modelo del tensiómetro, y si tiene Bluetooth.
+- Cómo llega al móvil el aviso de la mañana.
 
 Es una ayuda para entrenar y comer mejor, no sustituye a un médico.

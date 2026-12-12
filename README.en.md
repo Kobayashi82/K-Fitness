@@ -31,6 +31,7 @@ treadmill, weight and meals will share a single history.
 - **Equipment**: the plan only uses what you own, and adding new equipment unlocks more exercises.
 - **Guided session**: an animation of each exercise, sets and time left, and a voice that guides and encourages.
 - **Scale**: weight and body composition, building on the work already done in K-Scale.
+- **Measurements**: reminds you when to weigh yourself and take your blood pressure, always under the same conditions.
 - **Diet**: calories adjusted to how weight really changes, recipes to your taste and a shopping list.
 
 ## Technology
