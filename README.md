@@ -2,7 +2,7 @@
 
 # 🏃 K-Fitness
 
-**Tu plan de ejercicio, con el PC bloqueado hasta que lo cumplas.**
+**Tu plan de ejercicio y un aviso para levantarte de la silla.**
 
 Rutinas diarias, cinta de andar, ejercicios contados con cámara,<br>
 báscula y alimentación en un solo programa para Windows.
@@ -13,8 +13,7 @@ báscula y alimentación en un solo programa para Windows.
 
 > **En planificación.** Todavía no hay nada programado. Lo que sigue es lo que hará, y puede cambiar.
 
-K-Fitness llevará el plan de ejercicio de cada día, comprobará que se cumple y no dejará usar el PC hasta que esté
-hecho. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
+K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca moverse y comprobará que se cumple. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
 
 ## Qué hará
 
@@ -27,10 +26,10 @@ hecho. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las co
 - **Ejercicios con cámara**: detección de postura en el propio PC, en la CPU, para contar repeticiones y comprobar que
   están bien hechas.
 - **Móviles como cámaras**: una app pequeña de Android que el PC enciende cuando toca y que en reposo casi no gasta.
-- **Bloqueo del PC**: una pantalla completa con lo que falta del día. Los servicios siguen funcionando y se puede usar
-  YouTube, Jellyfin y la música. Tiene salida de emergencia, pero cada uso queda a la vista.
+- **Avisos**: para levantarte cuando llevas mucho rato sentado y para hacer el ejercicio del día.
+- **Material**: el plan usa solo lo que tienes, y al añadir material nuevo se amplían los ejercicios.
 - **Báscula**: peso y composición corporal, a partir del trabajo ya hecho en K-Scale.
-- **Dieta**: calorías ajustadas a la evolución real del peso, recetas y lista de la compra.
+- **Dieta**: calorías ajustadas a la evolución real del peso, recetas según tus gustos y lista de la compra.
 
 ## Tecnología
 
@@ -38,11 +37,10 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 
 ## Hoja de ruta
 
-- [ ] Pruebas previas: Bluetooth de la cinta, bloqueo y postura en la CPU
-- [ ] Perfiles, asistente, historial y báscula
+- [ ] Pruebas previas: Bluetooth de la cinta y postura en la CPU
+- [ ] Avisos, perfiles, asistente, historial y báscula
 - [ ] Cinta, y bicicleta a mano
 - [ ] Pruebas físicas y plan semanal
-- [ ] Pantalla de bloqueo
 - [ ] Dieta
 - [ ] Cámaras y detección de ejercicios
 - [ ] Extras: recorridos con Street View o en 3D

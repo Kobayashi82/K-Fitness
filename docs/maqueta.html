@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K-Fitness · Maqueta</title>
+<style>
+:root{--bg:#12161c;--panel:#1a2028;--panel2:#232b35;--line:#2e3844;--text:#edf1f5;--dim:#9aa7b5;
+--fuerza:#ff9d4d;--cardio:#5cb3ff;--comida:#62cf8b;--peso:#b79bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--cardio);outline-offset:2px}
+h1{font-size:28px;margin:0 0 2px}h2{font-size:17px;margin:0 0 14px}p{margin:0}
+.dim{color:var(--dim)}.small{font-size:14px}
+.app{display:grid;grid-template-columns:200px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:22px 12px;display:flex;flex-direction:column;gap:4px}
+.logo{font-weight:700;font-size:19px;padding:0 12px 18px}
+nav button{text-align:left;padding:11px 12px;border-radius:8px;color:var(--dim)}
+nav button:hover{color:var(--text)}
+nav button.on{background:var(--panel2);color:var(--text);font-weight:600}
+nav .sep{flex:1}
+main{padding:30px 36px;max-width:1180px;width:100%}
+.view{display:none}.view.on{display:block}
+.head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}
+.mt{margin-top:16px}
+.now{display:grid;grid-template-columns:190px 1fr;gap:32px;align-items:center;padding:28px}
+.ring{width:190px;height:190px;border-radius:50%;background:conic-gradient(var(--fuerza) 0 25%,var(--cardio) 25% 60%,var(--panel2) 60%);display:grid;place-items:center}
+.ring div{width:154px;height:154px;border-radius:50%;background:var(--panel);display:grid;place-content:center;text-align:center}
+.ring b{font-size:38px;line-height:1.1}
+.now .what{font-size:32px;font-weight:700;margin:4px 0}
+.btn{background:var(--text);color:#12161c;font-weight:600;border-radius:8px;padding:12px 26px;margin-top:18px}
+.btn.alt{background:var(--panel2);color:var(--text)}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}.row .r{margin-left:auto;color:var(--dim);text-align:right}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.f{background:var(--fuerza)}.c{background:var(--cardio)}.k{background:var(--comida)}.p{background:var(--peso)}.n{background:var(--line)}
+.done{color:var(--dim)}
+.big{font-size:30px;font-weight:700}
+.bar{height:9px;border-radius:5px;background:var(--panel2);overflow:hidden;margin:9px 0}.bar i{display:block;height:100%}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
+.day{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-height:190px}
+.day.today{border-color:var(--text)}
+.day .item{border-left:3px solid;padding:3px 0 3px 9px;margin-top:11px;font-size:14px}
+.bf{border-color:var(--fuerza)!important}.bc{border-color:var(--cardio)!important}.bn{border-color:var(--line)!important}
+svg{display:block;width:100%;height:auto}svg text{fill:var(--dim);font-size:12px}
+.full{position:fixed;inset:0;background:#0b0e12;display:none;grid-template-columns:1.25fr 1fr}.full.on{display:grid}
+.cam{background:#161c23;display:grid;place-items:center;position:relative}
+.cam svg{height:84vh;width:auto}
+.cam span{position:absolute;left:24px;bottom:20px}
+.ses{padding:5vh 4vw;display:flex;flex-direction:column;justify-content:center}
+.ses .name{font-size:44px;font-weight:700}
+.reps{font-size:clamp(120px,24vw,300px);font-weight:700;line-height:1;color:var(--fuerza);font-variant-numeric:tabular-nums}
+.ses .of{font-size:30px;color:var(--dim)}
+.desk{height:560px;border-radius:12px;border:1px solid var(--line);background:#26323f;position:relative;overflow:hidden}
+.toast{position:absolute;right:20px;bottom:20px;width:370px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 12px 34px #0008}
+.toast.l2{width:460px;padding:26px}.toast.l3{right:50%;bottom:50%;transform:translate(50%,50%);width:580px;padding:36px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}.acts .btn{padding:10px 18px}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px}
+.seg button{padding:7px 14px;border-radius:6px;color:var(--dim)}.seg button.on{background:var(--panel2);color:var(--text)}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:0 6px 8px 0}
+.chip.off{color:var(--dim);border-style:dashed}
+@media(max-width:800px){
+.app{display:block}nav{position:fixed;z-index:2;bottom:0;left:0;right:0;flex-direction:row;border:0;border-top:1px solid var(--line);padding:6px;overflow-x:auto}
+.logo,nav .sep{display:none}nav button{padding:10px;flex:1 0 auto;text-align:center;font-size:14px}
+main{padding:22px 16px 90px}.g2,.g3,.now{grid-template-columns:1fr}.now{justify-items:center;text-align:center}
+.week{grid-template-columns:1fr}.day{min-height:0}.full.on{grid-template-columns:1fr;grid-template-rows:40vh 1fr}.cam svg{height:36vh}
+.toast,.toast.l2,.toast.l3{width:calc(100% - 32px);right:16px}.toast.l3{right:50%}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav>
+  <div class="logo">K-Fitness</div>
+  <button data-v="hoy" class="on">Hoy</button>
+  <button data-v="plan">Plan</button>
+  <button data-v="comer">Comer</button>
+  <button data-v="progreso">Progreso</button>
+  <button data-v="avisos">Avisos</button>
+  <div class="sep"></div>
+  <button data-v="perfil">Perfil</button>
+</nav>
+<main>
+
+<section class="view on" id="hoy">
+  <div class="head"><div><h1>Martes</h1><p class="dim">Fuerza y cardio suave, unos 45 minutos en total</p></div><p class="dim small">Maqueta con datos inventados</p></div>
+  <div class="card now">
+    <div class="ring"><div><b>60 %</b><span class="dim small">del día</span></div></div>
+    <div><p class="dim">Ahora toca</p><p class="what">Sentadillas</p><p class="dim">3 series de 12, con 60 segundos de descanso</p>
+      <button class="btn" id="start">Empezar</button></div>
+  </div>
+  <div class="grid g2 mt">
+    <div class="card"><h2>Lo de hoy</h2>
+      <div class="row done"><i class="dot c"></i>Caminar en la cinta<span class="r">20 min, hecho</span></div>
+      <div class="row done"><i class="dot f"></i>Flexiones apoyando rodillas<span class="r">3 × 8, hecho</span></div>
+      <div class="row"><i class="dot f"></i>Sentadillas<span class="r">3 × 12</span></div>
+      <div class="row"><i class="dot f"></i>Plancha<span class="r">3 × 20 s</span></div>
+    </div>
+    <div class="card"><h2>Tiempo sentado</h2>
+      <p><span class="big">38 min</span> <span class="dim">seguidos</span></p>
+      <div class="bar"><i class="c" style="width:76%"></i></div>
+      <p class="dim small">Aviso dentro de 12 minutos</p>
+      <div class="row" style="margin-top:14px"><span>Hoy en total</span><span class="r">4 h 10 min</span></div>
+      <div class="row"><span>Veces que te has levantado</span><span class="r">5 de 8</span></div>
+    </div>
+    <div class="card"><h2>Comida</h2><p><span class="big">850 kcal</span> <span class="dim">para lo que queda de día</span></p>
+      <div class="bar"><i class="k" style="width:58%"></i></div><p class="dim small">Proteína: 52 de 100 g</p></div>
+    <div class="card"><h2>Peso</h2><p><span class="big">−0,4 kg</span> <span class="dim">de tendencia esta semana</span></p>
+      <p class="dim small mt">Última pesada: hoy a las 8:12</p></div>
+  </div>
+</section>
+
+<section class="view" id="plan">
+  <div class="head"><div><h1>Semana 3</h1><p class="dim">3 días de fuerza, 3 de cardio y 1 de descanso</p></div></div>
+  <div class="week" id="week"></div>
+  <div class="card mt"><h2>Tu material</h2>
+    <span class="chip">Peso corporal</span><span class="chip">Cinta</span><span class="chip">Bicicleta</span><span class="chip off">+ Mancuernas</span><span class="chip off">+ Gomas</span><span class="chip off">+ Otro</span>
+    <p class="dim small">Al añadir material, el plan empieza a usar sus ejercicios. También puedes crear los tuyos.</p></div>
+</section>
+
+<section class="view" id="comer">
+  <div class="head"><div><h1>Comer</h1><p class="dim">Te quedan 850 kcal y 48 g de proteína</p></div><button class="btn" style="margin:0">Añadir comida</button></div>
+  <div class="grid g2">
+    <div class="card"><h2>Hoy</h2>
+      <div class="row"><span>Desayuno<br><span class="dim small">Avena con plátano y nueces</span></span><span class="r">420 kcal</span></div>
+      <div class="row"><span>Comida<br><span class="dim small">Lentejas con verduras y arroz</span></span><span class="r">610 kcal</span></div>
+      <div class="row"><span>Merienda<br><span class="dim small">Manzana</span></span><span class="r">90 kcal</span></div>
+      <div class="row"><span class="dim">Cena, por decidir</span></div></div>
+    <div class="card"><h2>Para cenar, con lo que tienes</h2>
+      <div class="row"><span>Garbanzos salteados con espinacas<br><span class="dim small">15 minutos</span></span><span class="r">520 kcal<br>24 g proteína</span></div>
+      <div class="row"><span>Alubias con tomate y pimiento<br><span class="dim small">10 minutos, de bote</span></span><span class="r">480 kcal<br>25 g proteína</span></div>
+      <div class="row"><span>Crema de guisantes con pan<br><span class="dim small">20 minutos</span></span><span class="r">450 kcal<br>22 g proteína</span></div></div>
+  </div>
+  <div class="card mt"><h2>Lista de la compra</h2><span class="chip">Espinacas</span><span class="chip">Garbanzos, 2 botes</span><span class="chip">Plátanos</span><span class="chip">Pimientos</span><span class="chip">Pollo para congelar (opcional)</span></div>
+</section>
+
+<section class="view" id="progreso">
+  <div class="head"><div><h1>Progreso</h1><p class="dim">Últimas 8 semanas</p></div></div>
+  <div class="card"><h2>Peso</h2>
+    <svg viewBox="0 0 800 230" role="img" aria-label="Puntos del peso diario y línea de tendencia que baja"><g id="pts"></g></svg>
+    <p class="dim small">Los puntos son cada pesada. La línea es la tendencia, que es la que cuenta.</p></div>
+  <div class="grid g3 mt">
+    <div class="card"><h2>Actividad semanal</h2><p class="big">135 min</p><div class="bar"><i class="c" style="width:90%"></i></div><p class="dim small">Objetivo: 150 min</p></div>
+    <div class="card"><h2>Flexiones seguidas</h2><p class="big">8 → 13</p><p class="dim small mt">Entre la primera prueba y la última</p></div>
+    <div class="card"><h2>Rato más largo sentado</h2><p class="big">2 h 40 → 1 h 05</p><p class="dim small mt">Media por día</p></div>
+  </div>
+</section>
+
+<section class="view" id="avisos">
+  <div class="head"><div><h1>Avisos</h1><p class="dim">Así se verían en el escritorio, de menos a más insistentes</p></div>
+    <div class="seg"><button data-l="1" class="on">Primero</button><button data-l="2">Si lo ignoras</button><button data-l="3">El último</button></div></div>
+  <div class="desk"><div class="toast" id="toast"></div></div>
+</section>
+
+<section class="view" id="perfil">
+  <div class="head"><div><h1>Perfil</h1></div></div>
+  <div class="grid g2">
+    <div class="card"><h2>Avisos</h2>
+      <div class="row">Levantarme cada<span class="r">50 min</span></div><div class="row">Ejercicio del día<span class="r">12:00 y 19:00</span></div>
+      <div class="row">Silencio<span class="r">23:00 a 9:00</span></div><div class="row">Con juegos a pantalla completa<span class="r">Esperar 15 min</span></div></div>
+    <div class="card"><h2>Dispositivos</h2>
+      <div class="row"><i class="dot k"></i>Báscula<span class="r">Conectada</span></div><div class="row"><i class="dot n"></i>Cinta<span class="r">Apagada</span></div>
+      <div class="row"><i class="dot n"></i>Cámara<span class="r">En reposo</span></div></div>
+    <div class="card"><h2>Comida</h2><div class="row">Base<span class="r">Legumbres, verduras y fruta</span></div><div class="row">Pollo<span class="r">De vez en cuando</span></div></div>
+    <div class="card"><h2>Hoy no puedo</h2><p class="dim">Si estás enfermo o te has lesionado, el plan se adapta y paran los avisos de ejercicio.</p><button class="btn alt">Pausar el plan</button></div>
+  </div>
+</section>
+</main>
+</div>
+
+<div class="full" id="sesion">
+  <div class="cam"><svg viewBox="0 0 300 420" aria-label="Esqueleto detectado haciendo una sentadilla"><g stroke="#ff9d4d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M172 112 108 232 206 248 176 366 212 368M172 112 236 150 290 140"/><circle cx="190" cy="66" r="28"/></g><g fill="#edf1f5"><circle cx="172" cy="112" r="8"/><circle cx="108" cy="232" r="8"/><circle cx="206" cy="248" r="8"/><circle cx="176" cy="366" r="8"/><circle cx="236" cy="150" r="8"/></g></svg><span class="dim">Cámara 1</span></div>
+  <div class="ses"><p class="name">Sentadillas</p><p class="of">Serie 2 de 3</p><p class="reps" id="reps">7</p><p class="of">de 12 repeticiones</p>
+    <div class="acts"><button class="btn" id="rep">Sumar una</button><button class="btn alt" id="exit">Salir</button></div></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button,.view').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.v).classList.add('on')});
+$('#start').onclick=()=>$('#sesion').classList.add('on');
+const exit=()=>$('#sesion').classList.remove('on');$('#exit').onclick=exit;addEventListener('keydown',e=>e.key==='Escape'&&exit());
+let n=7;$('#rep').onclick=()=>{$('#reps').textContent=n=n%12+1};
+const W=[['Lunes','c|Cinta, 25 min','c|Bicicleta, 10 min'],['Martes','c|Cinta, 20 min','f|Flexiones','f|Sentadillas','f|Plancha'],['Miércoles','c|Bicicleta, 25 min'],['Jueves','f|Zancadas','f|Flexiones','f|Puente de glúteos'],['Viernes','c|Cinta con inclinación, 25 min'],['Sábado','f|Sentadillas','f|Plancha','c|Paseo, 20 min'],['Domingo','n|Descanso']];
+$('#week').innerHTML=W.map(([d,...i],x)=>`<div class="day ${x==1?'today':''}"><b>${d}</b>${i.map(t=>{const[a,b]=t.split('|');return`<div class="item b${a}">${b}</div>`}).join('')}</div>`).join('');
+const T={1:['Llevas 50 minutos sentado','Levántate un par de minutos.'],2:['Ya va una hora sentado','Da una vuelta por casa o haz 10 sentadillas. Cuenta para hoy.'],3:['Una hora y cuarto sin levantarte','Deja esto un momento y camina 5 minutos. Todo seguirá aquí cuando vuelvas.']};
+const show=l=>{$('#toast').className='toast l'+l;$('#toast').innerHTML=`<h2 style="font-size:${15+l*3}px;margin-bottom:6px">${T[l][0]}</h2><p class="dim">${T[l][1]}</p><div class="acts"><button class="btn">Me levanto</button><button class="btn alt">En 10 minutos</button></div>`};
+$$('.seg button').forEach(b=>b.onclick=()=>{$$('.seg button').forEach(e=>e.classList.remove('on'));b.classList.add('on');show(+b.dataset.l)});show(1);
+let g='',line='';for(let i=0;i<56;i++){const x=50+i*13,y=50+i*2.1+Math.sin(i/6)*7;line+=(i?'L':'M')+x+' '+y.toFixed(1);g+=`<circle cx="${x}" cy="${(y+Math.sin(i*2.7)*15).toFixed(1)}" r="3" fill="#b79bff" opacity=".45"/>`}
+$('#pts').innerHTML=[['0 kg',40],['−2 kg',110],['−4 kg',180]].map(([t,y])=>`<line x1="50" x2="780" y1="${y}" y2="${y}" stroke="#2e3844"/><text x="0" y="${y+4}">${t}</text>`).join('')+g+`<path d="${line}" fill="none" stroke="#b79bff" stroke-width="3"/><text x="50" y="222">Hace 8 semanas</text><text x="765" y="222" text-anchor="end">Hoy</text>`;
+</script>
+</body>
+</html>

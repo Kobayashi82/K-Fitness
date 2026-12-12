@@ -2,7 +2,7 @@
 
 # 🏃 K-Fitness
 
-**Your exercise plan, with the PC locked until you complete it.**
+**Your exercise plan, and a nudge to get out of the chair.**
 
 Daily routines, treadmill, camera-counted exercises,<br>
 scale and food in a single Windows program.
@@ -13,7 +13,7 @@ scale and food in a single Windows program.
 
 > **In planning.** Nothing has been built yet. What follows is what it will do, and it may change.
 
-K-Fitness will keep each day's exercise plan, check that it gets done and block the PC until it is. Exercises,
+K-Fitness will keep each day's exercise plan, tell you when it is time to move and check that it gets done. Exercises,
 treadmill, weight and meals will share a single history.
 
 ## What it will do
@@ -27,10 +27,10 @@ treadmill, weight and meals will share a single history.
 - **Camera exercises**: pose detection on the PC itself, on the CPU, to count repetitions and check they are done
   properly.
 - **Phones as cameras**: a small Android app that the PC turns on when needed and that uses almost nothing at rest.
-- **PC lock**: a full screen showing what is left for the day. Services keep running, and YouTube, Jellyfin and music
-  remain available. There is an emergency exit, but every use stays in plain sight.
+- **Reminders**: to stand up after sitting for too long and to do the day's exercise.
+- **Equipment**: the plan only uses what you own, and adding new equipment unlocks more exercises.
 - **Scale**: weight and body composition, building on the work already done in K-Scale.
-- **Diet**: calories adjusted to how weight really changes, recipes and a shopping list.
+- **Diet**: calories adjusted to how weight really changes, recipes to your taste and a shopping list.
 
 ## Technology
 
@@ -38,11 +38,10 @@ Tauri 2 (Rust and React) with a built-in web server, so the same interface works
 
 ## Roadmap
 
-- [ ] Early tests: treadmill Bluetooth, PC lock and pose detection on the CPU
-- [ ] Profiles, assistant, history and scale
+- [ ] Early tests: treadmill Bluetooth and pose detection on the CPU
+- [ ] Reminders, profiles, assistant, history and scale
 - [ ] Treadmill, and bike by hand
 - [ ] Fitness tests and weekly plan
-- [ ] Lock screen
 - [ ] Diet
 - [ ] Cameras and exercise detection
 - [ ] Extras: Street View or 3D routes

@@ -4,17 +4,19 @@ Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: solo planificación, no h
 
 ## Objetivo
 
-Bajar de peso y hacer más ejercicio. Un programa en el PC que prepare el plan de cada persona, compruebe que se cumple,
-lleve el historial de todo y bloquee el PC hasta que lo del día esté hecho.
+Bajar de peso, hacer más ejercicio y pasar menos horas seguidas sentado delante del PC. Un programa que prepare el plan
+de cada persona, avise de cuándo toca moverse, compruebe que se cumple y lleve el historial de todo.
+
+El bloqueo del PC queda aplazado (2026-12-13): por ahora solo avisa.
 
 ## Tecnología
 
 **Tauri 2 (Rust y React) con un servidor web dentro.** Un solo programa que arranca con Windows y se queda en la
 bandeja. La misma interfaz sirve en la ventana del PC y en el navegador del móvil.
 
-- Una web sola no vale: no puede bloquear el PC ni registrar la cinta con todo cerrado.
+- Una web sola no vale: no puede saber cuánto tiempo llevas sentado, ni registrar la cinta con todo cerrado.
 - K-Scale ya está hecho así: se aprovechan el Bluetooth, las fórmulas, los perfiles y las pantallas.
-- La alternativa era C# (lo de K-Desktop). Solo se cambiaría si falla la prueba del bloqueo.
+- La alternativa era C# (lo de K-Desktop).
 
 ### Organización
 
@@ -24,7 +26,7 @@ K-Fitness/
   devices/   Bluetooth: cinta, báscula y banda de pulso
   vision/    postura y conteo de repeticiones
   server/    web para el móvil y entrada de vídeo
-  app/       Tauri: ventanas, bandeja y bloqueo
+  app/       Tauri: ventanas, bandeja y avisos
   ui/        React, para el PC y el móvil
   android/   app de la cámara, en Kotlin
   docs/      protocolos y notas
@@ -51,9 +53,12 @@ K-Fitness/
 - Referencia de la OMS para adultos: 150-300 minutos semanales de actividad moderada y fuerza 2 días o más. Se llega
   poco a poco.
 - Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
-- Día de enfermo o de lesión: el plan se adapta y el bloqueo no obliga a entrenar.
+- Día de enfermo o de lesión: el plan se adapta y los avisos de ejercicio se paran.
 - Catálogo de ejercicios a partir de free-exercise-db (más de 800, con imágenes, licencia Unlicense). Hay que traducir
   los que se usen.
+- Cada perfil tiene su lista de material. De momento, sin mancuernas: solo peso corporal, cinta y bicicleta. Al añadir
+  material nuevo, se desbloquean sus ejercicios y el plan empieza a usarlos.
+- También se pueden crear ejercicios propios.
 
 ### 3. Historial
 
@@ -92,7 +97,14 @@ K-Fitness/
 
 - Calorías y proteína de cada día según el perfil y el objetivo, con límites para que el déficit no sea excesivo.
 - Se corrigen cada semana con la tendencia real del peso, en vez de fiarse de las calorías que dan las máquinas.
-- Recetas según lo que quede del día, menú semanal y lista de la compra.
+- Preferencias del usuario, que mandan en el menú:
+  - Base de legumbres, verduras y fruta.
+  - No suele tener carne ni pescado, ni cocinarlos. Puede comprar pollo y congelarlo, pero solo de vez en cuando.
+  - Recetas sencillas.
+- La proteína sale sobre todo de las legumbres, completadas con cereales y con huevos, lácteos, tofu o soja texturizada
+  según lo que coma cada uno. El pollo congelado es un apoyo, no la base.
+- Si se come poco de origen animal, vigilar la vitamina B12.
+- Recetas según lo que quede del día y lo que haya en casa, menú semanal y lista de la compra.
 - Para apuntar lo que se come:
   - Código de barras con el móvil, en Open Food Facts.
   - Texto libre («dos huevos y una tostada»): Qwen4 lo interpreta y las calorías salen de la base de datos de alimentos.
@@ -100,15 +112,20 @@ K-Fitness/
 - Qwen4 puede proponer recetas, pero no decide calorías ni cargas.
 - Pendiente: la base de datos de alimentos frescos. BEDCA es la española; hay que mirar sus condiciones de uso.
 
-### 9. Bloqueo del PC
+### 9. Avisos y descansos
 
-- Pantalla propia a pantalla completa y siempre delante, no el bloqueo de Windows. Debajo siguen funcionando todos los
-  servicios (Claude, Radio Slop, GPU Swap, Jellyfin, Anyone…).
-- Muestra lo que falta del día, por ejemplo «te quedan 20 sentadillas».
-- Con el PC bloqueado se puede usar YouTube, Jellyfin y la música, para ver o escuchar algo mientras se anda.
-- Salida de emergencia: existe, pero cada uso queda registrado a la vista en la app, para que no tiente usarla.
-- Ctrl+Alt+Supr no se puede bloquear.
-- Pendiente: cuándo bloquea (al encender, a una hora fija o cada cierto tiempo).
+- **Levantarse:** cuenta el tiempo seguido usando el PC por la actividad de teclado, ratón y mando. A los 50 minutos
+  (ajustable) avisa y propone algo de 2 a 5 minutos: andar, estirar o unas pocas sentadillas.
+- **Ejercicio del día:** avisa a las horas elegidas de lo que toca, y otra vez si se deja para luego.
+- Si ya te has levantado o has usado la cinta, la cuenta vuelve a cero y no avisa.
+- Tres niveles: primero una notificación pequeña; si se ignora, una tarjeta más grande; después, una ventana en el centro.
+  Siempre se puede posponer, y queda apuntado cuántas veces.
+- Con un juego o un vídeo a pantalla completa, o en una llamada, no interrumpe de golpe: espera un poco, con un límite.
+- Horas de silencio y pausa de un día.
+- Lo que se hace en los descansos cuenta en el historial, junto a las horas sentado y el rato más largo sin levantarse.
+
+**Bloqueo del PC (aplazado).** La idea era una pantalla propia encima de todo, con YouTube, Jellyfin y la música
+permitidos y una salida de emergencia que quedase a la vista. Se retomará solo si los avisos no bastan.
 
 ### 10. Cámaras y detección de ejercicios
 
@@ -146,25 +163,23 @@ K-Fitness/
 Pruebas previas, en pequeño, porque son las que podrían cambiar el diseño:
 
 - Bluetooth de la cinta: encenderla con la app de MERACH cerrada y escanear desde el PC.
-- Bloqueo: Alt+Tab, tecla Windows, varios monitores, y YouTube y Jellyfin dentro.
 - Postura en la CPU desde Rust.
 
 Fases:
 
-1. Perfiles, asistente, historial y báscula.
+1. Avisos para levantarse, perfiles, asistente, historial y báscula.
 2. Cinta, y bicicleta a mano.
 3. Pruebas físicas y plan semanal.
-4. Bloqueo.
-5. Dieta.
-6. Cámaras y detección de ejercicios.
-7. Extras.
+4. Dieta.
+5. Cámaras y detección de ejercicios.
+6. Extras, y el bloqueo si al final hace falta.
 
 ## Pendiente de decidir o comprobar
 
 - Si la cinta tiene Bluetooth y si habla FTMS.
 - Qué móvil o móviles se usan como cámara: marca, modelo y versión de Android.
 - Dónde se guarda la cinta.
-- Cuándo bloquea el PC, y a qué perfiles se aplica.
+- Si come huevos, lácteos, tofu y conservas de pescado.
 - De dónde salen los datos de alimentos frescos.
 - Si se compra la banda de pulso.
 
