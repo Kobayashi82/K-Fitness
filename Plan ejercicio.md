@@ -100,9 +100,10 @@ K-Fitness/
 - Preferencias del usuario, que mandan en el menú:
   - Base de legumbres, verduras y fruta.
   - No suele tener carne ni pescado, ni cocinarlos. Puede comprar pollo y congelarlo, pero solo de vez en cuando.
+  - Huevos y lácteos, sí: le gustan mucho. Atún, también. Tofu, no.
   - Recetas sencillas.
-- La proteína sale sobre todo de las legumbres, completadas con cereales y con huevos, lácteos, tofu o soja texturizada
-  según lo que coma cada uno. El pollo congelado es un apoyo, no la base.
+- La proteína sale sobre todo de las legumbres, de los huevos, los lácteos y el atún, completadas con
+  cereales. El pollo congelado es un apoyo, no la base.
 - Si se come poco de origen animal, vigilar la vitamina B12.
 - Recetas según lo que quede del día y lo que haya en casa, menú semanal y lista de la compra.
 - Para apuntar lo que se come:
@@ -151,12 +152,37 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 - Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que
   configurar el inicio automático y quitar el ahorro de batería.
 
+### 12. Voz durante el ejercicio: Libra TTS
+
+- Explica el ejercicio al empezar, cuenta, avisa de lo que falta, corrige la postura si la cámara ve algo mal, anima y
+  lleva los descansos.
+- Las frases se graban por adelantado con Libra, pidiendo turno en GPU Swap, y se guardan como audio. Al entrenar solo
+  se reproducen: suenan al momento, no ocupan la gráfica y funcionan aunque haya un juego o un modelo cargado.
+- Muchas variantes de cada frase, sin repetir las recientes, para que no canse.
+- Habla poco: los números y lo importante. Una corrección tiene prioridad sobre un ánimo.
+- Baja el volumen de la música o del vídeo mientras habla.
+- Ajustes: cuánto anima (nada, normal, mucho) y si cuenta en voz alta. Lo que dice sale también escrito.
+
+### 13. Diseño
+
+Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
+
+- **Idea:** el suelo de un pabellón deportivo. Fondo verde petróleo, líneas pintadas y un color por disciplina: naranja
+  para fuerza, amarillo para cardio, verde para comida y azul claro para peso. Sin tarjetas.
+- **Hoy:** una pista de atletismo que se va pintando; dentro, el ejercicio que toca, animado.
+- **Semana:** siete calles, una por día.
+- **Comer:** las recetas como platos, con sus proporciones.
+- **Sesión:** un muñeco animado que hace el ejercicio a tu ritmo, con los músculos que trabajan resaltados. Al lado, el
+  número enorme de repeticiones o segundos. Debajo, una calle por serie con una casilla por repetición, para ver lo hecho
+  y lo que falta, y el ejercicio siguiente, también animado.
+- **Muñeco:** cada ejercicio se define con unas pocas posturas y el resto se calcula. Añadir uno nuevo no exige dibujarlo
+  entero ni descargar vídeos.
+
 ### Extras
 
 - Ver un recorrido mientras se anda: Street View (saltos de unos 10 m entre fotos) o el mapa 3D fotorrealista de
   Google, más fluido. Con la altura de la ruta, la cinta podría subir la inclinación sola. Mirar antes los límites y
   el precio de la API.
-- Que Echo cuente las repeticiones en voz alta o anime.
 
 ## Orden
 
@@ -169,9 +195,9 @@ Fases:
 
 1. Avisos para levantarse, perfiles, asistente, historial y báscula.
 2. Cinta, y bicicleta a mano.
-3. Pruebas físicas y plan semanal.
+3. Pruebas físicas, plan semanal y sesión guiada, con animaciones y voz.
 4. Dieta.
-5. Cámaras y detección de ejercicios.
+5. Cámaras y detección de ejercicios, con las correcciones por voz.
 6. Extras, y el bloqueo si al final hace falta.
 
 ## Pendiente de decidir o comprobar
@@ -179,7 +205,6 @@ Fases:
 - Si la cinta tiene Bluetooth y si habla FTMS.
 - Qué móvil o móviles se usan como cámara: marca, modelo y versión de Android.
 - Dónde se guarda la cinta.
-- Si come huevos, lácteos, tofu y conservas de pescado.
 - De dónde salen los datos de alimentos frescos.
 - Si se compra la banda de pulso.
 

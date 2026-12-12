@@ -29,6 +29,7 @@ treadmill, weight and meals will share a single history.
 - **Phones as cameras**: a small Android app that the PC turns on when needed and that uses almost nothing at rest.
 - **Reminders**: to stand up after sitting for too long and to do the day's exercise.
 - **Equipment**: the plan only uses what you own, and adding new equipment unlocks more exercises.
+- **Guided session**: an animation of each exercise, sets and time left, and a voice that guides and encourages.
 - **Scale**: weight and body composition, building on the work already done in K-Scale.
 - **Diet**: calories adjusted to how weight really changes, recipes to your taste and a shopping list.
 

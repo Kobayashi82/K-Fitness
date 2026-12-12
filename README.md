@@ -28,6 +28,7 @@ K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca m
 - **Móviles como cámaras**: una app pequeña de Android que el PC enciende cuando toca y que en reposo casi no gasta.
 - **Avisos**: para levantarte cuando llevas mucho rato sentado y para hacer el ejercicio del día.
 - **Material**: el plan usa solo lo que tienes, y al añadir material nuevo se amplían los ejercicios.
+- **Sesión guiada**: animación de cada ejercicio, series y tiempo que faltan, y una voz que indica y anima.
 - **Báscula**: peso y composición corporal, a partir del trabajo ya hecho en K-Scale.
 - **Dieta**: calorías ajustadas a la evolución real del peso, recetas según tus gustos y lista de la compra.
 
