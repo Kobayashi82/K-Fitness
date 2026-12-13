@@ -1,16 +1,16 @@
 //! La misma interfaz en el navegador, servida desde el PC.
 //!
 //! Abierta a la red de casa, sin contraseña (decisión del usuario: está detrás de CG-NAT). Desde fuera se entra por
-//! el VPS, con Authelia delante y WireGuard.
+//! el VPS, con WireGuard y Authelia delante. Authelia es la única protección (decisión del usuario): si se quita, la web
+//! queda abierta.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::Ipv4Addr;
 
 use axum::{
     Json, Router,
     body::Body,
-    extract::{Path, Request, State},
-    http::{HeaderMap, StatusCode, Uri, header},
-    middleware::{self, Next},
+    extract::{Path, State},
+    http::{StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -19,18 +19,6 @@ use tauri::AppHandle;
 
 pub const PORT: u16 = 7110;
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'";
-
-/// Evita que otra web abierta en el navegador se haga pasar por esta (DNS rebinding): se entra por IP, por el nombre
-/// del equipo en la red o con el dominio que pone Authelia, que añade el usuario.
-fn allowed(headers: &HeaderMap) -> bool {
-    let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("");
-    let host = text("host").rsplit_once(':').map_or(text("host"), |(h, _)| h);
-    !text("remote-user").is_empty() || (!host.is_empty() && (!host.contains('.') || host.parse::<IpAddr>().is_ok()))
-}
-
-async fn guard(req: Request, next: Next) -> Response {
-    if allowed(req.headers()) { next.run(req).await } else { StatusCode::FORBIDDEN.into_response() }
-}
 
 /// Las órdenes van siempre por POST y en JSON: otra página no puede enviarlas sin permiso del navegador.
 async fn api(State(app): State<AppHandle>, Path(cmd): Path<String>, Json(args): Json<Value>) -> Response {
@@ -70,31 +58,12 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
 }
 
 pub async fn serve(app: AppHandle) {
-    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).fallback(asset).layer(middleware::from_fn(guard)).with_state(app);
+    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).fallback(asset).with_state(app);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),
     };
     if let Err(e) = res {
         eprintln!("la web no está disponible: {e}");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn check(headers: &[(&'static str, &str)]) -> bool {
-        allowed(&headers.iter().map(|(k, v)| (k.parse().unwrap(), v.parse().unwrap())).collect())
-    }
-
-    #[test]
-    fn no_rebinding() {
-        assert!(check(&[("host", "localhost:7110")]));
-        assert!(check(&[("host", "192.168.1.150:7110")]));
-        assert!(check(&[("host", "padre:7110")]));
-        assert!(check(&[("host", "fitness.example"), ("remote-user", "a")]));
-        assert!(!check(&[("host", "malo.example:7110")]));
-        assert!(!check(&[]));
     }
 }
