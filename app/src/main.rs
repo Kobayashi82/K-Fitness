@@ -3,6 +3,7 @@
 
 mod pc;
 mod together;
+mod voice;
 mod wake;
 mod web;
 
@@ -45,6 +46,8 @@ const HIDDEN: &str = "--oculto";
 const MORNING: i64 = 10 * 60 + 30;
 
 struct App {
+    /// Carpeta de los datos.
+    dir: std::path::PathBuf,
     db: Mutex<Connection>,
     tracker: Mutex<Tracker>,
     scale: Mutex<Scale>,
@@ -349,6 +352,11 @@ fn set_share(app: &App, user_id: i64, s: Share) -> Cmd<()> {
 }
 
 #[tauri::command]
+async fn voice_clip(handle: AppHandle, voice: String, name: String) -> Cmd<tauri::ipc::Response> {
+    voice::clip(&handle.state::<App>(), &voice, &name).map(tauri::ipc::Response::new).map_err(err)
+}
+
+#[tauri::command]
 async fn alarm_song(handle: AppHandle) -> Cmd<tauri::ipc::Response> {
     wake::song(&handle).map(tauri::ipc::Response::new).map_err(err)
 }
@@ -407,6 +415,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),
         "get_activities" => get_activities(app, arg(v, "userId")?),
         "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),
+        "get_voice" => out(voice::load(app)),
+        "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),
         "get_exercises" => out(train::exercises()),
         "get_sessions" => out(train::sessions(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
         "save_session" => {
@@ -609,7 +619,7 @@ fn main() {
             if let Some(limit) = settings::number(&conn, "limit") {
                 config.limit = limit;
             }
-            app.manage(App { db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default() });
+            app.manage(App { dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default() });
 
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -666,7 +676,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, open_measure, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, get_autostart, set_autostart])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

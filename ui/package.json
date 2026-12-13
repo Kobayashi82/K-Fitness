@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc && vite build" },
+  "scripts": { "dev": "vite", "build": "tsc && vite build", "test": "node --test test/*.test.ts" },
   "dependencies": { "@tauri-apps/api": "^2", "react": "^19.1.0", "react-dom": "^19.1.0" },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

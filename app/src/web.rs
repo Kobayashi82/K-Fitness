@@ -12,7 +12,7 @@ use axum::{
     http::{HeaderMap, StatusCode, Uri, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use serde_json::Value;
 use tauri::AppHandle;
@@ -42,6 +42,16 @@ async fn api(State(app): State<AppHandle>, Path(cmd): Path<String>, Json(args): 
     }
 }
 
+async fn voice(State(app): State<AppHandle>, Path((voice, file)): Path<(String, String)>) -> Response {
+    use tauri::Manager;
+    let Some(name) = file.strip_suffix(".mp3").map(str::to_string) else { return StatusCode::NOT_FOUND.into_response() };
+    let res = tokio::task::spawn_blocking(move || crate::voice::clip(&app.state::<crate::App>(), &voice, &name)).await;
+    match res {
+        Ok(Ok(data)) => ([(header::CONTENT_TYPE, "audio/mpeg"), (header::CACHE_CONTROL, "no-cache")], data).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
     let path = if uri.path() == "/" { "/index.html" } else { uri.path() };
     // Los nombres de `assets` cambian con cada versión; lo demás se comprueba siempre.
@@ -60,7 +70,7 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
 }
 
 pub async fn serve(app: AppHandle) {
-    let router = Router::new().route("/api/{cmd}", post(api)).fallback(asset).layer(middleware::from_fn(guard)).with_state(app);
+    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).fallback(asset).layer(middleware::from_fn(guard)).with_state(app);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),

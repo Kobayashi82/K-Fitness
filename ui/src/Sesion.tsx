@@ -1,8 +1,10 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Ejercicio, frase, invoke, type Item, reloj, type User } from "./api";
+import { type Ejercicio, frase, invoke, type Item, reloj, type User, usar } from "./api";
 import { cantidad } from "./Entrenar";
 import Figura from "./Figura";
 import { EX } from "./figura-dibujo";
+import { type AjustesVoz, Locutor } from "./locutor";
+import { type Momento, toca } from "./voz-logica";
 
 type Marcha = { i: number; serie: number; fase: "pronto" | "haz" | "descanso"; t: number };
 type Hecho = { exercise: string; seconds: number; sets: number[] };
@@ -26,13 +28,30 @@ function pitido(alto: boolean) {
   } catch { /* sin sonido se puede seguir */ }
 }
 
-export default function Sesion({ user, items, ejercicios, atras, cerrar }: { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void }) {
+type Props = { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void };
+
+export default function Sesion(p: Props) {
+  const { data, error } = usar<AjustesVoz>("get_voice");
+  return data || error ? <Marchando {...p} voz={data ?? { voz: "", voces: [], nivel: 1, contar: false, volumen: 100 }} /> : null;
+}
+
+function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { voz: AjustesVoz }) {
   const m = useRef<Marcha>({ i: 0, serie: 0, fase: "pronto", t: 0 });
   const hechos = useRef<Hecho[]>(items.map((i) => ({ exercise: i.exercise, seconds: 0, sets: [] })));
   const total = useRef(0);
   const [pausa, setPausa] = useState(false);
   const [fin, setFin] = useState(false);
   const [, pinta] = useState(0);
+  const locutor = useRef<Locutor>(undefined);
+  const antes = useRef<Momento>(null);
+  const dicho = useRef<{ texto: string; hasta: number }>(undefined);
+  useEffect(() => {
+    const l = new Locutor(voz);
+    locutor.current = l;
+    l.prepara(["ya", "otra-serie", "ultima-serie", "mitad", "quedan-3", "ultima", "quedan-10", "serie-hecha", "descanso", "incorporarse", "descanso-acaba", "animo", "fin", ...items.map((i) => `ejercicio:${i.exercise}`)]);
+    // Al terminar, la última frase acaba de sonar.
+    return () => void setTimeout(() => l.cierra(), 5000);
+  }, []);
   atras.current = () => {
     if (fin || !hechos.current.some((h) => h.sets.length)) return cerrar(), false;
     setFin(true);
@@ -51,7 +70,7 @@ export default function Sesion({ user, items, ejercicios, atras, cerrar }: { use
     const x = m.current;
     const n = llevo();
     if (n > 0) hechos.current[x.i].sets.push(n);
-    pitido(false);
+    if (!voz.voz) pitido(false);
     const otra = x.serie + 1 < item.sets;
     if (!otra && x.i + 1 >= items.length) return setFin(true);
     const baja = !otra && e.floor && !ejercicios.get(items[x.i + 1].exercise)!.floor;
@@ -62,6 +81,19 @@ export default function Sesion({ user, items, ejercicios, atras, cerrar }: { use
     const otra = x.serie + 1 < items[x.i].sets;
     m.current = { i: otra ? x.i : x.i + 1, serie: otra ? x.serie + 1 : 0, fase: "pronto", t: 0 };
   };
+
+  const habla = (ahora: Momento) => {
+    const d = toca(antes.current, ahora, voz.nivel, voz.contar && !!voz.voz);
+    antes.current = ahora;
+    const texto = d && locutor.current?.decir(d);
+    if (texto) dicho.current = { texto, hasta: total.current + 4 };
+  };
+  useEffect(() => {
+    if (pausa) locutor.current?.calla();
+  }, [pausa]);
+  useEffect(() => {
+    if (fin && antes.current) habla({ ...antes.current, fase: "fin" });
+  }, [fin]);
 
   useEffect(() => {
     if (pausa || fin) return;
@@ -78,9 +110,16 @@ export default function Sesion({ user, items, ejercicios, atras, cerrar }: { use
         if (x.t <= 0) sigue();
       } else {
         x.t += dt;
-        if (x.fase === "pronto" && x.t >= PRONTO) (pitido(true), (m.current = { ...x, fase: "haz", t: 0 }));
+        if (x.fase === "pronto" && x.t >= PRONTO) (!voz.voz && pitido(true), (m.current = { ...x, fase: "haz", t: 0 }));
         else if (x.fase === "haz" && x.t >= dura) cierra();
       }
+      const y = m.current;
+      const it = items[y.i];
+      const ej = ejercicios.get(it.exercise)!;
+      const r = ej.unit === "reps";
+      const sale = y.fase === "descanso" && y.serie + 1 >= it.sets && ej.floor && !!items[y.i + 1] && !ejercicios.get(items[y.i + 1].exercise)!.floor;
+      habla({ fase: y.fase, ejercicio: it.exercise, serie: y.serie, series: it.sets, total: it.amount, reps: r, queda: y.fase === "descanso" ? y.t : 0, descanso: it.rest, incorporarse: sale,
+        n: y.fase !== "haz" ? 0 : r ? Math.min(it.amount, Math.floor(y.t / ritmo(ej.id) + 0.12)) : Math.ceil(it.amount - y.t) });
       pinta((n) => n + 1);
     }, 100);
     return () => clearInterval(r);
@@ -109,7 +148,7 @@ export default function Sesion({ user, items, ejercicios, atras, cerrar }: { use
       <div className="sm">
         <div className="esc">
           <Figura id={enseña.id} grande t={x.fase === "haz" && !pausa ? () => (m.current.t + (performance.now() % 100) / 1000) / ritmo(e.id) : pronto || pausa ? () => 0 : undefined} />
-          <p className="voz" role="status">{incorpora ? "Siéntate un momento y levántate despacio, apoyándote en algo." : descanso ? "Respira. Bebe un poco de agua si quieres." : e.tips[pronto ? 0 : Math.min(2, Math.floor((x.t / dura) * 3))]}</p>
+          <p className="voz" role="status">{dicho.current && dicho.current.hasta > total.current ? dicho.current.texto : incorpora ? "Siéntate un momento y levántate despacio, apoyándote en algo." : descanso ? "Respira. Bebe un poco de agua si quieres." : e.tips[pronto ? 0 : Math.min(2, Math.floor((x.t / dura) * 3))]}</p>
         </div>
         <div className={`cont ${descanso ? "desc" : ""}`}>
           <p>{descanso ? "Descanso" : pronto ? "Prepárate" : `Serie ${x.serie + 1} de ${item.sets}`}</p>
