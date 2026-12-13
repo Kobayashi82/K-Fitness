@@ -243,15 +243,18 @@ comparar.
 
 ### Ideas de Weight Tracker (el programa del hermano del usuario)
 
-`github.com/yogeshdasa-droid/weight-tracker`: Electron, sin licencia publicada; pedirle permiso antes de copiar código.
+`github.com/yogeshdasa-droid/weight-tracker`: Electron. Su autor da permiso para usar su código y lo que haga falta (lo dice
+el usuario, 2026-12-13).
 
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX.
-- **Caminar juntos:** ver a la familia en la misma ruta y animarse. Comparte solo nombre, ruta, km, pasos y logros. Si
-  K-Fitness hablase su mismo formato, los dos hermanos podrían caminar juntos con programas distintos.
+- **Caminar juntos (decidido):** cada hermano con su programa, en la misma ruta, y compartiendo lo que cada uno quiera del
+  día: ejercicio, rutina, comida y recetas. Nunca peso, tensión ni nada médico. Propuesta para acordarlo con su Claude en
+  `docs/CAMINAR-JUNTOS.md`.
 - **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.
 - **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
 - **Resumen de los lunes** e **informe en PDF**, útil para el médico.
-- **Medidas** (cintura) y **logros**.
+- **Logros** (interesa): propios y en común con el hermano.
+- **Medidas** (cintura).
 
 ### Extras
 
