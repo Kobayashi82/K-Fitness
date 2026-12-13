@@ -11,8 +11,9 @@ scale and food in a single Windows program.
 
 </div>
 
-> **In development.** Stand-up reminders, the guide for taking blood pressure and weight, the weekly menu with its
-> shopping list, the alarm clock and the web version already work. Everything else on this list is still to be done.
+> **In development.** Stand-up reminders, the guide for taking blood pressure and weight, the weekly plan,
+> animated exercises and sessions, routes to walk together, the menu with its shopping list, the alarm clock and the web
+> version already work. Everything else on this list is still to be done.
 
 K-Fitness will keep each day's exercise plan, tell you when it is time to move and check that it gets done. Exercises,
 treadmill, weight and meals will share a single history.
@@ -48,6 +49,11 @@ Tauri 2 (Rust and React) with a built-in web server, so the same interface works
 - [ ] Diet
 - [ ] Cameras and exercise detection
 - [ ] Extras: Street View or 3D routes
+
+## Credits
+
+Routes from [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), with its author's permission. Paths ©
+[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Food values: USDA FoodData Central.
 
 ## Building
 

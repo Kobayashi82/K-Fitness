@@ -1,0 +1,47 @@
+import { type FormEvent, useState } from "react";
+import { type Amigo, type Compartido, frase, invoke, type User, usar } from "./api";
+
+type Datos = { share: Compartido; friends: Amigo[]; error: string; connected: boolean };
+const COSAS = [
+  ["exercise", "Ejercicio de hoy", "Lo que camines y los ejercicios que hagas"],
+  ["routines", "Mis sesiones", "Las que has creado, con series y repeticiones"],
+  ["food", "Comida de hoy", "Los platos que marques en el menú"],
+  ["stats", "Resumen por semanas", "Kilómetros y minutos de las últimas 12"],
+  ["achievements", "Logros", "Los que vayas consiguiendo"],
+] as const;
+
+export default function Compartir({ user }: { user: User }) {
+  const { data: d, pedir } = usar<Datos>("get_share", { userId: user.id }, 5000);
+  return d ? <Cambiar key={JSON.stringify(d.share)} d={d} user={user} pedir={pedir} /> : null;
+}
+
+function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }) {
+  const [v, set] = useState({ code: d.share.code, name: d.share.name || user.name });
+  const [error, setError] = useState("");
+  const guarda = (n: Partial<Compartido>) => invoke("set_share", { userId: user.id, share: { ...d.share, ...v, ...n } }).then(() => (setError(""), pedir()), (e) => setError(frase(String(e))));
+  const on = d.share.enabled;
+  return (
+    <>
+      <h2 className="sep">Caminar juntos</h2>
+      <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Todos los de la familia ponen el mismo código. Es como una contraseña: pásalo solo en privado.</p>
+      <div className="ajustes">
+        <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>
+          <div className="campos">
+            <label>Código de familia<input className="ancho" required autoComplete="off" spellCheck={false} value={v.code} onChange={(e) => set({ ...v, code: e.target.value.trim() })} /></label>
+            <label>Cómo te verán<input required maxLength={40} value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} /></label>
+          </div>
+          <span className="fila"><button className="go">{on ? "Guardar" : "Conectar"}</button>{on && <button type="button" className="go b" onClick={() => guarda({ enabled: false })}>Desconectar</button>}</span>
+        </form>
+        {on && <p className={d.error ? "error baja" : "soft baja"} role="status">{d.error ? frase(d.error) : d.connected ? `Conectado.${d.friends.length ? ` Con ${d.friends.map((f) => f.name).join(", ")}.` : " Todavía no hay nadie más."}` : "Conectando…"}</p>}
+        {on && (
+          <div className="alto"><div><h2>Siempre se ve</h2><p className="soft">Tu nombre, la ruta y sus kilómetros, los pasos aproximados y cuántos logros tienes</p></div></div>
+        )}
+        {on && COSAS.map(([k, t, p]) => (
+          <div key={k} className="alto"><div><h2>{t}</h2><p className="soft">{p}</p></div>
+            <button className="go b" role="switch" aria-checked={d.share[k]} aria-label={t} onClick={() => guarda({ [k]: !d.share[k] })}>{d.share[k] ? "Se comparte" : "No se comparte"}</button></div>
+        ))}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
+  );
+}

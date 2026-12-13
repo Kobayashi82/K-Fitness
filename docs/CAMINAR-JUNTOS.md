@@ -41,6 +41,8 @@ Ejemplo, con datos inventados:
 
 ## Paso 2. Compartir el día
 
+K-Fitness ya envía y enseña todo esto menos `recipes`, `health` y `live`. Si cambiamos algo, lo adapto.
+
 Un campo nuevo y opcional en la tarjeta, `share`. El servidor guarda la tarjeta entera, así que no cambia.
 `cleanCard` descarta los campos que no conoce, así que una versión antigua sigue funcionando igual.
 
@@ -52,7 +54,9 @@ Un campo nuevo y opcional en la tarjeta, `share`. El servidor guarda la tarjeta 
     { "kind": "walk", "minutes": 25, "km": 2.1 },
     { "kind": "squat", "name": "Sentadillas", "sets": [12, 12, 10] }
   ],
-  "routine": { "name": "Semana 3", "days": [[{ "kind": "squat", "name": "Sentadillas", "sets": 3, "reps": 12 }], [], [], [], [], [], []] },
+  "routines": [
+    { "name": "Piernas cortita", "items": [{ "kind": "squat", "name": "Sentadillas", "sets": 3, "reps": 12 }, { "kind": "plank", "name": "Plancha", "sets": 3, "seconds": 20 }] }
+  ],
   "food": [
     { "meal": "lunch", "name": "Garbanzos con espinacas", "kcal": 557, "protein": 30, "tags": ["vegetarian", "egg"] }
   ],
@@ -73,7 +77,8 @@ Reglas propuestas:
 - **Peso y tensión** van aparte y cifrados (ver «Salud»). Las fotos no se comparten.
 - `kind` usa nombres comunes en inglés (`walk`, `run`, `bike`, `squat`, `pushup`, `plank`, `lunge`, `bridge`); lo que no
   esté en la lista se enseña con su `name`.
-- `days` va de lunes a domingo. Una lista vacía es descanso.
+- Cada ejercicio de una rutina lleva `reps` o `seconds`.
+- `exercise` y `food` son de `date`: si no es hoy, no se enseñan. Lo demás vale siempre.
 - `tags` de comida: `vegetarian`, `vegan`, `egg`, `dairy`, `fish`, `meat`. Uno de los programas es solo vegetariano:
   que pueda ocultar lo que no encaje.
 - **Lo que llega es texto ajeno:** límites de tamaño y de número de elementos, comprobar los números y escaparlo siempre

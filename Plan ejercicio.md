@@ -1,6 +1,6 @@
 # K-Fitness. Plan del programa
 
-Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: primera versión con avisos para levantarse, tensión, peso y web.
+Creado: 2026-12-12 · Reescrito: 2026-12-13 · Estado: en uso. Cada apartado dice lo que está hecho y lo que falta.
 
 ## Objetivo
 
@@ -54,6 +54,10 @@ K-Fitness/
   poco a poco.
 - Caminar: meta de 1 hora al día, repartida en ratos (por ejemplo, 3 de 20 minutos, que también cortan las horas sentado).
   Se llega poco a poco, empezando por 20-30 minutos.
+- **Hecho** (`core/src/plan.rs`): 3 días de fuerza sin material, caminar 6 días y uno de descanso. Sube de nivel solo si
+  la semana anterior se cumplió al 60 %, y cada cuarta es más suave. Los ejercicios de suelo, juntos y al final.
+- **Hecho:** catálogo de 16 ejercicios animados, para hacerlos sueltos, y sesiones a medida con series y descansos.
+- Falta: el asistente, las pruebas físicas y la voz.
 - Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
 - Día de enfermo o de lesión: el plan se adapta y los avisos de ejercicio se paran.
 - Catálogo de ejercicios a partir de free-exercise-db (más de 800, con imágenes, licencia Unlicense). Hay que traducir
@@ -215,12 +219,6 @@ comparar.
 - El aviso de la mañana sale en el PC a partir de las 10:30. Más adelante, con el despertador.
 - El tensiómetro no tiene Bluetooth: se apuntan los números a mano.
 - Guía ilustrada paso a paso, con el muñeco: postura, manguito, esperas con cuenta atrás y báscula.
-- **Mareo al levantarse:** pasa a menudo, sobre todo después de agacharse. Pendiente de consultar con el médico. Mientras:
-  - Prueba del mareo en el programa: tensión sentado, y al minuto y a los 3 minutos de pie. Se señala una bajada de 20 en
-    la alta o 10 en la baja.
-  - Los avisos dicen que se levante despacio.
-  - En los ejercicios, evitar los cambios rápidos del suelo a de pie y los que bajan la cabeza, agrupar los de suelo,
-    hacer pausas al incorporarse y tener un apoyo cerca. Si hay mareo, parar.
 
 ### 15. Despertador con el PC (hecho)
 
@@ -247,10 +245,8 @@ comparar.
 el usuario, 2026-12-13).
 
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX.
-- **Caminar juntos (decidido):** cada hermano con su programa, en la misma ruta, y compartiendo lo que cada uno quiera del
-  día, con un interruptor para cada cosa, todos apagados al principio: ejercicio, rutina, comida, recetas, estadísticas,
-  logros, peso y tensión (estos dos, cifrados). Propuesta para acordarlo con su Claude en
-  `docs/CAMINAR-JUNTOS.md`.
+- **Caminar juntos** (hecho en K-Fitness, falta probarlo con Weight Tracker): misma ruta, ánimos y un interruptor para cada
+  cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Faltan el peso y la tensión, cifrados.
 - **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.
 - **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
 - **Resumen de los lunes** e **informe en PDF**, útil para el médico.

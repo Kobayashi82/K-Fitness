@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import { enVentana, type Hoy, invoke, type User, usar } from "./api";
 
@@ -43,6 +44,7 @@ export default function Ajustes({ user, users, elegir, alGuardar }: Props) {
           </div>
         )}
       </div>
+      <Compartir key={`c${user.id}`} user={user} />
       <Despertador />
       <h2 className="sep">Tu perfil</h2>
       <Perfil key={user.id} user={user} alGuardar={alGuardar} />

@@ -29,8 +29,19 @@ export const EX={
  reposo:{n:'Reposo',v:[400,405],o:[25,0],s:5,on:[],prop:'mesa',m:[[-112,205],[34,-2],[-8,150]],f:lerp(P([-66,114],94,88,[30,11],[18,11],0,0,[-2,150]),P([-66,114],94,86,[30,11],[18,11],0,0,[-2,152]))},
  tension:{n:'Tensión',v:[400,405],o:[25,0],s:5,on:[],prop:'mesa',cuff:1,m:[[-112,205],[34,-2],[22,192]],f:lerp(P([-66,114],94,90,[30,11],[18,11],0,0,[34,182],[-2,150]),P([-66,114],94,88,[30,11],[18,11],0,0,[34,182],[-2,152]))},
  manguito:{n:'Manguito',v:[260,200],o:[15,118],s:5,on:[],prop:'mesa',cuff:1,m:[[-88,226],[-30,208],[20,192]],f:lerp(P([-66,114],94,90,[30,11],[18,11],0,0,[34,182],[-2,150]),P([-66,114],94,88,[30,11],[18,11],0,0,[34,182],[-2,152]))},
- depie:{n:'De pie',v:[400,405],o:[25,0],s:4.5,on:[],prop:'mesa',cuff:1,m:[],f:lerp(P([6,208],91,90,[14,11],[2,11],0,0,[60,262],[10,214]),P([6,208],90,88,[14,11],[2,11],0,0,[60,264],[10,214]))},
  peso:{n:'Peso',v:[330,425],s:5,on:[],prop:'bascula',pies:1,m:[[36,400],[32,226],[58,34]],f:lerp(P([0,222],91,90,[8,27],[-4,27],0,0,[12,228]),P([0,222],90,89,[8,27],[-4,27],0,0,[12,230]))},
+ // Ejercicios que no están en la maqueta.
+ sentarse:{n:'Levantarse de la silla',v:[330,405],s:4,on:['quad','glut'],prop:'silla',f:lerp(P([12,208],90,90,[26,11],[16,11],0,0,[60,262]),P([-66,114],78,84,[26,11],[16,11],0,0,[68,222]))},
+ pared:{n:'Pared',v:[330,405],s:5,on:['quad'],prop:'pared',f:lerp(P([-66,112],90,88,[34,11],[24,11],0,0,[-30,128]),P([-66,112],90,86,[34,11],[24,11],0,0,[-30,130]))},
+ talones:{n:'Talones',v:[330,430],s:2.6,on:['gem'],f:lerp(P([0,208],90,90,[6,11],[-6,11],0,0,[46,226]),P([0,229],90,90,[2,32],[-10,32],-40,-40,[46,247]))},
+ marcha:{n:'Rodillas arriba',v:[330,410],s:1.3,on:['quad','abd'],cd:1,f:t=>{const k=x=>Math.max(0,Math.sin(x*2*Math.PI)),a=k(t),b=k(t+.5);return P([0,208],90,90,[6+a*40,11+a*112],[-4+b*46,11+b*112],-a*25,-b*25,[40+b*34,226+b*60],[40+a*34,226+a*60])}},
+ flexion_mesa:{n:'Encimera',v:[430,385],o:[-15,0],s:3.2,on:['tri','pec'],prop:'encimera',f:lerp(P([0,197],53,62,[-120,37],[-124,37],-48,-48,[100,178]),P([29,171],42,54,[-120,37],[-124,37],-48,-48,[100,178]))},
+ flexion_rodillas:{n:'Con rodillas',v:[430,240],o:[-25,0],s:3.2,on:['tri','pec'],f:lerp(P([-11,69],33,42,[-185,58],[-189,56],165,165,[98,9]),P([4,30],9,26,[-185,58],[-189,56],165,165,[98,9]))},
+ escalador:{n:'Escalador',v:[480,235],s:1.2,on:['abd','quad'],cd:1,f:t=>{const a=Math.max(0,Math.sin(t*2*Math.PI)),b=Math.max(0,-Math.sin(t*2*Math.PI)),p=k=>[-193+k*150,37+Math.sin(k*Math.PI)*16+k*8];return P([-2,95],20,32,p(a),p(b),-48,-48,[117,9])}},
+ abdominal:{n:'Abdominales',v:[400,215],o:[5,0],s:3,on:['abd'],f:lerp(P([30,25],180,176,[118,11],[112,11],0,0,[24,44]),P([30,25],155,138,[118,11],[112,11],0,0,[52,96]))},
+ piernas:{n:'Elevación de piernas',v:[480,260],o:[20,0],s:4,on:['abd','quad'],f:t=>{const a=(5+rep(t)*62)*Math.PI/180,q=d=>[199*Math.cos(a-d),25+199*Math.sin(a-d)],g=a*180/Math.PI+80;return P([0,25],180,176,q(0),q(.02),g,g,[-4,12])}},
+ cuadrupedia:{n:'Cuatro patas',v:[480,235],o:[5,0],s:4,on:['glut','abd'],f:lerp(P([-20,114],7,14,[-118,15],[-118,15],188,188,[104,9],[108,9]),P([-20,114],7,14,[-118,15],[-214,128],188,200,[226,160],[108,9]))},
+ superman:{n:'Superman',v:[500,170],o:[20,0],s:3.4,on:['glut','fem'],f:lerp(P([0,26],2,2,[-198,20],[-198,16],184,184,[252,20],[254,16]),P([0,26],15,16,[-190,62],[-192,54],172,172,[240,96],[244,88]))},
  silla:{n:'Levántate',v:[330,405],s:4.5,on:[],ba:'',su:'',prop:'silla',f:lerp(P([-66,114],94,90,[26,11],[16,11],0,0,[22,132]),P([12,208],90,90,[26,11],[16,11],0,0,[36,212]))}
 };
 // contornos: [posición a lo largo, hacia delante, hacia atrás]
@@ -64,6 +75,8 @@ export function draw(cv,id,t,esq=false,marcas=false){
   ln(10,C.deep,[132,236],[116,250],[142,256]);ln(13,C.deep,[140,272],[152,254]);suave([[-74,186],[-76,172],[-40,168],[0,176],[2,184],[-34,184]],C.deep);aro(eje,17,7,C.deep);
   ln(8,C.far,eje,[p.ff[0],p.ff[1]-4]);ln(7,C.far,[p.ff[0]-3,p.ff[1]-13],[p.ff[0]+25,p.ff[1]-16])}
  if(E.prop=='silla'||E.prop=='mesa'){ln(13,C.deep,[-122,238],[-112,92],[-18,88]);ln(10,C.deep,[-66,86],[-66,10]);ln(9,C.deep,[-108,-4],[-66,10],[-24,-4]);bola([-108,-8],7,C.deep);bola([-24,-8],7,C.deep)}
+ if(E.prop=='pared')ln(16,C.deep,[-106,-4],[-106,380]);
+ if(E.prop=='encimera'){ln(15,C.deep,[96,160],[230,160]);ln(12,C.deep,[112,156],[112,0]);ln(12,C.deep,[216,156],[216,0])}
  if(E.prop=='bascula')ln(16,C.deep,[-42,6],[56,6]);
  const zap=(o,ang,c,sue)=>{if(E.pies){suave(local(o,ang,[[-13,-11],[-14,0],[-8,9],[4,10],[13,1],[28,-4],[34,-9],[32,-11]]),sue);return}suave(local(o,ang,[[-15,-11],[-17,0],[-9,11],[4,11],[14,3],[30,-2],[38,-8],[35,-12]]),c);const q=local(o,ang,[[-13,-10],[34,-10]]);ln(4,sue,...q)};
  const pierna=(J,ang,c,mc,z,sue)=>{zap(J.e,ang,z,sue);forma(J.m,J.e,F.pierna,c);forma(p.h,J.m,F.muslo,c);bola(J.m,13,c);if(g.shadowBlur)return;for(const q of['quad','fem'])if(on(q))forma(p.h,J.m,M[q],mc);if(on('gem'))forma(J.m,J.e,M.gem,mc)};
@@ -86,3 +99,4 @@ export function draw(cv,id,t,esq=false,marcas=false){
  if(marcas&&E.m){g.setTransform(1,0,0,1,0,0);g.font=`700 ${18*D}px Bahnschrift,system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';
   E.m.forEach(([x,y],i)=>{const X=W/2+(x-o[0])*s,Y=H-pie-(y-o[1])*s;g.fillStyle=C.c;g.beginPath();g.arc(X,Y,15*D,0,7);g.fill();g.fillStyle=C.deep;g.fillText(i+1,X,Y+D)})}
 }
+EX.andar={...EX.cinta,prop:undefined,v:[250,405]};

@@ -1,13 +1,14 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Bascula, fechaHora, invoke, num, type Peso, reloj, type Tension, type User, usar } from "./api";
+import { type Bascula, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar } from "./api";
+import { useAtras } from "./atras";
 import Figura from "./Figura";
 
 type Paso = {
   fig: string; titulo: string; puntos: string[]; nota?: string;
   /** Segundos de espera. */
   espera?: number;
-  /** Apuntar una toma: sentado (`null`) o tras unos minutos de pie. */
-  toma?: { standing: number | null };
+  /** Apuntar una toma. */
+  toma?: boolean;
   peso?: boolean; fin?: boolean;
 };
 
@@ -23,15 +24,9 @@ const TENSION: Paso[] = [
     puntos: ["En el brazo desnudo, a la altura del corazón.", "Con el borde unos 2 cm por encima del codo. Ajustado, pero que entre un dedo.", "El antebrazo apoyado en la mesa, con la palma hacia arriba."],
     nota: "Si tu tensiómetro es de muñeca, sigue su manual y ponla a la altura del corazón.",
   },
-  { fig: "tension", titulo: "Primera toma", puntos: QUIETO, toma: { standing: null } },
+  { fig: "tension", titulo: "Primera toma", puntos: QUIETO, toma: true },
   { fig: "reposo", titulo: "Espera un minuto", puntos: ["Sigue con la espalda apoyada.", "No te levantes.", "Afloja la mano."], espera: 60 },
-  { fig: "tension", titulo: "Segunda toma", puntos: QUIETO, toma: { standing: null } },
-];
-const DE_PIE: Paso[] = [
-  { fig: "depie", titulo: "Ponte de pie", puntos: ["No te quites el manguito.", "Quédate junto a la mesa, por si tienes que apoyarte.", "Si te mareas, siéntate enseguida y deja la prueba."], espera: 60 },
-  { fig: "depie", titulo: "Un minuto de pie", puntos: ["Apoya el brazo a la altura del corazón.", "Si te mareas, siéntate y deja la prueba."], toma: { standing: 1 } },
-  { fig: "depie", titulo: "Sigue de pie", puntos: ["Junto a la mesa, sin caminar.", "Si te mareas, siéntate y deja la prueba."], espera: 90 },
-  { fig: "depie", titulo: "Tres minutos de pie", puntos: ["Apoya el brazo a la altura del corazón.", "Después ya puedes sentarte."], toma: { standing: 3 } },
+  { fig: "tension", titulo: "Segunda toma", puntos: QUIETO, toma: true },
 ];
 const PESO: Paso = {
   fig: "peso", titulo: "Sube a la báscula", peso: true,
@@ -44,6 +39,7 @@ export default function Medirme({ user }: { user: User }) {
   const { data: pesos, pedir: pedirPesos } = usar<Peso[]>("get_weights", { userId: user.id });
   const [guia, setGuia] = useState<Paso[]>();
   const [i, setI] = useState(0);
+  useAtras(!!guia, () => setGuia(undefined));
   if (!t || !pesos) return null;
   const empezar = (g: Paso[]) => (setGuia([...g, FIN]), setI(0));
 
@@ -60,7 +56,7 @@ export default function Medirme({ user }: { user: User }) {
           {p.puntos.length > 0 && <ol>{p.puntos.map((x) => <li key={x}>{x}</li>)}</ol>}
           {p.nota && <p className="soft nota">{p.nota}</p>}
           {p.espera && <Espera key={i} segundos={p.espera} fin={seguir} />}
-          {p.toma && <Toma key={i} user={user} standing={p.toma.standing} fin={() => pedir().then(seguir)} />}
+          {p.toma && <Toma key={i} user={user} fin={() => pedir().then(seguir)} />}
           {p.peso && <Pesar user={user} ultimo={pesos.at(-1)?.id} fin={() => pedirPesos().then(seguir)} />}
           {p.fin && conTension && t.current && <><p className="num crono">{t.current[0]}/{t.current[1]}</p><p>Es la media de ahora. Lo que cuenta es la de varios días.</p></>}
           {p.fin && !conTension && pesos.length > 0 && <p className="num crono">{num(pesos.at(-1)!.weight)} kg</p>}
@@ -80,9 +76,7 @@ export default function Medirme({ user }: { user: User }) {
       <div className="fila">
         <button className="go" onClick={() => empezar(manana ? [ANTES, ...TENSION, PESO] : TENSION)}>{manana ? "Tensión y peso" : "Tomarme la tensión"}</button>
         <button className="go b" onClick={() => empezar([PESO])}>Solo el peso</button>
-        <button className="go b" onClick={() => empezar([...TENSION, ...DE_PIE])}>Prueba del mareo</button>
       </div>
-      <p className="soft nota">La prueba del mareo compara la tensión sentado y de pie. Mejor con alguien en casa.</p>
       <Mensajes t={t} />
       <div className="listas">
         <div>
@@ -90,7 +84,7 @@ export default function Medirme({ user }: { user: User }) {
           {t.readings.length === 0 && <p className="soft">Aún no hay ninguna toma.</p>}
           {t.readings.slice(-12).reverse().map((r, k) => (
             <p key={k} className="linea">
-              <span>{fechaHora(r.ts)}{r.standing ? `, ${r.standing} min de pie` : ""}</span><b>{r.systolic}/{r.diastolic}</b>
+              <span>{fechaHora(r.ts)}</span><b>{r.systolic}/{r.diastolic}</b>
               <span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span>
             </p>
           ))}
@@ -123,12 +117,12 @@ function Espera({ segundos, fin }: { segundos: number; fin: () => void }) {
   );
 }
 
-function Toma({ user, standing, fin }: { user: User; standing: number | null; fin: () => void }) {
+function Toma({ user, fin }: { user: User; fin: () => void }) {
   const [v, set] = useState({ alta: "", baja: "", pulso: "" });
   const [error, setError] = useState("");
   const guardar = (e: FormEvent) => {
     e.preventDefault();
-    invoke("add_pressure", { userId: user.id, systolic: +v.alta, diastolic: +v.baja, pulse: v.pulso ? +v.pulso : null, standing })
+    invoke("add_pressure", { userId: user.id, systolic: +v.alta, diastolic: +v.baja, pulse: v.pulso ? +v.pulso : null })
       .then(fin, (x) => setError(String(x)));
   };
   return (
@@ -183,14 +177,7 @@ function Mensajes({ t }: { t: Tension }) {
           Con dolor en el pecho, falta de aire o problemas para hablar o ver, llama al 112.</p>
       )}
       {t.level === "high" && !t.rest && <p className="ojo">La media llega a 135/85, que en casa ya se considera alta. Enséñale estas tomas a tu médico.</p>}
-      {t.drop && (
-        <p className="ojo">{t.dropHigh
-          ? `Al ponerte de pie te baja ${bajada(t.drop)}, más de lo normal. Pide cita y enséñale estos datos a tu médico.`
-          : "Al ponerte de pie no te baja demasiado. Aun así, una bajada de pocos segundos no se ve en esta prueba: si te sigues mareando, consúltalo."}</p>
-      )}
     </>
   );
 }
 
-const frase = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}.`;
-const bajada = ([a, b]: [number, number]) => `${Math.max(0, a)} la alta y ${Math.max(0, b)} la baja`;

@@ -38,6 +38,8 @@ pub struct Activity {
     pub planned: bool,
     /// `manual`, `treadmill` o `camera`.
     pub source: String,
+    /// Ruta en la que cuentan los kilómetros.
+    pub route: Option<String>,
 }
 
 pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
@@ -49,9 +51,9 @@ pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
     }
     let sets = a.sets.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
     db.execute(
-        "INSERT INTO activities (user_id, kind, ts, seconds, meters, incline, resistance, sets, planned, source)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![user_id, a.kind, a.ts, a.seconds, a.meters, a.incline, a.resistance, sets, a.planned, a.source],
+        "INSERT INTO activities (user_id, kind, ts, seconds, meters, incline, resistance, sets, planned, source, route)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![user_id, a.kind, a.ts, a.seconds, a.meters, a.incline, a.resistance, sets, a.planned, a.source, a.route],
     )?;
     Ok(db.last_insert_rowid())
 }
@@ -59,7 +61,7 @@ pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
 /// Actividades de una persona que empiezan en `[from, to)`.
 pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<Activity>> {
     let mut st = db.prepare(
-        "SELECT kind, ts, seconds, meters, incline, resistance, sets, planned, source
+        "SELECT kind, ts, seconds, meters, incline, resistance, sets, planned, source, route
          FROM activities WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts",
     )?;
     let rows = st.query_map(params![user_id, from, to], |r| {
@@ -74,6 +76,7 @@ pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<
             sets: sets.split(',').filter_map(|s| s.parse().ok()).collect(),
             planned: r.get(7)?,
             source: r.get(8)?,
+            route: r.get(9)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -85,7 +88,7 @@ mod tests {
     use crate::{body::Sex, db};
 
     fn bike(ts: i64) -> Activity {
-        Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into() }
+        Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into(), route: None }
     }
 
     #[test]

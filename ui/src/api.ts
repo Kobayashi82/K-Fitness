@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 export type Hoy = { seated: number; limit: number; total: number; longest: number; stands: number; paused: boolean };
 export type User = { id: number; name: string; sex: string; birthDate: string; heightCm: number; color: string };
 export type Peso = { id: number; timestamp: number; weight: number };
-export type Toma = { ts: number; systolic: number; diastolic: number; pulse: number | null; standing: number | null };
+export type Toma = { ts: number; systolic: number; diastolic: number; pulse: number | null };
 type Par = [number, number];
 export type Tension = {
   due: number;
@@ -13,8 +13,6 @@ export type Tension = {
   level: "normal" | "borderline" | "high" | null;
   current: Par | null;
   rest: boolean;
-  drop: Par | null;
-  dropHigh: boolean;
 };
 export type Comida = {
   day: string; id: string; name: string; meal: string; minutes: number; steps: string[];
@@ -23,6 +21,18 @@ export type Comida = {
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
 export type Alarma = { enabled: boolean; minute: number; days: boolean[]; skip: string | null; volume: number; music: string; tomorrow: string };
+export type Ejercicio = { id: string; name: string; area: string; unit: "reps" | "seconds"; sets: number; amount: number; level: number; floor: boolean; gear: string | null; tips: string[] };
+export type Item = { exercise: string; sets: number; amount: number; rest: number };
+export type SesionHecha = { id: number | null; name: string; items: Item[] };
+export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; done: boolean };
+export type Plan = { number: number; easy: boolean; today: string; days: { date: string; title: string; tasks: Tarea[] }[] };
+export type Ruta = { id: string; name: string; stops: [string, number][]; legs: [number, number][][] };
+type Cosa = { name: string; detail: string };
+export type Amigo = {
+  id: string; name: string; updated: string; route: string; routeName: string; km: number; routes: Record<string, number>; todaySteps: number;
+  exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[];
+};
+export type Compartido = { enabled: boolean; code: string; name: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
 export type Bascula =
   | { type: "searching" | "disconnected" | "connected" }
   | { type: "live" | "measured" | "stored"; weight: number }
@@ -62,6 +72,12 @@ export function usar<T>(cmd: string, args?: Record<string, unknown>, ms?: number
   return { data, error, pedir };
 }
 
+/** Primera letra en mayúscula y punto final. */
+export const frase = (s: string) => `${s[0]?.toUpperCase() ?? ""}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
+export const hace = (iso: string) => {
+  const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
+  return Number.isNaN(m) ? "" : m < 2 ? "Ahora mismo." : m < 60 ? `Hace ${m} minutos.` : m < 1440 ? `Hace ${Math.floor(m / 60)} h.` : `Hace ${Math.floor(m / 1440)} días.`;
+};
 export const num = (n: number, d = 1) => n.toFixed(d).replace(".", ",");
 export const rato = (s: number) => {
   const m = Math.floor(s / 60);

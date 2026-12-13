@@ -1,0 +1,356 @@
+//! Caminar juntos: la tarjeta que se envía a la familia y lo que llega de los demás (docs/CAMINAR-JUNTOS.md).
+//!
+//! Habla el formato de Weight Tracker. Lo que no está activado no se mete en la tarjeta. Lo que llega es texto ajeno:
+//! aquí se recorta y se comprueba antes de enseñarlo.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Result, anyhow};
+use chrono::{DateTime, Days, Local, SecondsFormat, Utc};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::{activity::Activity, menu, settings, train, walk};
+
+pub const APP: &str = "weight-tracker-coop";
+pub const SERVER: &str = "fitness.share.kobayashi82.net";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Share {
+    pub enabled: bool,
+    /// Código de familia: es una contraseña. `código` o `código@servidor`.
+    pub code: String,
+    /// Cómo me ven los demás.
+    pub name: String,
+    pub exercise: bool,
+    pub routines: bool,
+    pub food: bool,
+    pub stats: bool,
+    pub achievements: bool,
+}
+
+/// Lo que no decide la persona: quién soy en la familia y los ánimos.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    pub member: String,
+    sent: Vec<Cheer>,
+    /// Último ánimo ya contado de cada uno.
+    seen: BTreeMap<String, String>,
+    pub cheers: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Cheer {
+    to: String,
+    at: String,
+}
+
+fn get<T: Default + serde::de::DeserializeOwned>(db: &Connection, key: String) -> T {
+    settings::text(db, &key).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+pub fn load(db: &Connection, user: i64) -> Share {
+    get(db, format!("share:{user}"))
+}
+
+pub fn save(db: &Connection, user: i64, s: &Share) -> Result<()> {
+    if s.enabled {
+        address(&s.code)?;
+        if s.name.trim().is_empty() || s.name.chars().count() > 40 {
+            return Err(anyhow!("pon el nombre con el que te verán"));
+        }
+    }
+    settings::set_text(db, &format!("share:{user}"), &serde_json::to_string(s)?)
+}
+
+pub fn state(db: &Connection, user: i64) -> State {
+    get(db, format!("share-state:{user}"))
+}
+
+pub fn save_state(db: &Connection, user: i64, s: &State) -> Result<()> {
+    settings::set_text(db, &format!("share-state:{user}"), &serde_json::to_string(s)?)
+}
+
+/// Dirección de la familia a partir de su código.
+pub fn address(code: &str) -> Result<String> {
+    let (code, host) = code.trim().split_once('@').unwrap_or((code.trim(), SERVER));
+    let local = host.starts_with("localhost:");
+    let good = |s: &str, extra: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c));
+    if !(12..=64).contains(&code.len()) || !good(code, "-") || !good(host, if local { ".-:" } else { ".-" }) {
+        return Err(anyhow!("ese código de familia no es válido"));
+    }
+    Ok(format!("{}://{host}/v1/{code}", if local { "http" } else { "https" }))
+}
+
+fn iso(t: DateTime<Utc>) -> String {
+    t.to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+pub fn cheer(state: &mut State, to: &str) {
+    state.sent.push(Cheer { to: to.into(), at: iso(Utc::now()) });
+    let extra = state.sent.len().saturating_sub(20);
+    state.sent.drain(..extra);
+}
+
+/// Pasos aproximados de un paseo, por la altura: no hay podómetro.
+fn steps(km: f64, height_cm: f64) -> i64 {
+    (km * 100_000.0 / (height_cm * 0.414)).round() as i64
+}
+
+fn common(kind: &str) -> &str {
+    match kind {
+        "sentadilla" | "sentarse" | "pared" => "squat",
+        "flexion" | "flexion_rodillas" | "flexion_mesa" => "pushup",
+        "plancha" => "plank",
+        "zancada" => "lunge",
+        "puente" => "bridge",
+        k => k,
+    }
+}
+
+fn name_of(kind: &str) -> String {
+    match kind {
+        "walk" => "Caminar".into(),
+        "run" => "Correr".into(),
+        "bike" => "Bicicleta".into(),
+        k => train::exercise(k).map_or_else(|| k.to_string(), |e| e.name.clone()),
+    }
+}
+
+pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &State) -> Result<Value> {
+    let all = walk::all(db, user)?;
+    let today = Local::now().date_naive();
+    let monday = menu::monday(today);
+    let walks = |from| all.iter().filter(move |a| walk::is_walk(a) && walk::day(a.ts) >= from).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum::<f64>();
+    let round = |v: f64| (v * 100.0).round() / 100.0;
+    let km = walk::progress(&all);
+    let r = walk::current(db, user);
+    let got = walk::achievements(&all);
+    let mut c = json!({
+        "app": APP, "v": 1, "id": state.member, "name": share.name.trim(), "icon": "🏃", "lang": "es", "updated": iso(Utc::now()),
+        "route": { "id": r.id, "name": r.wt, "end": r.end, "km": round(km.get(r.id.as_str()).copied().unwrap_or(0.0)), "len": r.len(), "custom": false, "stops": r.stops },
+        "routes": km.iter().map(|(k, v)| (k.to_string(), json!(round(*v)))).collect::<Map<_, _>>(),
+        "totalKm": round(km.values().sum()),
+        "todayDate": today.to_string(), "todaySteps": steps(walks(today), height_cm), "stepGoal": 0, "weekSteps": steps(walks(monday), height_cm),
+        "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
+        "cheers": state.sent,
+    });
+    let mut extra = Map::new();
+    if share.exercise {
+        let done = |a: &Activity| json!({ "kind": common(&a.kind), "name": name_of(&a.kind), "minutes": (a.seconds + 30) / 60, "km": a.meters.map(|m| round(m / 1000.0)), "sets": a.sets });
+        extra.insert("exercise".into(), all.iter().filter(|a| walk::day(a.ts) == today).map(done).collect());
+    }
+    if share.routines {
+        let item = |i: &train::Item| {
+            let e = train::exercise(&i.exercise)?;
+            let unit = if e.unit == "reps" { "reps" } else { "seconds" };
+            Some(json!({ "kind": common(&i.exercise), "name": e.name, "sets": i.sets, unit: i.amount }))
+        };
+        let list: Vec<_> = train::sessions(db, user)?.iter().map(|s| json!({ "name": s.name, "items": s.items.iter().filter_map(item).collect::<Vec<_>>() })).collect();
+        extra.insert("routines".into(), list.into());
+    }
+    if share.food {
+        extra.insert("food".into(), menu::chosen(db, user, today)?.iter().map(|(meal, r)| {
+            let (kcal, protein) = menu::nutrition(r);
+            json!({ "meal": meal, "name": r.nombre, "kcal": kcal.round(), "protein": protein.round(), "tags": menu::tags(r) })
+        }).collect());
+    }
+    if share.stats {
+        let weeks: Vec<_> = (0..12).map(|w| monday - Days::new(w * 7)).map(|from| {
+            let of: Vec<_> = all.iter().filter(|a| menu::monday(walk::day(a.ts)) == from).collect();
+            let km: f64 = of.iter().filter(|a| walk::is_walk(a)).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum();
+            json!({ "from": from.to_string(), "km": round(km), "steps": steps(km, height_cm), "minutes": of.iter().map(|a| a.seconds).sum::<i64>() / 60, "sessions": of.len() })
+        }).take_while(|w| w["from"].as_str().is_some_and(|d| all.first().is_some_and(|a| d >= menu::monday(walk::day(a.ts)).to_string().as_str()))).collect();
+        extra.insert("stats".into(), json!({ "weeks": weeks }));
+    }
+    if share.achievements {
+        extra.insert("achievements".into(), json!(got.iter().rev().take(200).collect::<Vec<_>>()));
+    }
+    if !extra.is_empty() {
+        extra.insert("v".into(), json!(1));
+        extra.insert("date".into(), json!(today.to_string()));
+        c["share"] = extra.into();
+    }
+    Ok(c)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Done {
+    pub name: String,
+    pub detail: String,
+}
+
+/// Otra persona de la familia, ya comprobada.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Friend {
+    pub id: String,
+    pub name: String,
+    pub updated: String,
+    pub route: String,
+    pub route_name: String,
+    pub km: f64,
+    pub len: f64,
+    pub stops: Vec<(String, f64)>,
+    /// Kilómetros en cada ruta, para verlo en la mía aunque ahora vaya por otra.
+    pub routes: BTreeMap<String, f64>,
+    pub total_km: f64,
+    /// Solo si son de hoy.
+    pub today_steps: i64,
+    pub badges: i64,
+    pub last_badge: Option<String>,
+    pub exercise: Vec<Done>,
+    pub routines: Vec<Done>,
+    pub food: Vec<Done>,
+    pub week: Option<String>,
+    pub achievements: Vec<Done>,
+}
+
+fn text(v: &Value, max: usize) -> String {
+    v.as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(max).collect()
+}
+
+fn number(v: &Value, max: f64) -> f64 {
+    v.as_f64().filter(|n| n.is_finite()).unwrap_or(0.0).clamp(0.0, max)
+}
+
+fn list(v: &Value, max: usize) -> impl Iterator<Item = &Value> {
+    v.as_array().map(Vec::as_slice).unwrap_or_default().iter().take(max)
+}
+
+fn comma(n: f64) -> String {
+    format!("{n:.1}").replace('.', ",")
+}
+
+pub fn friend(c: &Value) -> Option<Friend> {
+    let id = c["id"].as_str().filter(|i| (8..=32).contains(&i.len()) && i.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    if c["app"] != APP {
+        return None;
+    }
+    let today = Local::now().date_naive().to_string();
+    let s = &c["share"];
+    // Lo del día solo vale si es de hoy.
+    let fresh = if s["date"] == today.as_str() { s } else { &Value::Null };
+    let amount = |x: &Value| match list(&x["sets"], 10).map(|n| number(n, 999.0).to_string()).collect::<Vec<_>>() {
+        v if !v.is_empty() => format!("{} repeticiones", v.join(", ")),
+        _ => [(number(&x["km"], 999.0), "km"), (number(&x["minutes"], 1440.0), "min")].iter().filter(|(n, _)| *n > 0.0)
+            .map(|(n, u)| if *u == "km" { format!("{} km", comma(*n)) } else { format!("{n} {u}") }).collect::<Vec<_>>().join(", "),
+    };
+    let plan = |x: &Value| {
+        let (reps, secs) = (number(&x["reps"], 999.0), number(&x["seconds"], 9999.0));
+        format!("{} {} × {}", text(&x["name"], 60), number(&x["sets"], 99.0), if secs > 0.0 { format!("{secs} s") } else { reps.to_string() })
+    };
+    let r = &c["route"];
+    let route = text(&r["id"], 40);
+    Some(Friend {
+        id: id.to_lowercase(),
+        name: Some(text(&c["name"], 40)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Sin nombre".into()),
+        updated: DateTime::parse_from_rfc3339(c["updated"].as_str().unwrap_or("")).map(|d| iso(d.to_utc())).unwrap_or_default(),
+        route_name: walk::route(&route).map_or_else(|| text(&r["name"], 80), |x| x.name.clone()),
+        km: number(&r["km"], 1e5),
+        len: number(&r["len"], 1e5),
+        stops: list(&r["stops"], 30).map(|x| (text(&x[0], 60), number(&x[1], 1e5))).collect(),
+        route,
+        routes: c["routes"].as_object().map(|m| m.iter().take(200).map(|(k, v)| (k.chars().take(40).collect(), number(v, 1e5))).collect()).unwrap_or_default(),
+        total_km: number(&c["totalKm"], 1e7),
+        today_steps: if c["todayDate"] == today.as_str() { number(&c["todaySteps"], 2e5) as i64 } else { 0 },
+        badges: number(&c["badges"], 1e4) as i64,
+        last_badge: Some(text(&c["lastBadge"]["title"], 80)).filter(|t| !t.is_empty()),
+        exercise: list(&fresh["exercise"], 30).map(|x| Done { name: text(&x["name"], 60), detail: amount(x) }).collect(),
+        routines: list(&s["routines"], 20).map(|x| Done { name: text(&x["name"], 60), detail: list(&x["items"], 30).map(plan).collect::<Vec<_>>().join(" · ") }).collect(),
+        food: list(&fresh["food"], 10).map(|x| Done { name: text(&x["name"], 80), detail: match number(&x["kcal"], 9999.0) { 0.0 => String::new(), k => format!("{k:.0} kcal") } }).collect(),
+        week: Some(&s["stats"]["weeks"][0]).filter(|w| w.is_object() && w["from"] == menu::monday(Local::now().date_naive()).to_string().as_str())
+            .map(|w| format!("{} km y {:.0} minutos esta semana", comma(number(&w["km"], 9999.0)), number(&w["minutes"], 10080.0))),
+        achievements: list(&s["achievements"], 8).map(|x| Done { name: text(&x["title"], 80), detail: text(&x["date"], 10) }).collect(),
+    })
+}
+
+/// Lo que llega del servidor: los demás, y los ánimos nuevos que me han mandado.
+pub fn receive(members: &Value, state: &mut State) -> Vec<Friend> {
+    let mut out: Vec<Friend> = Vec::new();
+    for c in members.as_object().into_iter().flat_map(|m| m.values()).take(50) {
+        let Some(f) = friend(c).filter(|f| f.id != state.member) else { continue };
+        let seen = state.seen.get(&f.id).cloned().unwrap_or_default();
+        let new: Vec<String> = list(&c["cheers"], 20).filter(|x| x["to"] == state.member.as_str())
+            .filter_map(|x| DateTime::parse_from_rfc3339(x["at"].as_str()?).ok()).map(|d| iso(d.to_utc())).filter(|at| *at > seen).collect();
+        if let Some(last) = new.iter().max() {
+            state.cheers += new.len() as i64;
+            state.seen.insert(f.id.clone(), last.clone());
+        }
+        out.push(f);
+    }
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{activity, db};
+
+    fn me() -> State {
+        State { member: "0123456789ab".into(), ..State::default() }
+    }
+
+    #[test]
+    fn addresses() {
+        assert_eq!(address("abcd-efgh-jkmn").unwrap(), format!("https://{SERVER}/v1/abcd-efgh-jkmn"));
+        assert_eq!(address(" abcd-efgh-jkmn@otro.net ").unwrap(), "https://otro.net/v1/abcd-efgh-jkmn");
+        assert_eq!(address("abcd-efgh-jkmn@localhost:4060").unwrap(), "http://localhost:4060/v1/abcd-efgh-jkmn");
+        for bad in ["", "corto", "abcd-efgh-jkmn@", "abcd-efgh-jkmn@malo/../x", "abcd/efgh/jkmn/x", "abcd-efgh-jkmn@a:80"] {
+            assert!(address(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_what_is_on_goes_out() {
+        let c = db::test_db();
+        let now = Local::now().timestamp();
+        let a = |kind: &str, m, sets: Vec<i32>| Activity { kind: kind.into(), ts: now, seconds: 1500, meters: m, incline: None, resistance: None, sets, planned: false, source: "manual".into(), route: Some("alpujarra".into()) };
+        activity::add(&c, 1, &a("walk", Some(2100.0), vec![])).unwrap();
+        activity::add(&c, 1, &a("sentadilla", None, vec![12, 10])).unwrap();
+        let mut s = Share { enabled: true, name: "Prueba".into(), ..Share::default() };
+        let v = card(&c, 1, 175.0, &s, &me()).unwrap();
+        assert!(v.get("share").is_none());
+        assert_eq!((v["route"]["km"].as_f64(), v["totalKm"].as_f64()), (Some(2.1), Some(2.1)));
+        assert_eq!(v["todaySteps"], 2899);
+        s.exercise = true;
+        s.stats = true;
+        let v = card(&c, 1, 175.0, &s, &me()).unwrap();
+        assert!(v["share"].get("food").is_none() && v["share"].get("achievements").is_none());
+        // Y lo que sale de aquí se entiende al otro lado.
+        let f = friend(&v).unwrap();
+        assert_eq!(f.exercise, [Done { name: "Caminar".into(), detail: "2,1 km, 25 min".into() }, Done { name: "Sentadillas".into(), detail: "12, 10 repeticiones".into() }]);
+        assert_eq!(f.week.as_deref(), Some("2,1 km y 50 minutos esta semana"));
+        let text = v.to_string().to_lowercase();
+        assert!(!["weight\":", "pressure", "birth", "height"].iter().any(|w| text.contains(w)));
+    }
+
+    #[test]
+    fn strangers_are_checked() {
+        assert!(friend(&json!({ "app": "otra", "id": "aaaaaaaaaaaa" })).is_none());
+        assert!(friend(&json!({ "app": APP, "id": "../../x" })).is_none());
+        let f = friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "name": "x".repeat(500), "route": { "km": -4, "stops": "no" }, "totalKm": "mucho", "share": [1, 2] })).unwrap();
+        assert_eq!((f.name.len(), f.km, f.stops.len(), f.total_km), (40, 0.0, 0, 0.0));
+    }
+
+    #[test]
+    fn cheers_count_once() {
+        let mut st = me();
+        let mut other = json!({ "app": APP, "id": "aaaaaaaaaaaa", "name": "B", "cheers": [{ "to": "0123456789ab", "at": "2027-01-10T10:00:00.000Z" }, { "to": "ffffffffffff", "at": "2027-01-10T10:00:00.000Z" }] });
+        let all = |o: &Value| json!({ "a": o, "yo": { "app": APP, "id": "0123456789ab" } });
+        assert_eq!(receive(&all(&other), &mut st).len(), 1, "yo no salgo");
+        receive(&all(&other), &mut st);
+        assert_eq!(st.cheers, 1);
+        other["cheers"].as_array_mut().unwrap().push(json!({ "to": "0123456789ab", "at": "2027-01-11T10:00:00.000Z" }));
+        receive(&all(&other), &mut st);
+        assert_eq!(st.cheers, 2);
+        for _ in 0..25 {
+            cheer(&mut st, "aaaaaaaaaaaa");
+        }
+        assert_eq!(st.sent.len(), 20);
+    }
+}

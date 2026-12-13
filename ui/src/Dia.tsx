@@ -1,4 +1,4 @@
-import { num, type Peso, type Semana, type Tension, type User, usar } from "./api";
+import { num, type Peso, type Plan, type Semana, type Tension, type User, usar } from "./api";
 import Figura from "./Figura";
 
 const DIA = 86400;
@@ -15,11 +15,13 @@ export function tendencia(pesos: Peso[]) {
   return ahora !== null && antes !== null ? ahora - antes : null;
 }
 
-export default function Dia({ user, medir, comer }: { user: User; medir: () => void; comer: () => void }) {
+export default function Dia({ user, medir, comer, entrenar }: { user: User; medir: () => void; comer: () => void; entrenar: () => void }) {
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: s } = usar<Semana>("get_menu", { userId: user.id, offset: 0 });
+  const { data: plan } = usar<Plan>("get_plan", { userId: user.id });
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id });
-  if (!t || !s || !pesos) return null;
+  if (!t || !s || !pesos || !plan) return null;
+  const toca = plan.days.find((x) => x.date === plan.today);
   const d = new Date();
   const hoy = s.meals.filter((m) => m.day === s.today);
   const marcadas = hoy.filter((m) => m.chosen);
@@ -34,6 +36,11 @@ export default function Dia({ user, medir, comer }: { user: User; medir: () => v
           <h2>{t.due > 0 ? "Primero, la tensión y el peso" : pesado ? "Ya te has medido" : "Primero, el peso"}</h2>
           <p className="soft">{t.due > 0 || !pesado ? "Después de ir al baño y antes de desayunar." : "Por hoy no hay más que medir."}</p>
           {(t.due > 0 || !pesado) && <button className="go" onClick={medir}>Medirme</button>}
+        </section>
+        <section>
+          <h2>{toca?.tasks.length ? `Hoy toca: ${toca.title.toLowerCase()}` : "Hoy, descanso"}</h2>
+          {toca?.tasks.map((x) => <p key={x.kind} className="linea"><span>{x.name}</span><span className="soft">{x.done ? "Hecho" : x.item ? `${x.item.sets} series` : `${x.minutes} min`}</span></p>)}
+          <button className="enlace" onClick={entrenar}>Ver el plan</button>
         </section>
         <section>
           <h2>Hoy comes</h2>

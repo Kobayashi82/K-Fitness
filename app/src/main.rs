@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod pc;
+mod together;
 mod wake;
 mod web;
 
@@ -10,16 +11,21 @@ use std::{path::Path, sync::Mutex, time::Duration};
 use anyhow::Result;
 use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 use kfitness_core::{
+    activity::{self, Activity},
     alarm::{self, Alarm},
     db::{self, MeasurementView, User, UserInput},
     menu::{self, Line, Meal},
+    plan,
     pressure::{self, Level, Reading},
     settings,
+    share::{self, Share},
     sitting::{self, Config, Seen, Tracker},
+    train::{self, Session},
+    walk,
 };
 use kfitness_devices::scale::{self, Event as Scale};
 use rusqlite::Connection;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
@@ -43,6 +49,7 @@ struct App {
     tracker: Mutex<Tracker>,
     scale: Mutex<Scale>,
     ring: wake::Ringing,
+    together: together::Together,
 }
 
 type Cmd<T> = Result<T, String>;
@@ -60,6 +67,13 @@ fn today() -> (i64, i64) {
     let day = Local::now().date_naive();
     let at = |d: chrono::NaiveDate| Local.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest().map_or(0, |t| t.timestamp());
     (at(day), at(day + Days::new(1)))
+}
+
+/// Quien usa este PC: el elegido en Ajustes o, si no, el primero.
+fn active_user(db: &Connection) -> Result<Option<User>> {
+    let users = db::users(db)?;
+    let active = settings::number(db, "user");
+    Ok(users.iter().find(|u| Some(u.id) == active).or(users.first()).cloned())
 }
 
 #[derive(Serialize)]
@@ -100,7 +114,9 @@ fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
 }
 
 fn set_user(app: &App, id: i64) -> Cmd<()> {
-    settings::set(&app.db.lock().unwrap(), "user", id).map_err(err)
+    settings::set(&app.db.lock().unwrap(), "user", id).map_err(err)?;
+    app.together.changed();
+    Ok(())
 }
 
 fn get_user(app: &App) -> Option<i64> {
@@ -175,9 +191,6 @@ struct Pressure {
     /// Media de las tomas de esta misma mañana o noche, y si aconseja no hacer ejercicio.
     current: Option<(i32, i32)>,
     rest: bool,
-    /// Bajada al ponerse de pie en la última prueba, y si es para consultarla.
-    drop: Option<(i32, i32)>,
-    drop_high: bool,
 }
 
 fn get_pressure(app: &App, user_id: i64) -> Cmd<Pressure> {
@@ -189,13 +202,11 @@ fn get_pressure(app: &App, user_id: i64) -> Cmd<Pressure> {
     let week: Vec<_> = readings.iter().filter(|r| r.ts > last - 7 * 86400).copied().collect();
     let mean = pressure::mean(&week);
     let current = pressure::mean(&these);
-    let tested = readings.iter().rev().find(|r| r.standing.is_some()).map(|r| pressure::slot(r.ts));
-    let drop = tested.and_then(|s| pressure::standing_drop(&readings.iter().filter(|r| pressure::slot(r.ts) == s).copied().collect::<Vec<_>>()));
-    Ok(Pressure { due: pressure::due(&readings, now()), mean, level: mean.map(pressure::level), current, rest: current.is_some_and(pressure::rest_today), drop, drop_high: drop.is_some_and(pressure::drops_too_much), readings })
+    Ok(Pressure { due: pressure::due(&readings, now()), mean, level: mean.map(pressure::level), current, rest: current.is_some_and(pressure::rest_today), readings })
 }
 
-fn add_pressure(app: &App, user_id: i64, systolic: i32, diastolic: i32, pulse: Option<i32>, standing: Option<i32>) -> Cmd<()> {
-    pressure::add(&app.db.lock().unwrap(), user_id, &Reading { ts: now(), systolic, diastolic, pulse, standing }).map_err(err)
+fn add_pressure(app: &App, user_id: i64, systolic: i32, diastolic: i32, pulse: Option<i32>) -> Cmd<()> {
+    pressure::add(&app.db.lock().unwrap(), user_id, &Reading { ts: now(), systolic, diastolic, pulse }).map_err(err)
 }
 
 fn get_scale(app: &App) -> Scale {
@@ -265,6 +276,78 @@ fn stop_alarm(handle: &AppHandle, snooze: bool) -> Cmd<()> {
     Ok(())
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewActivity {
+    kind: String,
+    seconds: i64,
+    km: Option<f64>,
+    incline: Option<f64>,
+    resistance: Option<i32>,
+    #[serde(default)]
+    sets: Vec<i32>,
+    /// Días hacia atrás: 0 es hoy.
+    #[serde(default)]
+    days_ago: i64,
+}
+
+fn add_activity(app: &App, user_id: i64, n: NewActivity) -> Cmd<()> {
+    let known = ["walk", "run", "bike"].contains(&n.kind.as_str()) || train::exercise(&n.kind).is_some();
+    if !known || !(1..=12 * 3600).contains(&n.seconds) || !(0..=30).contains(&n.days_ago) {
+        return Err("revisa el ejercicio y el tiempo".into());
+    }
+    let speed = n.km.map_or(0.0, |k| k / (n.seconds as f64 / 3600.0));
+    if n.km.is_some_and(|k| !(0.0..=200.0).contains(&k)) || (n.kind != "bike" && speed > 25.0) {
+        return Err("esos kilómetros no cuadran con el tiempo".into());
+    }
+    let db = app.db.lock().unwrap();
+    let walks = n.kind == "walk" || n.kind == "run";
+    let a = Activity {
+        // Andar o correr se distingue por la velocidad.
+        kind: if walks && n.km.is_some() { if speed >= 7.0 { "run" } else { "walk" }.into() } else { n.kind },
+        ts: now() - n.days_ago * 86_400 - if n.days_ago == 0 { n.seconds.min(now() - today().0) } else { 0 },
+        seconds: n.seconds,
+        meters: n.km.map(|k| k * 1000.0),
+        incline: n.incline,
+        resistance: n.resistance,
+        sets: n.sets,
+        planned: false,
+        source: "manual".into(),
+        route: walks.then(|| walk::current(&db, user_id).id.clone()),
+    };
+    activity::add(&db, user_id, &a).map_err(err)?;
+    drop(db);
+    app.together.changed();
+    Ok(())
+}
+
+fn get_activities(app: &App, user_id: i64) -> Cmd<Value> {
+    let db = app.db.lock().unwrap();
+    let all = walk::all(&db, user_id).map_err(err)?;
+    let last: Vec<_> = all.iter().rev().take(60).collect();
+    out(serde_json::json!({ "last": last, "achievements": walk::achievements(&all) }))
+}
+
+/// Las rutas con lo andado en cada una. El trazado, solo el de la actual: los demás no hacen falta.
+fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
+    let (km, current) = {
+        let db = app.db.lock().unwrap();
+        (walk::progress(&walk::all(&db, user_id).map_err(err)?), walk::current(&db, user_id))
+    };
+    let list: Vec<_> = walk::routes().iter().map(|r| serde_json::json!({ "id": r.id, "name": r.name, "group": r.group, "len": r.len(), "km": km.get(r.id.as_str()).copied().unwrap_or(0.0) })).collect();
+    let mut v = together::info(app, user_id);
+    v["share"] = Value::Null;
+    v["current"] = out(current)?;
+    v["routes"] = list.into();
+    Ok(v)
+}
+
+fn set_share(app: &App, user_id: i64, s: Share) -> Cmd<()> {
+    share::save(&app.db.lock().unwrap(), user_id, &s).map_err(err)?;
+    app.together.changed();
+    Ok(())
+}
+
 #[tauri::command]
 async fn alarm_song(handle: AppHandle) -> Cmd<tauri::ipc::Response> {
     wake::song(&handle).map(tauri::ipc::Response::new).map_err(err)
@@ -300,7 +383,6 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             arg(v, "systolic")?,
             arg(v, "diastolic")?,
             arg(v, "pulse")?,
-            arg(v, "standing")?,
         )?),
         "get_scale" => out(get_scale(app)),
         "get_menu" => out(get_menu(app, arg(v, "userId")?, arg(v, "offset")?)?),
@@ -312,6 +394,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 "menu_swap" => menu::swap(&db, user, &day, &meal),
                 _ => menu::cook(&db, user, &day, &meal, arg(v, "on")?),
             };
+            drop(db);
+            app.together.changed();
             out(res.map_err(err)?)
         }
         "get_shopping" => out(get_shopping(app)?),
@@ -320,6 +404,35 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(menu::set_have(&app.db.lock().unwrap(), &item, grams).map_err(err)?)
         }
         "get_alarm" => out(get_alarm(app)),
+        "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),
+        "get_activities" => get_activities(app, arg(v, "userId")?),
+        "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),
+        "get_exercises" => out(train::exercises()),
+        "get_sessions" => out(train::sessions(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
+        "save_session" => {
+            let (user, session): (i64, Session) = (arg(v, "userId")?, arg(v, "session")?);
+            let id = train::save(&app.db.lock().unwrap(), user, &session).map_err(err)?;
+            app.together.changed();
+            out(id)
+        }
+        "delete_session" => {
+            train::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
+        "get_route" => get_route(app, arg(v, "userId")?),
+        "set_route" => {
+            let (user, id): (i64, String) = (arg(v, "userId")?, arg(v, "id")?);
+            walk::choose(&app.db.lock().unwrap(), user, &id).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
+        "get_share" => Ok(together::info(app, arg(v, "userId")?)),
+        "set_share" => out(set_share(app, arg(v, "userId")?, arg(v, "share")?)?),
+        "cheer" => {
+            let to: String = arg(v, "to")?;
+            out(together::cheer(app, &to).map_err(err)?)
+        }
         "set_alarm" => out(set_alarm(handle, app, arg(v, "alarm")?)?),
         "test_alarm" => out(wake::start(handle).map_err(err)?),
         "stop_alarm" => out(stop_alarm(handle, arg(v, "snooze")?)?),
@@ -385,9 +498,7 @@ fn measure_due(db: &Connection) -> Result<bool> {
     if settings::number(db, "measure_notified") == Some(key) {
         return Ok(false);
     }
-    let users = db::users(db)?;
-    let active = settings::number(db, "user");
-    let Some(user) = users.iter().find(|u| Some(u.id) == active).or(users.first()) else { return Ok(false) };
+    let Some(user) = active_user(db)? else { return Ok(false) };
     let due = pressure::due(&pressure::all(db, user.id)?, now()) > 0;
     if due {
         settings::set(db, "measure_notified", key)?;
@@ -498,7 +609,7 @@ fn main() {
             if let Some(limit) = settings::number(&conn, "limit") {
                 config.limit = limit;
             }
-            app.manage(App { db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default() });
+            app.manage(App { db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default() });
 
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -541,6 +652,7 @@ fn main() {
             std::thread::spawn(move || wake::watch(handle));
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             tauri::async_runtime::spawn(web::serve(app.handle().clone()));
+            tauri::async_runtime::spawn(together::run(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));
             tauri::async_runtime::spawn(watch_scale(app.handle().clone(), rx));
             Ok(())

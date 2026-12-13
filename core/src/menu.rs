@@ -273,6 +273,31 @@ pub fn cook(db: &Connection, user: i64, day: &str, meal: &str, done: bool) -> Re
     Ok(())
 }
 
+/// Comidas marcadas o hechas de un día: (cuál, receta).
+pub fn chosen(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<(String, &'static Recipe)>> {
+    let mut st = db.prepare("SELECT meal, recipe FROM menu WHERE user_id=?1 AND day=?2 AND (chosen OR done)")?;
+    let rows = st.query_map(params![user, day.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out: Vec<_> = rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter_map(|(m, id)| Some((m, recipe(&id)?))).collect();
+    out.sort_by_key(|(m, _)| MEALS.iter().position(|x| x == m));
+    Ok(out.into_iter().map(|(m, r)| (["breakfast", "lunch", "snack", "dinner"][MEALS.iter().position(|x| *x == m).unwrap_or(1)].into(), r)).collect())
+}
+
+/// Qué lleva, para quien no come de todo.
+pub fn tags(r: &Recipe) -> Vec<&'static str> {
+    let has = |id: &str| r.con.contains_key(id);
+    let dairy = ["leche", "yogur", "yogur_griego", "requeson", "mozzarella", "feta", "queso"].iter().any(|i| has(i));
+    let mut t = Vec::new();
+    for (yes, tag) in [(has("pollo"), "meat"), (has("atun"), "fish"), (has("huevo"), "egg"), (dairy, "dairy")] {
+        if yes {
+            t.push(tag);
+        }
+    }
+    if !has("pollo") && !has("atun") {
+        t.push(if has("huevo") || dairy { "vegetarian" } else { "vegan" });
+    }
+    t
+}
+
 #[derive(Debug, Serialize)]
 pub struct Line {
     pub id: String,
@@ -412,6 +437,14 @@ mod tests {
         // Pasado el día, esa comida ya no pide nada.
         assert_eq!(shopping(&c, mon() + Days::new(1)).unwrap().iter().find(|l| l.id == "huevo").unwrap().amount, "1 huevo");
         assert!(set_have(&c, "nada", 1.0).is_err());
+    }
+
+    #[test]
+    fn tags_tell_what_is_inside() {
+        let t = |id| tags(recipe(id).unwrap());
+        assert_eq!(t("pollo_verduras"), ["meat"]);
+        assert_eq!(t("garbanzos_espinacas"), ["egg", "vegetarian"]);
+        assert_eq!(t("lentejas_verduras"), ["vegan"]);
     }
 
     #[test]

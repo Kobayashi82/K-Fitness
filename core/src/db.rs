@@ -80,7 +80,17 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     db.execute_batch(crate::pressure::SCHEMA)?;
     db.execute_batch(crate::settings::SCHEMA)?;
     db.execute_batch(crate::menu::SCHEMA)?;
+    db.execute_batch(crate::train::SCHEMA)?;
+    // Columnas añadidas después: las bases de datos anteriores no las tienen.
+    if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='route'")?.exists([])? {
+        db.execute("ALTER TABLE activities ADD COLUMN route TEXT", [])?;
+    }
     Ok(db)
+}
+
+/// `bytes` al azar, en hexadecimal.
+pub fn random_hex(db: &Connection, bytes: i64) -> Result<String> {
+    Ok(db.query_row("SELECT lower(hex(randomblob(?1)))", [bytes], |r| r.get(0))?)
 }
 
 /// Copia una base de datos entera sin modificar la original, aunque esté en uso.
@@ -271,6 +281,15 @@ fn guess_user(db: &Connection, ts: i64, weight: f64) -> Result<Option<i64>> {
         [(d1, id), (d2, _), ..] if *d1 <= 3.0 && d2 - d1 >= 1.5 => Some(*id),
         _ => None, // dudosa: la app pregunta
     })
+}
+
+/// Base de datos en memoria con un perfil, el 1.
+#[cfg(test)]
+pub(crate) fn test_db() -> Connection {
+    let c = open(std::path::Path::new(":memory:")).unwrap();
+    let u = UserInput { id: None, name: "A".into(), sex: Sex::Male, birth_date: "1990-01-01".into(), height_cm: 175.0, color: "#fff".into() };
+    assert_eq!(save_user(&c, &u).unwrap().id, 1);
+    c
 }
 
 #[cfg(test)]

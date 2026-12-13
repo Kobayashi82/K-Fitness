@@ -11,8 +11,9 @@ báscula y alimentación en un solo programa para Windows.
 
 </div>
 
-> **En desarrollo.** Ya funcionan los avisos para levantarse, la guía para tomarse la tensión y pesarse, el menú de la
-> semana con la lista de la compra, el despertador y la versión web. Lo demás de esta lista está por hacer.
+> **En desarrollo.** Ya funcionan los avisos para levantarse, la guía para tomarse la tensión y pesarse, el plan
+> de la semana, los ejercicios y sesiones con animaciones, las rutas para caminar juntos, el menú con la lista de la
+> compra, el despertador y la versión web. Lo demás de esta lista está por hacer.
 
 K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca moverse y comprobará que se cumple. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
 
@@ -47,6 +48,11 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 - [ ] Dieta
 - [ ] Cámaras y detección de ejercicios
 - [ ] Extras: recorridos con Street View o en 3D
+
+## Créditos
+
+Las rutas vienen de [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), con permiso de su autor. Trazado
+© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Valores de los alimentos: USDA FoodData Central.
 
 ## Compilar
 

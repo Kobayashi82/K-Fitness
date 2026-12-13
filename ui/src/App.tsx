@@ -1,22 +1,41 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import { enVentana, fechaCorta, type Hoy, invoke, num, type Peso, rato, type Tension, type User, usar } from "./api";
+import { enVentana, fechaCorta, type Hoy, invoke, type Item, num, type Peso, type Plan, rato, type Tension, type User, usar } from "./api";
 import Ajustes, { Perfil } from "./Ajustes";
 import Comer from "./Comer";
 import Compra from "./Compra";
 import Dia from "./Dia";
 import Figura from "./Figura";
+import Entrenar from "./Entrenar";
 import Medirme from "./Medirme";
+import { Hoy as HoyToca } from "./Plan";
+import Ruta from "./Ruta";
 
-const VISTAS = { hoy: "Hoy", comer: "Comer", compra: "Compra", medirme: "Medirme", ajustes: "Ajustes" };
+const VISTAS = { hoy: "Hoy", entrenar: "Entrenar", ruta: "Ruta", comer: "Comer", compra: "Compra", medirme: "Medirme", ajustes: "Ajustes" };
 type Menu = keyof typeof VISTAS;
 /** «dia» es el resumen de la mañana: sale solo al empezar el día. */
 type Vista = Menu | "dia";
 
-const inicial = (): Vista => (location.hash.slice(1) in VISTAS ? (location.hash.slice(1) as Menu) : "hoy");
+const deLaRuta = (): Vista => {
+  const h = location.hash.slice(1);
+  return h in VISTAS || h === "dia" ? (h as Vista) : "hoy";
+};
 
 export default function App() {
-  const [vista, ver] = useState<Vista>(inicial);
+  const [vista, setVista] = useState<Vista>(deLaRuta);
+  const [empieza, setEmpieza] = useState<Item[]>();
+  // Cada pantalla es un paso del historial, para que «atrás» vuelva a la anterior, también dentro de KobaNet.
+  const ver = (v: Vista, items?: Item[]) => {
+    if (v !== deLaRuta()) history.pushState(null, "", `#${v}`);
+    setEmpieza(items);
+    setVista(v);
+    scrollTo(0, 0);
+  };
+  useEffect(() => {
+    const alVolver = () => setVista(deLaRuta());
+    addEventListener("popstate", alVolver);
+    return () => removeEventListener("popstate", alVolver);
+  }, []);
   const users = usar<User[]>("get_users");
   const activo = usar<number | null>("get_user");
   useEffect(() => {
@@ -48,8 +67,10 @@ export default function App() {
         </nav>
       </header>
       <main>
-        {vista === "hoy" && <Inicio user={user} medir={() => ver("medirme")} />}
-        {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} />}
+        {vista === "hoy" && <Inicio user={user} medir={() => ver("medirme")} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("ruta")} />}
+        {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
+        {vista === "entrenar" && <Entrenar key={user.id} user={user} primero={empieza} caminar={() => ver("ruta")} />}
+        {vista === "ruta" && <Ruta key={user.id} user={user} ajustes={() => ver("ajustes")} />}
         {vista === "comer" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
         {vista === "compra" && <Compra menu={() => ver("comer")} />}
         {vista === "medirme" && <Medirme key={user.id} user={user} />}
@@ -63,16 +84,18 @@ export default function App() {
 
 const VUELTA = "M500 558H310A248 248 0 0 1 310 62H690A248 248 0 0 1 690 558H500";
 
-function Inicio({ user, medir }: { user: User; medir: () => void }) {
+function Inicio({ user, medir, entrenar, caminar }: { user: User; medir: () => void; entrenar: (i: Item[]) => void; caminar: () => void }) {
+  const { data: plan } = usar<Plan>("get_plan", { userId: user.id }, 30000);
   const { data: h, pedir } = usar<Hoy>("get_today", undefined, 5000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
-  if (!h || !t || !pesos) return null;
+  if (!h || !t || !pesos || !plan) return null;
   const falta = h.limit - h.seated;
   const ultimo = pesos.at(-1);
   const pesadoHoy = ultimo && new Date(ultimo.timestamp * 1000).toDateString() === new Date().toDateString();
   return (
     <>
+      <HoyToca plan={plan} empezar={entrenar} caminar={caminar} />
       <div className="hoy">
         <div className="pista">
           <svg viewBox="0 0 1000 620" role="img" aria-label={`Llevas ${rato(h.seated)} sentado, de ${rato(h.limit)}`}>

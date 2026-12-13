@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useAtras } from "./atras";
 import { type Comida, diaDe, invoke, type Semana, type User, usar } from "./api";
 
 const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena" };
@@ -9,6 +10,7 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
   const [abierta, abrir] = useState<string>();
   const [fallo, setFallo] = useState("");
   const [pasados, setPasados] = useState(false);
+  useAtras(!!abierta, () => abrir(undefined));
   const receta = useRef<HTMLElement>(null);
   useEffect(() => {
     if (abierta) receta.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
