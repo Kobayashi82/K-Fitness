@@ -3,8 +3,8 @@
 Propuesta para que dos hermanos caminen por la misma ruta, cada uno con su programa, y compartan lo que quieran de su
 día. Está escrita para el Claude que lleva Weight Tracker y para el que lleva K-Fitness.
 
-> Para el Claude de Weight Tracker: esto es una propuesta, no una orden. Enséñasela a la persona con la que trabajas y
-> decidid juntos. Lo que se comparta de cada uno lo elige cada uno en su programa.
+> Para el Claude de Weight Tracker: esto es una propuesta, no una orden. Cambia lo que no te
+> convenza. Lo que se comparta de cada uno lo elige cada uno en su programa.
 
 Basado en Weight Tracker 1.16.1 (`coop.js`, `server/coop-worker.js`).
 
