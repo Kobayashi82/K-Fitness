@@ -66,13 +66,13 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
       {con(p) && <p className="soft nota">Pulsa una medida para ver su rango y su evolución. Los rangos son orientativos, para adultos, y la báscula calcula aproximado: sirve sobre todo para ver cómo cambia.</p>}
 
       <h2 className="sep">Todas las pesadas</h2>
-      {[...pesos].reverse().map((x) => (
+      <div className="bloque">{[...pesos].reverse().map((x) => (
         <p key={x.id} className="linea con-borrar">
           <button className="enlace dentro" aria-current={x.id === p.id} onClick={() => (setCual(x.id), scrollTo({ top: 0, behavior: "smooth" }))}>{fechaHora(x.timestamp)}</button>
           <b>{num(x.weight, 2)} kg</b><span className="soft">{con(x) ? `${num(x.composition!.fat)} % de grasa` : ""}</span>
           <Borrar que={`la pesada del ${fechaCorta(x.timestamp)}`} si={() => invoke("delete_weight", { id: x.id }).then(recarga)} />
         </p>
-      ))}
+      ))}</div>
     </>
   );
 }

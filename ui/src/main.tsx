@@ -6,7 +6,7 @@ import { Sonando } from "./Despertador";
 import { ponTema, temaGuardado } from "./temas";
 import "./styles.css";
 import "./temas.css";
-import "./formas.css";
+import "./bloques.css";
 
 ponTema(temaGuardado());
 

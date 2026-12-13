@@ -52,6 +52,7 @@ export default function Historial({ user }: { user: User }) {
             {[["Esta semana", rato((esta.c + esta.f) * 60)], ["Días activos", `${esta.dias} de 7`], ["Andado esta semana", `${num(esta.km)} km`], ["En total", `${l.length} ${l.length === 1 ? "actividad" : "actividades"}`]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}
           </div>
           <h2 className="sep">Minutos por semana</h2>
+          <div className="bloque">
           <p className="leyenda"><i className="tramo f" /> Fuerza <i className="tramo c" /> Cardio</p>
           <div className="columnas" role="img" aria-label={`Minutos de las 12 últimas semanas. Esta, ${Math.round(esta.c + esta.f)}`}>
             <span className="meta" style={{ bottom: `${(150 / max) * 100}%` }}><small>150 min</small></span>
@@ -62,6 +63,7 @@ export default function Historial({ user }: { user: User }) {
             ))}
           </div>
           <p className="columnas-pie soft"><span>{semanas[0].desde.toLocaleDateString("es", { day: "numeric", month: "short" })}</span><span>Esta semana</span></p>
+          </div>
 
           <div className="cab sep"><h2>{cual ? nombre(cual) : "Todo lo que has hecho"}</h2>
             <select aria-label="Qué ejercicio" value={cual} onChange={(x) => setCual(x.target.value)}><option value="">Todo</option>{[...new Set(l.map((h) => h.kind))].sort((a, b) => nombre(a).localeCompare(nombre(b))).map((k) => <option key={k} value={k}>{nombre(k)}</option>)}</select></div>

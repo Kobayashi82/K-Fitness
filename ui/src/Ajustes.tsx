@@ -61,7 +61,7 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
       .then(() => (setMsg("Guardado"), alGuardar()), (x) => setMsg(String(x)));
   };
   return (
-    <form onSubmit={guardar}>
+    <form className="bloque" onSubmit={guardar}>
       <div className="campos">
         <label>Nombre<input required value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} /></label>
         <label>Sexo

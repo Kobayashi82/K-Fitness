@@ -16,8 +16,7 @@
   & .ajustes>div{min-height:64px;padding:12px 0}
   & .dos button,& .opciones button{padding:7px 16px}
   & .casilla{width:22px;height:22px;border-width:2px}& .casilla[aria-checked=true]:after,& .producto.si .casilla:after{left:6px;top:1px;width:5px;height:11px;border-width:0 2.5px 2.5px 0}
-  & .pista g{stroke-width:1.5}& .campo h1{font-size:clamp(32px,3.6vw,50px)}
-  & .pestanas button{border-bottom-width:2px}& .filtros button{border-bottom-width:2px}
+    & .pestanas button{border-bottom-width:2px}& .filtros button{border-bottom-width:2px}
   & nav svg,& .engrane svg{stroke-width:1.7}
   & .ojo{border-left-width:3px}& .nuevo{border-width:1px}
   & .tramo{font-size:15px;padding:5px 11px}
@@ -29,11 +28,13 @@
 :root[data-tema=pabellon]{--raya:#f5f1e466;--line:#f5f1e42e;
   & .go{background:var(--cardio)}& .go:hover{background:var(--paint)}
   & .go.b{background:none;--raya:#f5f1e499}& .go.b:hover{background:var(--zone)}
-  & .escena,& .primero,& .receta,& .mapa{border-radius:4px}
+  & .go,& :is(input,select),& :is(.paso,.dias,.dos,.opciones) button,& .engrane{border-radius:10px}& .casilla{border-radius:6px}& :is(.ranking i,.avanza,.avanza i,.avance i){border-radius:9px}
+  & nav button svg{border-radius:10px}
+  & .escena,& .mapa{border-radius:22px;border-color:transparent}
 }
 
 /* Claro: de día, con superficies blancas y esquinas redondas en vez de líneas. */
-:root[data-tema=claro]{--floor:#edf3f1;--deep:#fff;--zone:#dfeae7;--paint:#143c40;--soft:#55767a;--line:#143c401f;--raya:#143c4030;--fuerza:#c9481c;--cardio:#a86a00;--comida:#3c7a2b;--peso:#1b6a9c;color-scheme:light;
+:root[data-tema=claro]{--floor:#edf3f1;--deep:#fff;--zone:#dfeae7;--paint:#143c40;--soft:#55767a;--line:#143c401f;--raya:#143c4030;--fuerza:#c9481c;--cardio:#a86a00;--bloque:#fff;--alza:#edf3f1;--tinta:#143c40;--sobre:#fff;--b-fuerza:#ffb096;--b-cardio:#f8d266;--b-comida:#c3e3a6;--b-peso:#abd8f3;--comida:#3c7a2b;--peso:#1b6a9c;color-scheme:light;
   & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}
   & h1,& .num{font-stretch:100%;font-weight:650;letter-spacing:-.02em}& h2{font-stretch:100%}
   & .go{background:#17666b;color:#fff;border-radius:12px}& .go:hover{background:#0f4d51}
@@ -43,10 +44,8 @@
   & :is(input,select){border-radius:12px}& :is(.paso button,.dias button){border-radius:10px}& .casilla{border-radius:6px}
   & :is(.dos,.opciones) button{border-radius:12px}
   & :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]),& .dias [aria-checked=true],& .ajustes [role=switch][aria-checked=true]{background:#17666b;color:#fff}
-  & .fichas{border:0;gap:10px}& .fichas button{border:0;background:#fff;border-radius:16px}
   & .tramo{border-radius:9px;color:#fff}& .tramo.pend{color:var(--paint)}
-  & :is(.avance i,.avanza,.avanza i,.ranking i){border-radius:9px}& .avanza,& .avance i:not(.si),& i.n0{background:#d3e0dd}
-  & .pista rect[stroke-width="44"]{stroke:#d3e0dd}& .pista path[stroke-dasharray]{stroke:#f2b81f}
+  & :is(.avance i,.avanza,.avanza i,.ranking i){border-radius:9px}
   & .mapa path[stroke-width="22"]{stroke:#fff}
   & .calle.hoyd{border-radius:14px}& .serie .cel i{border-radius:4px}
   & .engrane{border-radius:12px}& .logros>div:not(.si) .icono{filter:grayscale(1) brightness(.75)}
@@ -54,7 +53,7 @@
 @media(max-width:640px){:root[data-tema=claro]{& nav svg{border-radius:99px}& nav button.on svg{background:#17666b;color:#fff}}}
 
 /* Piscina: azul de noche, sin líneas, con bloques suaves y botones de píldora. */
-:root[data-tema=piscina]{--floor:#0e1f3d;--deep:#091630;--zone:#18305a;--paint:#eaf4ff;--soft:#9db4d6;--line:#9db4d624;--raya:#9db4d633;--fuerza:#ff7d6b;--cardio:#5fe0d0;--comida:#b5e48c;--peso:#9cc4ff;
+:root[data-tema=piscina]{--alza:#25447f;--floor:#0e1f3d;--deep:#091630;--zone:#18305a;--paint:#eaf4ff;--soft:#9db4d6;--line:#9db4d624;--raya:#9db4d633;--fuerza:#ff7d6b;--cardio:#5fe0d0;--comida:#b5e48c;--peso:#9cc4ff;
   & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}
   & h1,& .num{font-stretch:100%;font-weight:350;letter-spacing:-.025em}& h2{font-stretch:100%;font-weight:500}
   & .ses .num{font-weight:500}
@@ -65,10 +64,6 @@
   & :is(input,select){border-radius:14px;border-color:transparent;background:var(--zone)}
   & :is(.paso button,.dias button){border-radius:50%;box-shadow:none;background:var(--zone)}& .dias [aria-checked=true]{background:var(--cardio)}& .casilla{border-radius:50%}
   & :is(.dos,.opciones) button{border-radius:99px;box-shadow:none;background:var(--zone)}& :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]){background:var(--cardio)}
-  & .datos>div{border:0;background:var(--zone);border-radius:20px;padding:14px 20px;margin-bottom:10px}
-  & .pie{border:0;gap:12px}& .pie button{border:0;background:var(--zone);border-radius:24px;padding:14px 20px}
-  & .cuerpo{gap:10px}& .cuerpo>div{border:0;background:var(--zone);border-radius:18px;padding:12px 16px}
-  & .fichas{border:0;gap:10px}& .fichas button{border:0;background:var(--zone);border-radius:22px}& .fichas :is(button:hover,[aria-expanded=true]){background:#22407a}
   & .tramo{border-radius:99px}& :is(.avance i,.avanza,.avanza i,.ranking i,.cel i){border-radius:99px}
   & .calle.hoyd{border-radius:18px}& .casillas i{border-radius:3px}
   & header{border-color:transparent}& .engrane{border-radius:50%}

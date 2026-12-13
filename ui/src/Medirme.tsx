@@ -109,7 +109,7 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
         <>
           <Grafica titulo="Evolución de la tensión" series={[serie("Alta", "var(--peso)", "systolic"), serie("Baja", "var(--comida)", "diastolic")]} limites={[{ v: 135, texto: "Alta: 135" }, { v: 85, texto: "Baja: 85" }]} />
           <h2 className="sep">Todas las tomas</h2>
-          {[...t.readings].reverse().map((r, k) => <p key={k} className="linea con-borrar"><span>{fechaHora(r.ts)}</span><b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span><Borrar que={`la toma de ${fechaHora(r.ts)}`} si={() => borrar(r.ts)} /></p>)}
+          <div className="bloque">{[...t.readings].reverse().map((r, k) => <p key={k} className="linea con-borrar"><span>{fechaHora(r.ts)}</span><b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span><Borrar que={`la toma de ${fechaHora(r.ts)}`} si={() => borrar(r.ts)} /></p>)}</div>
         </>
       )}
     </>

@@ -200,15 +200,17 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 
 Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 
-- **Idea:** el suelo de un pabellón deportivo, con un color por disciplina (fuerza, cardio, comida y peso).
+- **Idea:** cada pantalla es un mosaico de bloques, con uno lleno de color para lo principal, números grandes y un color
+  por disciplina (fuerza, cardio, comida y peso). Está en `ui/src/bloques.css`. El muñeco animado sale en todas partes.
 - **Temas (hecho):** en Ajustes, y cada dispositivo recuerda el suyo. Piscina (azul oscuro y turquesa, por defecto), Claro
-  y Pabellón (verde petróleo con líneas pintadas). Cambian colores, formas y tamaños, no la disposición. Están en
+  y Pabellón (verde petróleo y amarillo). Cambian colores, formas y tamaños, no la disposición. Están en
   `ui/src/temas.ts` y `ui/src/temas.css`. La sesión va en grande en todos, porque se mira de lejos.
 - **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Menú, Compra); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
-- **Hoy:** una pista de atletismo que se va pintando; dentro, el ejercicio que toca, animado.
-- **Semana:** siete calles, una por día.
-- **Comer:** las recetas como platos, con sus proporciones.
+- **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el
+  tiempo sentado (se llena según pasa y al pulsarlo apunta que te levantas), el peso, la próxima comida, la tensión y la
+  semana.
+- **Semana y menú:** un bloque por día; lo hecho o elegido, lleno de color.
 - **Sesión:** un muñeco animado que hace el ejercicio a tu ritmo, con los músculos que trabajan resaltados. Al lado, el
   número enorme de repeticiones o segundos. Debajo, una calle por serie con una casilla por repetición, para ver lo hecho
   y lo que falta, y el ejercicio siguiente, también animado.

@@ -96,7 +96,7 @@ function Estadisticas({ user }: { user: User }) {
 
           <h2 className="sep">Tus récords</h2>
           {sueltos.length > 0 && <div className="cuerpo">{sueltos.map(([k, n, f]) => <div key={k}><p className="soft">{n}</p><p className="num">{f(record(k)!.value)}</p><p className="soft cambia">{k === "semana" && "La del "}{diaCorto(record(k)!.date)}</p></div>)}</div>}
-          {deEjercicios.map((r) => <p key={r.kind} className="linea"><span>{nombre(r.kind)}</span><b>{r.value} {de.get(r.kind)!.unit === "reps" ? (r.value === 1 ? "repetición" : "repeticiones") : "s"}</b><span className="soft">{diaCorto(r.date)}</span></p>)}
+          {deEjercicios.length > 0 && <div className="bloque">{deEjercicios.map((r) => <p key={r.kind} className="linea"><span>{nombre(r.kind)}</span><b>{r.value} {de.get(r.kind)!.unit === "reps" ? (r.value === 1 ? "repetición" : "repeticiones") : "s"}</b><span className="soft">{diaCorto(r.date)}</span></p>)}</div>}
           {deEjercicios.length > 0 && <p className="soft nota">Lo más que has hecho en una sola serie, y cuándo.</p>}
         </>
       )}
