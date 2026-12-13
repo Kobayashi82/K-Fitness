@@ -1,4 +1,4 @@
-import { num, type Peso, type Plan, type Semana, type Tension, type User, usar } from "./api";
+import { mediaPorDias, num, type Peso, type Plan, type Semana, type Tension, type User, usar } from "./api";
 import Figura from "./Figura";
 
 const DIA = 86400;
@@ -7,10 +7,7 @@ const DIA = 86400;
 export function tendencia(pesos: Peso[]) {
   const fin = pesos.at(-1)?.timestamp;
   if (!fin) return null;
-  const media = (de: number, a: number) => {
-    const v = pesos.filter((p) => p.timestamp > fin - de * DIA && p.timestamp <= fin - a * DIA).map((p) => p.weight);
-    return v.length ? v.reduce((x, y) => x + y) / v.length : null;
-  };
+  const media = (de: number, a: number) => mediaPorDias(pesos.filter((p) => p.timestamp > fin - de * DIA && p.timestamp <= fin - a * DIA).map((p) => ({ ts: p.timestamp, v: p.weight })));
   const [ahora, antes] = [media(7, 0), media(14, 7)];
   return ahora !== null && antes !== null ? ahora - antes : null;
 }

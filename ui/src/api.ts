@@ -80,6 +80,16 @@ export const hace = (iso: string) => {
   const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
   return Number.isNaN(m) ? "" : m < 2 ? "Ahora mismo." : m < 60 ? `Hace ${m} minutos.` : m < 1440 ? `Hace ${Math.floor(m / 60)} h.` : `Hace ${Math.floor(m / 1440)} días.`;
 };
+/** Media en la que cada día cuenta igual, aunque tenga varios datos. */
+export function mediaPorDias(p: { ts: number; v: number }[]) {
+  const dias = new Map<string, number[]>();
+  for (const x of p) {
+    const d = new Date(x.ts * 1000).toDateString();
+    dias.set(d, [...(dias.get(d) ?? []), x.v]);
+  }
+  const media = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  return dias.size ? media([...dias.values()].map(media)) : null;
+}
 export const num = (n: number, d = 1) => n.toFixed(d).replace(".", ",");
 export const rato = (s: number) => {
   const m = Math.floor(s / 60);
