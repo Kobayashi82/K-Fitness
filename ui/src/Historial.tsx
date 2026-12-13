@@ -7,14 +7,6 @@ type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: nu
 const OTROS: Record<string, string> = { walk: "Caminar", run: "Correr", bike: "Bicicleta" };
 const DIA = 86400000;
 
-export function Pestanas({ en, ver }: { en: "historial" | "peso" | "tension"; ver: (v: "historial" | "peso" | "tension") => void }) {
-  return (
-    <div className="filtros pestanas" role="tablist" aria-label="Historial">
-      {([["historial", "Ejercicio"], ["peso", "Peso y báscula"], ["tension", "Tensión"]] as const).map(([v, t]) => <button key={v} role="tab" aria-selected={v === en} aria-pressed={v === en} onClick={() => ver(v)}>{t}</button>)}
-    </div>
-  );
-}
-
 const lunes = (d: Date) => {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
@@ -54,7 +46,7 @@ export default function Historial({ user }: { user: User }) {
   const detalle = (h: Hecho) => (h.sets.length ? `${h.sets.join(", ")}${de.get(h.kind)?.unit === "seconds" ? " s" : ""}` : [h.meters && `${num(h.meters / 1000)} km`, rato(h.seconds), h.resistance && `resistencia ${h.resistance}`].filter(Boolean).join(", "));
   return (
     <>
-      <h1>Ejercicio</h1>
+      <h1>Historial</h1>
       {l.length === 0 ? <p className="baja">Aquí irá saliendo todo lo que hagas: ejercicios, cinta y bici.</p> : (
         <>
           <div className="cuerpo">

@@ -67,7 +67,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
   const tapado = [yo, ...aqui.map((x) => p.hasta(x.km).at(-1)!)].map(([x, y]) => ({ x: x - 45, y: y - 45, w: 90, h: 90 }));
   const letras = r.stops.map(([n], i) => {
     const [x, y] = p.paradas[i];
-    const w = n.length * 10.5;
+    const w = n.length * (innerWidth <= 640 ? 15 : 10.5); // la letra del mapa es mayor en el móvil
     const sitios = [[15, -11, 0], [-15, -11, 1], [15, 25, 0], [-15, 25, 1], [0, -34, 2], [0, 44, 2]].map(([dx, dy, a]) => ({ dx, dy, a, caja: { x: x + dx - (a === 1 ? w : a === 2 ? w / 2 : 0), y: y + dy - 17, w, h: 22 } }));
     const libre = sitios.find(({ caja: c }) => c.x > 6 && c.x + c.w < p.W - 6 && c.y > 4 && tapado.every((t) => c.x > t.x + t.w || c.x + c.w < t.x || c.y > t.y + t.h || c.y + c.h < t.y));
     if (libre) tapado.push(libre.caja);

@@ -51,7 +51,7 @@ export function Hoy({ plan, empezar, caminar }: { plan: Plan; empezar: (i: Item[
 export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void }) {
   return (
     <>
-      <h2 className="sep">Tu plan, semana {plan.number}{plan.easy ? " (más suave, para recuperar)" : ""}</h2>
+      <h2 className="sep">Semana {plan.number}{plan.easy ? " (más suave, para recuperar)" : ""}</h2>
       <p className="soft nota">Sube poco a poco, y solo cuando cumples la semana. Caminar se puede repartir en ratos.{plan.fitness.gentle && " Ahora es muy suave a propósito: cuando lo consultes con tu médico, repite las preguntas."}</p>
       {plan.retest ? <p className="ojo">Han pasado 4 semanas. <button className="enlace dentro" onClick={asistente}>Repite las pruebas</button> para ver cuánto has mejorado y ajustar el plan.</p> : <button className="enlace" onClick={asistente}>Repetir las preguntas y las pruebas</button>}
       <p className="leyenda"><i className="tramo f" /> Fuerza <i className="tramo c" /> Cardio <i className="tramo pend" /> Sin pintar, pendiente</p>

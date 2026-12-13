@@ -3,7 +3,6 @@ import { type Bascula, fechaHora, frase, invoke, num, type Peso, reloj, type Ten
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
-import { Pestanas } from "./Historial";
 import PaginaPeso from "./PaginaPeso";
 import Figura from "./Figura";
 
@@ -39,7 +38,7 @@ const PESO: Paso = {
 const FIN: Paso = { fig: "peso", titulo: "Hecho", puntos: [], fin: true };
 
 /** `solo`: la página de la tensión o la del peso, con su historia. */
-export default function Medirme({ user, solo, ver }: { user: User; solo?: "tension" | "peso"; ver: (v: "historial" | "tension" | "peso") => void }) {
+export default function Medirme({ user, solo, ver }: { user: User; solo?: "tension" | "peso"; ver: (v: "tension" | "peso") => void }) {
   const { data: t, pedir } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: pesos, pedir: pedirPesos } = usar<Peso[]>("get_weights", { userId: user.id });
   const [guia, setGuia] = useState<Paso[]>();
@@ -74,8 +73,8 @@ export default function Medirme({ user, solo, ver }: { user: User; solo?: "tensi
   }
 
   const manana = new Date().getHours() < 14;
-  if (solo === "peso") return <><Pestanas en="peso" ver={ver} /><PaginaPeso user={user} pesos={pesos} pesarme={() => empezar([PESO])} recarga={pedirPesos} /></>;
-  if (solo === "tension") return <><Pestanas en="tension" ver={ver} /><PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(ts) => invoke("delete_pressure", { userId: user.id, ts }).then(pedir)} /></>;
+  if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar([PESO])} recarga={pedirPesos} />;
+  if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(ts) => invoke("delete_pressure", { userId: user.id, ts }).then(pedir)} />;
   const ultimo = pesos.at(-1);
   return (
     <>

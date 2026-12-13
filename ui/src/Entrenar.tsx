@@ -45,7 +45,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   const crear = <button className="go b" onClick={() => setEdita({ id: null, name: "", items: [] })}>Crear una sesión</button>;
   if (!catalogo) return (
     <>
-      <h1>Entrenar</h1>
+      <h1>Mi plan</h1>
 
       {plan ? <><Hoy plan={plan} empezar={setCorre} caminar={caminar} /><Semana plan={plan} asistente={asistente} /></> : <Primero empezar={asistente} />}
 

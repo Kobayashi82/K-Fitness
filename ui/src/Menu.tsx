@@ -1,0 +1,45 @@
+import type { ReactNode } from "react";
+
+export type Vista = "hoy" | "dia" | "entrenar" | "ejercicios" | "ruta" | "historial" | "comer" | "compra" | "medirme" | "peso" | "tension" | "ajustes";
+type Seccion = { nombre: string; icono: ReactNode; /** La primera es la que se abre. */ vistas: [Vista, string][] };
+
+const SECCIONES: Seccion[] = [
+  { nombre: "Hoy", icono: <><rect x="2.5" y="5.5" width="19" height="13" rx="6.5" /><path d="M9 12h6M12 15.5v3" /></>, vistas: [["hoy", "Hoy"]] },
+  { nombre: "Ejercicio", icono: <path d="M7 12h10M6 6.5v11M3 9v6M18 6.5v11M21 9v6" />, vistas: [["entrenar", "Mi plan"], ["ejercicios", "Ejercicios"], ["ruta", "Ruta"], ["historial", "Historial"]] },
+  { nombre: "Comida", icono: <path d="M3 11.5h18a9 9 0 0 1-5.5 8.300h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.200-1.5 1.200-3M12 8c0-1.5 1.200-1.5 1.200-3M16 8c0-1.5 1.200-1.5 1.200-3" />, vistas: [["comer", "Menú"], ["compra", "Compra"]] },
+  { nombre: "Salud", icono: <path d="M12 20S3.5 15 3.5 9.200A4.600 4.600 0 0 1 12 6.800a4.600 4.600 0 0 1 8.5 2.400C20.5 15 12 20 12 20zM6.5 12H10l1.5-2.5L13.5 14l1-2h3" />, vistas: [["medirme", "Medirme"], ["peso", "Peso"], ["tension", "Tensión"]] },
+];
+/** El resumen de la mañana sale solo y cuenta como «Hoy»; los ajustes van en su icono. */
+const seccionDe = (v: Vista) => SECCIONES.find((s) => s.vistas.some(([x]) => x === (v === "dia" ? "hoy" : v)));
+
+export const esVista = (v: string): v is Vista => v === "dia" || v === "ajustes" || SECCIONES.some((s) => s.vistas.some(([x]) => x === v));
+
+export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void }) {
+  const aqui = seccionDe(vista);
+  return (
+    <header>
+      <strong>K-Fitness</strong>
+      <nav aria-label="Secciones">
+        {SECCIONES.map((s) => (
+          <button key={s.nombre} className={s === aqui ? "on" : ""} aria-current={s === aqui ? "page" : undefined} onClick={() => ver(s.vistas[0][0])}>
+            <svg viewBox="0 0 24 24" aria-hidden>{s.icono}</svg>{s.nombre}
+          </button>
+        ))}
+      </nav>
+      <button className={`engrane ${vista === "ajustes" ? "on" : ""}`} aria-label="Ajustes" title="Ajustes" onClick={() => ver("ajustes")}>
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.3" /><circle cx="9" cy="17" r="2.3" /></svg>
+      </button>
+    </header>
+  );
+}
+
+/** Las partes de la sección en la que estoy, si tiene más de una. */
+export function Pestanas({ vista, ver }: { vista: Vista; ver: (v: Vista) => void }) {
+  const s = seccionDe(vista);
+  if (!s || s.vistas.length < 2) return null;
+  return (
+    <div className="pestanas" role="tablist" aria-label={s.nombre}>
+      {s.vistas.map(([v, t]) => <button key={v} role="tab" aria-selected={v === vista} onClick={() => ver(v)}>{t}</button>)}
+    </div>
+  );
+}

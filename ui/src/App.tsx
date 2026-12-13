@@ -8,21 +8,15 @@ import Compra from "./Compra";
 import Dia from "./Dia";
 import Figura from "./Figura";
 import Entrenar from "./Entrenar";
-import Historial, { Pestanas } from "./Historial";
+import Historial from "./Historial";
 import Medirme from "./Medirme";
+import { Cabecera, esVista, Pestanas, type Vista } from "./Menu";
 import { Hoy as HoyToca, Primero } from "./Plan";
 import Ruta from "./Ruta";
 
-const VISTAS = { hoy: "Hoy", entrenar: "Entrenar", ejercicios: "Ejercicios", ruta: "Ruta", comer: "Comer", compra: "Compra", medirme: "Medirme", historial: "Historial", ajustes: "Ajustes" };
-type Menu = keyof typeof VISTAS;
-/** «dia» es el resumen de la mañana: sale solo al empezar el día. */
-type Vista = Menu | "dia" | "tension" | "peso";
-/** Páginas que no están en el menú, y a qué parte pertenecen. */
-const DENTRO: Record<string, Menu> = { dia: "hoy", tension: "historial", peso: "historial" };
-
 const deLaRuta = (): Vista => {
   const h = location.hash.slice(1);
-  return h in VISTAS || h in DENTRO ? (h as Vista) : "hoy";
+  return esVista(h) ? h : "hoy";
 };
 
 export default function App() {
@@ -49,10 +43,6 @@ export default function App() {
     return () => void u.then((f) => f());
   }, []);
   // Sin conexión con el PC, la compra sigue funcionando con lo guardado.
-  // En el móvil el menú no cabe entero: que se vea dónde estoy.
-  useEffect(() => {
-    document.querySelector("nav .on")?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [vista, !users.data]);
   if (users.error && !users.data && !enVentana) return <main><Compra menu={users.pedir} /></main>;
   if (users.error) return <main><h1>No se han podido leer los datos</h1><p>{users.error}</p></main>;
   if (!users.data) return null;
@@ -68,14 +58,8 @@ export default function App() {
   const entreno = { user, caminar: () => ver("ruta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial") };
   return (
     <>
-      <header>
-        <strong>K-Fitness</strong>
-        <nav>
-          {(Object.keys(VISTAS) as Menu[]).map((v) => (
-            <button key={v} className={v === (DENTRO[vista] ?? vista) ? "on" : ""} onClick={() => ver(v)}>{VISTAS[v]}</button>
-          ))}
-        </nav>
-      </header>
+      <Cabecera vista={vista} ver={ver} />
+      {!asiste && <Pestanas vista={vista} ver={ver} />}
       <main>
         {asiste ? <Asistente user={user} cerrar={() => setAsiste(false)} /> : <>
         {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("ruta")} asistente={() => setAsiste(true)} />}
@@ -86,7 +70,7 @@ export default function App() {
         {vista === "comer" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
         {vista === "compra" && <Compra menu={() => ver("comer")} />}
         {(vista === "medirme" || vista === "tension" || vista === "peso") && <Medirme key={vista + user.id} user={user} solo={vista === "medirme" ? undefined : vista} ver={ver} />}
-        {vista === "historial" && <><Pestanas en="historial" ver={ver} /><Historial key={user.id} user={user} /></>}
+        {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "ajustes" && (
           <Ajustes user={user} alGuardar={users.pedir} />
         )}

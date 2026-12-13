@@ -197,6 +197,8 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 
 - **Idea:** el suelo de un pabellón deportivo. Fondo verde petróleo, líneas pintadas y un color por disciplina: naranja
   para fuerza, amarillo para cardio, verde para comida y azul claro para peso. Sin tarjetas.
+- **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Historial); Comida (Menú, Compra); Salud (Medirme, Peso, Tensión), y
+  los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** una pista de atletismo que se va pintando; dentro, el ejercicio que toca, animado.
 - **Semana:** siete calles, una por día.
 - **Comer:** las recetas como platos, con sus proporciones.
