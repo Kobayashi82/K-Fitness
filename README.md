@@ -13,7 +13,7 @@ báscula y alimentación en un solo programa para Windows.
 
 > **En desarrollo.** Ya funcionan los avisos para levantarse, la guía para tomarse la tensión y pesarse, el plan
 > de la semana, los ejercicios y sesiones con animaciones, las rutas para caminar juntos, el menú con la lista de la
-> compra, el despertador y la versión web. Lo demás de esta lista está por hacer.
+> compra, las estadísticas y los logros, el despertador y la versión web. Lo demás de esta lista está por hacer.
 
 K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca moverse y comprobará que se cumple. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
 
@@ -22,6 +22,7 @@ K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca m
 - **Asistente**: tus características y unas pruebas físicas para fijar el punto de partida.
 - **Plan semanal**: fuerza, cardio y descanso, con subidas graduales y ajustado a lo que se va cumpliendo.
 - **Historial**: peso, ejercicios, cinta, bicicleta y comidas.
+- **Progreso**: lo que más haces, reparto por zonas, récords, constancia y logros.
 - **Cinta de andar**: velocidad, inclinación, distancia y tiempo por Bluetooth, si la cinta lo permite. Lo que se ande
   fuera del plan también cuenta.
 - **Bicicleta estática**: resistencia y metros a mano.

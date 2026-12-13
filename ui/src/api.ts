@@ -35,6 +35,19 @@ export type Amigo = {
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[];
 };
 export type Compartido = { enabled: boolean; code: string; name: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
+export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
+export type Silla = { seconds: number; longest: number; stands: number };
+export type Progreso = {
+  totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;
+  kinds: { kind: string; times: number; sets: number; amount: number; seconds: number; km: number }[];
+  zones: { name: string; sets: number; ago: number | null }[];
+  records: { kind: string; value: number; date: string }[];
+  calendar: [string, number][]; weekdays: number[]; moments: number[]; chair: Silla | null; chair_before: Silla | null;
+};
+export type Logro = { id: string; title: string; icon: string; date: string };
+export type Meta = { id: string; group: string; title: string; icon: string; now: number; target: number; unit: string; date: string | null };
+/** Lo que no está en el catálogo de ejercicios. */
+export const OTROS: Record<string, string> = { walk: "Caminar", run: "Correr", bike: "Bicicleta" };
 export type Bascula =
   | { type: "searching" | "disconnected" | "connected" }
   | { type: "live" | "measured" | "stored"; weight: number }
@@ -46,6 +59,13 @@ export const enVentana = isTauri();
 const SOLO_VENTANA = ["open_measure", "get_autostart", "set_autostart"];
 
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  const r = await pide<T>(cmd, args);
+  // Algo nuevo en el historial: puede haber un logro.
+  if (["add_activity", "add_weight", "add_pressure"].includes(cmd)) dispatchEvent(new Event("apuntado"));
+  return r;
+}
+
+async function pide<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   if (enVentana) return SOLO_VENTANA.includes(cmd) ? tauri<T>(cmd, args) : tauri<T>("api", { cmd, args });
   const r = await fetch(`/api/${cmd}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) }).catch(() => {
     throw "No hay conexión con el PC.";
@@ -101,6 +121,11 @@ export const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0"
 export const diaDe = (d: string) => {
   const n = new Date(`${d}T12:00`).toLocaleDateString("es", { weekday: "long" });
   return n[0].toUpperCase() + n.slice(1);
+};
+/** «3 mar», o «3 mar 2026» si no es de este año. `d`, como AAAA-MM-DD. */
+export const diaCorto = (d: string) => {
+  const x = new Date(`${d}T12:00`);
+  return x.toLocaleDateString("es", { day: "numeric", month: "short", year: x.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 };
 export const fechaCorta = (ts: number) => new Date(ts * 1000).toLocaleDateString("es", { day: "numeric", month: "long" });
 export const fechaHora = (ts: number) =>

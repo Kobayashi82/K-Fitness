@@ -13,10 +13,10 @@ const nuevo = (e: Ejercicio): Item => ({ exercise: e.id, sets: e.sets, amount: e
 const minutos = (items: Item[], de: Map<string, Ejercicio>) =>
   Math.max(1, Math.round(items.reduce((t, i) => t + i.sets * (i.amount * (de.get(i.exercise)?.unit === "reps" ? 3.2 : 1) + i.rest), 0) / 60));
 
-type Props = { user: User; primero?: Item[]; caminar: () => void; catalogo?: boolean; asistente: () => void; verEjercicios: () => void; verHistorial: () => void };
+type Props = { user: User; primero?: Item[]; caminar: () => void; catalogo?: boolean; asistente: () => void; verEjercicios: () => void; verHistorial: () => void; verLogros: () => void };
 
 /** «Entrenar» es lo que toca y lo mío; con `catalogo`, la página de todos los ejercicios. */
-export default function Entrenar({ user, primero, caminar, catalogo, asistente, verEjercicios, verHistorial }: Props) {
+export default function Entrenar({ user, primero, caminar, catalogo, asistente, verEjercicios, verHistorial, verLogros }: Props) {
   const { data: ejercicios } = usar<Ejercicio[]>("get_exercises");
   const { data: sesiones, pedir } = usar<SesionHecha[]>("get_sessions", { userId: user.id });
   const { data: plan, pedir: pedirPlan } = usar<Plan | null>("get_plan", { userId: user.id });
@@ -75,7 +75,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
           ))}
         </div>
         <div>
-          <h2>Logros</h2>
+          <div className="cab"><h2>Logros</h2><button className="enlace" onClick={verLogros}>Ver todos</button></div>
           {h.achievements.length === 0 && <p className="soft">El primero está a un kilómetro o a un ejercicio.</p>}
           {[...h.achievements].reverse().slice(0, 10).map((l) => <p key={l.id} className="linea ancha"><span>{l.icon} {l.title}</span><span className="soft">{new Date(l.date).toLocaleDateString("es", { day: "numeric", month: "short" })}</span></p>)}
         </div>

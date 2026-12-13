@@ -1,4 +1,4 @@
-//! Rutas: los kilómetros andados avanzan por un recorrido real. Y logros.
+//! Rutas: los kilómetros andados avanzan por un recorrido real.
 //!
 //! Las rutas vienen de Weight Tracker, con permiso de su autor: mismos identificadores, paradas y kilómetros, para que
 //! los dos programas vean lo mismo. Trazado © OpenStreetMap.
@@ -79,62 +79,6 @@ pub fn day(ts: i64) -> NaiveDate {
     Local.timestamp_opt(ts, 0).earliest().expect("fecha no válida").date_naive()
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Achievement {
-    pub id: String,
-    pub title: String,
-    pub icon: &'static str,
-    pub date: String,
-}
-
-/// Logros conseguidos, con su fecha, por orden. Se calculan del historial: si se corrige, se corrigen.
-pub fn achievements(all: &[Activity]) -> Vec<Achievement> {
-    let mut out: Vec<Achievement> = Vec::new();
-    let (mut km, mut sessions, mut days) = (0.0, 0, 0);
-    let mut last: Option<NaiveDate> = None;
-    let mut on: BTreeMap<&str, f64> = BTreeMap::new();
-    for a in all {
-        let d = day(a.ts);
-        let mut got = |id: String, title: String, icon| {
-            if !out.iter().any(|x| x.id == id) {
-                out.push(Achievement { id, title, icon, date: d.to_string() });
-            }
-        };
-        if last != Some(d) {
-            days += 1;
-            last = Some(d);
-        }
-        for (n, icon) in [(5, "🌱"), (20, "📅"), (50, "🔥"), (100, "💯")] {
-            if days >= n {
-                got(format!("dias-{n}"), format!("{n} días activos"), icon);
-            }
-        }
-        if is_walk(a) {
-            km += a.meters.unwrap_or(0.0) / 1000.0;
-            for (n, icon) in [(1, "👟"), (10, "🥉"), (50, "🥈"), (100, "🥇"), (250, "🏆"), (500, "🏅")] {
-                if km >= n as f64 {
-                    got(format!("km-{n}"), if n == 1 { "Primer kilómetro".into() } else { format!("{n} km caminados") }, icon);
-                }
-            }
-            if let (Some(r), Some(m)) = (a.route.as_deref().and_then(route), a.meters) {
-                let k = on.entry(&r.id).or_default();
-                *k += m / 1000.0;
-                if *k >= r.len() {
-                    got(format!("ruta-{}", r.id), format!("Ruta terminada: {}", r.name), "🗺️");
-                }
-            }
-        } else if !a.sets.is_empty() {
-            sessions += 1;
-            for (n, icon) in [(1, "💪"), (25, "🏋️"), (100, "⭐")] {
-                if sessions >= n {
-                    got(format!("ejercicios-{n}"), if n == 1 { "Primer ejercicio".into() } else { format!("{n} ejercicios hechos") }, icon);
-                }
-            }
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,14 +103,5 @@ mod tests {
         assert_eq!(p["alpujarra"], 45.8, "no pasa del final");
         assert_eq!(p["ingles"], 2.5);
         assert_eq!(p.len(), 2);
-    }
-
-    #[test]
-    fn achievements_once_with_their_date() {
-        let a = [walk(1_700_000_000, 0.4, "alpujarra"), walk(1_700_100_000, 0.7, "alpujarra"), walk(1_700_200_000, 50.0, "alpujarra")];
-        let got = achievements(&a);
-        let first = got.iter().find(|x| x.id == "km-1").unwrap();
-        assert_eq!(first.date, day(1_700_100_000).to_string());
-        assert_eq!(got.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["km-1", "km-10", "km-50", "ruta-alpujarra"]);
     }
 }

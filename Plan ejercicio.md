@@ -80,6 +80,10 @@ K-Fitness/
 - Lo que se haga fuera del plan también cuenta.
 - **Hecho:** «Historial», con ejercicio (minutos por semana y evolución de cada ejercicio), peso y tensión, y borrar un dato
   equivocado.
+- **Hecho:** «Progreso» (`core/src/progress.rs`), todo calculado del historial. Estadísticas por mes, año o siempre: lo más
+  hecho, reparto por zonas, récords, calendario, racha, silla y comparación con el periodo anterior si hay datos para ello.
+  65 logros con lo que falta para cada uno, y aviso de los nuevos hasta que se cierra. Las rachas van por semanas, con 3
+  días activos, para que un descanso no las rompa. No se premia bajar de peso. Los de la silla y las mediciones no se comparten.
 
 ### 4. Báscula
 
@@ -197,7 +201,7 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 
 - **Idea:** el suelo de un pabellón deportivo. Fondo verde petróleo, líneas pintadas y un color por disciplina: naranja
   para fuerza, amarillo para cardio, verde para comida y azul claro para peso. Sin tarjetas.
-- **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Historial); Comida (Menú, Compra); Salud (Medirme, Peso, Tensión), y
+- **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Menú, Compra); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** una pista de atletismo que se va pintando; dentro, el ejercicio que toca, animado.
 - **Semana:** siete calles, una por día.
@@ -259,7 +263,7 @@ el usuario, 2026-12-13).
 - **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.
 - **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
 - **Resumen de los lunes** e **informe en PDF**, útil para el médico.
-- **Logros** (interesa): propios y en común con el hermano.
+- **Logros:** los propios, hechos. Faltan los comunes con el hermano.
 - **Medidas** (cintura).
 
 ### Extras

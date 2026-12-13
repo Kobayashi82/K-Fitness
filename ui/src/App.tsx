@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import { enVentana, fechaCorta, type Hoy, invoke, type Item, num, type Peso, type Plan, rato, type Tension, type User, usar } from "./api";
+import { enVentana, fechaCorta, type Hoy, invoke, type Item, type Logro, num, type Peso, type Plan, rato, type Tension, type User, usar } from "./api";
 import Ajustes, { Perfil } from "./Ajustes";
 import Asistente from "./Asistente";
 import Comer from "./Comer";
@@ -12,6 +12,7 @@ import Historial from "./Historial";
 import Medirme from "./Medirme";
 import { Cabecera, esVista, Pestanas, type Vista } from "./Menu";
 import { Hoy as HoyToca, Primero } from "./Plan";
+import Progreso, { Nuevos } from "./Progreso";
 import Ruta from "./Ruta";
 
 const deLaRuta = (): Vista => {
@@ -42,6 +43,19 @@ export default function App() {
     const u = listen<Vista>("go", (e) => ver(e.payload));
     return () => void u.then((f) => f());
   }, []);
+  const yo = users.data?.[0]?.id;
+  const [nuevos, setNuevos] = useState<Logro[]>([]);
+  useEffect(() => {
+    if (yo === undefined) return;
+    const mira = () => void invoke<Logro[]>("new_goals", { userId: yo }).then(setNuevos, () => {});
+    mira();
+    addEventListener("apuntado", mira);
+    return () => removeEventListener("apuntado", mira);
+  }, [yo, vista]);
+  const vistos = () => {
+    void invoke("seen_goals", { userId: yo, ids: nuevos.map((l) => l.id) });
+    setNuevos([]);
+  };
   // Sin conexión con el PC, la compra sigue funcionando con lo guardado.
   if (users.error && !users.data && !enVentana) return <main><Compra menu={users.pedir} /></main>;
   if (users.error) return <main><h1>No se han podido leer los datos</h1><p>{users.error}</p></main>;
@@ -55,12 +69,13 @@ export default function App() {
         <Perfil alGuardar={users.pedir} />
       </main>
     );
-  const entreno = { user, caminar: () => ver("ruta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial") };
+  const entreno = { user, caminar: () => ver("ruta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial"), verLogros: () => ver("logros") };
   return (
     <>
       <Cabecera vista={vista} ver={ver} />
       {!asiste && <Pestanas vista={vista} ver={ver} />}
       <main>
+        <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"))} cerrar={vistos} />
         {asiste ? <Asistente user={user} cerrar={() => setAsiste(false)} /> : <>
         {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("ruta")} asistente={() => setAsiste(true)} />}
         {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
@@ -70,6 +85,7 @@ export default function App() {
         {vista === "comer" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
         {vista === "compra" && <Compra menu={() => ver("comer")} />}
         {(vista === "medirme" || vista === "tension" || vista === "peso") && <Medirme key={vista + user.id} user={user} solo={vista === "medirme" ? undefined : vista} ver={ver} />}
+        {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} ver={ver} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "ajustes" && (
           <Ajustes user={user} alGuardar={users.pedir} />

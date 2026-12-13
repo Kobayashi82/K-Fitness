@@ -18,6 +18,7 @@ use kfitness_core::{
     menu::{self, Line, Meal},
     plan,
     pressure::{self, Level, Reading},
+    progress,
     settings,
     share::{self, Share},
     sitting::{self, Config, Seen, Tracker},
@@ -321,7 +322,17 @@ fn get_activities(app: &App, user_id: i64) -> Cmd<Value> {
     let db = app.db.lock().unwrap();
     let all = walk::all(&db, user_id).map_err(err)?;
     let last: Vec<_> = all.iter().rev().take(60).collect();
-    out(serde_json::json!({ "last": last, "achievements": walk::achievements(&all) }))
+    out(serde_json::json!({ "last": last, "achievements": progress::earned(&progress::goals(&db, user_id, &all, Local::now().date_naive()).map_err(err)?) }))
+}
+
+fn get_progress(app: &App, user_id: i64, days: u64) -> Cmd<Value> {
+    let db = app.db.lock().unwrap();
+    let all = walk::all(&db, user_id).map_err(err)?;
+    out(progress::stats(&db, &all, Local::now().date_naive(), days.min(3650)).map_err(err)?)
+}
+
+fn goals(db: &Connection, user_id: i64) -> Cmd<Vec<progress::Goal>> {
+    progress::goals(db, user_id, &walk::all(db, user_id).map_err(err)?, Local::now().date_naive()).map_err(err)
 }
 
 /// Las rutas con lo andado en cada una. El trazado, solo el de la actual: los demás no hacen falta.
@@ -405,6 +416,13 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_alarm" => out(get_alarm(app)),
         "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),
         "get_activities" => get_activities(app, arg(v, "userId")?),
+        "get_progress" => get_progress(app, arg(v, "userId")?, arg(v, "days")?),
+        "get_goals" => out(goals(&app.db.lock().unwrap(), arg(v, "userId")?)?),
+        "new_goals" => {
+            let (user, db) = (arg(v, "userId")?, app.db.lock().unwrap());
+            out(progress::unseen(&db, user, &goals(&db, user)?).map_err(err)?)
+        }
+        "seen_goals" => out(progress::mark_seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),
         "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),
         "get_voice" => out(voice::load(app)),
         "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),

@@ -11,7 +11,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::{activity::Activity, menu, settings, train, walk};
+use crate::{activity::Activity, menu, progress, settings, train, walk};
 
 pub const APP: &str = "weight-tracker-coop";
 pub const SERVER: &str = "fitness.share.kobayashi82.net";
@@ -131,7 +131,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
     let round = |v: f64| (v * 100.0).round() / 100.0;
     let km = walk::progress(&all);
     let r = walk::current(db, user);
-    let got = walk::achievements(&all);
+    let got = progress::public(&progress::goals(db, user, &all, today)?);
     let mut c = json!({
         "app": APP, "v": 1, "id": state.member, "name": share.name.trim(), "icon": "🏃", "lang": "es", "updated": iso(Utc::now()),
         "route": { "id": r.id, "name": r.wt, "end": r.end, "km": round(km.get(r.id.as_str()).copied().unwrap_or(0.0)), "len": r.len(), "custom": false, "stops": r.stops },

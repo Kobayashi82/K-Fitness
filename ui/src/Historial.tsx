@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { type Ejercicio, invoke, num, rato, type User, usar } from "./api";
+import { type Ejercicio, invoke, num, OTROS, rato, type User, usar } from "./api";
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
 
 type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; resistance: number | null; sets: number[] };
-const OTROS: Record<string, string> = { walk: "Caminar", run: "Correr", bike: "Bicicleta" };
 const DIA = 86400000;
 
 const lunes = (d: Date) => {

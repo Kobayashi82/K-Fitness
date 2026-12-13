@@ -12,7 +12,7 @@ scale and food in a single Windows program.
 </div>
 
 > **In development.** Stand-up reminders, the guide for taking blood pressure and weight, the weekly plan,
-> animated exercises and sessions, routes to walk together, the menu with its shopping list, the alarm clock and the web
+> animated exercises and sessions, routes to walk together, the menu with its shopping list, statistics and achievements, the alarm clock and the web
 > version already work. Everything else on this list is still to be done.
 
 K-Fitness will keep each day's exercise plan, tell you when it is time to move and check that it gets done. Exercises,
@@ -23,6 +23,7 @@ treadmill, weight and meals will share a single history.
 - **Assistant**: your characteristics, plus fitness tests to set the starting point.
 - **Weekly plan**: strength, cardio and rest, with gradual increases, adjusted to what actually gets done.
 - **History**: weight, exercises, treadmill, bike and meals.
+- **Progress**: what you do most, balance between body areas, records, consistency and achievements.
 - **Treadmill**: speed, incline, distance and time over Bluetooth, if the treadmill allows it. Walking outside the plan
   counts too.
 - **Exercise bike**: resistance and metres entered by hand.

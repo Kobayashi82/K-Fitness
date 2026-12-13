@@ -5,6 +5,7 @@ pub mod db;
 pub mod menu;
 pub mod plan;
 pub mod pressure;
+pub mod progress;
 pub mod settings;
 pub mod share;
 pub mod sitting;
