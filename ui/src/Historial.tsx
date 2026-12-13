@@ -67,7 +67,7 @@ export default function Historial({ user }: { user: User }) {
             <select aria-label="Qué ejercicio" value={cual} onChange={(x) => setCual(x.target.value)}><option value="">Todo</option>{[...new Set(l.map((h) => h.kind))].sort((a, b) => nombre(a).localeCompare(nombre(b))).map((k) => <option key={k} value={k}>{nombre(k)}</option>)}</select></div>
           {cual && (
             <Grafica titulo={`Evolución: ${nombre(cual)}`} decimales={e ? 0 : 1}
-              series={[{ nombre: nombre(cual), color: cardio(cual) ? "#f8cc4a" : "#ff8350", puntos: [...visto].reverse().map((h) => ({ ts: h.ts, v: e ? h.sets.reduce((a, b) => a + b, 0) : h.meters ? h.meters / 1000 : h.seconds / 60 })) }]} />
+              series={[{ nombre: nombre(cual), color: cardio(cual) ? "var(--cardio)" : "var(--fuerza)", puntos: [...visto].reverse().map((h) => ({ ts: h.ts, v: e ? h.sets.reduce((a, b) => a + b, 0) : h.meters ? h.meters / 1000 : h.seconds / 60 })) }]} />
           )}
           {cual && <p className="soft nota">{e ? (e.unit === "reps" ? "Repeticiones en total, cada vez." : "Segundos en total, cada vez.") : "Kilómetros cada vez."}</p>}
           {[...dias].slice(0, todos ? undefined : 14).map(([d, hs]) => (

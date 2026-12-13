@@ -42,7 +42,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
             <p>{m.que}{r && nivel !== "normal" && ` Ahora, ${uni(nivel === "bajo" ? r.de - v : v - r.a)} ${nivel === "bajo" ? "por debajo" : "por encima"} de lo normal.`}</p>
             {r && <Barra v={v} r={r} decimales={m.decimales} />}
             <Grafica titulo={`Evolución: ${m.nombre}`} decimales={m.decimales}
-              series={[{ nombre: m.nombre, color: "#a6daf5", media: true, puntos: pesos.filter((x) => (m.cuerpo ? con(x) : x.composition)).map((x) => ({ ts: x.timestamp, v: m.valor(x.composition!) })) }]} />
+              series={[{ nombre: m.nombre, color: "var(--peso)", media: true, puntos: pesos.filter((x) => (m.cuerpo ? con(x) : x.composition)).map((x) => ({ ts: x.timestamp, v: m.valor(x.composition!) })) }]} />
           </div>
         )}
       </div>
@@ -55,7 +55,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
           <p className="soft baja">{esUltima ? "Última pesada" : "Pesada"}, {fechaHora(p.timestamp)}. {esUltima && (ten === null ? "Con un par de semanas de pesadas te diré hacia dónde va." : Math.abs(ten) < 0.1 ? "Igual que la semana anterior, de media." : `${num(Math.abs(ten))} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`)}</p></div>
         <div className="fila">{!esUltima && <button className="go b" onClick={() => setCual(undefined)}>Ver la última</button>}<button className="go" onClick={pesarme}>Pesarme</button></div>
       </div>
-      <Grafica titulo="Evolución del peso" decimales={1} series={[{ nombre: "Peso", color: "#a6daf5", media: true, puntos: pesos.map((x) => ({ ts: x.timestamp, v: x.weight })) }]} />
+      <Grafica titulo="Evolución del peso" decimales={1} series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: pesos.map((x) => ({ ts: x.timestamp, v: x.weight })) }]} />
       <p className="soft nota">Cada punto es una pesada y la línea, la tendencia. Fíjate en la línea: el dato de un día sube y baja por el agua y la comida.</p>
 
       {!con(p) && <p className="ojo">En esta pesada solo hay peso. Para medir lo demás, súbete descalzo y con los pies secos sobre las placas de metal.</p>}

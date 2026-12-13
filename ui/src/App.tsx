@@ -113,13 +113,13 @@ function Inicio({ user, ver, entrenar, caminar, asistente }: { user: User; ver: 
       <div className="hoy">
         <div className="pista">
           <svg viewBox="0 0 1000 620" role="img" aria-label={`Llevas ${rato(h.seated)} sentado, de ${rato(h.limit)}`}>
-            <g fill="none" stroke="#f5f1e4" strokeWidth="3">
+            <g fill="none" stroke="var(--paint)" strokeWidth="3">
               <rect x="10" y="10" width="980" height="600" rx="300" /><rect x="88" y="88" width="824" height="444" rx="222" />
             </g>
-            <rect x="62" y="62" width="876" height="496" rx="248" fill="none" stroke="#103639" strokeWidth="44" />
-            <path d={VUELTA} fill="none" stroke={falta <= 0 ? "#ff8350" : "#f8cc4a"} strokeWidth="44" pathLength="100"
+            <rect x="62" y="62" width="876" height="496" rx="248" fill="none" stroke="var(--deep)" strokeWidth="44" />
+            <path d={VUELTA} fill="none" stroke={falta <= 0 ? "var(--fuerza)" : "var(--cardio)"} strokeWidth="44" pathLength="100"
               strokeDasharray={`${Math.min(100, (h.seated / h.limit) * 100)} 100`} />
-            <path d="M500 532v78" stroke="#f5f1e4" strokeWidth="9" />
+            <path d="M500 532v78" stroke="var(--paint)" strokeWidth="9" />
           </svg>
           <Silla h={h} pedir={pedir} />
         </div>

@@ -3,7 +3,11 @@ import App from "./App";
 import Aviso from "./Aviso";
 import { enVentana } from "./api";
 import { Sonando } from "./Despertador";
+import { ponEstilo } from "./estilo";
 import "./styles.css";
+import "./estilos.css";
+
+ponEstilo();
 
 const aviso = location.hash.match(/^#aviso-([0-3])$/);
 createRoot(document.getElementById("root")!).render(aviso ? <Aviso nivel={+aviso[1]} /> : location.hash === "#despertador" ? <Sonando /> : <App />);

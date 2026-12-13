@@ -46,7 +46,7 @@ function plano(r: R) {
 }
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
-const COLORES = ["#a6daf5", "#a5dc79", "#ff8350", "#e6b8ff"];
+const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
 type Datos = { current: R; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean };
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
@@ -97,26 +97,26 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
 
       <svg className="mapa" viewBox={`0 0 ${p.W} ${p.H}`} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d={linea(p.tramos.flat())} stroke="#103639" strokeWidth="22" />
-          <path d={linea(p.tramos.flat())} stroke="#f5f1e4" strokeWidth="2" strokeDasharray="2 9" />
+          <path d={linea(p.tramos.flat())} stroke="var(--deep)" strokeWidth="22" />
+          <path d={linea(p.tramos.flat())} stroke="var(--paint)" strokeWidth="2" strokeDasharray="2 9" />
           {aqui.map((x, i) => <path key={x.f.id} d={linea(p.hasta(x.km))} stroke={x.color} strokeWidth={5} transform={`translate(0 ${8 + i * 5})`} opacity=".9" />)}
-          <path d={linea(p.hasta(km))} stroke="#f8cc4a" strokeWidth="12" />
+          <path d={linea(p.hasta(km))} stroke="var(--cardio)" strokeWidth="12" />
         </g>
         {r.stops.map(([n, k], i) => {
           const [x, y] = p.paradas[i];
           const l = letras[i];
-          return <g key={n}><circle cx={x} cy={y} r="8" fill={km >= k ? "#f8cc4a" : "#17494d"} stroke="#f5f1e4" strokeWidth="3" />{l ? <text x={x + l.dx} y={y + l.dy} textAnchor={(["start", "end", "middle"] as const)[l.a]}>{n}</text> : <title>{n}</title>}</g>;
+          return <g key={n}><circle cx={x} cy={y} r="8" fill={km >= k ? "var(--cardio)" : "var(--floor)"} stroke="var(--paint)" strokeWidth="3" />{l ? <text x={x + l.dx} y={y + l.dy} textAnchor={(["start", "end", "middle"] as const)[l.a]}>{n}</text> : <title>{n}</title>}</g>;
         })}
         {aqui.map((x, i) => {
           const [a, b] = p.hasta(x.km).at(-1)!;
-          return <g key={x.f.id} transform={`translate(${a} ${b + 8 + i * 5})`}><circle r="13" fill={x.color} stroke="#103639" strokeWidth="4" /><text className="yo" y="33" textAnchor="middle" style={{ fill: x.color }}>{x.f.name}</text></g>;
+          return <g key={x.f.id} transform={`translate(${a} ${b + 8 + i * 5})`}><circle r="13" fill={x.color} stroke="var(--deep)" strokeWidth="4" /><text className="yo" y="33" textAnchor="middle" style={{ fill: x.color }}>{x.f.name}</text></g>;
         })}
-        <g transform={`translate(${yo[0]} ${yo[1]})`}><circle r="15" fill="#f8cc4a" stroke="#103639" strokeWidth="4" /><text className="yo" y="-24" textAnchor="middle" style={{ fill: "#f8cc4a" }}>Tú</text></g>
+        <g transform={`translate(${yo[0]} ${yo[1]})`}><circle r="15" fill="var(--cardio)" stroke="var(--deep)" strokeWidth="4" /><text className="yo" y="-24" textAnchor="middle" style={{ fill: "var(--cardio)" }}>Tú</text></g>
       </svg>
       <p className="soft fuente">Trazado © OpenStreetMap</p>
 
       <div className="pistas">
-        {[{ id: "yo", nombre: "Tú", km, color: "#f8cc4a", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, km: x.km, color: x.color, pasos: x.f.todaySteps }))].map((x) => (
+        {[{ id: "yo", nombre: "Tú", km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, km: x.km, color: x.color, pasos: x.f.todaySteps }))].map((x) => (
           <div key={x.id} className="carril">
             <div className="andador" style={{ left: `${Math.min(100, (x.km / len) * 100)}%` }}><Figura id="andar" /></div>
             <i style={{ width: `${Math.min(100, (x.km / len) * 100)}%`, background: x.color }} />

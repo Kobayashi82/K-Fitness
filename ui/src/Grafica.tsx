@@ -45,15 +45,15 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo }:
     <div className="grafica">
       <div className="cab">{botones}{series.length > 1 && <p className="leyenda">{series.map((s) => <span key={s.nombre}><i style={{ background: s.color }} />{s.nombre}</span>)}</p>}</div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={titulo}>
-        {marcas.map((v) => <g key={v}><path d={`M${L} ${y(v)}H${W - R}`} stroke="#f5f1e4" strokeWidth="2" opacity=".22" /><text x={L - 10} y={y(v) + 6} textAnchor="end">{num(v, paso < 1 ? 1 : 0)}</text></g>)}
-        {limites.map((l) => <g key={l.v}><path d={`M${L} ${y(l.v)}H${W - R}`} stroke="#f8cc4a" strokeWidth="3" strokeDasharray="4 9" strokeLinecap="round" /><text x={W - R} y={y(l.v) - 8} textAnchor="end" style={{ fill: "#f8cc4a" }}>{l.texto}</text></g>)}
+        {marcas.map((v) => <g key={v}><path d={`M${L} ${y(v)}H${W - R}`} stroke="var(--paint)" strokeWidth="2" opacity=".22" /><text x={L - 10} y={y(v) + 6} textAnchor="end">{num(v, paso < 1 ? 1 : 0)}</text></g>)}
+        {limites.map((l) => <g key={l.v}><path d={`M${L} ${y(l.v)}H${W - R}`} stroke="var(--cardio)" strokeWidth="3" strokeDasharray="4 9" strokeLinecap="round" /><text x={W - R} y={y(l.v) - 8} textAnchor="end" style={{ fill: "var(--cardio)" }}>{l.texto}</text></g>)}
         {ven.map((s) => (
           <g key={s.nombre}>
             <path d={s.linea.map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)} ${y(p.v).toFixed(1)}`).join("")} fill="none" stroke={s.color} strokeWidth={chico ? 9 : 6} strokeLinejoin="round" strokeLinecap="round" />
             {s.puntos.map((p, i) => <circle key={i} cx={x(p.ts)} cy={y(p.v)} r={(s.media ? 5 : 7) * (chico ? 1.7 : 1)} fill={s.color} opacity={s.media ? 0.55 : 1}><title>{`${fechaHora(p.ts)}: ${num(p.v, decimales)}`}</title></circle>)}
           </g>
         ))}
-        {dias.map((t, i) => <g key={t}><path d={`M${x(t)} ${A}V${H - B}`} stroke="#f5f1e4" strokeWidth="2" opacity=".14" /><text x={x(t + DIA / 2)} y={H - 8} textAnchor="middle">{i ? new Date(t * 1000).toLocaleDateString("es", { weekday: "short" }) : "Hoy"}</text></g>)}
+        {dias.map((t, i) => <g key={t}><path d={`M${x(t)} ${A}V${H - B}`} stroke="var(--paint)" strokeWidth="2" opacity=".14" /><text x={x(t + DIA / 2)} y={H - 8} textAnchor="middle">{i ? new Date(t * 1000).toLocaleDateString("es", { weekday: "short" }) : "Hoy"}</text></g>)}
         {!dias.length && <><text x={L} y={H - 8}>{dia(t0)}</text><text x={W - R} y={H - 8} textAnchor="end">Hoy</text></>}
       </svg>
     </div>

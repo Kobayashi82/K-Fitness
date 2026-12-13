@@ -81,4 +81,9 @@ EX.silla={...EX.sentado,s:7,f:t=>{const p=teclea(t);if(t<.4)return p;const q=lev
 """
 j += "EX.andar={...EX.cinta,prop:undefined,v:[250,405]};\n"
 cab = "// @ts-nocheck\n// Generado por scripts/figura.py a partir de docs/maqueta.html: no editar a mano.\n"
+# Los colores que iban sueltos, al objeto C, para que cada estilo ponga los suyos (ui/src/estilo.ts).
+j = j.replace("cFar:'#b3a052'}", "cFar:'#b3a052',p:'#a6daf5',sombra:'#103639aa',zap:'#3f9a96',zapFar:'#5f8784'}").replace("const C={", "export const C={", 1)
+for color, nombre in (("'#a6daf5'", "C.p"), ("'#103639aa'", "C.sombra"), ("'#3f9a96'", "C.zap"), ("'#5f8784'", "C.zapFar")):
+    antes, despues = j.split("\nconst mix=", 1)
+    j = antes + "\nconst mix=" + despues.replace(color, nombre)
 (raiz / "ui/src/figura-dibujo.ts").write_text(cab + j, encoding="utf8", newline="\n")

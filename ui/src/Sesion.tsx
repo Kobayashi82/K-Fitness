@@ -39,6 +39,8 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
   const m = useRef<Marcha>({ i: 0, serie: 0, fase: "pronto", t: 0 });
   const hechos = useRef<Hecho[]>(items.map((i) => ({ exercise: i.exercise, seconds: 0, sets: [] })));
   const total = useRef(0);
+  // Cuándo se sumó tiempo por última vez. Entre medias, el muñeco sigue desde ahí.
+  const tic = useRef(0);
   const [pausa, setPausa] = useState(false);
   const [fin, setFin] = useState(false);
   const [, pinta] = useState(0);
@@ -96,12 +98,12 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
   }, [fin]);
 
   useEffect(() => {
-    if (pausa || fin) return;
-    let antes = performance.now();
+    if (pausa || fin) return void (tic.current = 0);
+    tic.current ||= performance.now();
     const r = setInterval(() => {
       const ahora = performance.now();
-      const dt = Math.min(1, (ahora - antes) / 1000);
-      antes = ahora;
+      const dt = Math.min(1, (ahora - tic.current) / 1000);
+      tic.current = ahora;
       const x = m.current;
       total.current += dt;
       hechos.current[x.i].seconds += dt;
@@ -147,7 +149,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
         <button onClick={() => setPausa(!pausa)}>{pausa ? "Seguir" : "Pausa"}</button><button onClick={() => setFin(true)}>Terminar</button></div>
       <div className="sm">
         <div className="esc">
-          <Figura id={enseña.id} grande t={x.fase === "haz" && !pausa ? () => (m.current.t + (performance.now() % 100) / 1000) / ritmo(e.id) : pronto || pausa ? () => 0 : undefined} />
+          <Figura id={enseña.id} grande t={x.fase === "haz" ? () => (m.current.t + (tic.current && Math.min(1, (performance.now() - tic.current) / 1000))) / ritmo(e.id) : pronto || pausa ? () => 0 : undefined} />
           <p className="voz" role="status">{dicho.current && dicho.current.hasta > total.current ? dicho.current.texto : incorpora ? "Siéntate un momento y levántate despacio, apoyándote en algo." : descanso ? "Respira. Bebe un poco de agua si quieres." : e.tips[pronto ? 0 : Math.min(2, Math.floor((x.t / dura) * 3))]}</p>
         </div>
         <div className={`cont ${descanso ? "desc" : ""}`}>

@@ -1,0 +1,77 @@
+/* Provisional: estilos para comparar (estilo.ts). Cada uno cambia colores, grosores, tamaños y formas sobre styles.css. */
+.cambia-estilo{font-size:14px;color:var(--soft);border:1px solid var(--line);border-radius:99px;padding:5px 12px;margin-left:20px;white-space:nowrap}
+@media(max-width:640px){.cambia-estilo{margin:0}}
+
+/* Lo común a los tres nuevos: letra y botones más pequeños, líneas finas. La sesión se queda grande, que se mira de lejos. */
+:root:is([data-estilo=fino],[data-estilo=claro],[data-estilo=piscina]){--l:1px;--l2:1px;--lb:1px;--e:.84;
+  & body{font-size:16px}
+  & h1{font-size:clamp(30px,3.6vw,50px)}
+  & .ses{--e:1}& .ses h1{font-size:clamp(28px,4vw,56px)}
+  & .go{font-size:16px;font-weight:600;padding:9px 18px}
+  & .go.chico{font-size:15px;padding:5px 12px}
+  & .paso button{width:38px;height:38px}& .paso.chico button{width:34px;height:34px}& .paso b{min-width:96px}
+  & .dias button{width:40px;height:40px}
+  & :is(input,select){height:44px;width:190px;font-size:17px;padding:6px 12px}
+  & input.mini{width:64px}& input.ancho{width:min(440px,78vw)}& input[type=range]{height:30px}& .marca input{width:20px;height:20px}
+  & .texto .campos input{width:104px;height:60px;font-size:30px}& .texto form.fila .go{height:44px}
+  & .ajustes>div{min-height:64px;padding:12px 0}
+  & .dos button,& .opciones button{padding:7px 16px}
+  & .casilla{width:22px;height:22px;border-width:2px}& .casilla[aria-checked=true]:after,& .producto.si .casilla:after{left:6px;top:1px;width:5px;height:11px;border-width:0 2.5px 2.5px 0}
+  & .pista g{stroke-width:1.5}& .campo h1{font-size:clamp(32px,3.6vw,50px)}
+  & .pestanas button{border-bottom-width:2px}& .filtros button{border-bottom-width:2px}
+  & nav svg,& .engrane svg{stroke-width:1.7}
+  & .ojo{border-left-width:3px}& .nuevo{border-width:1px}
+  & .tramo{font-size:15px;padding:5px 11px}
+  & .sonando .num{font-size:min(26vw,44vh)}& .sonando .go{font-size:26px;padding:16px 34px}
+}
+@media(min-width:641px){:root:is([data-estilo=fino],[data-estilo=claro],[data-estilo=piscina]) nav button{border-block-width:3px}}
+
+/* Pabellón fino: el de siempre, afinado. */
+:root[data-estilo=fino]{--raya:#f5f1e466;--line:#f5f1e42e;
+  & .go{background:var(--cardio)}& .go:hover{background:var(--paint)}
+  & .go.b{background:none;--raya:#f5f1e499}& .go.b:hover{background:var(--zone)}
+  & .escena,& .primero,& .receta,& .mapa{border-radius:4px}
+}
+
+/* Claro: de día, con superficies blancas y esquinas redondas en vez de líneas. */
+:root[data-estilo=claro]{--floor:#edf3f1;--deep:#fff;--zone:#dfeae7;--paint:#143c40;--soft:#55767a;--line:#143c401f;--raya:#143c4030;--fuerza:#c9481c;--cardio:#a86a00;--comida:#3c7a2b;--peso:#1b6a9c;color-scheme:light;
+  & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}
+  & h1,& .num{font-stretch:100%;font-weight:650;letter-spacing:-.02em}& h2{font-stretch:100%}
+  & .go{background:#17666b;color:#fff;border-radius:12px}& .go:hover{background:#0f4d51}
+  & .go.b{background:#fff;color:var(--paint)}& .go.b:hover{background:var(--zone)}
+  & :is(.escena,.primero,.receta,.mapa,.nuevo,.ojo,.sm .esc){border-radius:18px}
+  & :is(.escena,.primero,.mapa){border-color:transparent}& .sm .esc{border-radius:0}
+  & :is(input,select){border-radius:12px}& :is(.paso button,.dias button){border-radius:10px}& .casilla{border-radius:6px}
+  & :is(.dos,.opciones) button{border-radius:12px}
+  & :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]),& .dias [aria-checked=true],& .ajustes [role=switch][aria-checked=true]{background:#17666b;color:#fff}
+  & .fichas{border:0;gap:10px}& .fichas button{border:0;background:#fff;border-radius:16px}
+  & .tramo{border-radius:9px;color:#fff}& .tramo.pend{color:var(--paint)}
+  & :is(.avance i,.avanza,.avanza i,.ranking i){border-radius:9px}& .avanza,& .avance i:not(.si),& .n0{background:#d3e0dd}
+  & .pista rect[stroke-width="44"]{stroke:#d3e0dd}& .pista path[stroke-dasharray]{stroke:#f2b81f}
+  & .mapa path[stroke-width="22"]{stroke:#fff}
+  & .calle.hoyd{border-radius:14px}& .serie .cel i{border-radius:4px}
+  & .engrane{border-radius:12px}
+}
+@media(max-width:640px){:root[data-estilo=claro]{& nav svg{border-radius:99px}& nav button.on svg{background:#17666b;color:#fff}}}
+
+/* Piscina: azul de noche, sin líneas, con bloques suaves y botones de píldora. */
+:root[data-estilo=piscina]{--floor:#0e1f3d;--deep:#091630;--zone:#18305a;--paint:#eaf4ff;--soft:#9db4d6;--line:#9db4d624;--raya:#9db4d633;--fuerza:#ff7d6b;--cardio:#5fe0d0;--comida:#b5e48c;--peso:#9cc4ff;
+  & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}
+  & h1,& .num{font-stretch:100%;font-weight:350;letter-spacing:-.025em}& h2{font-stretch:100%;font-weight:500}
+  & .ses .num{font-weight:500}
+  & .go{background:var(--cardio);border-radius:99px;padding:10px 22px}& .go:hover{background:#8ff0e4}
+  & .go.b{background:var(--zone);color:var(--paint);box-shadow:none}& .go.b:hover{background:#22407a}
+  & :is(.escena,.primero,.receta,.mapa,.nuevo,.ojo){border-radius:24px;border-color:transparent}
+  & .ojo{border-left:0}& .nuevo{background:var(--zone)}
+  & :is(input,select){border-radius:14px;border-color:transparent;background:var(--zone)}
+  & :is(.paso button,.dias button){border-radius:50%;box-shadow:none;background:var(--zone)}& .dias [aria-checked=true]{background:var(--cardio)}& .casilla{border-radius:50%}
+  & :is(.dos,.opciones) button{border-radius:99px;box-shadow:none;background:var(--zone)}& :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]){background:var(--cardio)}
+  & .datos>div{border:0;background:var(--zone);border-radius:20px;padding:14px 20px;margin-bottom:10px}
+  & .pie{border:0;gap:12px}& .pie button{border:0;background:var(--zone);border-radius:24px;padding:14px 20px}
+  & .cuerpo{gap:10px}& .cuerpo>div{border:0;background:var(--zone);border-radius:18px;padding:12px 16px}
+  & .fichas{border:0;gap:10px}& .fichas button{border:0;background:var(--zone);border-radius:22px}& .fichas :is(button:hover,[aria-expanded=true]){background:#22407a}
+  & .tramo{border-radius:99px}& :is(.avance i,.avanza,.avanza i,.ranking i,.cel i){border-radius:99px}
+  & .calle.hoyd{border-radius:18px}& .casillas i{border-radius:3px}
+  & header{border-color:transparent}& .engrane{border-radius:50%}
+}
+@media(max-width:640px){:root[data-estilo=piscina]{& nav{border-top:0}& nav svg{border-radius:99px}}}
