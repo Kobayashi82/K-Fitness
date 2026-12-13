@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { frase, invoke, usar } from "./api";
 import { type AjustesVoz, Locutor } from "./locutor";
+import { AL_AZAR } from "./voz-logica";
 
 const NIVELES = ["Lo justo", "Normal", "Mucho"];
 
@@ -21,7 +22,7 @@ export default function Voz() {
       <div className="ajustes">
         {v.voces.length > 0 && (
           <div><h2>Voz</h2><span className="fila">
-            <select aria-label="Voz" value={v.voz} onChange={(e) => guarda({ voz: e.target.value })}><option value="">Sin voz</option>{v.voces.map((x) => <option key={x}>{x}</option>)}</select>
+            <select aria-label="Voz" value={v.voz} onChange={(e) => guarda({ voz: e.target.value })}><option value="">Sin voz</option>{v.voces.map((x) => <option key={x}>{x}</option>)}{v.voces.length > 1 && <option value={AL_AZAR}>Al azar en cada sesión</option>}</select>
             {v.voz && <button className="go b" onClick={prueba}>Escuchar</button>}</span></div>
         )}
         <div><h2>Cuánto te anima</h2><span className="filtros">{NIVELES.map((n, i) => <button key={n} aria-pressed={v.nivel === i} onClick={() => guarda({ nivel: i as 0 | 1 | 2 })}>{n}</button>)}</span></div>

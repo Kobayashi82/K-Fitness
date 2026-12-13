@@ -1,9 +1,9 @@
 import { invoke as tauri } from "@tauri-apps/api/core";
 import { enVentana } from "./api";
 import guion from "./voz-guion.json";
-import { archivo, type Dicho, variante } from "./voz-logica";
+import { archivo, type Dicho, variante, vozDeSesion } from "./voz-logica";
 
-/** `voz`: la carpeta grabada que se usa; vacía, solo se escribe. */
+/** `voz`: la carpeta grabada que se usa, o `AL_AZAR`; vacía, solo se escribe. */
 export type AjustesVoz = { voz: string; voces: string[]; nivel: 0 | 1 | 2; contar: boolean; volumen: number };
 
 const GUION: Record<string, string[]> = guion;
@@ -19,13 +19,14 @@ export class Locutor {
   private a: AjustesVoz;
 
   constructor(a: AjustesVoz) {
-    this.a = a;
+    // Se elige aquí una vez: la misma voz durante toda la sesión.
+    this.a = { ...a, voz: vozDeSesion(a.voz, a.voces) };
     try {
       this.recientes = JSON.parse(localStorage.getItem(RECIENTES) ?? "{}");
     } catch {
       this.recientes = {};
     }
-    if (a.voz) this.ctx = new AudioContext();
+    if (this.a.voz) this.ctx = new AudioContext();
   }
 
   private carga(nombre: string) {

@@ -62,5 +62,11 @@ export function variante(clave: string, cuantas: number, recientes: Record<strin
   return i;
 }
 
+/** En Ajustes, en vez de una voz: cada sesión, una de las grabadas. Igual que `RANDOM` en app/src/voice.rs. */
+export const AL_AZAR = "*";
+
+/** La voz que habla en una sesión. */
+export const vozDeSesion = (voz: string, voces: string[], azar = Math.random): string => (voz === AL_AZAR ? (voces[Math.floor(azar() * voces.length)] ?? "") : voz);
+
 /** Nombre del archivo de una frase, sin extensión. Lo comparte scripts/voz.py. */
 export const archivo = (clave: string, i: number) => `${clave.replace(":", "_")}-${i + 1}`;

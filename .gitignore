@@ -5,3 +5,4 @@ bin/
 *.db
 *.log
 app/gen/
+__pycache__/

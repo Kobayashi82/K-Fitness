@@ -8,9 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::App;
 
+/// En vez de una carpeta: cada sesión, una de las grabadas. Igual que `AL_AZAR` en ui/src/voz-logica.ts.
+const RANDOM: &str = "*";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Voice {
-    /// Carpeta elegida; vacía, sin voz.
+    /// Carpeta elegida, o `RANDOM`; vacía, sin voz.
     pub voz: String,
     /// Las que hay grabadas.
     #[serde(default)]
@@ -27,14 +30,18 @@ pub fn load(app: &App) -> Voice {
     v.voces = std::fs::read_dir(app.dir.join("voz")).into_iter().flatten().flatten().filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect();
     v.voces.sort();
-    if !v.voces.contains(&v.voz) {
+    if !valid(&v.voz, &v.voces) {
         v.voz.clear();
     }
     v
 }
 
+fn valid(voice: &str, recorded: &[String]) -> bool {
+    if voice == RANDOM { !recorded.is_empty() } else { recorded.iter().any(|r| r == voice) }
+}
+
 pub fn save(app: &App, mut v: Voice) -> Result<()> {
-    if v.nivel > 2 || v.volumen > 100 || !(v.voz.is_empty() || load(app).voces.contains(&v.voz)) {
+    if v.nivel > 2 || v.volumen > 100 || !(v.voz.is_empty() || valid(&v.voz, &load(app).voces)) {
         return Err(anyhow!("esos ajustes de voz no son válidos"));
     }
     v.voces.clear();

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { archivo, type Momento, type Nivel, toca, variante } from "../src/voz-logica.ts";
+import { AL_AZAR, archivo, type Momento, type Nivel, toca, variante, vozDeSesion } from "../src/voz-logica.ts";
 
 const guion: Record<string, string[]> = JSON.parse(readFileSync(new URL("../src/voz-guion.json", import.meta.url), "utf8"));
 const ejercicios: { id: string }[] = JSON.parse(readFileSync(new URL("../../core/src/ejercicios.json", import.meta.url), "utf8"));
@@ -64,4 +64,12 @@ test("las variantes no se repiten enseguida", () => {
   assert.ok(dos.every((x, i) => x !== dos[i - 1]));
   assert.deepEqual([variante("x", 1, r), variante("x", 1, r)], [0, 0]);
   assert.equal(archivo("ejercicio:plancha", 0), "ejercicio_plancha-1");
+});
+
+test("la voz de la sesión: la elegida, o una al azar", () => {
+  const voces = ["Aliya", "Sam"];
+  assert.equal(vozDeSesion("Sam", voces), "Sam");
+  assert.equal(vozDeSesion("", voces), "");
+  assert.deepEqual([0, 0.49, 0.5, 0.99].map((x) => vozDeSesion(AL_AZAR, voces, () => x)), ["Aliya", "Aliya", "Sam", "Sam"]);
+  assert.equal(vozDeSesion(AL_AZAR, []), "");
 });
