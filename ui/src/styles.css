@@ -1,9 +1,9 @@
 /* El suelo de un pabellón: vinilo verde petróleo y líneas pintadas, un color por disciplina. */
 :root{--floor:#17494d;--deep:#103639;--zone:#205c60;--paint:#f5f1e4;--soft:#b4cdc9;--line:#f5f1e455;--fuerza:#ff8350;--cardio:#f8cc4a;--comida:#a5dc79;--peso:#a6daf5;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--floor);color:var(--paint);font:18px/1.45 Bahnschrift,"DIN Alternate","Roboto Condensed",system-ui,sans-serif;user-select:none}
+body{margin:0;background:var(--floor);color:var(--paint);font:18px/1.45 Bahnschrift,"DIN Alternate","Roboto Condensed",system-ui,sans-serif;user-select:none;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:left}
-button:disabled{opacity:.35;cursor:default}
+button:disabled{opacity:.35;cursor:default}button:active:not(:disabled){opacity:.65}
 :is(button,input,select):focus-visible{outline:3px solid var(--cardio);outline-offset:3px}
 h1,h2,p{margin:0}canvas,svg{display:block}
 h1,.num{font-stretch:75%;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
@@ -11,7 +11,7 @@ h1{font-size:clamp(40px,5.4vw,76px)}h2{font-size:25px;font-weight:600;font-stret
 .soft{color:var(--soft)}.baja{margin-top:10px}.azul{color:var(--peso)}.nota{font-size:16px;max-width:60ch;margin:12px 0}
 header{display:flex;align-items:center;padding:0 44px;height:68px;border-bottom:4px solid var(--paint)}
 header strong{font-size:23px;font-stretch:80%;margin-right:auto}
-nav{display:flex;gap:36px;height:100%}nav button{display:flex;align-items:center;gap:9px}:is(nav,.engrane) svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.engrane{margin-left:34px;padding:10px;color:var(--soft)}.engrane.on,.engrane:hover{color:var(--paint)}.engrane.on{box-shadow:inset 0 0 0 3px var(--paint)}
+nav{display:flex;gap:36px;height:100%}nav button{display:flex;align-items:center;gap:9px}nav svg,.engrane svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.engrane{margin-left:34px;padding:10px;color:var(--soft)}.engrane.on,.engrane:hover{color:var(--paint)}.engrane.on{box-shadow:inset 0 0 0 3px var(--paint)}
 nav button{border-block:8px solid transparent;color:var(--soft)}nav button.on{color:var(--paint);border-bottom-color:var(--cardio)}
 main{max-width:1400px;margin:auto;padding:40px 44px 60px}
 .go{background:var(--paint);color:var(--deep);font-weight:700;font-size:20px;padding:12px 26px;border-radius:3px}
@@ -158,7 +158,7 @@ main{padding:26px 22px}header{padding:0 22px}.hoy,.guia,.listas{grid-template-co
 .mapa text{font-size:27px}.mapa .yo{font-size:30px}.linea.gente{grid-template-columns:1fr auto}.linea.gente .soft{grid-row:2;grid-column:1/-1}.sesiones>div{grid-template-columns:1fr 1fr}.sesiones>div>div{grid-column:1/-1}
 header{position:static}
 nav{position:fixed;z-index:4;inset:auto 0 0;height:calc(66px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--deep);border-top:4px solid var(--paint);display:grid;grid-template-columns:repeat(4,1fr);gap:0!important}
-nav button{flex-direction:column;justify-content:center;gap:2px;font-size:14px;border:0;border-top:6px solid transparent;margin-top:-4px;min-width:0}nav button.on{border-top-color:var(--cardio);border-bottom:0}nav svg{width:24px;height:24px}
+nav button{flex-direction:column;justify-content:center;gap:2px;font-size:14px;border:0;min-width:0}nav svg{width:56px;height:30px;padding:3px 0;border-radius:3px}nav button.on{font-weight:700}nav button.on svg{background:var(--cardio);color:var(--deep)}
 .engrane{margin:0 -8px 0 0}.pestanas{position:sticky;top:0;z-index:3;padding:0 16px;gap:0;border-bottom:3px solid var(--line)}.pestanas button{flex:auto;text-align:center;padding:13px 6px 9px;border-bottom-color:transparent;margin-bottom:-3px;font-size:17px}.ficha,.receta{scroll-margin-top:66px}
 .plato .nombre{font-size:16px}.plato{grid-template-columns:1fr 44px}.receta{padding:18px}.sonando{grid-template-columns:1fr}.sonando canvas{display:none}
 header{gap:20px}nav{gap:22px}main,.pestanas+main{padding:20px 16px 100px}h2{font-size:22px}
