@@ -10,7 +10,8 @@ edition = "2024"
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 
+# Mientras se desarrolla, que compile rápido. Para la versión terminada: codegen-units = 1, lto = true y sin incremental.
 [profile.release]
-codegen-units = 1
-lto = true
+codegen-units = 16
+incremental = true
 strip = true
