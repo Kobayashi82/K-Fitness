@@ -59,8 +59,8 @@ K-Fitness/
   diga que la sesión fue dura o fácil, y cada cuarta semana es más suave. Los ejercicios parecidos se van alternando.
   Si alguna respuesta de salud lo aconseja, plan muy suave hasta consultarlo. Las pruebas se repiten a las 4 semanas.
 - **Hecho:** catálogo de 28 ejercicios animados en su propia página, para hacerlos sueltos, y sesiones a medida.
-- **Voz:** Aliya y Sam, de Libra, estilo alegre (`cheerful`) y sin efectos. En Ajustes se elige una, o «Al azar en cada
-  sesión». Guion en `ui/src/voz-guion.json`, cuándo habla en `ui/src/voz-logica.ts` y grabador en `scripts/voz.py`:
+- **Voz:** Aliya y Sam, de Libra, estilo alegre (`cheerful`) y sin efectos. En Ajustes se elige una, o «Al azar» (una
+  distinta o no en cada sesión). Guion en `ui/src/voz-guion.json`, cuándo habla en `ui/src/voz-logica.ts` y grabador en `scripts/voz.py`:
   `python scripts/voz.py grabar Sam --voz sam --estilo cheerful` graba el guion entero (si cambia una frase, borrar antes su WAV y su JSON de `voz-obra`, y repetirlo
   con las dos). Las grabaciones no están en el repo. Falta bajar la música mientras habla.
 - Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
