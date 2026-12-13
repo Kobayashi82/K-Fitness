@@ -1,9 +1,8 @@
-/* Provisional: estilos para comparar (estilo.ts). Cada uno cambia colores, grosores, tamaños y formas sobre styles.css. */
-.cambia-estilo{font-size:14px;color:var(--soft);border:1px solid var(--line);border-radius:99px;padding:5px 12px;margin-left:20px;white-space:nowrap}
-@media(max-width:640px){.cambia-estilo{margin:0}}
+/* Los temas (temas.ts). Primero, lo común a todos; después, los colores y las formas de cada uno. */
+.opciones.temas{margin:0}.temas button{display:flex;align-items:center;gap:9px}.temas i{width:18px;height:18px;border-radius:50%;border:4px solid}
 
-/* Lo común a los tres nuevos: letra y botones más pequeños, líneas finas. La sesión se queda grande, que se mira de lejos. */
-:root:is([data-estilo=fino],[data-estilo=claro],[data-estilo=piscina]){--l:1px;--l2:1px;--lb:1px;--e:.84;
+/* Letra y botones más pequeños, líneas finas. La sesión se queda grande, que se mira de lejos. */
+:root{--l:1px;--l2:1px;--lb:1px;--e:.84;
   & body{font-size:16px}
   & h1{font-size:clamp(30px,3.6vw,50px)}
   & .ses{--e:1}& .ses h1{font-size:clamp(28px,4vw,56px)}
@@ -24,17 +23,17 @@
   & .tramo{font-size:15px;padding:5px 11px}
   & .sonando .num{font-size:min(26vw,44vh)}& .sonando .go{font-size:26px;padding:16px 34px}
 }
-@media(min-width:641px){:root:is([data-estilo=fino],[data-estilo=claro],[data-estilo=piscina]) nav button{border-block-width:3px}}
+@media(min-width:641px){:root nav button{border-block-width:3px}}
 
-/* Pabellón fino: el de siempre, afinado. */
-:root[data-estilo=fino]{--raya:#f5f1e466;--line:#f5f1e42e;
+/* Pabellón: el suelo de un pabellón, con sus líneas pintadas. Los colores, en styles.css. */
+:root[data-tema=pabellon]{--raya:#f5f1e466;--line:#f5f1e42e;
   & .go{background:var(--cardio)}& .go:hover{background:var(--paint)}
   & .go.b{background:none;--raya:#f5f1e499}& .go.b:hover{background:var(--zone)}
   & .escena,& .primero,& .receta,& .mapa{border-radius:4px}
 }
 
 /* Claro: de día, con superficies blancas y esquinas redondas en vez de líneas. */
-:root[data-estilo=claro]{--floor:#edf3f1;--deep:#fff;--zone:#dfeae7;--paint:#143c40;--soft:#55767a;--line:#143c401f;--raya:#143c4030;--fuerza:#c9481c;--cardio:#a86a00;--comida:#3c7a2b;--peso:#1b6a9c;color-scheme:light;
+:root[data-tema=claro]{--floor:#edf3f1;--deep:#fff;--zone:#dfeae7;--paint:#143c40;--soft:#55767a;--line:#143c401f;--raya:#143c4030;--fuerza:#c9481c;--cardio:#a86a00;--comida:#3c7a2b;--peso:#1b6a9c;color-scheme:light;
   & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}
   & h1,& .num{font-stretch:100%;font-weight:650;letter-spacing:-.02em}& h2{font-stretch:100%}
   & .go{background:#17666b;color:#fff;border-radius:12px}& .go:hover{background:#0f4d51}
@@ -46,16 +45,16 @@
   & :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]),& .dias [aria-checked=true],& .ajustes [role=switch][aria-checked=true]{background:#17666b;color:#fff}
   & .fichas{border:0;gap:10px}& .fichas button{border:0;background:#fff;border-radius:16px}
   & .tramo{border-radius:9px;color:#fff}& .tramo.pend{color:var(--paint)}
-  & :is(.avance i,.avanza,.avanza i,.ranking i){border-radius:9px}& .avanza,& .avance i:not(.si),& .n0{background:#d3e0dd}
+  & :is(.avance i,.avanza,.avanza i,.ranking i){border-radius:9px}& .avanza,& .avance i:not(.si),& i.n0{background:#d3e0dd}
   & .pista rect[stroke-width="44"]{stroke:#d3e0dd}& .pista path[stroke-dasharray]{stroke:#f2b81f}
   & .mapa path[stroke-width="22"]{stroke:#fff}
   & .calle.hoyd{border-radius:14px}& .serie .cel i{border-radius:4px}
-  & .engrane{border-radius:12px}
+  & .engrane{border-radius:12px}& .logros>div:not(.si) .icono{filter:grayscale(1) brightness(.75)}
 }
-@media(max-width:640px){:root[data-estilo=claro]{& nav svg{border-radius:99px}& nav button.on svg{background:#17666b;color:#fff}}}
+@media(max-width:640px){:root[data-tema=claro]{& nav svg{border-radius:99px}& nav button.on svg{background:#17666b;color:#fff}}}
 
 /* Piscina: azul de noche, sin líneas, con bloques suaves y botones de píldora. */
-:root[data-estilo=piscina]{--floor:#0e1f3d;--deep:#091630;--zone:#18305a;--paint:#eaf4ff;--soft:#9db4d6;--line:#9db4d624;--raya:#9db4d633;--fuerza:#ff7d6b;--cardio:#5fe0d0;--comida:#b5e48c;--peso:#9cc4ff;
+:root[data-tema=piscina]{--floor:#0e1f3d;--deep:#091630;--zone:#18305a;--paint:#eaf4ff;--soft:#9db4d6;--line:#9db4d624;--raya:#9db4d633;--fuerza:#ff7d6b;--cardio:#5fe0d0;--comida:#b5e48c;--peso:#9cc4ff;
   & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}
   & h1,& .num{font-stretch:100%;font-weight:350;letter-spacing:-.025em}& h2{font-stretch:100%;font-weight:500}
   & .ses .num{font-weight:500}
@@ -74,4 +73,4 @@
   & .calle.hoyd{border-radius:18px}& .casillas i{border-radius:3px}
   & header{border-color:transparent}& .engrane{border-radius:50%}
 }
-@media(max-width:640px){:root[data-estilo=piscina]{& nav{border-top:0}& nav svg{border-radius:99px}}}
+@media(max-width:640px){:root[data-tema=piscina]{& nav{border-top:0}& nav svg{border-radius:99px}}}
