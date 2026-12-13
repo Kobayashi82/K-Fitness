@@ -67,6 +67,11 @@ pub fn all(db: &Connection, user_id: i64) -> Result<Vec<Reading>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+pub fn delete(db: &Connection, user_id: i64, ts: i64) -> Result<()> {
+    db.execute("DELETE FROM pressure WHERE user_id=?1 AND ts=?2", params![user_id, ts])?;
+    Ok(())
+}
+
 /// Día y momento (hora local) de una toma. Hasta las 14:00 es la de la mañana.
 pub fn slot(ts: i64) -> (NaiveDate, Moment) {
     let t = Local.timestamp_opt(ts, 0).earliest().expect("fecha no válida");
@@ -172,5 +177,7 @@ mod tests {
         assert!(add(&c, u.id, &r(at(0, 8), 77, 121)).is_err(), "alta y baja cambiadas");
         assert!(add(&c, u.id, &r(at(0, 8), 12, 8)).is_err(), "en centímetros");
         assert_eq!(all(&c, u.id).unwrap(), vec![ok]);
+        delete(&c, u.id, ok.ts).unwrap();
+        assert!(all(&c, u.id).unwrap().is_empty());
     }
 }

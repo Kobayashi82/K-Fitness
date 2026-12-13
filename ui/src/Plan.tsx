@@ -2,13 +2,13 @@ import { diaDe, type Item, type Plan, type Tarea } from "./api";
 import Figura from "./Figura";
 
 const detalle = (t: Tarea) => (t.item ? `${t.item.sets} × ${t.item.amount}${t.reps ? "" : " s"}` : `${t.minutes} min`);
-const tipo = (t: Tarea) => (t.item && !["marcha", "escalador", "boxeo"].includes(t.kind) ? "f" : "c");
+const tipo = (t: Tarea) => (t.cardio ? "c" : "f");
 
 /** Sin saber cómo está la persona, no se propone nada. */
 export function Primero({ empezar }: { empezar: () => void }) {
   return (
     <section className="toca primero">
-      <Figura id="sentarse" />
+      <Figura id="boxeo" />
       <div>
         <h2>Primero, vamos a ver cómo estás</h2>
         <p>Unas preguntas y unas pruebas cortas, para que el plan no sea ni demasiado fácil ni demasiado duro. Se tarda unos 10 minutos.</p>

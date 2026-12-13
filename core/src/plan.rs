@@ -79,6 +79,7 @@ pub struct Task {
     pub minutes: i32,
     pub item: Option<Item>,
     pub reps: bool,
+    pub cardio: bool,
     pub done: bool,
 }
 
@@ -186,7 +187,7 @@ fn item(area: &str, step: i64, turn: usize, avoid: &[String], easy: bool) -> Opt
 
 fn exercise_task(i: Item) -> Option<Task> {
     let e = train::exercise(&i.exercise)?;
-    Some(Task { kind: e.id.clone(), name: e.name.clone(), minutes: 0, reps: e.unit == "reps", item: Some(i), done: false })
+    Some(Task { kind: e.id.clone(), name: e.name.clone(), minutes: 0, reps: e.unit == "reps", cardio: e.cardio, item: Some(i), done: false })
 }
 
 /// Lo que toca un día de la semana (0, lunes) tras `level` semanas cumplidas.
@@ -200,7 +201,7 @@ fn tasks(f: &Fitness, day: usize, level: i64, week: i64, easy: bool) -> (&'stati
     let share = if nth.is_some() { 0.6 } else if day == 5 { 1.3 } else { 1.0 };
     let base = (f.walking as i64 + level * 5).min(60) as f64 * share * if easy { 0.8 } else { 1.0 };
     let minutes = ((base / 5.0).round() * 5.0).clamp(10.0, 75.0) as i32;
-    let mut out = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes, item: None, reps: false, done: false }];
+    let mut out = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes, item: None, reps: false, cardio: true, done: false }];
     let Some(nth) = nth else { return (if day == 5 { "Paseo largo" } else { "Caminar" }, out) };
 
     let mut items: Vec<Item> = Vec::new();

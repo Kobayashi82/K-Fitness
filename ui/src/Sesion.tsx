@@ -142,7 +142,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
   const pronto = x.fase === "pronto";
   const incorpora = descanso && ultima && e.floor && despues && !despues.floor;
   return (
-    <div className={`ses ${e.area === "Cardio" ? "cardio" : ""}`}>
+    <div className={`ses ${e.cardio ? "cardio" : ""}`}>
       <div className="st"><h1>{enseña.name}</h1><span className="num">{reloj(total.current)}</span>
         <button onClick={() => setPausa(!pausa)}>{pausa ? "Seguir" : "Pausa"}</button><button onClick={() => setFin(true)}>Terminar</button></div>
       <div className="sm">

@@ -27,6 +27,9 @@ pub struct Exercise {
     pub level: i32,
     /// En el suelo: al acabar hay que incorporarse despacio.
     pub floor: bool,
+    /// De cardio; los demás son de fuerza.
+    #[serde(default)]
+    pub cardio: bool,
     /// Lo que hace falta, si hace falta algo.
     pub gear: Option<String>,
     pub tips: Vec<String>,

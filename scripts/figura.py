@@ -15,7 +15,13 @@ def cambia(a, b):
     j = j.replace(a, b)
 
 
-cambia("const EX={", "export const EX={")
+cambia("const EX={", """// Pasa por varias posturas seguidas, sin parones (Catmull-Rom). `u`, de 0 a 1.
+const pasa=K=>u=>{const x=Math.max(0,Math.min(1,u))*(K.length-1),i=Math.min(K.length-2,Math.floor(x)),f=x-i,at=n=>K[Math.max(0,Math.min(K.length-1,n))],o={};
+ const c=(a,b,d,e)=>Array.isArray(b)?b.map((_,n)=>c(a[n],b[n],d[n],e[n])):b+.5*f*(d-a+f*(2*a-5*b+4*d-e+f*(3*(b-d)+e-a)));
+ for(const q in K[0])o[q]=c(at(i-1)[q],at(i)[q],at(i+1)[q],at(i+2)[q]);return o};
+// De sentado (0) a de pie (1): primero se echa el cuerpo hacia delante, luego se despega y al final se endereza.
+const levanta=pasa([P([-66,114],92,90,[22,11],[10,11],0,0,[-6,152]),P([-64,114],70,82,[22,11],[10,11],0,0,[24,176]),P([-46,130],54,76,[22,11],[10,11],0,0,[52,186]),P([-16,172],64,82,[22,11],[10,11],0,0,[44,212]),P([8,208],88,90,[22,11],[10,11],0,0,[24,212])]);
+export const EX={""")
 cambia("function draw(cv,id,t,esq){", "export function draw(cv,id,t,esq=false,marcas=false){")
 cambia("\n silla:{n:'Levántate'", """
  // Reposo, con el brazo en la mesa, de cerca, de pie y en la báscula. `o`: centro de la vista; `m`: puntos numerados.
@@ -24,7 +30,7 @@ cambia("\n silla:{n:'Levántate'", """
  manguito:{n:'Manguito',v:[260,200],o:[15,118],s:5,on:[],prop:'mesa',cuff:1,m:[[-88,226],[-30,208],[20,192]],f:lerp(P([-66,114],94,90,[30,11],[18,11],0,0,[34,182],[-2,150]),P([-66,114],94,88,[30,11],[18,11],0,0,[34,182],[-2,152]))},
  peso:{n:'Peso',v:[330,425],s:5,on:[],prop:'bascula',pies:1,m:[[36,400],[32,226],[58,34]],f:lerp(P([0,222],91,90,[8,27],[-4,27],0,0,[12,228]),P([0,222],90,89,[8,27],[-4,27],0,0,[12,230]))},
  // Ejercicios que no están en la maqueta.
- sentarse:{n:'Levantarse de la silla',v:[330,405],s:4,on:['quad','glut'],prop:'silla',f:lerp(P([12,208],90,90,[26,11],[16,11],0,0,[60,262]),P([-66,114],78,84,[26,11],[16,11],0,0,[68,222]))},
+ sentarse:{n:'Levantarse de la silla',v:[330,405],s:4.4,on:['quad','glut'],prop:'silla',f:t=>levanta(1-rep(t))},
  pared:{n:'Pared',v:[330,405],s:5,on:['quad'],prop:'pared',f:lerp(P([-66,112],90,88,[34,11],[24,11],0,0,[-30,128]),P([-66,112],90,86,[34,11],[24,11],0,0,[-30,130]))},
  talones:{n:'Talones',v:[330,430],s:2.6,on:['gem'],f:lerp(P([0,208],90,90,[6,11],[-6,11],0,0,[46,226]),P([0,229],90,90,[2,32],[-10,32],-40,-40,[46,247]))},
  marcha:{n:'Rodillas arriba',v:[330,410],s:1.3,on:['quad','abd'],cd:1,f:t=>{const k=x=>Math.max(0,Math.sin(x*2*Math.PI)),a=k(t),b=k(t+.5);return P([0,208],90,90,[6+a*40,11+a*112],[-4+b*46,11+b*112],-a*25,-b*25,[40+b*34,226+b*60],[40+a*34,226+a*60])}},
@@ -49,14 +55,16 @@ cambia("\n silla:{n:'Levántate'", """
  puente_una:{n:'Puente a una pierna',v:[440,240],o:[20,0],s:3.4,on:['fem','glut'],f:lerp(P([15,27],180,174,[98,11],[210,66],0,80,[21,13]),P([0,84],208,174,[98,11],[178,168],0,110,[21,13]))},
  silla:{n:'Levántate'""")
 cambia("g.setTransform(s,0,0,-s,W/2,H-pie);", "const o=E.o||[0,0];g.setTransform(s,0,0,-s,W/2-o[0]*s,H-pie+o[1]*s);")
-cambia(" if(E.prop=='silla'){", " if(E.prop=='silla'||E.prop=='mesa'){")
+cambia(" if(E.prop=='silla'){", " if(E.prop=='silla'||E.prop=='mesa'||E.prop=='escritorio'){")
 cambia("bola([-24,-8],7,C.deep)}", "bola([-24,-8],7,C.deep)}\n if(E.prop=='bascula')ln(16,C.deep,[-42,6],[56,6]);")
-cambia("if(E.prop=='bascula')", "if(E.prop=='pared')ln(16,C.deep,[-106,-4],[-106,380]);\n if(E.prop=='muro')ln(16,C.deep,[158,-4],[158,380]);\n if(E.prop=='cajon')ln(44,C.deep,[42,26],[116,26]);\n if(E.prop=='banco'){ln(17,C.deep,[-170,92],[-72,92]);ln(12,C.deep,[-158,88],[-158,0]);ln(12,C.deep,[-84,88],[-84,0])}\n if(E.prop=='encimera'){ln(15,C.deep,[96,160],[230,160]);ln(12,C.deep,[112,156],[112,0]);ln(12,C.deep,[216,156],[216,0])}\n if(E.prop=='bascula')")
+cambia("if(E.prop=='bascula')", "const escritorio=()=>{ln(11,C.deep,[10,162],[236,162]);ln(11,C.deep,[218,162],[218,0]);ln(12,C.deep,[168,166],[192,166]);ln(9,C.deep,[180,166],[180,206]);ln(13,C.deep,[172,204],[188,300]);ln(5,'#a6daf5',[163,214],[177,296]);ln(7,C.deep,[34,169],[84,169])};\n if(E.prop=='pared')ln(16,C.deep,[-106,-4],[-106,380]);\n if(E.prop=='muro')ln(16,C.deep,[158,-4],[158,380]);\n if(E.prop=='cajon')ln(44,C.deep,[42,26],[116,26]);\n if(E.prop=='banco'){ln(17,C.deep,[-170,92],[-72,92]);ln(12,C.deep,[-158,88],[-158,0]);ln(12,C.deep,[-84,88],[-84,0])}\n if(E.prop=='encimera'){ln(15,C.deep,[96,160],[230,160]);ln(12,C.deep,[112,156],[112,0]);ln(12,C.deep,[216,156],[216,0])}\n if(E.prop=='bascula')")
+cambia("const zap=", "if(E.nadie)return escritorio();\n const zap=")
 # En pequeño no se nota la sombra, y en el móvil cuesta mucho; y más de 2 puntos por píxel, tampoco.
 cambia("const con=f=>{g.save();", "const con=f=>{if(chico)return f();g.save();")
 cambia("const r=cv.getBoundingClientRect();if(!r.width||!r.height)return;const D=devicePixelRatio||1,", "const r={width:cv.clientWidth,height:cv.clientHeight};if(!r.width||!r.height)return;const chico=r.height<200,D=Math.min(devicePixelRatio||1,chico?2:3),")
 cambia("const zap=(o,ang,c,sue)=>{", "const zap=(o,ang,c,sue)=>{if(E.pies){suave(local(o,ang,[[-13,-11],[-14,0],[-8,9],[4,10],[13,1],[28,-4],[34,-9],[32,-11]]),sue);return}")
-cambia(" con(()=>brazo(A,C.paint,mus));\n}", """ if(E.prop=='mesa'){ln(11,C.deep,[18,160],[190,160]);ln(11,C.deep,[172,160],[172,0]);ln(34,C.deep,[112,187],[148,187]);ln(17,'#a6daf5',[113,190],[136,190])}
+cambia(" con(()=>brazo(A,C.paint,mus));\n}", """ if(E.prop=='escritorio')escritorio();
+ if(E.prop=='mesa'){ln(11,C.deep,[18,160],[190,160]);ln(11,C.deep,[172,160],[172,0]);ln(34,C.deep,[112,187],[148,187]);ln(17,'#a6daf5',[113,190],[136,190])}
  const manga=[[.2,15,15],[.24,18,18],[.5,17.5,17],[.74,15,15],[.78,12,12]];
  if(E.cuff){const q=[(sh[0]+A.m[0])/2,(sh[1]+A.m[1])/2],alto=sh[1]>300;g.strokeStyle='#a6daf5';g.lineWidth=4;g.beginPath();g.moveTo(...q);g.bezierCurveTo(q[0]+20,q[1]+(alto?-70:45),60,alto?170:235,98,190);g.stroke()}
  con(()=>brazo(A,C.paint,mus));
@@ -64,6 +72,13 @@ cambia(" con(()=>brazo(A,C.paint,mus));\n}", """ if(E.prop=='mesa'){ln(11,C.deep
  if(marcas&&E.m){g.setTransform(1,0,0,1,0,0);g.font=`700 ${18*D}px Bahnschrift,system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';
   E.m.forEach(([x,y],i)=>{const X=W/2+(x-o[0])*s,Y=H-pie-(y-o[1])*s;g.fillStyle=C.c;g.beginPath();g.arc(X,Y,15*D,0,7);g.fill();g.fillStyle=C.deep;g.fillText(i+1,X,Y+D)})}
 }""")
+j += """// En el escritorio: escribiendo, levantándose y vacío.
+const teclea=t=>{const p=levanta(0),k=x=>Math.max(0,Math.sin(x*2*Math.PI))*5;return{...p,t:93+Math.sin(t*2*Math.PI)*.7,c:84+Math.sin(t*4*Math.PI)*1.5,mn:[38,178+k(t*9)],mf:[46,178+k(t*9+.5)]}};
+EX.sentado={n:'Sentado',v:[430,405],o:[40,0],s:6,on:[],prop:'escritorio',f:teclea};
+EX.levanta={n:'Levantarse',v:[430,405],o:[40,0],s:1.9,on:[],prop:'escritorio',f:t=>levanta(ease(t))};
+EX.vacio={...EX.sentado,nadie:1};
+EX.silla={...EX.sentado,s:7,f:t=>{const p=teclea(t);if(t<.4)return p;const q=levanta(t<.75?ease((t-.4)/.3):1-ease((t-.8)/.2)),k=ease((t-.4)/.08)*(1-ease((t-.94)/.06)),o={};for(const a in p)o[a]=mix(p[a],q[a],k);return o}};
+"""
 j += "EX.andar={...EX.cinta,prop:undefined,v:[250,405]};\n"
 cab = "// @ts-nocheck\n// Generado por scripts/figura.py a partir de docs/maqueta.html: no editar a mano.\n"
 (raiz / "ui/src/figura-dibujo.ts").write_text(cab + j, encoding="utf8", newline="\n")

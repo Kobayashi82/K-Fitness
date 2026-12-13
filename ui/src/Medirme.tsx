@@ -1,6 +1,10 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Bascula, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar } from "./api";
 import { useAtras } from "./atras";
+import Borrar from "./Borrar";
+import Grafica from "./Grafica";
+import { Pestanas } from "./Historial";
+import PaginaPeso from "./PaginaPeso";
 import Figura from "./Figura";
 
 type Paso = {
@@ -14,7 +18,7 @@ type Paso = {
 
 const QUIETO = ["Espalda apoyada.", "Los dos pies en el suelo.", "Brazo quieto y sin hablar hasta que termine."];
 const ANTES: Paso = {
-  fig: "silla", titulo: "Antes de empezar",
+  fig: "andar", titulo: "Antes de empezar",
   puntos: ["Ve al baño.", "Todavía sin café, sin desayunar y sin hacer ejercicio.", "Levántate siempre despacio, sobre todo de la cama."],
 };
 const TENSION: Paso[] = [
@@ -34,7 +38,8 @@ const PESO: Paso = {
 };
 const FIN: Paso = { fig: "peso", titulo: "Hecho", puntos: [], fin: true };
 
-export default function Medirme({ user }: { user: User }) {
+/** `solo`: la página de la tensión o la del peso, con su historia. */
+export default function Medirme({ user, solo, ver }: { user: User; solo?: "tension" | "peso"; ver: (v: "historial" | "tension" | "peso") => void }) {
   const { data: t, pedir } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: pesos, pedir: pedirPesos } = usar<Peso[]>("get_weights", { userId: user.id });
   const [guia, setGuia] = useState<Paso[]>();
@@ -69,6 +74,9 @@ export default function Medirme({ user }: { user: User }) {
   }
 
   const manana = new Date().getHours() < 14;
+  if (solo === "peso") return <><Pestanas en="peso" ver={ver} /><PaginaPeso user={user} pesos={pesos} pesarme={() => empezar([PESO])} recarga={pedirPesos} /></>;
+  if (solo === "tension") return <><Pestanas en="tension" ver={ver} /><PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(ts) => invoke("delete_pressure", { userId: user.id, ts }).then(pedir)} /></>;
+  const ultimo = pesos.at(-1);
   return (
     <>
       <h1>Medirme</h1>
@@ -78,23 +86,33 @@ export default function Medirme({ user }: { user: User }) {
         <button className="go b" onClick={() => empezar([PESO])}>Solo el peso</button>
       </div>
       <Mensajes t={t} />
-      <div className="listas">
-        <div>
-          <h2>Tensión</h2>
-          {t.readings.length === 0 && <p className="soft">Aún no hay ninguna toma.</p>}
-          {t.readings.slice(-12).reverse().map((r, k) => (
-            <p key={k} className="linea">
-              <span>{fechaHora(r.ts)}</span><b>{r.systolic}/{r.diastolic}</b>
-              <span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span>
-            </p>
-          ))}
-        </div>
-        <div>
-          <h2>Peso</h2>
-          {pesos.length === 0 && <p className="soft">Aún no hay ninguna pesada.</p>}
-          {pesos.slice(-12).reverse().map((p) => <p key={p.id} className="linea"><span>{fechaHora(p.timestamp)}</span><b>{num(p.weight, 2)} kg</b><span /></p>)}
-        </div>
+      <div className="pie">
+        <button onClick={() => ver("tension")}><Figura id="tension" /><span><span>Tensión</span><b className="num azul">{t.mean ? `${t.mean[0]}/${t.mean[1]}` : "Sin datos"}</b><span className="soft">Ver la evolución</span></span></button>
+        <button onClick={() => ver("peso")}><Figura id="peso" /><span><span>Peso</span><b className="num azul">{ultimo ? `${num(ultimo.weight)} kg` : "Sin datos"}</b><span className="soft">Ver la evolución</span></span></button>
       </div>
+    </>
+  );
+}
+
+const NIVEL = { normal: "En casa se considera normal.", borderline: "Un poco por encima de lo ideal.", high: "" };
+
+function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; borrar: (ts: number) => void }) {
+  const serie = (nombre: string, color: string, v: "systolic" | "diastolic") => ({ nombre, color, puntos: t.readings.map((r) => ({ ts: r.ts, v: r[v] })) });
+  return (
+    <>
+      <div className="cab">
+        <div><h1>Tensión</h1><p className="soft baja">{t.due > 0 ? "Ahora toca tomártela." : "Ahora no toca, pero puedes tomártela cuando quieras."}</p></div>
+        <button className="go" onClick={tomar}>Tomármela</button>
+      </div>
+      {t.mean && <div className="dato"><p className="num crono azul">{t.mean[0]}/{t.mean[1]}</p><p>Media de los últimos 7 días con tomas. {t.level && NIVEL[t.level]}</p></div>}
+      <Mensajes t={t} />
+      {t.readings.length === 0 ? <p className="baja">Aún no hay ninguna toma. La primera semana, mañana y noche; después, una mañana a la semana.</p> : (
+        <>
+          <Grafica titulo="Evolución de la tensión" series={[serie("Alta", "#a6daf5", "systolic"), serie("Baja", "#a5dc79", "diastolic")]} limites={[{ v: 135, texto: "Alta: 135" }, { v: 85, texto: "Baja: 85" }]} />
+          <h2 className="sep">Todas las tomas</h2>
+          {[...t.readings].reverse().map((r, k) => <p key={k} className="linea con-borrar"><span>{fechaHora(r.ts)}</span><b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span><Borrar que={`la toma de ${fechaHora(r.ts)}`} si={() => borrar(r.ts)} /></p>)}
+        </>
+      )}
     </>
   );
 }

@@ -72,11 +72,9 @@ fn today() -> (i64, i64) {
     (at(day), at(day + Days::new(1)))
 }
 
-/// Quien usa este PC: el elegido en Ajustes o, si no, el primero.
+/// Quien usa el programa: hay un solo perfil.
 fn active_user(db: &Connection) -> Result<Option<User>> {
-    let users = db::users(db)?;
-    let active = settings::number(db, "user");
-    Ok(users.iter().find(|u| Some(u.id) == active).or(users.first()).cloned())
+    Ok(db::users(db)?.into_iter().next())
 }
 
 #[derive(Serialize)]
@@ -88,6 +86,8 @@ struct Today {
     longest: i64,
     stands: i64,
     paused: bool,
+    /// Hay alguien delante del PC.
+    present: bool,
 }
 
 fn paused(db: &Connection) -> bool {
@@ -95,16 +95,16 @@ fn paused(db: &Connection) -> bool {
 }
 
 fn get_today(app: &App) -> Cmd<Today> {
-    let (seated, limit) = {
+    let (seated, limit, present) = {
         let t = app.tracker.lock().unwrap();
-        (t.seated(now()), t.config.limit)
+        (t.seated(now()), t.config.limit, t.present())
     };
     let db = app.db.lock().unwrap();
     let (from, to) = today();
     let (total, longest) = sitting::summary(&db, from, to).map_err(err)?;
     let current = seated.min(now() - from);
     let stands = sitting::stands(&db, from, to).map_err(err)?;
-    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db) })
+    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db), present })
 }
 
 fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
@@ -114,16 +114,6 @@ fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
     settings::set(&app.db.lock().unwrap(), "limit", minutes * 60).map_err(err)?;
     app.tracker.lock().unwrap().set_limit(minutes * 60);
     Ok(())
-}
-
-fn set_user(app: &App, id: i64) -> Cmd<()> {
-    settings::set(&app.db.lock().unwrap(), "user", id).map_err(err)?;
-    app.together.changed();
-    Ok(())
-}
-
-fn get_user(app: &App) -> Option<i64> {
-    settings::number(&app.db.lock().unwrap(), "user")
 }
 
 /// «Vamos» en el aviso de medirse: abre la ventana por la guía.
@@ -165,6 +155,9 @@ fn get_users(app: &App) -> Cmd<Vec<User>> {
 }
 
 fn save_user(app: &App, user: UserInput) -> Cmd<User> {
+    if user.id.is_none() && !get_users(app)?.is_empty() {
+        return Err("ya hay un perfil".into());
+    }
     db::save_user(&app.db.lock().unwrap(), &user).map_err(err)
 }
 
@@ -380,8 +373,6 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "answer_alert" => out(answer_alert(handle, app, arg(v, "stand")?)?),
         "get_users" => out(get_users(app)?),
         "save_user" => out(save_user(app, arg(v, "user")?)?),
-        "get_user" => out(get_user(app)),
-        "set_user" => out(set_user(app, arg(v, "id")?)?),
         "get_weights" => out(get_weights(app, arg(v, "userId")?)?),
         "add_weight" => out(add_weight(app, arg(v, "userId")?, arg(v, "weight")?)?),
         "get_pressure" => out(get_pressure(app, arg(v, "userId")?)?),
@@ -422,6 +413,14 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let (user, list, feel): (i64, Vec<String>, i64) = (arg(v, "userId")?, arg(v, "exercises")?, arg(v, "feel")?);
             out(plan::feedback(&app.db.lock().unwrap(), user, &list, feel).map_err(err)?)
         }
+        "get_history" => out(activity::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
+        "delete_activity" => {
+            activity::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
+        "delete_weight" => out(db::delete_measurement(&app.db.lock().unwrap(), arg(v, "id")?).map_err(err)?),
+        "delete_pressure" => out(pressure::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "ts")?).map_err(err)?),
         "get_exercises" => out(train::exercises()),
         "get_sessions" => out(train::sessions(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
         "save_session" => {

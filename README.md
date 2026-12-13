@@ -19,7 +19,7 @@ K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca m
 
 ## Qué hará
 
-- **Perfiles**: un asistente con las características de cada persona y unas pruebas físicas para fijar el punto de partida.
+- **Asistente**: tus características y unas pruebas físicas para fijar el punto de partida.
 - **Plan semanal**: fuerza, cardio y descanso, con subidas graduales y ajustado a lo que se va cumpliendo.
 - **Historial**: peso, ejercicios, cinta, bicicleta y comidas.
 - **Cinta de andar**: velocidad, inclinación, distancia y tiempo por Bluetooth, si la cinta lo permite. Lo que se ande

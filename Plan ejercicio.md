@@ -40,7 +40,7 @@ K-Fitness/
 
 ### 1. Perfiles y asistente
 
-- Varios perfiles, cada uno con su plan, su historial y su dieta.
+- Un solo perfil, más sencillo (2026-12-13): lo usa una persona.
 - El asistente pregunta edad, sexo, altura, peso, objetivo, experiencia, lesiones, material, días y tiempo disponibles.
 - Preguntas de salud previas. Si alguna respuesta lo aconseja, recomienda consultar a un médico antes de empezar.
 - Pruebas físicas iniciales, sin llegar al límite: caminar a ritmo fijo en la cinta, sentadillas, flexiones y plancha.
@@ -78,12 +78,15 @@ K-Fitness/
 - Bicicleta estática.
 - Comidas y calorías.
 - Lo que se haga fuera del plan también cuenta.
+- **Hecho:** «Historial», con ejercicio (minutos por semana y evolución de cada ejercicio), peso y tensión, y borrar un dato
+  equivocado.
 
 ### 4. Báscula
 
 - K-Scale pasa a ser parte de K-Fitness y en el futuro se elimina como programa aparte. No se toca hasta que su parte
   funcione aquí.
 - Protocolo Bluetooth y fórmulas ya resueltos, comprobados con la app oficial.
+- **Hecho:** las 14 medidas de K-Scale, con su rango, el cambio desde la anterior, qué significan y su evolución.
 
 ### 5. Cinta: MERACH T12 (plegable, inclinación del 15 %, probablemente el modelo T12B2)
 

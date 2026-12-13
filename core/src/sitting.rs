@@ -50,10 +50,14 @@ pub enum Event {
 
 /// Con más tiempo que esto entre dos `tick`, el PC ha estado suspendido.
 const GAP: i64 = 120;
+/// Lo que se tarda en irse después de decir que se levanta.
+const LEAVE: i64 = 120;
 
 pub struct Tracker {
     pub config: Config,
     start: Option<i64>,
+    /// Se acaba de levantar: hasta aquí no se vuelve a contar, aunque siga tocando algo.
+    resume: i64,
     last: Option<i64>,
     level: u8,
     next: i64,
@@ -63,7 +67,12 @@ pub struct Tracker {
 
 impl Tracker {
     pub fn new(config: Config) -> Self {
-        Self { config, start: None, last: None, level: 0, next: 0, held: None }
+        Self { config, start: None, resume: 0, last: None, level: 0, next: 0, held: None }
+    }
+
+    /// ¿Hay alguien sentado ahora?
+    pub fn present(&self) -> bool {
+        self.start.is_some()
     }
 
     /// Cambia el límite, también para el rato en curso.
@@ -94,7 +103,7 @@ impl Tracker {
         }
         let Some(start) = self.start else {
             // Quien sigue sin tocar nada después de irse no ha vuelto.
-            if seen.busy || seen.idle < GAP {
+            if now >= self.resume && (seen.busy || seen.idle < GAP) {
                 self.start = Some(now);
                 self.level = 0;
                 self.next = now + self.config.limit;
@@ -117,6 +126,7 @@ impl Tracker {
 
     /// Se ha levantado de verdad: ha aceptado el aviso o ha usado la cinta.
     pub fn stood(&mut self, now: i64) -> Option<Event> {
+        self.resume = now + LEAVE;
         self.end(now)
     }
 
@@ -210,6 +220,19 @@ mod tests {
         assert!(run(&mut t, 0, 90 * MIN, |_| Seen { quiet: true, ..Seen::default() }).is_empty());
         let last = 90 * MIN - 10;
         assert_eq!(t.tick(500 * MIN, Seen::default()), Some(Event::Ended { start: 0, end: last }));
+    }
+
+    #[test]
+    fn saying_it_counts_once() {
+        let mut t = Tracker::new(Config::default());
+        run(&mut t, 0, 30 * MIN, typing);
+        assert!(t.stood(30 * MIN).is_some());
+        assert!(!t.present());
+        // Suelta el ratón un poco después y se va: no es otro rato sentado.
+        let ev = run(&mut t, 30 * MIN, 40 * MIN, |s| Seen { idle: (s - 30 * MIN - 20).max(0), ..Seen::default() });
+        assert!(ev.is_empty(), "{ev:?}");
+        run(&mut t, 40 * MIN, 41 * MIN, typing);
+        assert!(t.present());
     }
 
     #[test]

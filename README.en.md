@@ -20,7 +20,7 @@ treadmill, weight and meals will share a single history.
 
 ## What it will do
 
-- **Profiles**: a setup assistant for each person's characteristics, plus fitness tests to set the starting point.
+- **Assistant**: your characteristics, plus fitness tests to set the starting point.
 - **Weekly plan**: strength, cardio and rest, with gradual increases, adjusted to what actually gets done.
 - **History**: weight, exercises, treadmill, bike and meals.
 - **Treadmill**: speed, incline, distance and time over Bluetooth, if the treadmill allows it. Walking outside the plan

@@ -62,7 +62,7 @@ pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
 pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<Activity>> {
     let mut st = db.prepare(
         "SELECT kind, ts, seconds, meters, incline, resistance, sets, planned, source, route
-         FROM activities WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts",
+         FROM activities WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id",
     )?;
     let rows = st.query_map(params![user_id, from, to], |r| {
         let sets: String = r.get(6)?;
@@ -80,6 +80,28 @@ pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Una actividad guardada, con su identificador.
+#[derive(Debug, Clone, Serialize)]
+pub struct Saved {
+    pub id: i64,
+    #[serde(flatten)]
+    pub activity: Activity,
+}
+
+/// Todo lo hecho, lo más reciente primero.
+pub fn history(db: &Connection, user_id: i64) -> Result<Vec<Saved>> {
+    let mut st = db.prepare("SELECT id FROM activities WHERE user_id=?1 ORDER BY ts, id")?;
+    let ids: Vec<i64> = st.query_map([user_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut all: Vec<_> = ids.into_iter().zip(between(db, user_id, 0, i64::MAX)?).map(|(id, activity)| Saved { id, activity }).collect();
+    all.reverse();
+    Ok(all)
+}
+
+pub fn delete(db: &Connection, user_id: i64, id: i64) -> Result<()> {
+    db.execute("DELETE FROM activities WHERE id=?1 AND user_id=?2", params![id, user_id])?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -100,6 +122,13 @@ mod tests {
         add(&c, u.id, &squats).unwrap();
         assert_eq!(between(&c, u.id, 0, 2000).unwrap(), vec![bike(1000)]);
         assert_eq!(between(&c, u.id, 2000, 3000).unwrap(), vec![squats]);
+        let all = history(&c, u.id).unwrap();
+        assert_eq!(all.iter().map(|s| s.activity.ts).collect::<Vec<_>>(), [2000, 1000]);
+        delete(&c, u.id + 1, all[0].id).unwrap();
+        assert_eq!(history(&c, u.id).unwrap().len(), 2, "lo de otra persona no se toca");
+        let extra = add(&c, u.id, &bike(1500)).unwrap();
+        delete(&c, u.id, extra).unwrap();
+        assert!(history(&c, u.id).unwrap().iter().all(|s| s.activity.ts != 1500));
         assert!(add(&c, u.id, &Activity { seconds: -1, ..bike(0) }).is_err());
         assert!(add(&c, 99, &bike(0)).is_err(), "perfil inexistente");
         db::delete_user(&c, u.id).unwrap();

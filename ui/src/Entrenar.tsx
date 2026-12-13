@@ -13,10 +13,10 @@ const nuevo = (e: Ejercicio): Item => ({ exercise: e.id, sets: e.sets, amount: e
 const minutos = (items: Item[], de: Map<string, Ejercicio>) =>
   Math.max(1, Math.round(items.reduce((t, i) => t + i.sets * (i.amount * (de.get(i.exercise)?.unit === "reps" ? 3.2 : 1) + i.rest), 0) / 60));
 
-type Props = { user: User; primero?: Item[]; caminar: () => void; catalogo?: boolean; asistente: () => void; verEjercicios: () => void };
+type Props = { user: User; primero?: Item[]; caminar: () => void; catalogo?: boolean; asistente: () => void; verEjercicios: () => void; verHistorial: () => void };
 
 /** «Entrenar» es lo que toca y lo mío; con `catalogo`, la página de todos los ejercicios. */
-export default function Entrenar({ user, primero, caminar, catalogo, asistente, verEjercicios }: Props) {
+export default function Entrenar({ user, primero, caminar, catalogo, asistente, verEjercicios, verHistorial }: Props) {
   const { data: ejercicios } = usar<Ejercicio[]>("get_exercises");
   const { data: sesiones, pedir } = usar<SesionHecha[]>("get_sessions", { userId: user.id });
   const { data: plan, pedir: pedirPlan } = usar<Plan | null>("get_plan", { userId: user.id });
@@ -26,7 +26,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   // Atrás, en plena sesión, lleva al resumen: lo hecho no se pierde.
   const enSesion = useRef<() => boolean>(() => false);
   const [zona, setZona] = useState("");
-  const [dePie, setDePie] = useState(false);
+  const [ver, setVer] = useState({ fuerza: true, cardio: true, dePie: false });
   const [abierto, abrir] = useState<string>();
   useAtras(!!(corre || edita || abierto), () => {
     if (corre) return enSesion.current();
@@ -40,7 +40,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   if (edita)
     return <Editor user={user} sesion={edita} ejercicios={ejercicios} de={de} cerrar={() => (setEdita(undefined), pedir())} empezar={(i) => (setEdita(undefined), pedir(), setCorre(i))} />;
 
-  const lista = ejercicios.filter((e) => (!zona || e.area === zona) && (!dePie || !e.floor));
+  const lista = ejercicios.filter((e) => (!zona || e.area === zona) && (e.cardio ? ver.cardio : ver.fuerza) && (!ver.dePie || !e.floor));
   const e = abierto ? de.get(abierto) : undefined;
   const crear = <button className="go b" onClick={() => setEdita({ id: null, name: "", items: [] })}>Crear una sesión</button>;
   if (!catalogo) return (
@@ -66,7 +66,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
 
       <div className="listas">
         <div>
-          <h2>Lo último</h2>
+          <div className="cab"><h2>Lo último</h2>{h.last.length > 0 && <button className="enlace" onClick={verHistorial}>Ver todo</button>}</div>
           {h.last.length === 0 && <p className="soft">Aquí irá saliendo lo que hagas.</p>}
           {h.last.slice(0, 10).map((a, k) => (
             <p key={k} className="linea ancha"><span>{de.get(a.kind)?.name ?? { walk: "Caminar", run: "Correr", bike: "Bicicleta" }[a.kind] ?? a.kind}</span>
@@ -88,13 +88,18 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
       <p className="soft baja">Pulsa uno para ver cómo se hace, hacerlo suelto o meterlo en una sesión.</p>
       <div className="filtros">
         {["", ...new Set(ejercicios.map((x) => x.area))].map((z) => <button key={z} aria-pressed={z === zona} onClick={() => setZona(z)}>{z || "Todos"}</button>)}
-        <button aria-pressed={dePie} onClick={() => setDePie(!dePie)}>Sin tumbarse</button>
+      </div>
+      <div className="marcas">
+        {([["fuerza", "Fuerza"], ["cardio", "Cardio"], ["dePie", "Sin tumbarse"]] as const).map(([k, t]) => (
+          <label key={k} className="marca"><input type="checkbox" checked={ver[k]} onChange={() => setVer({ ...ver, [k]: !ver[k] })} />{t}</label>
+        ))}
+        <span className="soft" role="status">{lista.length} {lista.length === 1 ? "ejercicio" : "ejercicios"}</span>
       </div>
       <div className={e ? "catalogo con" : "catalogo"}>
         <div className="fichas">
           {lista.map((x) => (
             <button key={x.id} aria-expanded={abierto === x.id} onClick={() => abrir(abierto === x.id ? undefined : x.id)}>
-              <Figura id={x.id} /><b>{x.name}</b><span className="soft">{x.area}</span>
+              <Figura id={x.id} /><b>{x.name}</b><span className="soft">{x.area}{x.cardio && ", cardio"}</span>
             </button>
           ))}
         </div>
@@ -134,7 +139,7 @@ function Ficha({ e, cerrar, hacer, sesion }: { e: Ejercicio; cerrar: () => void;
     }}>
       <Figura id={e.id} />
       <h1>{e.name}</h1>
-      <p className="soft">{e.area}. {["Fácil", "Intermedio", "Difícil"][e.level - 1]}.{e.gear ? ` Necesitas: ${e.gear.toLowerCase()}.` : ""}</p>
+      <p className="soft">{e.area}, {e.cardio ? "cardio" : "fuerza"}. {["Fácil", "Intermedio", "Difícil"][e.level - 1]}.{e.gear ? ` Necesitas: ${e.gear.toLowerCase()}.` : ""}</p>
       <ol>{e.tips.map((t) => <li key={t}>{t}</li>)}</ol>
       {e.floor && <p className="soft nota">Es en el suelo: al terminar, siéntate un momento antes de ponerte de pie.</p>}
       <Pasos e={e} i={i} cambia={setI} />

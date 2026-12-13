@@ -4,9 +4,9 @@ import Despertador from "./Despertador";
 import Voz from "./Voz";
 import { enVentana, type Hoy, invoke, type User, usar } from "./api";
 
-type Props = { user: User; users: User[]; elegir: (id: number) => void; alGuardar: () => void };
+type Props = { user: User; alGuardar: () => void };
 
-export default function Ajustes({ user, users, elegir, alGuardar }: Props) {
+export default function Ajustes({ user, alGuardar }: Props) {
   const { data: h, pedir } = usar<Hoy>("get_today");
   const [auto, setAuto] = useState<boolean>();
   const leer = () => invoke<boolean>("get_autostart").then(setAuto);
@@ -36,14 +36,6 @@ export default function Ajustes({ user, users, elegir, alGuardar }: Props) {
           <h2>Arrancar con Windows</h2>
           <button className="go b" onClick={() => invoke("set_autostart", { on: !auto }).then(leer)}>{auto ? "Activado" : "Desactivado"}</button>
         </div>}
-        {users.length > 1 && (
-          <div>
-            <h2>Quién usa este PC</h2>
-            <select aria-label="Quién usa este PC" value={user.id} onChange={(e) => elegir(+e.target.value)}>
-              {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </div>
-        )}
       </div>
       <Voz />
       <Compartir key={`c${user.id}`} user={user} />

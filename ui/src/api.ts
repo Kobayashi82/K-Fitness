@@ -1,9 +1,10 @@
 import { invoke as tauri, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 
-export type Hoy = { seated: number; limit: number; total: number; longest: number; stands: number; paused: boolean };
+export type Hoy = { seated: number; limit: number; total: number; longest: number; stands: number; paused: boolean; present: boolean };
 export type User = { id: number; name: string; sex: string; birthDate: string; heightCm: number; color: string };
-export type Peso = { id: number; timestamp: number; weight: number };
+export type Cuerpo = { weight: number; bmi: number; fat: number; lbm: number; subfat: number; visfat: number; water: number; bmr: number; muscle: number; muscleMass: number; bone: number; protein: number; score: number; bodyAge: number };
+export type Peso = { id: number; timestamp: number; weight: number; composition: Cuerpo | null };
 export type Toma = { ts: number; systolic: number; diastolic: number; pulse: number | null };
 type Par = [number, number];
 export type Tension = {
@@ -21,10 +22,10 @@ export type Comida = {
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
 export type Alarma = { enabled: boolean; minute: number; days: boolean[]; skip: string | null; volume: number; music: string; tomorrow: string };
-export type Ejercicio = { id: string; name: string; area: string; unit: "reps" | "seconds"; sets: number; amount: number; level: number; floor: boolean; gear: string | null; tips: string[] };
+export type Ejercicio = { id: string; name: string; area: string; unit: "reps" | "seconds"; sets: number; amount: number; level: number; floor: boolean; cardio: boolean; gear: string | null; tips: string[] };
 export type Item = { exercise: string; sets: number; amount: number; rest: number };
 export type SesionHecha = { id: number | null; name: string; items: Item[] };
-export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; done: boolean };
+export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; cardio: boolean; done: boolean };
 export type EnForma = { date: string; gentle: boolean; walking: number; steps: Record<string, number> };
 export type Plan = { number: number; easy: boolean; today: string; fitness: EnForma; retest: boolean; days: { date: string; title: string; tasks: Tarea[] }[] };
 export type Ruta = { id: string; name: string; stops: [string, number][]; legs: [number, number][][] };
