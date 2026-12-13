@@ -106,11 +106,12 @@ K-Fitness/
 - No tiene Bluetooth: la resistencia y los metros se ponen a mano.
 - La cámara puede comprobar que se está pedaleando y contar las pedaladas y el tiempo.
 
-### 7. Pulso: pulsera Xiaomi o banda de pecho (opcional)
+### 7. Pulso: Amazfit Helio Strap (opcional, aparcado)
 
-- Primero, probar la pulsera antigua que hay por casa (Mi Band 5 o 6). Si no sirve, la Xiaomi Smart Band 11. Emite el pulso por Bluetooth y debería poder leerse desde el PC con el servicio
-  estándar de pulso. Hay que activarlo a mano en la pulsera, y falta probarlo.
-- Los pasos y el sueño no salen por ahí: se quedan en la app de Xiaomi. Para traerlos haría falta otra vía, sin decidir.
+- Aparcado: de momento no se compra nada. La candidata es la Amazfit Helio Strap (unos 100 €), que emite el pulso por Bluetooth («Heart Rate Push», se activa en la app Zepp).
+- Se leería desde el PC con el servicio estándar de pulso (0x180D / 0x2A37). Falta programarlo; se puede probar sin la banda, con un móvil que haga de pulsómetro (nRF Connect).
+- Sin confirmar: si emite todo el día sin iniciar un entrenamiento.
+- Los pasos y el sueño no salen por ahí: se quedan en la app Zepp. Para traerlos haría falta otra vía, sin decidir.
 
 - Mediría el esfuerzo igual en cinta, bici y ejercicios, y mejoraría las pruebas y el cálculo de calorías.
 
