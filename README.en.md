@@ -11,8 +11,8 @@ scale and food in a single Windows program.
 
 </div>
 
-> **In development.** Stand-up reminders, the guide for taking blood pressure and weight, and the web version already
-> work. Everything else on this list is still to be done.
+> **In development.** Stand-up reminders, the guide for taking blood pressure and weight, the weekly menu with its
+> shopping list, the alarm clock and the web version already work. Everything else on this list is still to be done.
 
 K-Fitness will keep each day's exercise plan, tell you when it is time to move and check that it gets done. Exercises,
 treadmill, weight and meals will share a single history.
@@ -59,5 +59,17 @@ npm run tauri build
 ```
 
 The program ends up in `bin/K-Fitness.exe`. The web version uses port 7110.
+
+### Alarm clock with a Raspberry (optional)
+
+It turns the PC on before the alarm. It needs `/etc/k-wake.env` with `PC_MAC`, `PC_LAN_IP` and `BROADCAST`, KobaNet's.
+
+```
+sudo install -D -m 644 rpi/despertador.py /opt/k-despertador/despertador.py
+sudo install -m 644 rpi/k-despertador.service /etc/systemd/system/
+sudo systemctl enable --now k-despertador
+```
+
+`python3 /opt/k-despertador/despertador.py --estado` tells when the next one is.
 
 The full plan, including what is still undecided, is in [Plan ejercicio.md](Plan%20ejercicio.md) (in Spanish).

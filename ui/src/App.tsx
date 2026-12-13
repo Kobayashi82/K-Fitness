@@ -2,14 +2,21 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { enVentana, fechaCorta, type Hoy, invoke, num, type Peso, rato, type Tension, type User, usar } from "./api";
 import Ajustes, { Perfil } from "./Ajustes";
+import Comer from "./Comer";
+import Compra from "./Compra";
+import Dia from "./Dia";
 import Figura from "./Figura";
 import Medirme from "./Medirme";
 
-const VISTAS = { hoy: "Hoy", medirme: "Medirme", ajustes: "Ajustes" };
-type Vista = keyof typeof VISTAS;
+const VISTAS = { hoy: "Hoy", comer: "Comer", compra: "Compra", medirme: "Medirme", ajustes: "Ajustes" };
+type Menu = keyof typeof VISTAS;
+/** «dia» es el resumen de la mañana: sale solo al empezar el día. */
+type Vista = Menu | "dia";
+
+const inicial = (): Vista => (location.hash.slice(1) in VISTAS ? (location.hash.slice(1) as Menu) : "hoy");
 
 export default function App() {
-  const [vista, ver] = useState<Vista>("hoy");
+  const [vista, ver] = useState<Vista>(inicial);
   const users = usar<User[]>("get_users");
   const activo = usar<number | null>("get_user");
   useEffect(() => {
@@ -17,6 +24,8 @@ export default function App() {
     const u = listen<Vista>("go", (e) => ver(e.payload));
     return () => void u.then((f) => f());
   }, []);
+  // Sin conexión con el PC, la compra sigue funcionando con lo guardado.
+  if (users.error && !users.data && !enVentana) return <main><Compra menu={users.pedir} /></main>;
   if (users.error) return <main><h1>No se han podido leer los datos</h1><p>{users.error}</p></main>;
   if (!users.data || activo.data === undefined) return null;
   const user = users.data.find((u) => u.id === activo.data) ?? users.data[0];
@@ -33,13 +42,16 @@ export default function App() {
       <header>
         <strong>K-Fitness</strong>
         <nav>
-          {(Object.keys(VISTAS) as Vista[]).map((v) => (
+          {(Object.keys(VISTAS) as Menu[]).map((v) => (
             <button key={v} className={v === vista ? "on" : ""} onClick={() => ver(v)}>{VISTAS[v]}</button>
           ))}
         </nav>
       </header>
       <main>
         {vista === "hoy" && <Inicio user={user} medir={() => ver("medirme")} />}
+        {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} />}
+        {vista === "comer" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
+        {vista === "compra" && <Compra menu={() => ver("comer")} />}
         {vista === "medirme" && <Medirme key={user.id} user={user} />}
         {vista === "ajustes" && (
           <Ajustes user={user} users={users.data} alGuardar={users.pedir} elegir={(id) => invoke("set_user", { id }).then(activo.pedir)} />

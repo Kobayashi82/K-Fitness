@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import Despertador from "./Despertador";
 import { enVentana, type Hoy, invoke, type User, usar } from "./api";
 
 type Props = { user: User; users: User[]; elegir: (id: number) => void; alGuardar: () => void };
@@ -42,7 +43,8 @@ export default function Ajustes({ user, users, elegir, alGuardar }: Props) {
           </div>
         )}
       </div>
-      <h2>Tu perfil</h2>
+      <Despertador />
+      <h2 className="sep">Tu perfil</h2>
       <Perfil key={user.id} user={user} alGuardar={alGuardar} />
     </>
   );

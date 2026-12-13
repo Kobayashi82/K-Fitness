@@ -112,13 +112,14 @@ K-Fitness/
   cereales. El pollo congelado es un apoyo, no la base.
 - Si se come poco de origen animal, vigilar la vitamina B12.
 - Recetas según lo que quede del día y lo que haya en casa.
-- **Menú de la semana y compra** (desde el PC y el móvil):
+- **Menú de la semana y compra** (hecho; desde el PC y el móvil):
   - Cada día trae sus comidas recomendadas. Se marcan las que se van a hacer, y cada una se puede cambiar por otra.
   - De las marcadas sale lo que hace falta, sumando cantidades y raciones: si dos recetas llevan tomate, una sola línea.
   - En «Lo que tengo» se marca lo que ya hay en casa, y la lista de la compra se queda con lo que falta.
   - En la tienda se tacha desde el móvil. Lo comprado pasa a «Lo que tengo», y al hacer una receta se descuenta.
   - Lo básico (aceite, sal, especias) se marca como que siempre hay.
-  - Se aprovecha lo fresco: las recetas de la semana comparten verduras, y lo que antes se estropea va primero.
+  - Falta: aprovechar lo fresco (que las recetas de la semana compartan verduras) y añadir recetas propias desde el
+    programa. Ahora están en `core/src/recetas.json`.
   - La lista tiene que poder verse sin cobertura en la tienda.
 - Para apuntar lo que se come:
   - Código de barras con el móvil, en Open Food Facts.
@@ -127,7 +128,7 @@ K-Fitness/
   - Foto del plato (opcional, sin decidir): solo para reconocer los alimentos. La cantidad y el aceite se confirman a
     mano y las calorías salen de la base de datos. Como estimación directa falla bastante, sobre todo en la cantidad.
 - Qwen4 puede proponer recetas, pero no decide calorías ni cargas.
-- Pendiente: la base de datos de alimentos frescos. BEDCA es la española; hay que mirar sus condiciones de uso.
+- Valores de los alimentos: USDA FoodData Central (SR Legacy), de dominio público.
 
 ### 9. Avisos y descansos
 
@@ -221,21 +222,36 @@ comparar.
   - En los ejercicios, evitar los cambios rápidos del suelo a de pie y los que bajan la cabeza, agrupar los de suelo,
     hacer pausas al incorporarse y tener un apoyo cerca. Si hay mareo, parar.
 
-### 15. Despertador con el PC
+### 15. Despertador con el PC (hecho)
 
-- A las 10:00 la Raspberry enciende el PC (ya sabe hacerlo con `k-wake`) y K-Fitness despierta con música que sube poco a
-  poco.
-- A las 10:30, hora de estar levantado, recuerda la tensión y el peso, y abre la guía.
-- Después da un resumen del día, escrito y con la voz de Libra: qué ejercicio toca, qué hay de comer y cómo va el peso.
-- Horario por día de la semana, posponer y saltar un día.
-- Mantener la alarma del móvil como respaldo: un corte de luz, una actualización o la sesión sin iniciar lo dejarían mudo.
-- Por comprobar: que Windows entre solo en la sesión al encenderse, y por qué altavoces suena.
+- La Raspberry (`rpi/despertador.py`) solo enciende el PC, 4 y 2 minutos antes. Aprende la hora de K-Fitness mientras el
+  PC está encendido.
+- K-Fitness decide, una vez al día (el día empieza a las 5:00):
+  - PC recién encendido, o encendido desde ayer sin nadie delante: música que sube poco a poco.
+  - Alguien ya lo está usando: no suena, solo los buenos días con el resumen.
+  - Reinicio: el día ya ha empezado y no se repite.
+  - PC encendido a mano más de 30 minutos tarde: solo el resumen, cuando haya alguien.
+- Hora, días, saltar mañana, volumen, carpeta de música y 10 minutos más. Se calla solo a los 30 minutos.
+- Dejar la alarma del móvil como respaldo.
+- Falta: el resumen con la voz de Libra, y el ejercicio del día cuando haya plan.
 
 ### 16. Web y KobaNet
 
 - El programa sirve la misma interfaz en el puerto 7110, abierta a la red de casa. Desde fuera, `fitness.<dominio>`, con
   Authelia y WireGuard, y con su tarjeta dentro de KobaNet.
 - Solo funciona con el PC encendido.
+
+### Ideas de Weight Tracker (el programa del hermano del usuario)
+
+`github.com/yogeshdasa-droid/weight-tracker`: Electron, sin licencia publicada; pedirle permiso antes de copiar código.
+
+- **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX.
+- **Caminar juntos:** ver a la familia en la misma ruta y animarse. Comparte solo nombre, ruta, km, pasos y logros. Si
+  K-Fitness hablase su mismo formato, los dos hermanos podrían caminar juntos con programas distintos.
+- **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.
+- **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
+- **Resumen de los lunes** e **informe en PDF**, útil para el médico.
+- **Medidas** (cintura) y **logros**.
 
 ### Extras
 
@@ -264,7 +280,6 @@ Fases:
 - Si la cinta tiene Bluetooth y si habla FTMS.
 - Qué móvil o móviles se usan como cámara: marca, modelo y versión de Android.
 - Dónde se guarda la cinta.
-- De dónde salen los datos de alimentos frescos.
 - Si se compra la pulsera.
 - Si el tensiómetro es de brazo o de muñeca.
 

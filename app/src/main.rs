@@ -2,14 +2,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod pc;
+mod wake;
 mod web;
 
 use std::{path::Path, sync::Mutex, time::Duration};
 
 use anyhow::Result;
-use chrono::{Datelike, Days, Local, NaiveTime, TimeZone, Timelike};
+use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 use kfitness_core::{
+    alarm::{self, Alarm},
     db::{self, MeasurementView, User, UserInput},
+    menu::{self, Line, Meal},
     pressure::{self, Level, Reading},
     settings,
     sitting::{self, Config, Seen, Tracker},
@@ -19,12 +22,16 @@ use rusqlite::Connection;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use tauri::{
-    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_autostart::ManagerExt;
 
+/// Las mismas en todas las ventanas, o WebView2 no las deja convivir. La última, para que el despertador suene sin
+/// que nadie haya tocado la ventana.
+const BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 const TICK: Duration = Duration::from_secs(5);
 /// Arranque con Windows: sin abrir la ventana.
 const HIDDEN: &str = "--oculto";
@@ -35,6 +42,7 @@ struct App {
     db: Mutex<Connection>,
     tracker: Mutex<Tracker>,
     scale: Mutex<Scale>,
+    ring: wake::Ringing,
 }
 
 type Cmd<T> = Result<T, String>;
@@ -194,6 +202,74 @@ fn get_scale(app: &App) -> Scale {
     app.scale.lock().unwrap().clone()
 }
 
+#[derive(Serialize)]
+struct Week {
+    today: String,
+    monday: String,
+    kcal: i64,
+    protein: i64,
+    meals: Vec<Meal>,
+}
+
+/// Calorías y proteína de cada día, con el último peso.
+fn day_target(db: &Connection, user_id: i64) -> Result<(f64, f64)> {
+    let user = db::users(db)?.into_iter().find(|u| u.id == user_id).ok_or_else(|| anyhow::anyhow!("ese perfil no existe"))?;
+    let weight = db::measurements(db)?.into_iter().rfind(|m| m.user_id == Some(user_id)).map_or(23.0 * (user.height_cm / 100.0).powi(2), |m| m.weight);
+    Ok(menu::target(weight, user.height_cm, db::age_at(&user.birth_date, now())?, matches!(user.sex, kfitness_core::body::Sex::Male)))
+}
+
+/// `offset`: 0 es esta semana y 1 la que viene.
+fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
+    if !(0..=3).contains(&offset) {
+        return Err("solo se ven esta semana y las tres siguientes".into());
+    }
+    let db = app.db.lock().unwrap();
+    let today = Local::now().date_naive();
+    let monday = menu::monday(today) + Days::new(offset as u64 * 7);
+    let (kcal, protein) = day_target(&db, user_id).map_err(err)?;
+    let meals = menu::week(&db, user_id, monday, kcal).map_err(err)?;
+    Ok(Week { today: today.to_string(), monday: monday.to_string(), kcal: kcal as i64, protein: protein as i64, meals })
+}
+
+fn get_shopping(app: &App) -> Cmd<Vec<Line>> {
+    menu::shopping(&app.db.lock().unwrap(), Local::now().date_naive()).map_err(err)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AlarmView {
+    #[serde(flatten)]
+    alarm: Alarm,
+    tomorrow: NaiveDate,
+}
+
+fn get_alarm(app: &App) -> AlarmView {
+    AlarmView { alarm: alarm::load(&app.db.lock().unwrap()), tomorrow: Local::now().date_naive() + Days::new(1) }
+}
+
+/// Para despertar, el programa tiene que arrancar con Windows: al activarlo se deja puesto.
+fn set_alarm(handle: &AppHandle, app: &App, alarm: Alarm) -> Cmd<()> {
+    wake::check_music(&alarm.music).map_err(err)?;
+    alarm::save(&app.db.lock().unwrap(), &alarm).map_err(err)?;
+    if alarm.enabled {
+        handle.autolaunch().enable().map_err(err)?;
+    }
+    Ok(())
+}
+
+fn stop_alarm(handle: &AppHandle, snooze: bool) -> Cmd<()> {
+    wake::stop(handle, snooze).map_err(err)?;
+    if !snooze {
+        wake::greet(handle);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn alarm_song(handle: AppHandle) -> Cmd<tauri::ipc::Response> {
+    wake::song(&handle).map(tauri::ipc::Response::new).map_err(err)
+}
+
 fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Cmd<T> {
     serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null)).map_err(|_| format!("falta «{name}» o no es válido"))
 }
@@ -227,6 +303,26 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             arg(v, "standing")?,
         )?),
         "get_scale" => out(get_scale(app)),
+        "get_menu" => out(get_menu(app, arg(v, "userId")?, arg(v, "offset")?)?),
+        "menu_choose" | "menu_swap" | "menu_cook" => {
+            let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
+            let db = app.db.lock().unwrap();
+            let res = match cmd {
+                "menu_choose" => menu::choose(&db, user, &day, &meal, arg(v, "on")?),
+                "menu_swap" => menu::swap(&db, user, &day, &meal),
+                _ => menu::cook(&db, user, &day, &meal, arg(v, "on")?),
+            };
+            out(res.map_err(err)?)
+        }
+        "get_shopping" => out(get_shopping(app)?),
+        "set_have" => {
+            let (item, grams): (String, f64) = (arg(v, "item")?, arg(v, "grams")?);
+            out(menu::set_have(&app.db.lock().unwrap(), &item, grams).map_err(err)?)
+        }
+        "get_alarm" => out(get_alarm(app)),
+        "set_alarm" => out(set_alarm(handle, app, arg(v, "alarm")?)?),
+        "test_alarm" => out(wake::start(handle).map_err(err)?),
+        "stop_alarm" => out(stop_alarm(handle, arg(v, "snooze")?)?),
         _ => Err(format!("no existe la orden «{cmd}»")),
     }
 }
@@ -266,6 +362,7 @@ fn show_main(app: &AppHandle) {
         .title("K-Fitness")
         .inner_size(1320.0, 860.0)
         .min_inner_size(760.0, 560.0)
+        .additional_browser_args(BROWSER_ARGS)
         .background_color(tauri::window::Color(23, 73, 77, 255))
         .center()
         .build();
@@ -314,6 +411,7 @@ fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
+        .additional_browser_args(BROWSER_ARGS)
         .background_color(tauri::window::Color(16, 54, 57, 255));
     if let Some(m) = app.primary_monitor()? {
         let k = m.scale_factor();
@@ -388,16 +486,19 @@ fn open_db(dir: &Path) -> Result<Connection> {
 }
 
 fn main() {
+    pc::mark_start();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .setup(|app| {
-            let conn = open_db(&app.path().app_local_data_dir()?)?;
+            // KFITNESS_DATA: otra carpeta de datos, para hacer pruebas.
+            let dir = std::env::var_os("KFITNESS_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?;
+            let conn = open_db(&dir)?;
             let mut config = Config::default();
             if let Some(limit) = settings::number(&conn, "limit") {
                 config.limit = limit;
             }
-            app.manage(App { db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching) });
+            app.manage(App { db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default() });
 
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -436,6 +537,8 @@ fn main() {
             }
             let handle = app.handle().clone();
             std::thread::spawn(move || watch_sitting(handle));
+            let handle = app.handle().clone();
+            std::thread::spawn(move || wake::watch(handle));
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             tauri::async_runtime::spawn(web::serve(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));
@@ -451,7 +554,13 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, open_measure, get_autostart, set_autostart])
-        .run(tauri::generate_context!())
-        .expect("error al arrancar K-Fitness");
+        .invoke_handler(tauri::generate_handler![api, alarm_song, open_measure, get_autostart, set_autostart])
+        .build(tauri::generate_context!())
+        .expect("error al arrancar K-Fitness")
+        .run(|_, e| {
+            // Sin ventanas sigue en la bandeja: solo se sale con «Salir», que trae un código.
+            if let RunEvent::ExitRequested { code: None, api, .. } = e {
+                api.prevent_exit();
+            }
+        });
 }

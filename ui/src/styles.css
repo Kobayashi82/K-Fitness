@@ -53,17 +53,45 @@ input,select{font:inherit;font-size:24px;color:var(--paint);background:var(--dee
 .paso{display:flex;align-items:center;gap:18px}.paso b{font-size:34px;min-width:116px;text-align:center}
 .paso button{width:48px;height:48px;text-align:center;font-size:26px;box-shadow:inset 0 0 0 3px var(--paint)}
 
-.aviso{height:100vh;display:grid;grid-template-columns:26% 1fr;gap:20px;align-items:center;background:var(--deep);border:4px solid var(--paint);padding:14px 22px;overflow:hidden}
+.aviso{height:100vh;display:grid;grid-template-columns:26% 1fr;gap:20px;align-items:center;background:var(--floor);border:4px solid var(--paint);padding:14px 22px;overflow:hidden}
 .aviso canvas{width:100%;height:100%;min-height:0}.aviso h1{margin-bottom:8px;font-size:27px}.aviso p{line-height:1.3;font-size:16px}
 .aviso .fila{margin-top:12px}.aviso .go{font-size:16px;padding:8px 16px}
 .aviso.n2 h1{font-size:42px}.aviso.n2 p{font-size:19px}
 .aviso.n3 h1{font-size:64px}.aviso.n3 p{font-size:21px}.aviso.n3 .go{font-size:20px;padding:12px 24px}
 
+.cab{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap}
+.menu{display:grid;gap:44px;margin-top:28px;align-items:start}.menu.con{grid-template-columns:1.7fr 1fr}
+.calles{border-bottom:4px solid var(--paint)}
+.calle{display:grid;grid-template-columns:190px repeat(4,1fr);border-top:4px solid var(--paint)}
+.calle.hoyd{background:var(--zone)}.calle.pasado{opacity:.5}
+.dia{display:grid;grid-template-columns:34px 1fr;gap:2px 14px;padding:12px 10px;align-content:center}.dia>.num{font-size:46px;color:var(--soft)}
+.hoyd .dia>.num{color:var(--paint)}.dia p{font-size:15px}.dia .enlace{grid-column:2;margin:0;font-size:15px}
+.plato{display:grid;grid-template-columns:1fr 48px;border-left:3px solid var(--line);min-height:98px}
+.plato .nombre{padding:10px 4px 10px 13px;font-size:17px;line-height:1.25;align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+.plato .nombre span{display:block;font-size:14px;opacity:.75;margin-bottom:3px}.plato .nombre:hover{text-decoration:underline;text-underline-offset:4px}
+.plato.si{background:var(--comida);color:var(--deep)}.plato.hecho .nombre{text-decoration:line-through;grid-column:1/-1}.plato.ver{box-shadow:inset 0 0 0 4px var(--paint)}
+.casilla{width:26px;height:26px;border:3px solid currentColor;border-radius:3px;place-self:center;position:relative;flex:none;display:block}
+.casilla[aria-checked=true]:after,.producto.si .casilla:after{content:"";position:absolute;left:6px;top:0;width:6px;height:13px;border:solid currentColor;border-width:0 4px 4px 0;transform:rotate(42deg)}
+.plato .casilla:before{content:"";position:absolute;inset:-14px}
+.con .calle{grid-template-columns:150px repeat(2,1fr)}.con .dia{grid-row:1/3}.con .plato{min-height:72px}.con .plato:nth-child(n+4){border-top:3px solid var(--line)}
+.receta{border:4px solid var(--paint);background:var(--deep);padding:24px 28px;position:sticky;top:20px}.receta h1{font-size:42px;margin:4px 0 10px}.receta h2{margin:22px 0 8px}
+.receta ul{margin:0;padding:0;list-style:none;columns:2}.receta li{font-size:17px}.receta ul li{display:block;border:0;padding:3px 0;break-inside:avoid}.receta ul li:before{display:none}.receta ol li{padding:9px 0}
+.compra{display:grid;grid-template-columns:1.5fr 1fr;gap:56px;margin-top:26px;align-items:start}.compra h2{margin:22px 0 6px;color:var(--comida)}.compra section:first-child h2{margin-top:0}
+.producto{display:grid;grid-template-columns:30px 1fr auto;gap:16px;align-items:center;width:100%;border-top:3px solid var(--line);padding:13px 4px;font-size:21px}.producto:hover{background:var(--zone)}
+.producto.si{color:var(--soft)}.tengo{border-left:4px solid var(--paint);padding-left:28px}
+.sep{margin-top:44px;border-top:0}.dias{display:flex;flex-wrap:wrap;gap:8px}.dias button{width:46px;height:46px;text-align:center;box-shadow:inset 0 0 0 3px var(--paint);font-weight:600}.dias button[aria-checked=true]{background:var(--paint);color:var(--deep)}
+.ajustes>form{display:flex;justify-content:space-between;align-items:center;gap:20px;border-top:4px solid var(--paint);padding:16px 0;flex-wrap:wrap}.ajustes .fila{margin:0}input.ancho{width:min(440px,78vw);font-size:18px}input[type=range]{padding:0;border:0;background:none;accent-color:var(--cardio)}
+.sonando{height:100vh;display:grid;grid-template-columns:1fr 1.5fr;align-items:center;gap:5vw;padding:6vh 7vw;background:var(--floor)}.sonando canvas{width:100%;height:80vh}.sonando p{font-size:26px;max-width:32ch}.sonando .num{font-size:min(26vw,44vh);color:var(--cardio);margin:8px 0 20px}.sonando .go{font-size:30px;padding:20px 38px}
+.buenos{display:grid;grid-template-columns:1.25fr 1fr;gap:56px}.buenos h1{margin:4px 0 26px}.buenos section{border-top:4px solid var(--paint);padding:18px 0 22px}.buenos .go{margin-top:14px}.buenos .linea{grid-template-columns:1fr auto;margin-top:8px}
+
 @media(max-width:980px){
 main{padding:26px 22px}header{padding:0 22px}.hoy,.guia,.listas{grid-template-columns:1fr;gap:28px}
 .datos{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.datos .num{font-size:32px}
 .pie button{grid-template-columns:90px 1fr}.pie canvas{width:90px;height:100px}.pie b{font-size:36px}}
+@media(max-width:1100px){.calle,.con .calle{grid-template-columns:1fr 1fr}.dia,.con .dia{grid-column:1/-1;grid-row:auto;grid-template-columns:34px 1fr auto;align-items:center}.dia .enlace{grid-column:3}.plato,.con .plato{border-top:3px solid var(--line);min-height:80px}.menu.con,.compra,.buenos{grid-template-columns:1fr}.receta{position:static;order:-1}.tengo{border-left:0;padding:0}}
 @media(max-width:640px){
+header{position:sticky;top:0;background:var(--floor);z-index:2}header strong{display:none}nav{width:100%;justify-content:space-between;gap:8px!important}
+.plato .nombre{font-size:16px}.plato{grid-template-columns:1fr 44px}.receta{padding:18px}.sonando{grid-template-columns:1fr}.sonando canvas{display:none}
 header{gap:20px}nav{gap:22px}main{padding:20px 16px 40px}h2{font-size:22px}
 .pista{aspect-ratio:auto}.pista>svg{position:static;height:auto}
 .campo{position:static;grid-template-columns:1fr 1.3fr;margin-top:18px}.campo canvas{height:210px}.campo h1{font-size:50px}

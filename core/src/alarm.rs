@@ -1,0 +1,149 @@
+//! Despertador y comienzo del día.
+//!
+//! La Raspberry solo enciende el PC. Aquí se decide qué hacer, una vez al día: despertar con música si no hay nadie
+//! usándolo, o dar los buenos días sin ruido si ya está levantado. Un reinicio no vuelve a empezar el día.
+
+use anyhow::{Result, anyhow};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+
+use crate::settings;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Alarm {
+    pub enabled: bool,
+    /// Minutos desde medianoche.
+    pub minute: i64,
+    /// De lunes a domingo.
+    pub days: [bool; 7],
+    /// Día que se salta («mañana no»), AAAA-MM-DD.
+    pub skip: Option<NaiveDate>,
+    /// Volumen de Windows mientras suena, en %.
+    pub volume: i64,
+    pub music: String,
+}
+
+impl Default for Alarm {
+    fn default() -> Self {
+        Self { enabled: false, minute: 10 * 60, days: [true; 7], skip: None, volume: 35, music: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Despertar con música.
+    Ring,
+    /// Buenos días, sin ruido.
+    Greet,
+}
+
+/// El día empieza a las 5: lo de antes es la noche anterior.
+const DAY_START: i64 = 5 * 60;
+/// Si el PC se enciende más tarde que esto, ya no se despierta a nadie.
+const LATE: i64 = 30;
+
+impl Alarm {
+    fn rings_on(&self, day: NaiveDate) -> bool {
+        self.enabled && self.days[day.weekday().num_days_from_monday() as usize] && self.skip != Some(day)
+    }
+
+    /// `started`: último día ya empezado. `active`: hay alguien usando el PC, no solo encendido.
+    pub fn action(&self, now: NaiveDateTime, started: Option<NaiveDate>, active: bool) -> Option<Action> {
+        let minute = (now.hour() * 60 + now.minute()) as i64;
+        if minute < DAY_START || started == Some(now.date()) {
+            return None;
+        }
+        if self.rings_on(now.date()) {
+            if minute < self.minute {
+                return None;
+            }
+            if !active && minute < self.minute + LATE {
+                return Some(Action::Ring);
+            }
+        }
+        active.then_some(Action::Greet)
+    }
+}
+
+pub fn load(db: &Connection) -> Alarm {
+    settings::text(db, "alarm").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+pub fn save(db: &Connection, a: &Alarm) -> Result<()> {
+    if !(DAY_START..24 * 60).contains(&a.minute) {
+        return Err(anyhow!("la hora tiene que estar entre las 5:00 y las 23:59"));
+    }
+    if !(5..=100).contains(&a.volume) {
+        return Err(anyhow!("el volumen tiene que estar entre 5 y 100"));
+    }
+    settings::set_text(db, "alarm", &serde_json::to_string(a)?)
+}
+
+pub fn started(db: &Connection) -> Option<NaiveDate> {
+    settings::text(db, "day_started")?.parse().ok()
+}
+
+pub fn start_day(db: &Connection, day: NaiveDate) -> Result<()> {
+    settings::set_text(db, "day_started", &day.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(d: u32, h: u32, m: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2027, 3, d).unwrap().and_hms_opt(h, m, 0).unwrap()
+    }
+
+    fn on() -> Alarm {
+        Alarm { enabled: true, ..Alarm::default() }
+    }
+
+    #[test]
+    fn wakes_once() {
+        let a = on();
+        // Encendido por la Raspberry a las 9:57, o encendido desde ayer: suena a su hora.
+        assert_eq!(a.action(at(1, 9, 58), None, false), None);
+        assert_eq!(a.action(at(1, 10, 0), None, false), Some(Action::Ring));
+        // Reinicio: el día ya ha empezado.
+        assert_eq!(a.action(at(1, 10, 5), Some(at(1, 0, 0).date()), false), None);
+        assert_eq!(a.action(at(2, 10, 0), Some(at(1, 0, 0).date()), false), Some(Action::Ring));
+    }
+
+    #[test]
+    fn no_noise_if_already_up() {
+        let a = on();
+        assert_eq!(a.action(at(1, 9, 40), None, true), None);
+        assert_eq!(a.action(at(1, 10, 0), None, true), Some(Action::Greet));
+        // Encendido a mano a mediodía: ni suena ni saluda hasta que haya alguien.
+        assert_eq!(a.action(at(1, 12, 56), None, false), None);
+        assert_eq!(a.action(at(1, 12, 57), None, true), Some(Action::Greet));
+    }
+
+    #[test]
+    fn nights_days_off_and_skips() {
+        let mut a = on();
+        assert_eq!(a.action(at(1, 3, 0), None, true), None, "de madrugada sigue siendo ayer");
+        a.skip = Some(at(1, 0, 0).date());
+        assert_eq!(a.action(at(1, 10, 0), None, false), None);
+        assert_eq!(a.action(at(1, 9, 0), None, true), Some(Action::Greet));
+        assert_eq!(a.action(at(2, 10, 0), None, false), Some(Action::Ring));
+        a.days[1] = false;
+        assert_eq!(a.action(at(2, 10, 0), None, false), None, "martes libre");
+        assert_eq!(Alarm::default().action(at(1, 10, 0), None, false), None);
+    }
+
+    #[test]
+    fn saves() {
+        let db = crate::db::open(std::path::Path::new(":memory:")).unwrap();
+        assert_eq!(load(&db), Alarm::default());
+        let a = Alarm { minute: 570, skip: Some(at(5, 0, 0).date()), ..on() };
+        save(&db, &a).unwrap();
+        assert_eq!(load(&db), a);
+        assert!(save(&db, &Alarm { minute: 60, ..a }).is_err());
+        start_day(&db, at(1, 0, 0).date()).unwrap();
+        assert_eq!(started(&db), Some(at(1, 0, 0).date()));
+    }
+}

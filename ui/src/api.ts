@@ -16,6 +16,13 @@ export type Tension = {
   drop: Par | null;
   dropHigh: boolean;
 };
+export type Comida = {
+  day: string; id: string; name: string; meal: string; minutes: number; steps: string[];
+  kcal: number; protein: number; chosen: boolean; done: boolean; needs: string[];
+};
+export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
+export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
+export type Alarma = { enabled: boolean; minute: number; days: boolean[]; skip: string | null; volume: number; music: string; tomorrow: string };
 export type Bascula =
   | { type: "searching" | "disconnected" | "connected" }
   | { type: "live" | "measured" | "stored"; weight: number }
@@ -61,6 +68,12 @@ export const rato = (s: number) => {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 export const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+export const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** «Lunes», de «2027-03-01». */
+export const diaDe = (d: string) => {
+  const n = new Date(`${d}T12:00`).toLocaleDateString("es", { weekday: "long" });
+  return n[0].toUpperCase() + n.slice(1);
+};
 export const fechaCorta = (ts: number) => new Date(ts * 1000).toLocaleDateString("es", { day: "numeric", month: "long" });
 export const fechaHora = (ts: number) =>
   new Date(ts * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

@@ -11,8 +11,8 @@ báscula y alimentación en un solo programa para Windows.
 
 </div>
 
-> **En desarrollo.** Ya funcionan los avisos para levantarse, la guía para tomarse la tensión y pesarse, y la versión
-> web. Lo demás de esta lista está por hacer.
+> **En desarrollo.** Ya funcionan los avisos para levantarse, la guía para tomarse la tensión y pesarse, el menú de la
+> semana con la lista de la compra, el despertador y la versión web. Lo demás de esta lista está por hacer.
 
 K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca moverse y comprobará que se cumple. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
 
@@ -58,5 +58,17 @@ npm run tauri build
 ```
 
 Deja el programa en `bin/K-Fitness.exe`. La web queda en el puerto 7110.
+
+### Despertador con una Raspberry (opcional)
+
+Enciende el PC antes de la hora. Necesita `/etc/k-wake.env` con `PC_MAC`, `PC_LAN_IP` y `BROADCAST`, el de KobaNet.
+
+```
+sudo install -D -m 644 rpi/despertador.py /opt/k-despertador/despertador.py
+sudo install -m 644 rpi/k-despertador.service /etc/systemd/system/
+sudo systemctl enable --now k-despertador
+```
+
+`python3 /opt/k-despertador/despertador.py --estado` dice cuándo será el próximo.
 
 El plan completo, con lo que falta por decidir, está en [Plan ejercicio.md](Plan%20ejercicio.md).

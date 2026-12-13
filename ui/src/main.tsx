@@ -1,7 +1,10 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import Aviso from "./Aviso";
+import { enVentana } from "./api";
+import { Sonando } from "./Despertador";
 import "./styles.css";
 
 const aviso = location.hash.match(/^#aviso-([0-3])$/);
-createRoot(document.getElementById("root")!).render(aviso ? <Aviso nivel={+aviso[1]} /> : <App />);
+createRoot(document.getElementById("root")!).render(aviso ? <Aviso nivel={+aviso[1]} /> : location.hash === "#despertador" ? <Sonando /> : <App />);
+if (!enVentana) navigator.serviceWorker?.register("/sw.js").catch(() => {});

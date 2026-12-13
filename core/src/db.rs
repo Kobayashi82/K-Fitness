@@ -79,6 +79,7 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     db.execute_batch(crate::sitting::SCHEMA)?;
     db.execute_batch(crate::pressure::SCHEMA)?;
     db.execute_batch(crate::settings::SCHEMA)?;
+    db.execute_batch(crate::menu::SCHEMA)?;
     Ok(db)
 }
 
