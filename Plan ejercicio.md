@@ -200,8 +200,10 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 
 Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 
-- **Idea:** el suelo de un pabellón deportivo. Fondo verde petróleo, líneas pintadas y un color por disciplina: naranja
-  para fuerza, amarillo para cardio, verde para comida y azul claro para peso. Sin tarjetas.
+- **Idea:** el suelo de un pabellón deportivo, con un color por disciplina (fuerza, cardio, comida y peso).
+- **Temas (hecho):** en Ajustes, y cada dispositivo recuerda el suyo. Piscina (azul oscuro y turquesa, por defecto), Claro
+  y Pabellón (verde petróleo con líneas pintadas). Cambian colores, formas y tamaños, no la disposición. Están en
+  `ui/src/temas.ts` y `ui/src/temas.css`. La sesión va en grande en todos, porque se mira de lejos.
 - **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Menú, Compra); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** una pista de atletismo que se va pintando; dentro, el ejercicio que toca, animado.
