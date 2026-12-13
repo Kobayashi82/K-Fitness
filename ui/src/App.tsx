@@ -7,6 +7,8 @@ import Comer from "./Comer";
 import Compra from "./Compra";
 import Dia from "./Dia";
 import Figura from "./Figura";
+import { Escena, Jornada, Marcador, type PropsHoy } from "./HoyFormas";
+import { useForma } from "./formas";
 import Entrenar from "./Entrenar";
 import Historial from "./Historial";
 import Medirme from "./Medirme";
@@ -98,7 +100,13 @@ export default function App() {
 
 const VUELTA = "M500 558H310A248 248 0 0 1 310 62H690A248 248 0 0 1 690 558H500";
 
-function Inicio({ user, ver, entrenar, caminar, asistente }: { user: User; ver: (v: Vista) => void; entrenar: (i: Item[]) => void; caminar: () => void; asistente: () => void }) {
+function Inicio(p: PropsHoy) {
+  const [forma] = useForma();
+  const Otra = { actual: InicioActual, escena: Escena, jornada: Jornada, marcador: Marcador }[forma];
+  return <Otra {...p} />;
+}
+
+function InicioActual({ user, ver, entrenar, caminar, asistente }: PropsHoy) {
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id }, 30000);
   const { data: h, pedir } = usar<Hoy>("get_today", undefined, 5000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);

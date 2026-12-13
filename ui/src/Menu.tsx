@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { otraForma, useForma } from "./formas";
 
 export type Vista = "hoy" | "dia" | "entrenar" | "ejercicios" | "ruta" | "progreso" | "logros" | "historial" | "comer" | "compra" | "medirme" | "peso" | "tension" | "ajustes";
 type Seccion = { nombre: string; icono: ReactNode; /** La primera es la que se abre. */ vistas: [Vista, string][] };
@@ -18,6 +19,7 @@ export const esVista = (v: string): v is Vista => v in DENTRO || v === "ajustes"
 
 export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void }) {
   const aqui = seccionDe(vista);
+  const forma = useForma();
   return (
     <header>
       <strong>K-Fitness</strong>
@@ -28,6 +30,7 @@ export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
           </button>
         ))}
       </nav>
+      <button className="cambia-forma" onClick={otraForma}>Forma: {forma[1]}</button>
       <button className={`engrane ${vista === "ajustes" ? "on" : ""}`} aria-label="Ajustes" title="Ajustes" onClick={() => ver("ajustes")}>
         <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.3" /><circle cx="9" cy="17" r="2.3" /></svg>
       </button>
