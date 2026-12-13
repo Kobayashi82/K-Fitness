@@ -54,10 +54,14 @@ K-Fitness/
   poco a poco.
 - Caminar: meta de 1 hora al día, repartida en ratos (por ejemplo, 3 de 20 minutos, que también cortan las horas sentado).
   Se llega poco a poco, empezando por 20-30 minutos.
-- **Hecho** (`core/src/plan.rs`): 3 días de fuerza sin material, caminar 6 días y uno de descanso. Sube de nivel solo si
-  la semana anterior se cumplió al 60 %, y cada cuarta es más suave. Los ejercicios de suelo, juntos y al final.
-- **Hecho:** catálogo de 16 ejercicios animados, para hacerlos sueltos, y sesiones a medida con series y descansos.
-- Falta: el asistente, las pruebas físicas y la voz.
+- **Hecho** (`core/src/plan.rs`): primero el asistente (salud, molestias, tiempo y tres pruebas cortas); sin él no se propone
+  nada. Da un escalón por zona: piernas, brazos, abdomen y espalda. Sube con cada semana cumplida, baja o sube según se
+  diga que la sesión fue dura o fácil, y cada cuarta semana es más suave. Los ejercicios parecidos se van alternando.
+  Si alguna respuesta de salud lo aconseja, plan muy suave hasta consultarlo. Las pruebas se repiten a las 4 semanas.
+- **Hecho:** catálogo de 28 ejercicios animados en su propia página, para hacerlos sueltos, y sesiones a medida.
+- **Voz preparada, sin grabar:** guion en `ui/src/voz-guion.json`, cuándo habla en `ui/src/voz-logica.ts` y grabador en
+  `scripts/voz.py`. `python scripts/voz.py muestras` hace una página para comparar voces, estilos y efectos;
+  `python scripts/voz.py grabar <nombre> --voz … --estilo … --efecto …` graba la elegida. Falta bajar la música mientras habla.
 - Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
 - Día de enfermo o de lesión: el plan se adapta y los avisos de ejercicio se paran.
 - Catálogo de ejercicios a partir de free-exercise-db (más de 800, con imágenes, licencia Unlicense). Hay que traducir

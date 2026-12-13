@@ -18,10 +18,10 @@ export function tendencia(pesos: Peso[]) {
 export default function Dia({ user, medir, comer, entrenar }: { user: User; medir: () => void; comer: () => void; entrenar: () => void }) {
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: s } = usar<Semana>("get_menu", { userId: user.id, offset: 0 });
-  const { data: plan } = usar<Plan>("get_plan", { userId: user.id });
+  const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id });
-  if (!t || !s || !pesos || !plan) return null;
-  const toca = plan.days.find((x) => x.date === plan.today);
+  if (!t || !s || !pesos || plan === undefined) return null;
+  const toca = plan?.days.find((x) => x.date === plan.today);
   const d = new Date();
   const hoy = s.meals.filter((m) => m.day === s.today);
   const marcadas = hoy.filter((m) => m.chosen);
@@ -38,9 +38,9 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
           {(t.due > 0 || !pesado) && <button className="go" onClick={medir}>Medirme</button>}
         </section>
         <section>
-          <h2>{toca?.tasks.length ? `Hoy toca: ${toca.title.toLowerCase()}` : "Hoy, descanso"}</h2>
+          <h2>{!plan ? "Tu plan de ejercicio" : toca?.tasks.length ? `Hoy toca: ${toca.title.toLowerCase()}` : "Hoy, descanso"}</h2>
           {toca?.tasks.map((x) => <p key={x.kind} className="linea"><span>{x.name}</span><span className="soft">{x.done ? "Hecho" : x.item ? `${x.item.sets} series` : `${x.minutes} min`}</span></p>)}
-          <button className="enlace" onClick={entrenar}>Ver el plan</button>
+          <button className="enlace" onClick={entrenar}>{plan ? "Ver el plan" : "Prepararlo"}</button>
         </section>
         <section>
           <h2>Hoy comes</h2>

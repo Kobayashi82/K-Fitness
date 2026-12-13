@@ -27,5 +27,17 @@
   "ejercicio:escalador": ["Escalador. Una rodilla al pecho y cambia."],
   "ejercicio:puente": ["Puente de glúteos. Empuja con los talones."],
   "ejercicio:cuadrupedia": ["Brazo y pierna contrarios. La espalda, plana."],
-  "ejercicio:superman": ["Superman. Boca abajo y los brazos estirados."]
+  "ejercicio:superman": ["Superman. Boca abajo y los brazos estirados."],
+  "ejercicio:escalon": ["Subir un escalón. Empuja con la pierna de arriba."],
+  "ejercicio:paso_atras": ["Paso atrás. El peso, en el pie de delante."],
+  "ejercicio:pierna_atras": ["Pierna atrás, apoyado en la pared. Sin arquear la espalda."],
+  "ejercicio:boxeo": ["Boxeo al aire. Golpes suaves y a buen ritmo."],
+  "ejercicio:flexion_pared": ["Flexiones en la pared. El cuerpo, recto."],
+  "ejercicio:fondos": ["Fondos en el banco. Baja poco, con los codos hacia atrás."],
+  "ejercicio:plancha_rodillas": ["Plancha con las rodillas apoyadas. La tripa dura."],
+  "ejercicio:plancha_alta": ["Plancha con los brazos estirados. No hundas la cadera."],
+  "ejercicio:bicho": ["Boca arriba, estira un brazo y la pierna contraria."],
+  "ejercicio:bici_suelo": ["Bicicleta en el suelo. Despacio, estirando cada pierna."],
+  "ejercicio:patada": ["Patada atrás, a cuatro patas. Empuja con el talón."],
+  "ejercicio:puente_una": ["Puente con una pierna. Sube la cadera sin torcerla."]
 }

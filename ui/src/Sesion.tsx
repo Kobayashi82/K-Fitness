@@ -181,6 +181,7 @@ function Resumen({ user, hechos, ejercicios, cerrar }: { user: User; hechos: Hec
   const [l, setL] = useState(() => hechos.filter((h) => h.sets.length));
   const [error, setError] = useState("");
   const guardando = useRef(false);
+  const [sensacion, setSensacion] = useState<number>();
   const min = useMemo(() => Math.round(l.reduce((t, h) => t + h.seconds, 0) / 60), [l]);
   const guardar = async () => {
     if (guardando.current) return;
@@ -195,6 +196,7 @@ function Resumen({ user, hechos, ejercicios, cerrar }: { user: User; hechos: Hec
         quedan.shift();
         setL([...quedan]);
       }
+      if (sensacion) await invoke("session_feedback", { userId: user.id, exercises: hechos.filter((h) => h.sets.length).map((h) => h.exercise), feel: sensacion });
       cerrar();
     } catch (x) {
       setError(frase(String(x)));
@@ -216,6 +218,8 @@ function Resumen({ user, hechos, ejercicios, cerrar }: { user: User; hechos: Hec
             ))}<span className="soft">{ejercicios.get(h.exercise)!.unit === "reps" ? "repeticiones" : "segundos"}</span></span></div>
         ))}
       </div>
+      <h2>¿Cómo ha sido?</h2>
+      <div className="opciones">{([[1, "Fácil"], [0, "Bien"], [-1, "Dura"]] as const).map(([v, t]) => <button key={v} aria-pressed={sensacion === v} onClick={() => setSensacion(v)}>{t}</button>)}</div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="fila"><button className="go" onClick={guardar}>Guardar</button><button className="enlace" onClick={cerrar}>No guardar</button></div>
     </>

@@ -2,16 +2,17 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { enVentana, fechaCorta, type Hoy, invoke, type Item, num, type Peso, type Plan, rato, type Tension, type User, usar } from "./api";
 import Ajustes, { Perfil } from "./Ajustes";
+import Asistente from "./Asistente";
 import Comer from "./Comer";
 import Compra from "./Compra";
 import Dia from "./Dia";
 import Figura from "./Figura";
 import Entrenar from "./Entrenar";
 import Medirme from "./Medirme";
-import { Hoy as HoyToca } from "./Plan";
+import { Hoy as HoyToca, Primero } from "./Plan";
 import Ruta from "./Ruta";
 
-const VISTAS = { hoy: "Hoy", entrenar: "Entrenar", ruta: "Ruta", comer: "Comer", compra: "Compra", medirme: "Medirme", ajustes: "Ajustes" };
+const VISTAS = { hoy: "Hoy", entrenar: "Entrenar", ejercicios: "Ejercicios", ruta: "Ruta", comer: "Comer", compra: "Compra", medirme: "Medirme", ajustes: "Ajustes" };
 type Menu = keyof typeof VISTAS;
 /** «dia» es el resumen de la mañana: sale solo al empezar el día. */
 type Vista = Menu | "dia";
@@ -23,11 +24,13 @@ const deLaRuta = (): Vista => {
 
 export default function App() {
   const [vista, setVista] = useState<Vista>(deLaRuta);
+  const [asiste, setAsiste] = useState(false);
   const [empieza, setEmpieza] = useState<Item[]>();
   // Cada pantalla es un paso del historial, para que «atrás» vuelva a la anterior, también dentro de KobaNet.
   const ver = (v: Vista, items?: Item[]) => {
     if (v !== deLaRuta()) history.pushState(null, "", `#${v}`);
     setEmpieza(items);
+    setAsiste(false);
     setVista(v);
     scrollTo(0, 0);
   };
@@ -56,6 +59,7 @@ export default function App() {
         <Perfil alGuardar={users.pedir} />
       </main>
     );
+  const entreno = { user, caminar: () => ver("ruta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios") };
   return (
     <>
       <header>
@@ -67,9 +71,11 @@ export default function App() {
         </nav>
       </header>
       <main>
-        {vista === "hoy" && <Inicio user={user} medir={() => ver("medirme")} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("ruta")} />}
+        {asiste ? <Asistente user={user} cerrar={() => setAsiste(false)} /> : <>
+        {vista === "hoy" && <Inicio user={user} medir={() => ver("medirme")} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("ruta")} asistente={() => setAsiste(true)} />}
         {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
-        {vista === "entrenar" && <Entrenar key={user.id} user={user} primero={empieza} caminar={() => ver("ruta")} />}
+        {vista === "entrenar" && <Entrenar key={user.id} {...entreno} primero={empieza} />}
+        {vista === "ejercicios" && <Entrenar key={`e${user.id}`} {...entreno} catalogo />}
         {vista === "ruta" && <Ruta key={user.id} user={user} ajustes={() => ver("ajustes")} />}
         {vista === "comer" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
         {vista === "compra" && <Compra menu={() => ver("comer")} />}
@@ -77,6 +83,7 @@ export default function App() {
         {vista === "ajustes" && (
           <Ajustes user={user} users={users.data} alGuardar={users.pedir} elegir={(id) => invoke("set_user", { id }).then(activo.pedir)} />
         )}
+        </>}
       </main>
     </>
   );
@@ -84,18 +91,18 @@ export default function App() {
 
 const VUELTA = "M500 558H310A248 248 0 0 1 310 62H690A248 248 0 0 1 690 558H500";
 
-function Inicio({ user, medir, entrenar, caminar }: { user: User; medir: () => void; entrenar: (i: Item[]) => void; caminar: () => void }) {
-  const { data: plan } = usar<Plan>("get_plan", { userId: user.id }, 30000);
+function Inicio({ user, medir, entrenar, caminar, asistente }: { user: User; medir: () => void; entrenar: (i: Item[]) => void; caminar: () => void; asistente: () => void }) {
+  const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id }, 30000);
   const { data: h, pedir } = usar<Hoy>("get_today", undefined, 5000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
-  if (!h || !t || !pesos || !plan) return null;
+  if (!h || !t || !pesos || plan === undefined) return null;
   const falta = h.limit - h.seated;
   const ultimo = pesos.at(-1);
   const pesadoHoy = ultimo && new Date(ultimo.timestamp * 1000).toDateString() === new Date().toDateString();
   return (
     <>
-      <HoyToca plan={plan} empezar={entrenar} caminar={caminar} />
+      {plan ? <HoyToca plan={plan} empezar={entrenar} caminar={caminar} /> : <Primero empezar={asistente} />}
       <div className="hoy">
         <div className="pista">
           <svg viewBox="0 0 1000 620" role="img" aria-label={`Llevas ${rato(h.seated)} sentado, de ${rato(h.limit)}`}>

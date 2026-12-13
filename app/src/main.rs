@@ -417,6 +417,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),
         "get_voice" => out(voice::load(app)),
         "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),
+        "assess" => out(plan::assess(&app.db.lock().unwrap(), arg(v, "userId")?, &arg(v, "answers")?, Local::now().date_naive()).map_err(err)?),
+        "session_feedback" => {
+            let (user, list, feel): (i64, Vec<String>, i64) = (arg(v, "userId")?, arg(v, "exercises")?, arg(v, "feel")?);
+            out(plan::feedback(&app.db.lock().unwrap(), user, &list, feel).map_err(err)?)
+        }
         "get_exercises" => out(train::exercises()),
         "get_sessions" => out(train::sessions(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
         "save_session" => {

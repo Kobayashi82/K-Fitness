@@ -103,7 +103,10 @@ fn steps(km: f64, height_cm: f64) -> i64 {
 fn common(kind: &str) -> &str {
     match kind {
         "sentadilla" | "sentarse" | "pared" => "squat",
-        "flexion" | "flexion_rodillas" | "flexion_mesa" => "pushup",
+        "paso_atras" => "lunge",
+        "plancha_rodillas" | "plancha_alta" => "plank",
+        "puente_una" => "bridge",
+        "flexion" | "flexion_rodillas" | "flexion_mesa" | "flexion_pared" => "pushup",
         "plancha" => "plank",
         "zancada" => "lunge",
         "puente" => "bridge",

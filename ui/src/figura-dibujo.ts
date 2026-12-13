@@ -42,6 +42,18 @@ export const EX={
  piernas:{n:'Elevación de piernas',v:[480,260],o:[20,0],s:4,on:['abd','quad'],f:t=>{const a=(5+rep(t)*62)*Math.PI/180,q=d=>[199*Math.cos(a-d),25+199*Math.sin(a-d)],g=a*180/Math.PI+80;return P([0,25],180,176,q(0),q(.02),g,g,[-4,12])}},
  cuadrupedia:{n:'Cuatro patas',v:[480,235],o:[5,0],s:4,on:['glut','abd'],f:lerp(P([-20,114],7,14,[-118,15],[-118,15],188,188,[104,9],[108,9]),P([-20,114],7,14,[-118,15],[-214,128],188,200,[226,160],[108,9]))},
  superman:{n:'Superman',v:[500,170],o:[20,0],s:3.4,on:['glut','fem'],f:lerp(P([0,26],2,2,[-198,20],[-198,16],184,184,[252,20],[254,16]),P([0,26],15,16,[-190,62],[-192,54],172,172,[240,96],[244,88]))},
+ escalon:{n:'Escalón',v:[330,460],o:[20,0],s:3.4,on:['quad','glut'],prop:'cajon',f:lerp(P([-8,204],82,88,[62,63],[-14,11],0,0,[40,236]),P([54,259],90,90,[62,63],[46,63],0,0,[66,262]))},
+ paso_atras:{n:'Paso atrás',v:[370,405],o:[-30,0],s:3.6,on:['quad','glut'],f:lerp(P([12,208],90,90,[18,11],[6,11],0,0,[34,212]),P([-30,112],87,88,[18,11],[-134,37],0,-52,[-8,124]))},
+ pierna_atras:{n:'Pierna atrás',v:[370,405],o:[20,0],s:3,on:['glut','fem'],prop:'muro',f:lerp(P([14,208],88,90,[16,11],[10,11],0,0,[140,296]),P([14,208],82,88,[-86,66],[10,11],-30,0,[140,290]))},
+ boxeo:{n:'Boxeo',v:[370,405],o:[20,0],s:.9,on:['tri','abd'],cd:1,f:t=>{const k=x=>Math.pow(Math.max(0,Math.sin(x*2*Math.PI)),.7),a=k(t),b=k(t+.5);return P([0,203+Math.abs(Math.sin(t*2*Math.PI))*3],88,86,[42,11],[-34,14],0,-10,[50+a*76,296+a*24],[56+b*76,300+b*22])}},
+ flexion_pared:{n:'En la pared',v:[380,405],o:[35,0],s:3.2,on:['tri','pec'],prop:'muro',f:lerp(P([2,201],72,80,[-60,11],[-66,11],0,0,[140,300]),P([34,188],62,74,[-60,14],[-66,14],-6,-6,[140,300]))},
+ fondos:{n:'Fondos',v:[400,290],o:[0,0],s:3.2,on:['tri'],prop:'banco',f:lerp(P([-38,102],95,92,[112,11],[106,11],0,0,[-74,106]),P([-30,62],97,92,[112,11],[106,11],0,0,[-74,106]))},
+ plancha_rodillas:{n:'Plancha con rodillas',v:[430,190],o:[0,0],s:4,on:['abd','glut'],f:lerp(P([1,42],16,22,[-185,58],[-189,56],165,165,[186,10]),P([1,45],15,22,[-185,58],[-189,56],165,165,[186,10]))},
+ plancha_alta:{n:'Plancha alta',v:[480,235],s:4,on:['abd','tri'],f:lerp(P([-2,95],20,30,[-193,37],[-194,37],-48,-48,[117,9]),P([-2,98],19,30,[-193,37],[-194,37],-48,-48,[117,9]))},
+ bicho:{n:'Boca arriba',v:[490,225],o:[-25,0],s:4,on:['abd'],f:lerp(P([0,25],180,176,[100,125],[94,125],0,0,[-122,154],[-118,154]),P([0,25],180,176,[196,42],[94,125],70,0,[-122,154],[-250,50]))},
+ bici_suelo:{n:'Bicicleta en el suelo',v:[420,225],o:[45,0],s:2.2,on:['abd','quad'],f:t=>{const a=(1+Math.sin(t*2*Math.PI))/2,q=k=>[108+k*106,116-k*56];return P([30,25],153,136,q(a),q(1-a),20+a*40,60-a*40,[-62,128],[-66,124])}},
+ patada:{n:'Patada atrás',v:[480,260],o:[-10,0],s:3,on:['glut','fem'],f:lerp(P([-20,114],7,14,[-118,15],[-118,15],188,188,[104,9],[108,9]),P([-20,114],5,14,[-176,196],[-118,15],110,188,[104,9],[108,9]))},
+ puente_una:{n:'Puente a una pierna',v:[440,240],o:[20,0],s:3.4,on:['fem','glut'],f:lerp(P([15,27],180,174,[98,11],[210,66],0,80,[21,13]),P([0,84],208,174,[98,11],[178,168],0,110,[21,13]))},
  silla:{n:'Levántate',v:[330,405],s:4.5,on:[],ba:'',su:'',prop:'silla',f:lerp(P([-66,114],94,90,[26,11],[16,11],0,0,[22,132]),P([12,208],90,90,[26,11],[16,11],0,0,[36,212]))}
 };
 // contornos: [posición a lo largo, hacia delante, hacia atrás]
@@ -52,7 +64,7 @@ const M={quad:[[.06,12,-4],[.2,19,-5],[.5,18.5,-4],[.8,13,-5],[.93,9,-7]],fem:[[
 function ik(a,b,l1,l2,s){let dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1;const m=Math.min(d,l1+l2-.5);dx/=d;dy/=d;const x=(m*m+l1*l1-l2*l2)/(2*m),h=Math.sqrt(Math.max(0,l1*l1-x*x));return{m:[a[0]+dx*x-dy*h*s,a[1]+dy*x+dx*h*s],e:[a[0]+dx*m,a[1]+dy*m]}}
 const pol=(o,g,l)=>[o[0]+Math.cos(g*Math.PI/180)*l,o[1]+Math.sin(g*Math.PI/180)*l];
 export function draw(cv,id,t,esq=false,marcas=false){
- const r=cv.getBoundingClientRect();if(!r.width||!r.height)return;const D=devicePixelRatio||1,W=Math.round(r.width*D),H=Math.round(r.height*D);
+ const r={width:cv.clientWidth,height:cv.clientHeight};if(!r.width||!r.height)return;const chico=r.height<200,D=Math.min(devicePixelRatio||1,chico?2:3),W=Math.round(r.width*D),H=Math.round(r.height*D);
  if(cv.width!=W||cv.height!=H){cv.width=W;cv.height=H}
  const g=cv.getContext('2d'),E=EX[id],p=E.f(t),big=cv.id=='big',pie=big?90*D:H*.05,s=Math.min(W*.94/E.v[0],(H-pie-H*.04)/E.v[1]);
  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);const o=E.o||[0,0];g.setTransform(s,0,0,-s,W/2-o[0]*s,H-pie+o[1]*s);
@@ -76,12 +88,15 @@ export function draw(cv,id,t,esq=false,marcas=false){
   ln(8,C.far,eje,[p.ff[0],p.ff[1]-4]);ln(7,C.far,[p.ff[0]-3,p.ff[1]-13],[p.ff[0]+25,p.ff[1]-16])}
  if(E.prop=='silla'||E.prop=='mesa'){ln(13,C.deep,[-122,238],[-112,92],[-18,88]);ln(10,C.deep,[-66,86],[-66,10]);ln(9,C.deep,[-108,-4],[-66,10],[-24,-4]);bola([-108,-8],7,C.deep);bola([-24,-8],7,C.deep)}
  if(E.prop=='pared')ln(16,C.deep,[-106,-4],[-106,380]);
+ if(E.prop=='muro')ln(16,C.deep,[158,-4],[158,380]);
+ if(E.prop=='cajon')ln(44,C.deep,[42,26],[116,26]);
+ if(E.prop=='banco'){ln(17,C.deep,[-170,92],[-72,92]);ln(12,C.deep,[-158,88],[-158,0]);ln(12,C.deep,[-84,88],[-84,0])}
  if(E.prop=='encimera'){ln(15,C.deep,[96,160],[230,160]);ln(12,C.deep,[112,156],[112,0]);ln(12,C.deep,[216,156],[216,0])}
  if(E.prop=='bascula')ln(16,C.deep,[-42,6],[56,6]);
  const zap=(o,ang,c,sue)=>{if(E.pies){suave(local(o,ang,[[-13,-11],[-14,0],[-8,9],[4,10],[13,1],[28,-4],[34,-9],[32,-11]]),sue);return}suave(local(o,ang,[[-15,-11],[-17,0],[-9,11],[4,11],[14,3],[30,-2],[38,-8],[35,-12]]),c);const q=local(o,ang,[[-13,-10],[34,-10]]);ln(4,sue,...q)};
  const pierna=(J,ang,c,mc,z,sue)=>{zap(J.e,ang,z,sue);forma(J.m,J.e,F.pierna,c);forma(p.h,J.m,F.muslo,c);bola(J.m,13,c);if(g.shadowBlur)return;for(const q of['quad','fem'])if(on(q))forma(p.h,J.m,M[q],mc);if(on('gem'))forma(J.m,J.e,M.gem,mc)};
  const brazo=(J,c,mc)=>{const plano=J.e[1]<16,q=plano?0:Math.atan2(J.e[1]-J.m[1],J.e[0]-J.m[0])*180/Math.PI;suave(local(J.e,q,[[-6,-6],[-6,6],[6,8],[17,6],[20,0],[16,-6],[6,-7]]),c);forma(sh,J.m,F.brazo,c);forma(J.m,J.e,F.ante,c);bola(J.m,9,c);if(g.shadowBlur)return;if(on('tri'))forma(sh,J.m,M.tri,mc)};
- const con=f=>{g.save();g.shadowColor='#103639aa';g.shadowBlur=6*s;f();g.restore();f()};
+ const con=f=>{if(chico)return f();g.save();g.shadowColor='#103639aa';g.shadowBlur=6*s;f();g.restore();f()};
  brazo(B,C.far,musF);pierna(R,p.af,C.far,musF,'#5f8784',C.far);
  if(E.prop=='bici'){ln(8,C.paint,eje,[p.fn[0],p.fn[1]-4])}
  ln(19,C.paint,sh,pol(hd,p.c,-8));forma(p.h,sh,F.tronco,C.paint,-1);for(const q of['abd','pec'])if(on(q))forma(p.h,sh,M[q],mus,-1);
