@@ -204,11 +204,33 @@ pub async fn watch(handle: AppHandle) {
     tauri::async_runtime::spawn(async move { device::watch(tx, orders_rx, &on).await });
     loop {
         let app = handle.state::<App>();
+        expire(&app);
         match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
             Ok(Some(ev)) => step(&handle, &app, Some(ev)),
             Ok(None) => return,
             Err(_) => step(&handle, &app, None),
         }
+    }
+}
+
+/// Una sesión que quedó a medias otro día ya no se sigue: al cambiar de día se aparca, y aquí se da por terminada con
+/// lo andado y deja de salir.
+fn expire(app: &App) {
+    let ms = millis();
+    let old = {
+        let mut s = app.belt.state.lock().unwrap();
+        let stale = s.guide.as_ref().is_some_and(|g| g.state == Stage::Parked);
+        if !stale || s.recorder.walk.is_some() {
+            return;
+        }
+        s.guide.take()
+    };
+    if let Some(mut g) = old {
+        if g.state != Stage::Done {
+            g.end(ms);
+            learn(app, &g);
+        }
+        keep(app, None);
     }
 }
 

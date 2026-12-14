@@ -98,6 +98,19 @@ pub struct Agenda {
     pub best: i64,
     /// Queda el comodín de esta semana.
     pub joker: bool,
+    /// Si ayer quedó algo sin hacer: qué y qué ha pasado con la racha.
+    pub yesterday: Option<Missed>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Missed {
+    pub day: String,
+    /// «fuerza», «cinta».
+    pub what: Vec<&'static str>,
+    /// `joker`: lo ha pagado el comodín; `broken`: se ha roto la racha; `none`: no había racha que perder.
+    pub effect: &'static str,
+    /// La racha que había antes.
+    pub streak: i64,
 }
 
 fn key(user: i64) -> String {
@@ -275,6 +288,7 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
         days.push((today, state));
     }
     let (n, best, joker) = streak(&days, today);
+    let yesterday = missed(db, user, &days, today - Days::new(1))?;
     let first = monday(today);
     let week = (0..7)
         .map(|k| {
@@ -283,7 +297,25 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
             Ok((d.to_string(), s))
         })
         .collect::<Result<_>>()?;
-    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker }))
+    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker, yesterday }))
+}
+
+/// Lo que quedó sin hacer `day`, si contaba, y cómo ha dejado la racha.
+fn missed(db: &Connection, user: i64, days: &[(NaiveDate, State)], day: NaiveDate) -> Result<Option<Missed>> {
+    let Some(at) = days.iter().position(|(d, s)| *d == day && *s == State::Missed) else { return Ok(None) };
+    let tasks = plan::on(db, user, day)?.map_or(vec![], |d| d.tasks);
+    let mut what = vec![];
+    if tasks.iter().any(|t| t.item.is_some() && !t.done) {
+        what.push("fuerza");
+    }
+    if tasks.iter().any(|t| t.item.is_none() && !t.done) {
+        what.push("cinta");
+    }
+    let (before, _, _) = streak(&days[..at], day);
+    // Con el comodín, la racha sigue igual después del fallo.
+    let (after, _, _) = streak(&days[..=at], day);
+    let effect = if before == 0 { "none" } else if after == before { "joker" } else { "broken" };
+    Ok(Some(Missed { day: day.to_string(), what, effect, streak: before }))
 }
 
 fn quarter(m: i64) -> i64 {
@@ -508,6 +540,9 @@ mod tests {
         assert_eq!(see(2), (2, true));
         // El miércoles falla: lo paga el comodín.
         assert_eq!(see(3), (2, false));
+        let y = get(&db, 1, at(3, 10, 0)).unwrap().unwrap().yesterday.unwrap();
+        assert_eq!((y.effect, y.streak), ("joker", 2));
+        assert!(!y.what.is_empty());
         do_all(&db, 3);
         assert_eq!(see(4), (3, false));
         // «Hoy no» el viernes, ya sin comodín: adiós racha, y deshacerlo la recupera.
@@ -515,6 +550,7 @@ mod tests {
         assert_eq!(see(4), (0, false));
         skip(&db, 1, at(4, 10, 5), "cinta", false).unwrap();
         assert_eq!(see(4), (3, false));
+        assert_eq!(get(&db, 1, at(4, 10, 0)).unwrap().unwrap().yesterday, None, "ayer se hizo todo");
         ill(&db, 1, at(4, 11, 0), true).unwrap();
         assert_eq!(see(5), (3, false), "enfermo, ni suma ni rompe");
         do_all(&db, 5);

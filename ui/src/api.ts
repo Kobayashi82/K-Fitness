@@ -56,7 +56,8 @@ export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; don
 /** Un rato del día: la fuerza (o su primera y segunda parte) o la cinta, con su hora en minutos. */
 export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; at: number; minutes: number; walked: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open";
-export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean };
+export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
+export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; yesterday: Ayer | null };
 export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean };
 export const ahoraMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 export type Silla = { seconds: number; longest: number; stands: number };

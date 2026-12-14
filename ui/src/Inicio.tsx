@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
-import { type Agenda, ahoraMin, diaDe, hora, type Hoy, invoke, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
+import { type CSSProperties, useState } from "react";
+import { type Agenda, type Ayer, ahoraMin, comidaPasada, type Comido, diaDe, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
 import type { Vista } from "./Menu";
@@ -26,17 +26,21 @@ export default function Inicio(p: Props) {
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
   const { data: menu } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
+  const { data: comido } = usar<Comido[]>("get_eaten", { userId: user.id, day: isoDia(new Date()) }, 60000);
+  const [visto, setVisto] = useState(() => localStorage.getItem("ayer-visto") ?? "");
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
   const ultimo = pesos.at(-1);
   const pesado = !!ultimo && new Date(ultimo.timestamp * 1000).toDateString() === new Date().toDateString();
-  const horaYa = new Date().getHours();
-  const sigue = COMIDAS.map(([id, nombre, hasta]) => ({ c: menu.meals.find((m) => m.day === menu.today && m.meal === id), nombre, pasada: horaYa >= hasta })).find((x) => x.c && !x.pasada && !x.c.done);
+  // Las comidas de hoy que quedan: se van quitando al hacerlas o apuntarlas.
+  const quedan = COMIDAS.map(([id, nombre]) => ({ c: menu.meals.find((m) => m.day === menu.today && m.meal === id), nombre }))
+    .filter((x) => x.c && !x.c.done && !comido?.some((e) => e.meal === x.c!.meal));
   const proximo = plan?.days.find((d) => d.date > plan.today && d.tasks.length);
   const haz = (what: string, id = "") => invoke("agenda_do", { userId: user.id, what, id }).then(pedirA);
   const ratos = a?.slots ?? [];
   return (
     <>
+      {a?.yesterday && visto !== a.yesterday.day && <AvisoAyer y={a.yesterday} cerrar={() => (localStorage.setItem("ayer-visto", a.yesterday!.day), setVisto(a.yesterday!.day))} />}
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
       <div className="mosaico hoy">
@@ -56,8 +60,14 @@ export default function Inicio(p: Props) {
       {a && ratos.some((r) => !r.done) && <p className="soft enfermo">{a.ill ? <>Hoy no te encuentras bien: no cuenta para la racha. <button className="enlace dentro" onClick={() => haz("well")}>Ya estoy mejor</button></> : <button className="enlace dentro" onClick={() => haz("ill")}>No me encuentro bien hoy</button>}</p>}
 
       <div className="mosaico abajo-hoy">
-        {sigue?.c && (
-          <button className="b-comida" onClick={() => ver("comer")}><small>{sigue.nombre}</small><strong>{sigue.c.name}</strong><small>{sigue.c.minutes} min, {sigue.c.kcal} kcal</small></button>
+        {quedan.length > 0 && (
+          <button className="b-comida lista-comidas" onClick={() => ver("comer")}>
+            <small>Hoy comes</small>
+            {quedan.map(({ c, nombre }) => {
+              const paso = comidaPasada(c!.day, c!.meal, menu.today);
+              return <span key={c!.meal} className={paso ? "paso" : ""}><small>{nombre}{paso ? " · ya pasó" : ""}</small><b>{c!.name}</b><small>{c!.kcal} kcal</small></span>;
+            })}
+          </button>
         )}
         {a && (
           <button className="b-semana" onClick={() => ver("entrenar")}>
@@ -69,6 +79,20 @@ export default function Inicio(p: Props) {
         <button className="b-tension chico" onClick={() => ver("tension")}><small>Tensión</small><strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong><small>{t.due > 0 ? "Pendiente" : "Media"}</small></button>
       </div>
     </>
+  );
+}
+
+/** Lo que quedó sin hacer ayer y qué ha pasado con la racha. Sale una vez: al cerrarlo no vuelve. */
+function AvisoAyer({ y, cerrar }: { y: Ayer; cerrar: () => void }) {
+  const que = y.what.map((w) => (w === "fuerza" ? "la fuerza" : "la cinta")).join(" y ") || "lo que tocaba";
+  const efecto = y.effect === "joker"
+    ? `Lo ha pagado el comodín de la semana: la racha sigue en ${y.streak} ${y.streak === 1 ? "día" : "días"}.`
+    : y.effect === "broken" ? `Se ha roto la racha de ${y.streak} ${y.streak === 1 ? "día" : "días"}. Hoy empieza otra.` : "No había racha que perder: hoy puedes empezar una.";
+  return (
+    <div className={`bloque aviso-ayer ${y.effect}`}>
+      <p><b>Ayer quedó sin hacer {que}.</b> {efecto}</p>
+      <button className="go b" onClick={cerrar}>Entendido</button>
+    </div>
   );
 }
 
