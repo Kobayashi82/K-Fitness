@@ -606,10 +606,38 @@ fn set_autostart(handle: AppHandle, on: bool) -> Cmd<()> {
 }
 
 fn save_sitting(app: &App, ev: Option<sitting::Event>) {
-    if let Some(sitting::Event::Ended { start, end }) = ev
-        && let Err(e) = sitting::save(&app.db.lock().unwrap(), start, end)
-    {
-        eprintln!("no se pudo guardar el rato sentado: {e:#}");
+    if let Some(sitting::Event::Ended { start, end }) = ev {
+        let db = app.db.lock().unwrap();
+        if let Err(e) = sitting::save(&db, start, end).and_then(|_| settings::set_text(&db, SITTING_NOW, "")) {
+            eprintln!("no se pudo guardar el rato sentado: {e:#}");
+        }
+    }
+}
+
+/// El rato sentado en curso, «inicio,último», por si el programa se cierra sin «Salir» (reinicio, apagón).
+const SITTING_NOW: &str = "sitting-now";
+
+/// Apunta cada minuto el rato en curso.
+fn keep_sitting(app: &App, last_kept: &mut i64) {
+    let t = now();
+    if t - *last_kept < 60 {
+        return;
+    }
+    *last_kept = t;
+    let start = app.tracker.lock().unwrap().start();
+    let text = start.map_or(String::new(), |s| format!("{s},{t}"));
+    if let Err(e) = settings::set_text(&app.db.lock().unwrap(), SITTING_NOW, &text) {
+        eprintln!("no se pudo apuntar el rato en curso: {e:#}");
+    }
+}
+
+/// Al arrancar: sigue el rato que quedó a medias o, si hace rato que se cerró, lo guarda como terminado.
+fn restore_sitting(app: &App) {
+    let text = settings::text(&app.db.lock().unwrap(), SITTING_NOW).unwrap_or_default();
+    let Some((start, last)) = text.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))) else { return };
+    let ev = app.tracker.lock().unwrap().restore(start, last, now());
+    if ev.is_some() {
+        save_sitting(app, ev);
     }
 }
 
@@ -695,8 +723,11 @@ fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
 
 /// Cuenta el tiempo sentado mientras el programa esté abierto.
 fn watch_sitting(app: AppHandle) {
+    restore_sitting(app.state::<App>().inner());
+    let mut kept = 0;
     loop {
         std::thread::sleep(TICK);
+        keep_sitting(app.state::<App>().inner(), &mut kept);
         if let Err(e) = window::remember(&app) {
             eprintln!("no se pudo guardar el sitio de la ventana: {e:#}");
         }

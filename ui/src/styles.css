@@ -10,7 +10,7 @@ h1,.num{font-stretch:75%;font-weight:700;line-height:1;font-variant-numeric:tabu
 h1{font-size:clamp(40px,5.4vw,76px)}h2{font-size:calc(25px*var(--e));font-weight:600;font-stretch:85%}
 .soft{color:var(--soft)}.baja{margin-top:10px}.azul{color:var(--peso)}.nota{font-size:16px;max-width:60ch;margin:12px 0}
 header{display:flex;align-items:center;padding:0 44px;height:68px;border-bottom:var(--l) solid var(--raya)}
-header strong{font-size:calc(23px*var(--e));font-stretch:80%;margin-right:auto}
+header .logo{margin-right:auto;color:inherit;padding:0;background:none}header strong{font-size:calc(23px*var(--e));font-stretch:80%}
 nav{display:flex;gap:36px;height:100%}nav button{display:flex;align-items:center;gap:9px}nav svg,.engrane svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.engrane{margin-left:34px;padding:10px;color:var(--soft)}.engrane.on,.engrane:hover{color:var(--paint)}.engrane.on{box-shadow:inset 0 0 0 var(--lb) var(--raya)}
 nav button{border-block:8px solid transparent;color:var(--soft)}nav button.on{color:var(--paint);border-bottom-color:var(--cardio)}
 main{max-width:1400px;margin:auto;padding:40px 44px 60px}

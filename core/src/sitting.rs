@@ -85,6 +85,27 @@ impl Tracker {
         }
     }
 
+    /// Cuándo empezó el rato en curso.
+    pub fn start(&self) -> Option<i64> {
+        self.start
+    }
+
+    /// Sigue un rato que quedó a medias al cerrarse el programa, si se cerró hace menos de lo que se tarda en darlo por
+    /// terminado (un reinicio). Si no, el rato acabó al cerrarse: lo devuelve para guardarlo.
+    pub fn restore(&mut self, start: i64, last: i64, now: i64) -> Option<Event> {
+        if start >= last || last > now {
+            return None;
+        }
+        if now - last < self.config.away {
+            self.start = Some(start);
+            self.level = 0;
+            // Si ya se ha pasado del límite, el aviso sale enseguida.
+            self.next = start + self.config.limit;
+            return None;
+        }
+        Some(Event::Ended { start, end: last })
+    }
+
     /// Segundos seguidos sentado.
     pub fn seated(&self, now: i64) -> i64 {
         self.start.map_or(0, |s| (now - s).max(0))
@@ -233,6 +254,20 @@ mod tests {
         assert!(ev.is_empty(), "{ev:?}");
         run(&mut t, 40 * MIN, 41 * MIN, typing);
         assert!(t.present());
+    }
+
+    #[test]
+    fn a_restart_keeps_the_stretch() {
+        let mut t = Tracker::new(Config::default());
+        assert_eq!(t.restore(0, 40 * MIN, 42 * MIN), None);
+        assert_eq!(t.seated(42 * MIN), 42 * MIN, "sigue contando desde el principio");
+        let ev = run(&mut t, 42 * MIN, 52 * MIN, typing);
+        assert_eq!(ev.first().map(|e| e.1), Some(Event::Alert(1)), "y el aviso llega a su hora");
+        // Cerrado mucho rato: el rato acabó al cerrarse.
+        let mut t = Tracker::new(Config::default());
+        assert_eq!(t.restore(0, 40 * MIN, 60 * MIN), Some(Event::Ended { start: 0, end: 40 * MIN }));
+        assert!(!t.present());
+        assert_eq!(t.restore(50, 40, 60), None, "datos sin sentido, nada");
     }
 
     #[test]

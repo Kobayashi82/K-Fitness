@@ -21,7 +21,7 @@ export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
   const aqui = seccionDe(vista);
   return (
     <header>
-      <strong>K-Fitness</strong>
+      <button className="logo" onClick={() => ver("hoy")} aria-label="K-Fitness, ir a Hoy"><strong>K-Fitness</strong></button>
       <nav aria-label="Secciones">
         {SECCIONES.map((s) => (
           <button key={s.nombre} className={s === aqui ? "on" : ""} aria-current={s === aqui ? "page" : undefined} onClick={() => ver(s.vistas[0][0])}>
