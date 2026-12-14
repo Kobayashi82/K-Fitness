@@ -8,7 +8,7 @@ use anyhow::{Result, anyhow};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::{settings, treadmill::{Phase, Seen}};
+use crate::{settings, treadmill::{Phase, Seen, burn}};
 
 /// Milisegundos desde que arranca hasta que la app toma el mando.
 const TAKE: i64 = 5_000;
@@ -103,6 +103,8 @@ pub struct Guide {
     pub at: f64,
     pub seconds: f64,
     pub meters: f64,
+    #[serde(default)]
+    pub kcal: f64,
     /// Lo que se ha cambiado con los botones, sobre lo previsto.
     pub more_speed: f64,
     pub more_incline: f64,
@@ -162,7 +164,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     }
     parts.extend(cool);
     Ok(Guide {
-        title: title.into(), goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
+        title: title.into(), goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
         caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0,
     })
 }
@@ -286,6 +288,7 @@ impl Guide {
                 return None;
             }
         }
+        self.kcal += burn(s.weight, s.speed, s.incline, step as f64);
         self.advance(step as f64, s.speed);
         if self.complete {
             self.go(State::Ending, now);

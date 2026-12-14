@@ -137,7 +137,8 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
   const meta = g.goal.km ? g.goal.amount * 1000 : g.goal.amount * 60;
   const queda = Math.max(0, meta - (g.goal.km ? g.meters : g.seconds));
   const quieta = ["waiting", "paused", "parked"].includes(g.state);
-  const texto = !d.connected ? "Sin señal de la cinta. Si quieres pararla, usa su botón."
+  const texto = !d.connected && !quieta ? "Sin señal de la cinta. Si quieres pararla, usa su botón."
+    : !d.connected && g.state !== "parked" ? "Buscando la cinta. Comprueba que esté encendida."
     : g.state === "waiting" ? "Súbete, engánchate la llave y pulsa el botón de arrancar de la cinta."
     : g.state === "paused" ? "En pausa. Cuando quieras seguir, pulsa el botón de arrancar."
     : g.state === "parked" ? "Lleva un rato parada. Pulsa «Seguir» y luego arranca la cinta."
@@ -149,7 +150,7 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
     return (
       <>
         <h1>{g.complete ? "Hecho" : "Lo dejamos aquí"}</h1>
-        <div className="cuerpo">{[["Distancia", `${num(g.meters / 1000, 2)} km`], ["Tiempo", reloj(g.seconds)]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
+        <div className="cuerpo">{[["Distancia", `${num(g.meters / 1000, 2)} km`], ["Tiempo", reloj(g.seconds)], ["Calorías", num(g.kcal, 0)]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
         <p className="baja">{g.moreSpeed < -0.05 || g.moreIncline < -0.5 ? "La próxima será un poco más suave." : g.complete && g.moreSpeed > 0.05 ? "Has ido más rápido de lo previsto: la próxima lo tendrá en cuenta." : g.complete ? "La próxima subirá un poquito." : ""}{g.seconds >= 60 ? " El paseo queda en tu historial." : ""}</p>
         {msg && <p className="error" role="alert">{msg}</p>}
         <div className="fila"><button className="go" onClick={cerrar}>Terminar</button></div>
@@ -160,7 +161,7 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
     ["Cuesta", num(w?.incline ?? 0, 0), "%"],
     ["Quedan", g.goal.km ? num(queda / 1000, 2) : reloj(queda), g.goal.km ? "km" : ""],
     g.goal.km ? ["Tiempo", reloj(g.seconds), ""] : ["Distancia", num(g.meters / 1000, 2), "km"],
-    ["Calorías", `${w?.kcal ?? 0}`, ""],
+    ["Calorías", num(g.kcal, 0), ""],
     ...(w?.pulse ? [["Pulso aproximado", `${w.pulse}`, ""] as [string, string, string]] : []),
   ];
   return (

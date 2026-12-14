@@ -36,7 +36,7 @@ export default function Cinta({ user, cambia, anda, abrir }: { user: User; cambi
         <section className="en-cinta">
           <div className="veloz"><p>{!d.connected ? "Sin señal de la cinta" : w.speed ? "En la cinta" : "En pausa"}</p><p className="num">{num(w.speed)}<i> km/h</i></p></div>
           <dl>
-            {[["Distancia", `${km(w.meters)} km`], ["Tiempo", reloj(w.seconds)], ["Inclinación", `${num(w.incline, 0)} %`], ["Calorías", `${w.kcal}`], ...(w.pulse ? [["Pulso aproximado", `${w.pulse}`]] : [])].map(([n, v]) => <div key={n}><dt>{n}</dt><dd className="num">{v}</dd></div>)}
+            {[["Distancia", `${km(w.meters)} km`], ["Tiempo", reloj(w.seconds)], ["Inclinación", `${num(w.incline, 0)} %`], ["Calorías", num(w.kcal, 0)], ...(w.pulse ? [["Pulso aproximado", `${w.pulse}`]] : [])].map(([n, v]) => <div key={n}><dt>{n}</dt><dd className="num">{v}</dd></div>)}
           </dl>
           <Figura id={w.speed >= 7 ? "correr" : "cinta"} />
         </section>
@@ -59,7 +59,7 @@ function Hecho({ p, user, listo }: { p: Paseo; user: User; listo: () => void }) 
   return (
     <section className="bloque paseo">
       <div><h2>Guardado: {`${km(p.meters)} km en ${reloj(p.seconds)}`}</h2>
-        <p className="soft">{p.kcal} kcal según la cinta{p.incline ? `, con una inclinación media del ${num(p.incline)} %` : ""}.</p></div>
+        <p className="soft">{p.kcal} kcal{p.incline ? `, con una inclinación media del ${num(p.incline)} %` : ""}.</p></div>
       {v ? (
         <form className="fila" onSubmit={corrige}>
           <label>Kilómetros<input required inputMode="decimal" value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>

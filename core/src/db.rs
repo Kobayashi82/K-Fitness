@@ -213,6 +213,11 @@ pub fn assign(db: &Connection, id: i64, user_id: Option<i64>) -> Result<()> {
     Ok(())
 }
 
+/// Último peso de una persona.
+pub fn last_weight(db: &Connection, user_id: i64) -> Result<Option<f64>> {
+    Ok(db.query_row("SELECT weight FROM measurements WHERE user_id=?1 ORDER BY ts DESC LIMIT 1", [user_id], |r| r.get(0)).optional()?)
+}
+
 pub fn delete_measurement(db: &Connection, id: i64) -> Result<()> {
     db.execute("DELETE FROM measurements WHERE id=?1", [id])?;
     Ok(())

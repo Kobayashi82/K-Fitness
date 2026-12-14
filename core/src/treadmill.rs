@@ -34,18 +34,28 @@ pub struct Seen {
     pub incline: f64,
     pub meters: f64,
     pub seconds: i64,
-    pub kcal: i64,
     pub pulse: i64,
+    /// Kilos de quien anda. La cinta no lo sabe, y por eso sus calorías no valen.
+    pub weight: f64,
+}
+
+/// Calorías de andar o correr, contando las que se gastan en reposo: fórmulas del ACSM. La inclinación, en %.
+pub fn burn(weight: f64, speed: f64, incline: f64, seconds: f64) -> f64 {
+    let (v, slope) = (speed * 1000.0 / 60.0, incline / 100.0);
+    // Oxígeno, en ml por kilo y minuto; cada litro son unas 5 kcal.
+    let oxygen = 3.5 + if speed >= 7.0 { 0.2 * v + 0.9 * v * slope } else { 0.1 * v + 1.8 * v * slope };
+    oxygen * weight / 1000.0 * 5.0 * seconds / 60.0
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Walk {
     pub start: i64,
     /// Último dato.
     pub last: i64,
     pub seconds: i64,
     pub meters: f64,
-    pub kcal: i64,
+    pub kcal: f64,
     pub speed: f64,
     pub incline: f64,
     pub pulse: i64,
@@ -66,7 +76,6 @@ impl Walk {
 struct Base {
     seconds: i64,
     meters: f64,
-    kcal: i64,
     at: i64,
 }
 
@@ -104,11 +113,12 @@ impl Recorder {
         }
         let seconds = s.seconds - self.base.seconds;
         let w = self.walk.get_or_insert_with(|| Walk { start: now - seconds, moved: now, ..Walk::default() });
-        w.slope += s.incline * (seconds - w.seconds) as f64;
+        let step = (seconds - w.seconds) as f64;
+        w.slope += s.incline * step;
+        w.kcal += burn(s.weight, s.speed, s.incline, step);
         w.moved = now;
         (w.last, w.seconds, w.speed, w.incline, w.pulse) = (now, seconds, s.speed, s.incline, s.pulse);
         w.meters = (s.meters - self.base.meters).max(0.0);
-        w.kcal = (s.kcal - self.base.kcal).max(0);
         ended.or(restarted)
     }
 
@@ -119,7 +129,7 @@ impl Recorder {
             return None;
         }
         // La cinta puede seguir contando: lo de ahora no se volverá a sumar.
-        self.base = Base { seconds: self.base.seconds + w.seconds, meters: self.base.meters + w.meters, kcal: self.base.kcal + w.kcal, at: now };
+        self.base = Base { seconds: self.base.seconds + w.seconds, meters: self.base.meters + w.meters, at: now };
         self.finish()
     }
 
@@ -170,7 +180,7 @@ fn add(db: &Connection, user: i64, d: &Done) -> Result<i64> {
 
 /// Guarda un paseo que ha terminado. Los avisos de otros días se van solos.
 pub fn record(db: &Connection, user: i64, w: &Walk) -> Result<()> {
-    let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal };
+    let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64 };
     d.id = add(db, user, &d)?;
     let mut l = pending(db, user);
     l.retain(|x| walk::day(x.ts) == walk::day(w.start));
@@ -204,7 +214,7 @@ mod tests {
 
     /// Anda a 3,6 km/h (un metro por segundo) desde que la cinta marca `from` hasta `to`.
     fn go(r: &mut Recorder, t0: i64, from: i64, to: i64) -> Vec<Walk> {
-        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { phase: Phase::Moving, speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, kcal: s / 10, pulse: 0 })).collect()
+        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { phase: Phase::Moving, speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, pulse: 0, weight: 70.0 })).collect()
     }
 
     fn stop(r: &mut Recorder, now: i64) -> Option<Walk> {
@@ -217,8 +227,16 @@ mod tests {
         assert!(stop(&mut r, 0).is_none());
         assert!(go(&mut r, 1000, 1, 300).is_empty());
         let w = stop(&mut r, 1320).unwrap();
-        assert_eq!((w.start, w.seconds, w.meters, w.kcal, w.mean_incline()), (1000, 300, 300.0, 30, 4.0));
+        assert_eq!((w.start, w.seconds, w.meters, w.kcal.round(), w.mean_incline()), (1000, 300, 300.0, 24.0, 4.0));
         assert!(r.walk.is_none());
+    }
+
+    #[test]
+    fn calories() {
+        // 74 kg, a 3,9 km/h en llano durante 12 minutos.
+        assert_eq!(burn(73.9, 3.91, 0.0, 718.0).round(), 44.0);
+        assert!(burn(70.0, 4.0, 6.0, 600.0) > 1.6 * burn(70.0, 4.0, 0.0, 600.0), "las cuestas cuestan");
+        assert!((burn(70.0, 10.0, 0.0, 3600.0) - 773.5).abs() < 1.0, "corriendo, cerca de 1 kcal por kilo y kilómetro");
     }
 
     #[test]

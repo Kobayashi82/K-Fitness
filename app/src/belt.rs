@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::Result;
 use kfitness_core::{
+    db,
     guide::{self, Caps, Goal, Guide, State as Stage},
     settings,
     treadmill::{self, Phase, Recorder, Seen, Walk},
@@ -59,7 +60,7 @@ pub fn info(app: &App, user: i64) -> Value {
     let guide = s.guide.as_ref().map(|g| {
         json!({
             "title": g.title, "goal": g.goal, "parts": g.parts, "state": g.state, "part": g.part, "left": g.part_left(), "progress": g.progress(), "within": g.within(),
-            "seconds": g.seconds, "meters": g.meters, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
+            "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
         })
     });
     json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide })
@@ -197,6 +198,11 @@ pub async fn watch(handle: AppHandle) {
 
 fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
     let (t, ms) = (now(), millis());
+    let weight = {
+        let db = app.db.lock().unwrap();
+        // Sin ninguna pesada, uno corriente: mejor que nada.
+        active_user(&db).ok().flatten().and_then(|u| db::last_weight(&db, u.id).ok().flatten()).unwrap_or(70.0)
+    };
     let mut s = app.belt.state.lock().unwrap();
     let had = s.recorder.walk.is_some();
     let stage = s.guide.as_ref().map(|g| g.state);
@@ -207,7 +213,7 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
                 device::Phase::Running | device::Phase::Stopping => Phase::Moving,
                 device::Phase::Countdown | device::Phase::Paused | device::Phase::Fault => Phase::Held,
             };
-            let seen = Seen { phase, speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, kcal: d.kcal, pulse: d.pulse };
+            let seen = Seen { phase, speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, pulse: d.pulse, weight };
             // Mientras frena no se le manda nada: alguien la ha parado.
             let braking = d.phase == device::Phase::Stopping;
             let for_guide = if braking { Seen { phase: Phase::Held, ..seen } } else { seen };

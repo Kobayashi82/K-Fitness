@@ -127,6 +127,8 @@ K-Fitness/
   - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. También ajusta las siguientes.
   - «Seguir luego» la deja guardada y suelta la cinta; se retoma desde Hoy con «Ver la sesión» y «Seguir».
   - En marcha, las cifras y los tramos van arriba y grandes: andando, la parte de arriba es la que mejor se ve.
+  - Las calorías las calcula K-Fitness (fórmulas del ACSM, con el último peso, la velocidad y la cuesta; incluyen las de reposo).
+    Las de la cinta no se usan: no sabe cuánto pesa quien anda.
   - Topes de la app en Ajustes: 6 km/h y 6 % de partida.
   - Pantalla completa al hacer ejercicio, en Ajustes.
 - Pendiente: horario del día (a qué hora toca cada cosa, según cuándo se ha comido y levantado), apuntar las comidas con su hora,

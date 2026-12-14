@@ -44,7 +44,7 @@ export type Objetivo = { km: boolean; amount: number };
 /** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */
 export type Guiada = {
   title: string; goal: Objetivo; parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
-  seconds: number; meters: number; moreSpeed: number; moreIncline: number; complete: boolean;
+  seconds: number; meters: number; kcal: number; moreSpeed: number; moreIncline: number; complete: boolean;
 };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null };
 export type Silla = { seconds: number; longest: number; stands: number };

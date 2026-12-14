@@ -49,7 +49,6 @@ pub struct Data {
     pub incline: f64,
     pub meters: f64,
     pub seconds: i64,
-    pub kcal: i64,
     /// De los agarres; 0 si no los está tocando nadie. Tarda más de un minuto en acercarse al de verdad.
     pub pulse: i64,
 }
@@ -103,7 +102,7 @@ pub fn parse(b: &[u8]) -> Option<Data> {
         return Some(Data { phase, ..Data::default() });
     }
     let word = |i: usize| u16::from_le_bytes([load[i], load[i + 1]]) as i64;
-    Some(Data { phase, speed: load[2] as f64 / 10.0, incline: load[3] as i8 as f64, seconds: word(4), meters: word(6) as f64, kcal: word(8) / 10, pulse: load[12] as i64 })
+    Some(Data { phase, speed: load[2] as f64 / 10.0, incline: load[3] as i8 as f64, seconds: word(4), meters: word(6) as f64, pulse: load[12] as i64 })
 }
 
 /// Busca la cinta y atiende cada conexión, para siempre. Con `on` a falso la suelta: solo admite un programa a la vez.
@@ -194,7 +193,7 @@ mod tests {
         use Phase::*;
         assert_eq!(phases, [Countdown, Running, Stopping, Paused, Countdown, Running, Stopping, Paused, Idle]);
         let paused = all.iter().find(|d| d.phase == Paused).unwrap();
-        assert_eq!((paused.seconds, paused.meters, paused.kcal), (27, 20.0, 1), "en pausa conserva la cuenta");
+        assert_eq!((paused.seconds, paused.meters), (27, 20.0), "en pausa conserva la cuenta");
         assert!(all.iter().any(|d| d.speed == 5.0 && d.incline == 6.0));
     }
 
