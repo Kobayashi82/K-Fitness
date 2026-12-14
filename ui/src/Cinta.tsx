@@ -49,11 +49,10 @@ function Hecho({ p, user, listo }: { p: Paseo; user: User; listo: () => void }) 
     e.preventDefault();
     void responde(true, [Math.round(n(v!.min) * 60), n(v!.km) * 1000]);
   };
-  const resumen = `${km(p.meters)} km en ${reloj(p.seconds)}`;
   return (
     <section className="bloque paseo">
-      <div><h2>{p.id === null ? "¿Has andado tú en la cinta?" : `Guardado: ${resumen}`}</h2>
-        <p className="soft">{p.id === null ? `${resumen}. Mientras tanto se estaba usando el ordenador, así que no lo he guardado.` : `${p.kcal} kcal según la cinta${p.incline ? `, con una inclinación media del ${num(p.incline)} %` : ""}.`}</p></div>
+      <div><h2>Guardado: {`${km(p.meters)} km en ${reloj(p.seconds)}`}</h2>
+        <p className="soft">{p.kcal} kcal según la cinta{p.incline ? `, con una inclinación media del ${num(p.incline)} %` : ""}.</p></div>
       {v ? (
         <form className="fila" onSubmit={corrige}>
           <label>Kilómetros<input required inputMode="decimal" value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
@@ -62,7 +61,7 @@ function Hecho({ p, user, listo }: { p: Paseo; user: User; listo: () => void }) 
         </form>
       ) : (
         <div className="fila">
-          <button className="go" onClick={() => responde(true)}>{p.id === null ? "Sí, guardarlo" : "Vale"}</button>
+          <button className="go" onClick={() => responde(true)}>Vale</button>
           <button className="go b" onClick={() => responde(false)}>No era yo</button>
           <button className="enlace dentro" onClick={() => set({ km: km(p.meters), min: num(p.seconds / 60) })}>Corregir</button>
         </div>

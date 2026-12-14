@@ -1,6 +1,6 @@
 //! De lo que va marcando la cinta, los paseos: cuándo empieza cada uno, cuándo acaba y qué se guarda.
 //!
-//! La cinta no sabe si hay alguien encima. Se da por hecho que sí, y solo se duda si mientras tanto se estaba usando el PC.
+//! La cinta no sabe si hay alguien encima: se da por hecho que sí, y al terminar se puede decir que no.
 
 use anyhow::{Result, anyhow};
 use rusqlite::Connection;
@@ -14,8 +14,6 @@ const LOST: i64 = 180;
 const PAUSE: i64 = 600;
 /// Lo que dure menos no se guarda.
 const MIN_SECONDS: i64 = 60;
-/// Con el PC tocado hace menos de esto, hay alguien sentado delante.
-const AT_PC: i64 = 15;
 
 /// Lo que marca la cinta. Los totales son desde que arrancó la banda.
 #[derive(Debug, Clone, Copy, Default)]
@@ -26,8 +24,6 @@ pub struct Seen {
     pub seconds: i64,
     pub kcal: i64,
     pub pulse: i64,
-    /// Segundos sin tocar el PC.
-    pub idle: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -43,9 +39,6 @@ pub struct Walk {
     pub pulse: i64,
     /// Inclinación por segundos, para la media.
     slope: f64,
-    /// Segundos con el PC en uso, y con las manos en los agarres.
-    pc: i64,
-    hands: i64,
     /// Última vez que se movía.
     moved: i64,
 }
@@ -53,11 +46,6 @@ pub struct Walk {
 impl Walk {
     pub fn mean_incline(&self) -> f64 {
         if self.seconds > 0 { (self.slope / self.seconds as f64 * 10.0).round() / 10.0 } else { 0.0 }
-    }
-
-    /// ¿Puede que no anduviera nadie?
-    pub fn doubtful(&self) -> bool {
-        self.pc * 2 > self.seconds && self.hands == 0
     }
 }
 
@@ -105,14 +93,7 @@ impl Recorder {
         }
         let seconds = s.seconds - self.base.seconds;
         let w = self.walk.get_or_insert_with(|| Walk { start: now - seconds, moved: now, ..Walk::default() });
-        let step = seconds - w.seconds;
-        w.slope += s.incline * step as f64;
-        if s.idle < AT_PC {
-            w.pc += step;
-        }
-        if s.pulse > 0 {
-            w.hands += step;
-        }
+        w.slope += s.incline * (seconds - w.seconds) as f64;
         if s.speed > 0.0 {
             w.moved = now;
         }
@@ -138,10 +119,10 @@ impl Recorder {
     }
 }
 
-/// Un paseo terminado, para enseñarlo. Con `id`, ya está en el historial; sin él, hay que preguntar.
+/// Un paseo terminado y guardado en el historial, para enseñarlo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Done {
-    pub id: Option<i64>,
+    pub id: i64,
     pub ts: i64,
     pub seconds: i64,
     pub meters: f64,
@@ -178,14 +159,12 @@ fn add(db: &Connection, user: i64, d: &Done) -> Result<i64> {
     })
 }
 
-/// Guarda un paseo que ha terminado, o lo deja para preguntar. Los vistos de otros días se van solos.
+/// Guarda un paseo que ha terminado. Los avisos de otros días se van solos.
 pub fn record(db: &Connection, user: i64, w: &Walk) -> Result<()> {
-    let mut d = Done { id: None, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal };
-    if !w.doubtful() {
-        d.id = Some(add(db, user, &d)?);
-    }
+    let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal };
+    d.id = add(db, user, &d)?;
     let mut l = pending(db, user);
-    l.retain(|x| x.id.is_none() || walk::day(x.ts) == walk::day(w.start));
+    l.retain(|x| walk::day(x.ts) == walk::day(w.start));
     l.push(d);
     set_pending(db, user, &l)
 }
@@ -201,11 +180,10 @@ pub fn answer(db: &Connection, user: i64, ts: i64, keep: bool, fix: Option<(i64,
         }
         (d.seconds, d.meters) = (seconds, meters);
     }
-    if let Some(id) = d.id.filter(|_| !keep || fix.is_some()) {
-        activity::delete(db, user, id)?;
-        d.id = None;
+    if !keep || fix.is_some() {
+        activity::delete(db, user, d.id)?;
     }
-    if keep && d.id.is_none() {
+    if keep && fix.is_some() {
         add(db, user, &d)?;
     }
     set_pending(db, user, &l)
@@ -216,8 +194,8 @@ mod tests {
     use super::*;
 
     /// Anda a 3,6 km/h (un metro por segundo) desde que la cinta marca `from` hasta `to`.
-    fn go(r: &mut Recorder, t0: i64, from: i64, to: i64, idle: i64, pulse: i64) -> Vec<Walk> {
-        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, kcal: s / 10, pulse, idle })).collect()
+    fn go(r: &mut Recorder, t0: i64, from: i64, to: i64) -> Vec<Walk> {
+        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, kcal: s / 10, pulse: 0 })).collect()
     }
 
     fn stop(r: &mut Recorder, now: i64) -> Option<Walk> {
@@ -228,19 +206,18 @@ mod tests {
     fn a_walk_ends_when_the_belt_resets() {
         let mut r = Recorder::default();
         assert!(stop(&mut r, 0).is_none());
-        assert!(go(&mut r, 1000, 1, 300, 900, 0).is_empty());
+        assert!(go(&mut r, 1000, 1, 300).is_empty());
         assert!(r.feed(1301, Seen::default()).is_none(), "un cero suelto no la acaba");
-        go(&mut r, 1002, 300, 310, 900, 0);
+        go(&mut r, 1002, 300, 310);
         let w = stop(&mut r, 1320).unwrap();
         assert_eq!((w.start, w.seconds, w.meters, w.kcal, w.mean_incline()), (1000, 310, 310.0, 31, 4.0));
-        assert!(!w.doubtful());
         assert!(r.walk.is_none());
     }
 
     #[test]
     fn short_ones_do_not_count() {
         let mut r = Recorder::default();
-        go(&mut r, 0, 1, 50, 900, 0);
+        go(&mut r, 0, 1, 50);
         assert!(stop(&mut r, 60).is_none());
         assert!(r.walk.is_none());
     }
@@ -248,20 +225,20 @@ mod tests {
     #[test]
     fn cuts_and_restarts() {
         let mut r = Recorder::default();
-        go(&mut r, 0, 1, 200, 900, 0);
+        go(&mut r, 0, 1, 200);
         // Corte de un minuto, con el programa cerrado y abierto: sigue siendo el mismo.
         let mut r: Recorder = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert!(r.tick(260).is_none());
-        assert!(go(&mut r, 0, 260, 300, 900, 0).is_empty());
+        assert!(go(&mut r, 0, 260, 300).is_empty());
         assert_eq!(r.walk.as_ref().unwrap().seconds, 300);
         // Uno largo lo cierra, y lo que siga contando la cinta no se suma dos veces.
         assert_eq!(r.tick(600).unwrap().seconds, 300);
-        assert!(go(&mut r, 0, 700, 800, 900, 0).is_empty());
+        assert!(go(&mut r, 0, 700, 800).is_empty());
         let w = stop(&mut r, 810).unwrap();
         assert_eq!((w.seconds, w.meters), (500, 500.0));
         // Parada sin verla: la cuenta ha vuelto a empezar.
-        go(&mut r, 2000, 1, 100, 900, 0);
-        let w = go(&mut r, 2110, 5, 70, 900, 0);
+        go(&mut r, 2000, 1, 100);
+        let w = go(&mut r, 2110, 5, 70);
         assert_eq!(w.len(), 1);
         assert_eq!((w[0].seconds, r.walk.unwrap().seconds), (100, 70));
     }
@@ -269,10 +246,10 @@ mod tests {
     #[test]
     fn a_pause_goes_on() {
         let mut r = Recorder::default();
-        go(&mut r, 0, 1, 100, 900, 0);
-        let paused = Seen { seconds: 100, meters: 100.0, idle: 900, ..Seen::default() };
+        go(&mut r, 0, 1, 100);
+        let paused = Seen { seconds: 100, meters: 100.0, ..Seen::default() };
         assert!((101..400).all(|t| r.feed(t, paused).is_none()));
-        go(&mut r, 300, 101, 200, 900, 0);
+        go(&mut r, 300, 101, 200);
         assert_eq!(r.walk.as_ref().unwrap().seconds, 200);
         let paused = Seen { seconds: 200, meters: 200.0, ..paused };
         let ended: Vec<_> = (501..1300).filter_map(|t| r.feed(t, paused)).collect();
@@ -281,19 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn nobody_on_it() {
-        let seen = |idle, pulse| {
-            let mut r = Recorder::default();
-            go(&mut r, 0, 1, 120, idle, pulse);
-            stop(&mut r, 130).unwrap().doubtful()
-        };
-        assert!(seen(0, 0), "alguien estaba usando el PC");
-        assert!(!seen(0, 90), "pero tenía las manos en la cinta");
-        assert!(!seen(900, 0));
-    }
-
-    #[test]
-    fn saved_asked_and_fixed() {
+    fn saved_and_fixed() {
         let db = crate::db::test_db();
         let all = |db: &Connection| activity::between(db, 1, 0, i64::MAX).unwrap();
         let w = Walk { start: 1000, seconds: 600, meters: 600.0, slope: 1200.0, ..Walk::default() };
@@ -304,8 +269,7 @@ mod tests {
         assert_eq!((all(&db).len(), all(&db)[0].meters), (1, Some(300.0)));
         assert!(pending(&db, 1).is_empty());
 
-        record(&db, 1, &Walk { start: 2000, pc: 600, ..w.clone() }).unwrap();
-        assert_eq!(all(&db).len(), 1, "con duda, antes se pregunta");
+        record(&db, 1, &Walk { start: 2000, ..w.clone() }).unwrap();
         answer(&db, 1, 2000, true, None).unwrap();
         assert_eq!(all(&db).len(), 2);
 

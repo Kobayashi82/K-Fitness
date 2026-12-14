@@ -11,7 +11,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use crate::{App, Cmd, active_user, err, now, pc, save_sitting};
+use crate::{App, Cmd, active_user, err, now};
 
 /// Cada cuántos segundos se guarda el paseo en curso, por si el programa se cierra.
 const SAVE: i64 = 10;
@@ -63,30 +63,28 @@ pub async fn watch(handle: AppHandle) {
     loop {
         let app = handle.state::<App>();
         match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
-            Ok(Some(ev)) => step(&handle, &app, Some(ev)),
+            Ok(Some(ev)) => step(&app, Some(ev)),
             Ok(None) => return,
-            Err(_) => step(&handle, &app, None),
+            Err(_) => step(&app, None),
         }
     }
 }
 
-fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
+fn step(app: &App, ev: Option<Event>) {
     let t = now();
-    let idle = pc::seen().0;
-    let (ended, moving, save) = {
+    let (ended, save) = {
         let mut s = app.belt.state.lock().unwrap();
         let had = s.recorder.walk.is_some();
-        let (ended, moving) = match ev {
+        let ended = match ev {
             Some(Event::Data(d)) => {
-                let seen = Seen { speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, kcal: d.kcal, pulse: d.pulse, idle };
-                // Tocando el PC no está andando, o lo hace sin levantarse de él: la cuenta de la silla sigue.
-                (s.recorder.feed(t, seen), d.speed > 0.0 && d.seconds >= 10 && idle >= 15)
+                let seen = Seen { speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, kcal: d.kcal, pulse: d.pulse };
+                s.recorder.feed(t, seen)
             }
             other => {
                 if let Some(e) = other {
                     s.connected = matches!(e, Event::Connected);
                 }
-                (s.recorder.tick(t), false)
+                s.recorder.tick(t)
             }
         };
         let has = s.recorder.walk.is_some();
@@ -94,7 +92,7 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         if save.is_some() {
             s.saved = t;
         }
-        (ended, moving, save)
+        (ended, save)
     };
     // Primero el paseo y luego el estado: si se cerrara en medio, se repetiría antes que perderse.
     if let Some(w) = ended {
@@ -104,15 +102,6 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         && let Err(e) = settings::set_text(&app.db.lock().unwrap(), "treadmill", &text)
     {
         eprintln!("no se pudo guardar el paseo en curso: {e:#}");
-    }
-    if moving {
-        let up = app.tracker.lock().unwrap().stood(t);
-        if up.is_some() {
-            save_sitting(app, up);
-            if let Some(w) = handle.get_webview_window("aviso") {
-                let _ = w.close();
-            }
-        }
     }
 }
 

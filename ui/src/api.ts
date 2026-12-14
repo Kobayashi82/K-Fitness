@@ -36,9 +36,9 @@ export type Amigo = {
 };
 export type Compartido = { enabled: boolean; code: string; name: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
-/** Un paseo en la cinta: en curso, o terminado (con `id`, ya guardado; sin él, hay que preguntar). */
+/** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
-export type Paseo = { id: number | null; ts: number; seconds: number; meters: number; incline: number; kcal: number };
+export type Paseo = { id: number; ts: number; seconds: number; meters: number; incline: number; kcal: number };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[] };
 export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {

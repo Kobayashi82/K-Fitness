@@ -124,7 +124,7 @@ impl Tracker {
         Some(Event::Alert(self.level))
     }
 
-    /// Se ha levantado de verdad: ha aceptado el aviso o ha usado la cinta.
+    /// Se ha levantado de verdad: ha aceptado el aviso.
     pub fn stood(&mut self, now: i64) -> Option<Event> {
         self.resume = now + LEAVE;
         self.end(now)
@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn treadmill_resets() {
+    fn standing_up_resets() {
         let mut t = Tracker::new(Config::default());
         run(&mut t, 0, 30 * MIN, typing);
         assert_eq!(t.stood(30 * MIN), Some(Event::Ended { start: 0, end: 30 * MIN }));

@@ -114,9 +114,8 @@ K-Fitness/
   - Si se corta el Bluetooth, el PC no puede pararla: las órdenes desde la app necesitan su propio cuidado.
 - **Hecho:** la app la lee sola (`devices/src/treadmill.rs`, `core/src/treadmill.rs`, `app/src/belt.rs`). En Hoy y en Ruta sale en
   directo, y al parar el paseo queda en el historial y en la ruta. Detalles:
-  - No sabe si hay alguien encima. Lo guarda igual, con «No era yo» y «Corregir»; si se estaba usando el PC más de la mitad
-    del rato y no hubo pulso, pregunta antes. Menos de un minuto no cuenta.
-  - Andar en la cinta pone a cero el tiempo sentado.
+  - No sabe si hay alguien encima. Lo guarda igual, con «No era yo» y «Corregir». Menos de un minuto no cuenta.
+  - No toca el tiempo sentado: de eso se encargarán las cámaras (decisión del usuario).
   - Un corte de Bluetooth de menos de 3 minutos, o cerrar la app un momento, no parte el paseo.
   - Solo admite un programa a la vez: en Ajustes se puede soltar para usar otra aplicación.
 - Pendiente: que la app le dé órdenes (cuestas de la ruta, tramos de la sesión).
@@ -173,7 +172,7 @@ K-Fitness/
 - **Levantarse:** cuenta el tiempo seguido usando el PC por la actividad de teclado, ratón y mando. A los 50 minutos
   (ajustable) avisa y propone algo de 2 a 5 minutos: andar, estirar o unas pocas sentadillas.
 - **Ejercicio del día:** avisa a las horas elegidas de lo que toca, y otra vez si se deja para luego.
-- Si ya te has levantado o has usado la cinta, la cuenta vuelve a cero y no avisa.
+- Si ya te has levantado, la cuenta vuelve a cero y no avisa.
 - Tres niveles: primero una notificación pequeña; si se ignora, una tarjeta más grande; después, una ventana en el centro.
   Siempre se puede posponer, y queda apuntado cuántas veces.
 - Con un juego o un vídeo a pantalla completa, o en una llamada, no interrumpe de golpe: espera un poco, con un límite.
