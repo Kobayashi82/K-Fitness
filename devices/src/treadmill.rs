@@ -16,6 +16,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use uuid::Uuid;
 
 const NAME: &str = "MRK-T12";
+/// Los datos de FTMS no se usan, pero sin escucharlos la cinta no manda el estado.
+const FTMS: Uuid = Uuid::from_u128(0x00002acd_0000_1000_8000_00805f9b34fb);
 const STATUS: Uuid = Uuid::from_u128(0x0000fff1_0000_1000_8000_00805f9b34fb);
 const ORDERS: Uuid = Uuid::from_u128(0x0000fff2_0000_1000_8000_00805f9b34fb);
 /// Canal propio de MERACH: hay que saludar antes de dar órdenes.
@@ -147,6 +149,7 @@ async fn attend(p: &Peripheral, tx: &UnboundedSender<Event>, orders: &mut Unboun
     let get = |u: Uuid| all.iter().find(|c| c.uuid == u).cloned().ok_or_else(|| anyhow!("a la cinta le falta {u}"));
     let (status, write, hello): (Characteristic, _, _) = (get(STATUS)?, get(ORDERS)?, get(HELLO)?);
     let mut notes = p.notifications().await?;
+    p.subscribe(&get(FTMS)?).await?;
     p.subscribe(&status).await?;
     let _ = tx.send(Event::Connected);
     // Una orden dada sin conexión ya no vale: la cinta se movería cuando nadie lo espera.

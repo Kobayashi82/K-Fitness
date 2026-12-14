@@ -119,7 +119,8 @@ K-Fitness/
   - Un corte de Bluetooth de menos de 3 minutos, o cerrar la app un momento, no parte el paseo.
   - Solo admite un programa a la vez: en Ajustes se puede soltar para usar otra aplicación.
 - **En pausa** la cinta manda por FTMS lo mismo que parada (todo a cero) y al seguir recupera la cuenta. Por eso la app lee el
-  estado por FitShow (0xFFF1, dos por segundo): 0 parada, 2 cuenta atrás, 3 en marcha, 4 frenando, 10 en pausa.
+  estado por FitShow (0xFFF1, dos por segundo): 0 parada, 2 cuenta atrás, 3 en marcha, 4 frenando, 10 en pausa. Solo lo manda si
+  también se escuchan los datos de FTMS (0x2ACD). Para ver si se corta: `--example cinta_app`.
 - **Hecho: sesión guiada** (`core/src/guide.rs`, `ui/src/SesionCinta.tsx`). Por tiempo o por distancia, con cinco tipos de sesión que se
   turnan. «Vamos» en la app y arrancar con el botón de la cinta; entonces la app lleva la velocidad y la inclinación.
   - La app nunca la arranca. Si se para, espera, y al arrancar sigue en el mismo punto. Tras 15 minutos hay que pulsar «Seguir».

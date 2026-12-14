@@ -4,20 +4,20 @@ import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
 import type { Vista } from "./Menu";
 
-const VEL = 12; // Lo más alto de la gráfica, para que la altura diga lo mismo siempre.
 const media = (p: Tramo[]) => p.reduce((t, x) => t + (x.speed / 3.6) * x.seconds, 0);
 
-/** Los tramos: el ancho es lo que duran, el alto la velocidad, y la franja de arriba la cuesta. */
+/** Los tramos: el ancho es lo que duran; el alto, la velocidad. Debajo, la cuesta de cada uno. */
 function Perfil({ parts, part, progress }: { parts: Tramo[]; part?: number; progress?: number }) {
-  const max = Math.max(5, ...parts.map((p) => p.speed)) * 1.25;
+  const max = Math.max(5, ...parts.map((p) => p.speed));
   return (
     <div className="perfil" role="img" aria-label={parts.map((p) => `${p.name}, ${num(p.speed)} km/h al ${p.incline} %`).join(". ")}>
       {parts.map((p, i) => (
         <div key={i} className={part === undefined ? "" : i < part ? "pasado" : i === part ? "este" : ""} style={{ flexGrow: p.seconds }}>
-          <i style={{ height: `${(Math.min(p.speed, VEL) / max) * 100}%` }}>{p.incline > 0 && <b style={{ height: `${Math.min(46, 8 + p.incline * 5)}%` }} />}</i>
+          <span><i style={{ height: `${(p.speed / max) * 100}%` }}><b>{num(p.speed)}</b></i></span>
+          <em className={p.incline ? "sube" : ""}>{p.incline} %</em>
         </div>
       ))}
-      {progress !== undefined && <span style={{ left: `${progress * 100}%` }} />}
+      {progress !== undefined && <u style={{ left: `${progress * 100}%` }} />}
     </div>
   );
 }
@@ -55,16 +55,17 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
         <span className="paso"><button aria-label="Menos" onClick={() => pasa(-1)}>−</button><b className="num">{goal.km ? `${num(goal.amount)} km` : `${goal.amount} min`}</b><button aria-label="Más" onClick={() => pasa(1)}>+</button></span>
       </div>
       {error && <p className="error">{frase(error)}</p>}
+      {!d.connected && <p className="ojo">{d.on ? "Buscando la cinta. Comprueba que esté encendida." : "La lectura de la cinta está desactivada en Ajustes."}</p>}
+      <div className="fila vamos"><button className="go" disabled={!d.connected || !g} onClick={vamos}>Vamos</button><span className="soft">Engánchate la llave de seguridad a la ropa.</span></div>
+      {msg && <p className="error" role="alert">{msg}</p>}
       {g && (
         <div className="bloque">
           <div className="cab"><h2>{g.title}</h2><p className="soft">{goal.km ? `Unos ${Math.round(g.parts.reduce((t, p) => t + p.seconds, 0) / 60)} minutos` : `Unos ${num(media(g.parts) / 1000)} km`}, hasta {num(Math.max(...g.parts.map((p) => p.speed)))} km/h{Math.max(...g.parts.map((p) => p.incline)) > 0 && ` y el ${Math.max(...g.parts.map((p) => p.incline))} %`}</p></div>
           <Perfil parts={g.parts} />
-          <p className="leyenda"><i className="tramo c" /> Velocidad <i className="tramo f" /> Cuesta</p>
+          <p className="leyenda"><i className="tramo c" /> Velocidad, en km/h <i className="tramo f" /> Cuesta, en %</p>
+          <ol className="tramos-lista">{g.parts.map((p, i) => <li key={i}><span>{p.name}</span><span className="num">{reloj(p.seconds)}</span><b className="num">{num(p.speed)} km/h</b><b className={`num ${p.incline ? "sube" : ""}`}>{p.incline} %</b></li>)}</ol>
         </div>
       )}
-      {!d.connected && <p className="ojo">{d.on ? "La cinta no está conectada. Enciéndela; si ya lo está, cierra la app de MERACH en el móvil." : "La lectura de la cinta está desactivada en Ajustes."}</p>}
-      <div className="fila"><button className="go" disabled={!d.connected || !g} onClick={vamos}>Vamos</button><span className="soft">Engánchate la llave de seguridad a la ropa.</span></div>
-      {msg && <p className="error" role="alert">{msg}</p>}
     </>
   );
 }
