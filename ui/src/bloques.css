@@ -55,6 +55,13 @@
 & .comida-dia .cabeza{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start}& .comida-dia .cabeza .casilla{margin-top:4px;position:relative}& .comida-dia .cabeza .casilla:before{content:"";position:absolute;inset:-12px}
 & .comida-dia.en-cesta{box-shadow:inset 0 0 0 3px var(--b-comida)}& .comida-dia.comida-pasada{opacity:.5;background:repeating-linear-gradient(135deg,var(--bloque) 0 12px,var(--alza) 12px 14px)}& .comida-dia.comida-hecha small{font-weight:700}
 & .menu .calle .plato.ya-paso{opacity:.45;background:repeating-linear-gradient(135deg,var(--alza) 0 12px,var(--bloque) 12px 14px)}& .menu .calle .plato.hecho{opacity:.6}& .menu .calle.pasado{opacity:.55}
+& .gastar{margin:16px 0;box-shadow:inset 0 0 0 3px var(--b-comida)}& .gastar h2{margin:0 0 6px}& .gastar>div+div{margin-top:10px}& .gastar p{margin:0 0 6px}& .gastar .fila{flex-wrap:wrap;gap:8px}
+& .opciones-receta{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;padding:12px;border-radius:15px;background:var(--alza)}& .opciones-receta p{flex-basis:100%;margin:0}& .opciones-receta .go.b{box-shadow:inset 0 0 0 2px var(--soft)}& .opciones-receta .go.b.rojo{box-shadow:none}
+& .picoteo{margin:16px 0}& .picoteo h2{margin:0 0 4px}& .picoteo .fila{flex-wrap:wrap;gap:8px;margin:8px 0}& .picoteo .go small{opacity:.75;margin-left:4px}
+& .otra-cosa{margin:16px 0;display:flex;flex-direction:column;gap:12px}& .otra-cosa h2{margin:0}& .otra-cosa textarea{width:100%;height:auto;min-height:72px;resize:vertical}& .campos .ancho{flex-basis:100%}& .sobras-ayer{flex-wrap:wrap;gap:8px}
+& .bocados{display:flex;flex-direction:column;gap:6px}& .bocados label{display:grid;grid-template-columns:1fr auto auto 90px;gap:8px;align-items:center}& .bocados b{text-align:right}& .bocados p{margin:4px 0 0}
+& .gustos{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}& .linea-gusto{display:inline-flex;gap:12px;align-items:center;padding:6px 14px;border-radius:15px;background:var(--alza)}
+& .en-casa .producto .punto{width:12px;height:12px;border-radius:50%;background:var(--alza);justify-self:center}& .en-casa .producto.pronto .punto{background:#e0a526}& .en-casa .producto.urge .punto{background:#d2452f}& .en-casa .producto.urge>span:last-child{color:#e8604a}
 & .filtro-cesta{margin-top:16px}& .filtro-cesta .filtros{margin:0 0 10px;gap:6px 18px}& .filtro-cesta p{margin:0}
 & .ajustes [role=switch][aria-checked=true]{background:var(--b-cardio);color:var(--tinta);box-shadow:none}& .grupos{flex-wrap:wrap;margin:6px 0 4px}& .rato-plan{padding:16px 20px;border-radius:22px;background:var(--bloque);margin:0 0 10px}& .rato-plan.es-fuerza{box-shadow:inset 6px 0 0 var(--b-fuerza)}& .rato-plan.es-cinta{box-shadow:inset 6px 0 0 var(--b-cardio)}& .rato-plan .fila{margin-top:8px}
 

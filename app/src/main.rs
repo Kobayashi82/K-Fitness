@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod belt;
+mod ia;
 mod pc;
 mod together;
 mod voice;
@@ -432,11 +433,53 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(res.map_err(err)?)
         }
+        "menu_leftovers" => {
+            let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
+            let to: Option<(String, String)> = match (arg::<Option<String>>(v, "toDay")?, arg::<Option<String>>(v, "toMeal")?) {
+                (Some(d), Some(m)) => Some((d, m)),
+                _ => None,
+            };
+            let res = menu::leftovers(&app.db.lock().unwrap(), user, &day, &meal, to.as_ref().map(|(d, m)| (d.as_str(), m.as_str())));
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        "menu_set" => {
+            let (user, day, meal, recipe): (i64, String, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "recipe")?);
+            let res = menu::set_recipe(&app.db.lock().unwrap(), user, &day, &meal, &recipe);
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        "get_dislikes" => {
+            let d = menu::dislikes(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?;
+            let foods: std::collections::HashMap<String, String> = menu::foods().into_iter().map(|f| (f.id, f.name)).collect();
+            let name = |id: &String, r: bool| if r { menu::recipe(id).map(|x| x.nombre.clone()) } else { foods.get(id).cloned() }.unwrap_or_else(|| id.clone());
+            out(serde_json::json!({
+                "recipes": d.recipes.iter().map(|i| (i, name(i, true))).collect::<Vec<_>>(),
+                "ingredients": d.ingredients.iter().map(|i| (i, name(i, false))).collect::<Vec<_>>(),
+            }))
+        }
+        "set_dislike" => {
+            let (user, kind, id, on): (i64, String, String, bool) = (arg(v, "userId")?, arg(v, "kind")?, arg(v, "id")?, arg(v, "on")?);
+            let res = menu::dislike(&app.db.lock().unwrap(), user, &kind, &id, on, Local::now().date_naive());
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        "get_foods" => out(menu::foods()),
+        "get_stock" => out(menu::stock(&app.db.lock().unwrap(), Local::now().date_naive()).map_err(err)?),
+        "set_stock" => {
+            let (key, name, amount): (String, Option<String>, Option<String>) = (arg(v, "key")?, arg(v, "name")?, arg(v, "amount")?);
+            let (grams, bought, expires): (Option<f64>, Option<String>, Option<String>) = (arg(v, "grams")?, arg(v, "bought")?, arg(v, "expires")?);
+            out(menu::set_stock(&app.db.lock().unwrap(), &key, &name.unwrap_or_default(), &amount.unwrap_or_default(), grams, bought, expires).map_err(err)?)
+        }
+        "drop_stock" => out(menu::drop_stock(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
+        "get_use_soon" => out(menu::use_soon(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive(), 2).map_err(err)?),
+        "food_guess" => out(ia::GUESSES.start(arg(v, "text")?)?),
+        "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
         "get_basket" => out(menu::basket(&app.db.lock().unwrap(), Local::now().naive_local()).map_err(err)?),
         "set_have" => {
             let (item, grams): (String, f64) = (arg(v, "item")?, arg(v, "grams")?);
-            out(menu::set_have(&app.db.lock().unwrap(), &item, grams).map_err(err)?)
+            out(menu::set_have(&app.db.lock().unwrap(), &item, grams, Local::now().date_naive()).map_err(err)?)
         }
         "get_alarm" => out(get_alarm(app)),
         "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),

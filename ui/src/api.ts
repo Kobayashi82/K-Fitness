@@ -18,6 +18,7 @@ export type Tension = {
 export type Comida = {
   day: string; id: string; name: string; meal: string; minutes: number; steps: string[];
   kcal: number; protein: number; chosen: boolean; done: boolean; needs: string[];
+  portions: number; leftover_of: string | null; items: [string, string][];
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
@@ -158,3 +159,14 @@ const PASA: Record<string, number> = { desayuno: 12, comida: 17, merienda: 20, c
 /** Si una comida del menú ya ha pasado: un día anterior, o hoy pasada su hora. */
 export const comidaPasada = (day: string, meal: string, today: string) => day < today || (day === today && new Date().getHours() >= (PASA[meal] ?? 24));
 export type EnCesta = { day: string; meal: string; name: string };
+export type Envase = [number, string, string];
+export type EnCasa = { key: string; name: string; amount: string; grams: number | null; pack: Envase | null; bought: string | null; expires: string | null; left: number | null };
+export type Pronto = { item: string; name: string; left: number; recipes: [string, string, string][] };
+export type Alimento = { id: string; name: string; aisle: string; kcal: number; protein: number; pack: Envase | null };
+export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number };
+export type Calculo = { state: "working"; step: string } | { state: "done"; items: Bocado[] } | { state: "error"; error: string };
+export type NoGusta = { recipes: [string, string][]; ingredients: [string, string][] };
+/** AAAA-MM-DD de una fecha local. */
+export const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** «caduca hoy», «caduca mañana», «caducó hace 2 días»… */
+export const caduca = (left: number) => left < -1 ? `caducó hace ${-left} días` : left === -1 ? "caducó ayer" : left === 0 ? "caduca hoy" : left === 1 ? "caduca mañana" : `caduca en ${left} días`;

@@ -368,7 +368,8 @@ pub struct Eaten {
 
 pub fn eat(db: &Connection, user: i64, ts: i64, meal: &str, name: &str, kcal: Option<i64>, planned: bool) -> Result<()> {
     let name = name.trim();
-    if !MEALS.contains(&meal) || name.is_empty() || name.chars().count() > 200 || kcal.is_some_and(|k| !(0..=5000).contains(&k)) {
+    // El picoteo va aparte: no cuenta como haber comido o cenado.
+    if !(MEALS.contains(&meal) || meal == "picoteo") || name.is_empty() || name.chars().count() > 200 || kcal.is_some_and(|k| !(0..=5000).contains(&k)) {
         return Err(anyhow!("revisa lo que has comido"));
     }
     db.execute("INSERT INTO eaten (user_id, ts, meal, name, kcal, planned) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", params![user, ts, meal, name, kcal, planned])?;

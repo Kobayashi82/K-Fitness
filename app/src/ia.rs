@@ -1,0 +1,305 @@
+//! Calcula lo que se ha comido a partir de lo que se escribe («2 huevos y calabacín rebozado»).
+//!
+//! El modelo de texto del PC (Qwen4 por Llama-Swap, con turno de GPU Swap) solo separa los alimentos y estima los
+//! gramos. Las calorías salen de la tabla del recetario cuando el alimento está en ella; si no, de lo que diga el modelo.
+//! Si GPU Swap no está en marcha, se sigue sin turno; si Llama-Swap no contesta, se arranca.
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use anyhow::{Result, anyhow, bail};
+use kfitness_core::menu;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+const GPU_SWAP: &str = "http://127.0.0.1:8095";
+const LLAMA: &str = "http://127.0.0.1:8082";
+const MODEL: &str = "strata-qwen4-35b-a3b-shared:nothink";
+const LAUNCHER: &str = r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Bite {
+    pub name: String,
+    /// Del recetario, si lo es.
+    pub food: Option<String>,
+    pub grams: f64,
+    pub kcal100: f64,
+    pub protein100: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Guess {
+    Working { step: String },
+    Done { items: Vec<Bite> },
+    Error { error: String },
+}
+
+pub static GUESSES: std::sync::LazyLock<Guesses> = std::sync::LazyLock::new(Guesses::default);
+
+#[derive(Default)]
+pub struct Guesses {
+    next: AtomicU64,
+    jobs: Mutex<HashMap<u64, Guess>>,
+}
+
+impl Guesses {
+    fn set(&self, id: u64, g: Guess) {
+        self.jobs.lock().unwrap().insert(id, g);
+    }
+
+    pub fn get(&self, id: u64) -> Option<Guess> {
+        self.jobs.lock().unwrap().get(&id).cloned()
+    }
+
+    /// Empieza a calcular y devuelve el número con el que preguntar después.
+    pub fn start(&'static self, text: String) -> Result<u64, String> {
+        let text = text.trim().to_string();
+        if text.is_empty() || text.chars().count() > 300 {
+            return Err("escribe qué has comido, en pocas palabras".into());
+        }
+        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        {
+            let mut jobs = self.jobs.lock().unwrap();
+            // Solo los últimos: no hace falta guardarlos.
+            jobs.retain(|k, _| *k + 20 > id);
+            jobs.insert(id, Guess::Working { step: "Preparando".into() });
+        }
+        tauri::async_runtime::spawn(async move {
+            let res = guess(&text, &|s: &str| self.set(id, Guess::Working { step: s.into() })).await;
+            self.set(id, match res {
+                Ok(items) => Guess::Done { items },
+                Err(e) => Guess::Error { error: format!("{e:#}") },
+            });
+        });
+        Ok(id)
+    }
+}
+
+async fn guess(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<Vec<Bite>> {
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(240)).build()?;
+    step("Despertando el modelo del PC");
+    ensure_llama(&http).await?;
+    step("Esperando turno de la gráfica");
+    let turn = Turn::ask(&http).await?;
+    step("Calculando");
+    let res = ask_model(&http, text, &turn.cut).await;
+    turn.release(&http).await;
+    res
+}
+
+/// Llama-Swap responde, o se arranca y se le espera un minuto.
+async fn ensure_llama(http: &reqwest::Client) -> Result<()> {
+    let up = || async { http.get(format!("{LLAMA}/v1/models")).timeout(Duration::from_secs(3)).send().await.is_ok_and(|r| r.status().is_success()) };
+    if up().await {
+        return Ok(());
+    }
+    if !std::path::Path::new(LAUNCHER).exists() {
+        bail!("el modelo del PC (Llama-Swap) no está en marcha");
+    }
+    std::process::Command::new("wscript.exe").arg(LAUNCHER).spawn()?;
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if up().await {
+            return Ok(());
+        }
+    }
+    bail!("el modelo del PC (Llama-Swap) no ha arrancado")
+}
+
+/// Turno de GPU Swap. Sin GPU Swap en marcha, se sigue sin él.
+struct Turn {
+    id: Option<String>,
+    cut: std::sync::Arc<AtomicBool>,
+    done: std::sync::Arc<AtomicBool>,
+}
+
+impl Turn {
+    async fn ask(http: &reqwest::Client) -> Result<Turn> {
+        let none = Turn { id: None, cut: Default::default(), done: Default::default() };
+        let body = json!({ "cliente": "k-fitness", "necesita": ["qwen4"], "prioridad": "rapida", "segundos_estimados": 20, "aviso": false, "espera": 20, "pid": std::process::id() });
+        let Ok(r) = http.post(format!("{GPU_SWAP}/turno")).json(&body).timeout(Duration::from_secs(30)).send().await else { return Ok(none) };
+        let mut d = read_turn(r).await?;
+        let started = std::time::Instant::now();
+        while matches!(d["estado"].as_str(), Some("esperando" | "avisando")) {
+            let id = d["id"].as_str().unwrap_or_default().to_string();
+            if started.elapsed() > Duration::from_secs(180) {
+                let _ = http.delete(format!("{GPU_SWAP}/turno/{id}")).send().await;
+                bail!("la gráfica lleva mucho rato ocupada; prueba más tarde");
+            }
+            let Ok(r) = http.post(format!("{GPU_SWAP}/turno/{id}/esperar")).json(&json!({ "espera": 20 })).timeout(Duration::from_secs(30)).send().await else { return Ok(none) };
+            d = read_turn(r).await?;
+        }
+        let id = d["id"].as_str().map(str::to_string);
+        let turn = Turn { id: id.clone(), cut: Default::default(), done: Default::default() };
+        if let Some(id) = id {
+            // Renovar escuchando: si GPU Swap corta, se sabe al momento.
+            let (http, cut, done) = (http.clone(), turn.cut.clone(), turn.done.clone());
+            let every = d["renovar_cada"].as_f64().unwrap_or(10.0);
+            tauri::async_runtime::spawn(async move {
+                while !done.load(Ordering::Relaxed) {
+                    let r = http.post(format!("{GPU_SWAP}/turno/{id}/renovar")).json(&json!({ "espera": every })).timeout(Duration::from_secs_f64(every + 10.0)).send().await;
+                    match r {
+                        Ok(r) => match r.json::<Value>().await {
+                            Ok(v) if v["cancelar"].as_bool() == Some(true) => {
+                                cut.store(true, Ordering::Relaxed);
+                                break;
+                            }
+                            _ => {}
+                        },
+                        Err(_) => tokio::time::sleep(Duration::from_secs(2)).await,
+                    }
+                }
+            });
+        }
+        Ok(turn)
+    }
+
+    async fn release(self, http: &reqwest::Client) {
+        self.done.store(true, Ordering::Relaxed);
+        if let Some(id) = self.id {
+            let _ = http.delete(format!("{GPU_SWAP}/turno/{id}")).timeout(Duration::from_secs(5)).send().await;
+        }
+    }
+}
+
+async fn read_turn(r: reqwest::Response) -> Result<Value> {
+    let status = r.status();
+    let d: Value = r.json().await.unwrap_or(Value::Null);
+    if status.as_u16() == 409 {
+        bail!(match d["denegado"].as_str() {
+            Some("juego") => "la gráfica está con un juego: prueba luego",
+            Some("pausa") => "la gráfica está en pausa (GPU Swap)",
+            _ => "GPU Swap no da turno ahora",
+        });
+    }
+    if !status.is_success() {
+        bail!("GPU Swap ha contestado con un error ({status})");
+    }
+    Ok(d)
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    items: Vec<RawBite>,
+}
+
+#[derive(Deserialize)]
+struct RawBite {
+    name: String,
+    #[serde(default)]
+    food: String,
+    grams: f64,
+    kcal100: f64,
+    protein100: f64,
+}
+
+fn prompt() -> String {
+    let list: Vec<String> = menu::foods().into_iter().map(|f| format!("{}: {} ({} kcal)", f.id, f.name, f.kcal)).collect();
+    format!(
+        "Eres un asistente de nutrición. Te escriben, en español de España, lo que alguien ha comido. Sepáralo en alimentos.\n\
+         Para cada uno:\n\
+         - name: el alimento en minúscula y en pocas palabras (\"huevos fritos\", \"aceite del rebozado\").\n\
+         - food: el identificador de la lista de abajo si es ese mismo alimento tal como se come; si no está o no es igual, \"\".\n\
+         - grams: los gramos que se ha comido. Si da la cantidad (2 huevos, un plato, media lata), conviértela; si no, una ración normal en España.\n\
+         - kcal100 y protein100: kilocalorías y gramos de proteína por 100 g del alimento tal como se come.\n\
+         Si algo va frito, rebozado o con salsa, añade aparte el aceite que absorbe (food \"aceite\") y el rebozado (harina, huevo).\n\
+         No añadas nada que no haya dicho.\n\n\
+         Lista (por 100 g):\n{}",
+        list.join("\n")
+    )
+}
+
+async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Result<Vec<Bite>> {
+    let schema = json!({
+        "type": "object",
+        "properties": { "items": { "type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "name": { "type": "string" }, "food": { "type": "string" }, "grams": { "type": "number" },
+                "kcal100": { "type": "number" }, "protein100": { "type": "number" }
+            },
+            "required": ["name", "food", "grams", "kcal100", "protein100"]
+        } } },
+        "required": ["items"]
+    });
+    let body = json!({
+        "model": MODEL,
+        "messages": [{ "role": "system", "content": prompt() }, { "role": "user", "content": text }],
+        "response_format": { "type": "json_schema", "json_schema": { "name": "comida", "schema": schema } },
+        "max_tokens": 1500,
+        "temperature": 0.2,
+    });
+    let mut last = anyhow!("el modelo no ha contestado");
+    for _ in 0..3 {
+        if cut.load(Ordering::Relaxed) {
+            bail!("GPU Swap ha cortado el turno; prueba otra vez");
+        }
+        let r = match http.post(format!("{LLAMA}/v1/chat/completions")).json(&body).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last = anyhow!("no hay respuesta del modelo: {e}");
+                continue;
+            }
+        };
+        if !r.status().is_success() {
+            last = anyhow!("el modelo ha contestado con un error ({})", r.status());
+            continue;
+        }
+        let v: Value = r.json().await?;
+        let content = v["choices"][0]["message"]["content"].as_str().unwrap_or_default();
+        match serde_json::from_str::<Answer>(content) {
+            Ok(a) => return Ok(fix(a)),
+            Err(e) => last = anyhow!("la respuesta del modelo no se entiende: {e}"),
+        }
+    }
+    Err(last)
+}
+
+/// Lo de la tabla manda sobre lo que diga el modelo, y nada de cantidades absurdas.
+fn fix(a: Answer) -> Vec<Bite> {
+    let foods: HashMap<String, menu::Food> = menu::foods().into_iter().map(|f| (f.id.clone(), f)).collect();
+    a.items
+        .into_iter()
+        .filter(|b| !b.name.trim().is_empty() && b.grams > 0.0)
+        .take(12)
+        .map(|b| {
+            let known = foods.get(&b.food);
+            Bite {
+                name: b.name.trim().chars().take(60).collect(),
+                food: known.map(|f| f.id.clone()),
+                grams: b.grams.clamp(1.0, 2000.0).round(),
+                kcal100: known.map_or(b.kcal100.clamp(0.0, 900.0), |f| f.kcal),
+                protein100: known.map_or(b.protein100.clamp(0.0, 100.0), |f| f.protein),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_book_wins() {
+        let a = Answer {
+            items: vec![
+                RawBite { name: "huevos".into(), food: "huevo".into(), grams: 110.0, kcal100: 999.0, protein100: 1.0 },
+                RawBite { name: "calabacín rebozado".into(), food: "".into(), grams: 150.0, kcal100: 120.0, protein100: 3.0 },
+                RawBite { name: "nada".into(), food: "".into(), grams: 0.0, kcal100: 1.0, protein100: 1.0 },
+                RawBite { name: "raro".into(), food: "no_existe".into(), grams: 9999.0, kcal100: 5000.0, protein100: 1.0 },
+            ],
+        };
+        let b = fix(a);
+        assert_eq!(b.len(), 3);
+        assert_eq!((b[0].food.as_deref(), b[0].kcal100), (Some("huevo"), 143.0));
+        assert_eq!((b[1].food.as_deref(), b[1].kcal100), (None, 120.0));
+        assert_eq!((b[2].grams, b[2].kcal100), (2000.0, 900.0));
+    }
+}

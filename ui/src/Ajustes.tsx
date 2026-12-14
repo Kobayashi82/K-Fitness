@@ -3,11 +3,11 @@ import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
-import { type AjustesEj, type Cinta, enVentana, type Hoy, hora, invoke, num, type User, usar } from "./api";
+import { type AjustesEj, type Alimento, type Cinta, enVentana, type Hoy, hora, invoke, type NoGusta, num, type User, usar } from "./api";
 
 type Props = { user: User; alGuardar: () => void };
 
-const GRUPOS = [["avisos", "Avisos y horario"], ["ejercicio", "Ejercicio"], ["cinta", "Cinta"], ["voz", "Voz"], ["despertador", "Despertador"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["perfil", "Perfil"]] as const;
+const GRUPOS = [["avisos", "Avisos y horario"], ["ejercicio", "Ejercicio"], ["comida", "Comida"], ["cinta", "Cinta"], ["voz", "Voz"], ["despertador", "Despertador"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["perfil", "Perfil"]] as const;
 const RATOS = [["fuerza", "Fuerza"], ["fuerza2", "Fuerza, segunda parte"], ["cinta", "Cinta"]] as const;
 
 export default function Ajustes({ user, alGuardar }: Props) {
@@ -29,6 +29,7 @@ export default function Ajustes({ user, alGuardar }: Props) {
     <>
       <h1>Ajustes</h1>
       <div className="filtros grupos" role="tablist">{GRUPOS.map(([k, t]) => <button key={k} role="tab" aria-selected={grupo === k} aria-pressed={grupo === k} onClick={() => setGrupo(k)}>{t}</button>)}</div>
+      {grupo === "comida" && <NoMeGusta user={user} />}
       {grupo === "avisos" && <div className="ajustes">
         <div>
           <h2>Avisarme de que me levante cada</h2>
@@ -119,5 +120,42 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
       </div>
       <div className="fila"><button className="go">Guardar</button><span role="status">{msg}</span></div>
     </form>
+  );
+}
+
+/** Platos e ingredientes que no salen en el menú. */
+function NoMeGusta({ user }: { user: User }) {
+  const { data: d, pedir } = usar<NoGusta>("get_dislikes", { userId: user.id });
+  const { data: foods } = usar<Alimento[]>("get_foods");
+  const [nuevo, setNuevo] = useState("");
+  const [fallo, setFallo] = useState("");
+  if (!d || !foods) return null;
+  const poner = (kind: string, id: string, on: boolean) => invoke("set_dislike", { userId: user.id, kind, id, on }).then(() => (setFallo(""), pedir()), (e) => setFallo(String(e)));
+  const compra = foods.filter((f) => f.pack && !d.ingredients.some(([i]) => i === f.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const añadir = (e: FormEvent) => {
+    e.preventDefault();
+    const f = compra.find((x) => x.name.toLowerCase() === nuevo.trim().toLowerCase());
+    if (!f) return setFallo("Elige un ingrediente de la lista.");
+    void poner("ingredient", f.id, true).then(() => setNuevo(""));
+  };
+  const lista = (kind: string, l: [string, string][]) => <div className="gustos">{l.map(([id, n]) => <span key={id} className="linea-gusto">{n}<button className="enlace dentro" onClick={() => poner(kind, id, false)} aria-label={`Quitar ${n}`}>Quitar</button></span>)}</div>;
+  return (
+    <div className="ajustes">
+      <div>
+        <h2>Ingredientes que no te gustan</h2>
+        <p className="soft">No saldrá ninguna receta que los lleve. Las que ya estaban en el menú se cambian.</p>
+        {lista("ingredient", d.ingredients)}
+        <form className="fila" onSubmit={añadir}>
+          <input list="ingredientes" value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Añadir uno" aria-label="Ingrediente que no te gusta" />
+          <datalist id="ingredientes">{compra.map((f) => <option key={f.id} value={f.name} />)}</datalist>
+          <button className="go b">Añadir</button>
+        </form>
+      </div>
+      <div>
+        <h2>Platos que no te gustan</h2>
+        {d.recipes.length ? lista("recipe", d.recipes) : <p className="soft">Ninguno. Se marcan desde la receta, con «No me gusta».</p>}
+      </div>
+      {fallo && <p className="error" role="alert">{fallo}</p>}
+    </div>
   );
 }
