@@ -7,6 +7,7 @@ mod together;
 mod voice;
 mod wake;
 mod web;
+mod window;
 
 use std::{path::Path, sync::Mutex, time::Duration};
 
@@ -518,9 +519,17 @@ fn show_main(app: &AppHandle) {
         .additional_browser_args(BROWSER_ARGS)
         .background_color(tauri::window::Color(23, 73, 77, 255))
         .center()
+        .visible(false)
         .build();
-    if let Err(e) = w {
-        eprintln!("no se pudo abrir la ventana: {e}");
+    let shown = w.map_err(anyhow::Error::from).and_then(|w| {
+        if let Err(e) = window::restore(app, &w) {
+            eprintln!("no se pudo colocar la ventana: {e:#}");
+        }
+        w.show()?;
+        Ok(w.set_focus()?)
+    });
+    if let Err(e) = shown {
+        eprintln!("no se pudo abrir la ventana: {e:#}");
     }
 }
 
@@ -579,6 +588,9 @@ fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
 fn watch_sitting(app: AppHandle) {
     loop {
         std::thread::sleep(TICK);
+        if let Err(e) = window::remember(&app) {
+            eprintln!("no se pudo guardar el sitio de la ventana: {e:#}");
+        }
         let st = app.state::<App>();
         let (idle, busy) = pc::seen();
         let (quiet, measure) = {
@@ -708,7 +720,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, window::toggle_fullscreen, get_autostart, set_autostart])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

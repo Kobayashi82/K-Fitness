@@ -42,6 +42,16 @@ export default function App() {
     const u = listen<Vista>("go", (e) => ver(e.payload));
     return () => void u.then((f) => f());
   }, []);
+  useEffect(() => {
+    if (!enVentana) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "F11" || e.repeat) return;
+      e.preventDefault();
+      void invoke("toggle_fullscreen");
+    };
+    addEventListener("keydown", tecla);
+    return () => removeEventListener("keydown", tecla);
+  }, []);
   const yo = users.data?.[0]?.id;
   const [nuevos, setNuevos] = useState<Logro[]>([]);
   useEffect(() => {
