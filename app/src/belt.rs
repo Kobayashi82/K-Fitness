@@ -22,6 +22,8 @@ use crate::{App, Cmd, active_user, err, now, show_main, window};
 
 /// Cada cuántos segundos se guarda lo que está en curso, por si el programa se cierra.
 const SAVE: i64 = 10;
+/// En pausa tantos milisegundos, se quita la pantalla completa: se habrá ido.
+const AWAY: i64 = 15 * 60_000;
 
 #[derive(Default)]
 pub struct Belt {
@@ -35,6 +37,8 @@ struct State {
     recorder: Recorder,
     guide: Option<Guide>,
     orders: Option<UnboundedSender<device::Order>>,
+    /// Se ha dejado para luego: al arrancar la cinta, la sesión vuelve a salir en la ventana.
+    away: bool,
     saved: i64,
 }
 
@@ -48,7 +52,7 @@ fn millis() -> i64 {
 
 impl Belt {
     pub fn load(db: &Connection) -> Self {
-        let state = State { recorder: read(db, "treadmill").unwrap_or_default(), guide: read(db, "guide").unwrap_or_default(), ..State::default() };
+        let state = State { recorder: read(db, "treadmill").unwrap_or_default(), guide: read(db, "guide").unwrap_or_default(), away: true, ..State::default() };
         Self { on: Arc::new((settings::number(db, "treadmill_off") != Some(1)).into()), state: Mutex::new(state) }
     }
 }
@@ -118,6 +122,7 @@ pub fn go(handle: &AppHandle, app: &App, user: i64, goal: Goal) -> Cmd<()> {
             return Err("ya hay una sesión en marcha".into());
         }
         s.guide = Some(g.clone());
+        s.away = false;
     }
     keep(app, Some(&g));
     stage(handle, app);
@@ -136,7 +141,7 @@ fn stage(handle: &AppHandle, app: &App) {
     }
 }
 
-/// `resume`: seguir con la que se quedó a medias. `park`: dejarla para luego. `end`: terminar ya. `close`: quitar la terminada.
+/// `resume`: seguir con la que se quedó a medias. `later`: dejarla para luego. `end`: terminar ya. `close`: quitar la terminada.
 pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
     let t = millis();
     let (g, early) = {
@@ -145,8 +150,7 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
         let before = g.state;
         match what {
             "resume" => g.resume(t),
-            "park" if g.park(t) => {}
-            "park" => return Err("para antes la cinta".into()),
+            "later" => s.away = true,
             "end" => g.end(t),
             "close" if !g.active() => s.guide = None,
             _ => return Err("la sesión sigue en marcha".into()),
@@ -160,7 +164,7 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
     keep(app, g.as_ref());
     if what == "resume" {
         stage(handle, app);
-    } else if g.is_none_or(|g| !g.active()) {
+    } else if what == "later" || g.is_none_or(|g| !g.active()) {
         window::exercise(handle, false);
     }
     Ok(())
@@ -237,13 +241,26 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         }
     };
     let has = s.recorder.walk.is_some();
-    let changed = s.guide.as_ref().map(|g| g.state) != stage;
+    let state = s.guide.as_ref().map(|g| g.state);
+    let changed = state != stage;
+    let mut back = false;
+    let mut leave = false;
+    if changed && state == Some(Stage::Taking) {
+        back = std::mem::take(&mut s.away);
+    } else if !s.away && s.guide.as_ref().is_some_and(|g| g.state == Stage::Paused && ms - g.since > AWAY) {
+        (s.away, leave) = (true, true);
+    }
     let save = had != has || ended.is_some() || changed || (t - s.saved >= SAVE && (has || s.guide.as_ref().is_some_and(Guide::active)));
     let copy = save.then(|| {
         s.saved = t;
         (serde_json::to_string(&s.recorder), s.guide.clone())
     });
     drop(s);
+    if back {
+        self::stage(handle, app);
+    } else if leave {
+        window::exercise(handle, false);
+    }
     // Primero el paseo y luego el estado: si se cerrara en medio, se repetiría antes que perderse.
     if let Some(w) = ended {
         finish(app, &w);
@@ -253,12 +270,8 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         eprintln!("no se pudo guardar el paseo en curso: {e:#}");
     }
     keep(app, guide.as_ref());
-    if changed && let Some(g) = &guide {
-        if g.state == Stage::Done {
-            learn(app, g);
-        } else if g.state == Stage::Parked {
-            window::exercise(handle, false);
-        }
+    if changed && let Some(g) = guide.as_ref().filter(|g| g.state == Stage::Done) {
+        learn(app, g);
     }
 }
 

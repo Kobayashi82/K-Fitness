@@ -140,8 +140,8 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
   const texto = !d.connected && !quieta ? "Sin señal de la cinta. Si quieres pararla, usa su botón."
     : !d.connected && g.state !== "parked" ? "Buscando la cinta. Comprueba que esté encendida."
     : g.state === "waiting" ? "Súbete, engánchate la llave y pulsa el botón de arrancar de la cinta."
-    : g.state === "paused" ? "En pausa. Cuando quieras seguir, pulsa el botón de arrancar."
-    : g.state === "parked" ? "Lleva un rato parada. Pulsa «Seguir» y luego arranca la cinta."
+    : g.state === "paused" ? "En pausa. Para seguir, ahora o más tarde, arranca la cinta."
+    : g.state === "parked" ? "Es de otro día. Pulsa «Seguir» y luego arranca la cinta."
     : g.state === "taking" ? "Enseguida la llevo yo."
     : g.state === "ending" ? "Parando. No te bajes hasta que se quede quieta."
     : dicho || (g.moreSpeed || g.moreIncline ? "Seguimos con tu ajuste." : sig ? "" : "Último tramo.");
@@ -166,16 +166,17 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
   ];
   return (
     <div className="ses cardio guiada">
-      <div className="st"><h1>{g.title}</h1>
-        {g.state === "paused" || g.state === "waiting" ? <button onClick={() => invoke("belt_do", { what: "park" }).then(salir, (e) => setMsg(frase(String(e))))}>Seguir luego</button> : <button onClick={salir}>Ocultar</button>}
-        {g.state !== "ending" && <button className={seguro ? "seguro" : ""} onClick={() => (seguro ? haz("end") : setSeguro(true))}>{seguro ? "¿Seguro?" : "Terminar"}</button>}</div>
+      <div className="st"><h1>{g.title}</h1></div>
       <dl className="marcador">{cifras.map(([n, v, u]) => <div key={n}><dt>{n}</dt><dd className="num">{v}{u && <small> {u}</small>}</dd></div>)}</dl>
       <div className="ahora">
         <p><b>{quieta ? (g.state === "waiting" ? "Preparada" : "En pausa") : g.state === "ending" ? "Parando" : este.name}</b>{g.state === "going" && sig && <> Cambia en <span className="num">{reloj(g.left)}</span> <span className="soft">a {sig.name.toLowerCase()}, {num(sig.speed)} km/h{sig.incline ? ` al ${sig.incline} %` : ""}</span></>}</p>
         {g.state === "parked" && <button className="go" onClick={() => haz("resume")}>Seguir</button>}
       </div>
       <Perfil parts={g.parts} part={g.part} within={g.within} />
-      <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} t={quieta || !d.connected ? () => 0 : undefined} /><p role="status">{msg || texto}</p></div>
+      <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} t={quieta || !d.connected ? () => 0 : undefined} /><p role="status">{msg || texto}</p>
+        {quieta ? <button className="go b" onClick={() => invoke("belt_do", { what: "later" }).then(salir, (e) => setMsg(frase(String(e))))}>Seguir luego</button> : <button className="go b" onClick={salir}>Ocultar</button>}
+        {g.state !== "ending" && <button className={`go b ${seguro ? "seguro" : ""}`} onClick={() => (seguro ? haz("end") : setSeguro(true))}>{seguro ? "¿Seguro?" : "Terminar"}</button>}
+      </div>
     </div>
   );
 }

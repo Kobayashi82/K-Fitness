@@ -56,7 +56,7 @@ export default function App() {
   const yo = users.data?.[0]?.id;
   useEffect(() => {
     // Con una sesión de cinta en marcha, la ventana se abre por ella.
-    if (yo !== undefined) void invoke<Cinta>("get_treadmill", { userId: yo }).then((c) => c.guide && !["parked", "done"].includes(c.guide.state) && ver("cinta"), () => {});
+    if (yo !== undefined) void invoke<Cinta>("get_treadmill", { userId: yo }).then((c) => c.guide && !["paused", "parked", "done"].includes(c.guide.state) && ver("cinta"), () => {});
   }, [yo]);
   const [nuevos, setNuevos] = useState<Logro[]>([]);
   useEffect(() => {

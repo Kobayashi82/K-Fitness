@@ -8,7 +8,7 @@ use anyhow::{Result, anyhow};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::{settings, treadmill::{Phase, Seen, burn}};
+use crate::{settings, walk, treadmill::{Phase, Seen, burn}};
 
 /// Milisegundos desde que arranca hasta que la app toma el mando.
 const TAKE: i64 = 5_000;
@@ -20,8 +20,10 @@ const STILL: i64 = 2_000;
 const DEAF: i64 = 6_000;
 /// Sin datos durante este tiempo se vuelve a tomar el mando desde cero.
 const GAP: i64 = 5_000;
-/// Tras este rato parada, para seguir hay que decirlo en la app: puede que la cinta se use para otra cosa.
-const WAIT: i64 = 15 * 60_000;
+/// Sin datos tanto rato, ya no está andando.
+const LOST: i64 = 15 * 60_000;
+/// La del día anterior no sigue sola, salvo que se parara hace menos de esto: puede haber dado la medianoche.
+const NIGHT: i64 = 3600_000;
 /// Cambio de velocidad en cada orden.
 const STEP: f64 = 0.5;
 const SLOWEST: f64 = 1.5;
@@ -79,7 +81,7 @@ pub enum State {
     Taking,
     Going,
     Paused,
-    /// Lleva mucho parada: sigue guardada, pero hay que decir que se sigue.
+    /// Se quedó a medias otro día: sigue guardada, pero hay que decir que se sigue.
     Parked,
     /// Hecha del todo, o terminada antes: solo falta que se pare la banda.
     Ending,
@@ -192,15 +194,6 @@ impl Guide {
         }
     }
 
-    /// «Seguir luego»: se guarda y la cinta queda libre. Solo si está parada.
-    pub fn park(&mut self, now: i64) -> bool {
-        let still = matches!(self.state, State::Waiting | State::Paused);
-        if still {
-            self.go(State::Parked, now);
-        }
-        still
-    }
-
     /// «Terminar», antes de tiempo. La banda se para si está en marcha.
     pub fn end(&mut self, now: i64) {
         let moving = matches!(self.state, State::Taking | State::Going);
@@ -237,11 +230,10 @@ impl Guide {
 
     /// Que pase el tiempo sin datos.
     pub fn idle(&mut self, now: i64) {
-        if matches!(self.state, State::Waiting | State::Paused) && now - self.since > WAIT {
+        if matches!(self.state, State::Waiting | State::Paused) && now - self.since > NIGHT && walk::day(now / 1000) != walk::day(self.since / 1000) {
             self.go(State::Parked, now);
-        } else if matches!(self.state, State::Taking | State::Going | State::Ending) && now - self.last_at > WAIT {
-            let state = if self.state == State::Ending { State::Done } else { State::Parked };
-            self.go(state, now);
+        } else if matches!(self.state, State::Taking | State::Going | State::Ending) && now - self.last_at > LOST {
+            self.go(if self.state == State::Ending { State::Done } else { State::Paused }, now);
         }
     }
 
@@ -391,7 +383,7 @@ mod tests {
 
     impl Belt {
         fn new() -> Self {
-            Self { now: 1_000_000, s: Seen::default(), order: None, sent: vec![], stops: 0, half: false }
+            Self { now: 1_797_200_000_000, s: Seen::default(), order: None, sent: vec![], stops: 0, half: false }
         }
 
         fn start(&mut self) {
@@ -445,7 +437,7 @@ mod tests {
     }
 
     fn guide(done: i64, km: bool, amount: f64) -> Guide {
-        build(&lv(done), Caps::default(), Goal { km, amount }, 1_000_000).unwrap()
+        build(&lv(done), Caps::default(), Goal { km, amount }, 1_797_200_000_000).unwrap()
     }
 
     #[test]
@@ -507,19 +499,23 @@ mod tests {
         b.run(&mut g, 20);
         assert!((g.seconds - at - 20.0).abs() <= 1.0, "{} {at}", g.seconds);
         b.pause();
-        b.run(&mut g, 16 * 60);
+        b.run(&mut g, 40 * 60);
+        let n = b.sent.len();
+        b.again(&mut g);
+        b.run(&mut g, 60);
+        assert!(g.state == State::Going && b.sent.len() > n, "el mismo día, sigue sola");
+        b.pause();
+        b.run(&mut g, 2);
+        b.now += 24 * 3600_000;
+        b.run(&mut g, 2);
         assert_eq!(g.state, State::Parked);
         let n = b.sent.len();
         b.start();
         b.run(&mut g, 60);
-        assert_eq!(b.sent.len(), n, "pasado mucho rato, no toma el mando sin decirlo");
+        assert_eq!(b.sent.len(), n, "otro día, no toma el mando sin decirlo");
         g.resume(b.now);
         b.run(&mut g, 30);
         assert!(b.sent.len() > n);
-        assert!(!g.park(b.now), "en marcha no se puede dejar");
-        b.pause();
-        b.run(&mut g, 2);
-        assert!(g.park(b.now) && g.state == State::Parked);
     }
 
     #[test]

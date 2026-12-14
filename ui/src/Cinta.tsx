@@ -28,7 +28,7 @@ export default function Cinta({ user, cambia, anda, abrir }: { user: User; cambi
     <div className="cintas">
       {g && abrir && (
         <section className="bloque paseo">
-          <div><h2>{g.title}</h2><p className="soft">{g.state === "waiting" ? "Súbete a la cinta y pulsa su botón de arrancar." : g.state === "paused" || g.state === "parked" ? `En pausa. Llevas ${reloj(g.seconds)}.` : `Llevas ${reloj(g.seconds)}.`}</p></div>
+          <div><h2>{g.title}</h2><p className="soft">{g.state === "waiting" ? "Súbete a la cinta y pulsa su botón de arrancar." : g.state === "paused" || g.state === "parked" ? `En pausa, con ${reloj(g.seconds)} hechos. ${g.state === "paused" ? "Arranca la cinta para seguir." : ""}` : `Llevas ${reloj(g.seconds)}.`}</p></div>
           <div className="fila"><button className="go" onClick={abrir}>Ver la sesión</button></div>
         </section>
       )}
