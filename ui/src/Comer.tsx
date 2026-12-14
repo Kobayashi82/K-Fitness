@@ -198,10 +198,6 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
     .then(todo, err);
   const apunta = (meal: string, name: string, kcal: number | null, hace = 0) =>
     invoke("eat", { userId: user.id, meal, name, kcal, planned: false, minutesAgo: hace }).then(() => (setOtro(undefined), todo()), err);
-  const guardaOtro = (e: FormEvent) => {
-    e.preventDefault();
-    void apunta(otro!.meal, otro!.name, otro!.kcal ? Math.round(+otro!.kcal.replace(",", ".")) : null, +otro!.hace);
-  };
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
   const c = del.find((m) => m.meal === abierta);
   const enCesta = s.meals.filter((m) => m.chosen && !m.done && !m.leftover_of && !comidaPasada(m.day, m.meal, s.today)).length;
@@ -267,7 +263,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
         </div>
       )}
       {hoy && (otro ? (
-        <OtraCosa otro={otro} setOtro={setOtro} guardar={guardaOtro} sobras={sobrasAyer} />
+        <OtraCosa otro={otro} setOtro={setOtro} apunta={apunta} sobras={sobrasAyer} foods={foods ?? []} />
       ) : <button className="enlace" onClick={() => setOtro({ meal: ahoraToca(), name: "", kcal: "", hace: "0" })}>He comido algo que no está en el menú</button>)}
       {hoy && <p className="soft nota">Lo que comas, y cuándo, sirve para proponer la hora de los ejercicios: la fuerza, mejor un par de horas después de comer.</p>}
     </>
@@ -276,10 +272,21 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
 
 type Otro = { meal: string; name: string; kcal: string; hace: string };
 
-/** Apuntar algo que no estaba en el menú: escrito, con el cálculo del modelo del PC, o las sobras de ayer. */
-function OtraCosa({ otro, setOtro, guardar, sobras }: { otro: Otro; setOtro: (o: Otro | undefined) => void; guardar: (e: FormEvent) => void; sobras: Comido[] }) {
+/** Gramos de una ración al elegir un alimento de la lista: una pieza si se cuenta por piezas; si no, 100 g. */
+function racion(f: Alimento) {
+  if (f.id === "aceite") return 10;
+  if (f.id === "leche" || f.id === "leche_entera") return 200;
+  return f.pack && f.pack[0] <= 200 ? f.pack[0] : 100;
+}
+
+/** Apuntar algo que no estaba en el menú: escrito (con el cálculo del modelo del PC), eligiendo de la lista o las sobras de ayer. */
+function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
+  otro: Otro; setOtro: (o: Otro | undefined) => void; apunta: (meal: string, name: string, kcal: number | null, hace: number) => Promise<unknown>; sobras: Comido[]; foods: Alimento[];
+}) {
   const [calc, setCalc] = useState<Calculo>();
   const [bocados, setBocados] = useState<Bocado[]>([]);
+  const [busca, setBusca] = useState("");
+  const [aviso, setAviso] = useState("");
   const vivo = useRef(true);
   useEffect(() => () => void (vivo.current = false), []);
   const suma = (b: Bocado[]) => Math.round(b.reduce((t, x) => t + (x.kcal100 * x.grams) / 100, 0));
@@ -293,8 +300,10 @@ function OtraCosa({ otro, setOtro, guardar, sobras }: { otro: Otro; setOtro: (o:
         const r = await invoke<Calculo>("food_guess_result", { id });
         setCalc(r);
         if (r.state === "done") {
-          setBocados(r.items);
-          setOtro({ ...otro, kcal: String(suma(r.items)) });
+          // Lo que ya se había elegido de la lista se queda.
+          const b = [...bocados.filter((x) => x.food && !r.items.some((y) => y.food === x.food)), ...r.items];
+          setBocados(b);
+          setOtro({ ...otro, kcal: String(suma(b)) });
         }
         if (r.state !== "working") return;
       }
@@ -302,10 +311,21 @@ function OtraCosa({ otro, setOtro, guardar, sobras }: { otro: Otro; setOtro: (o:
       setCalc({ state: "error", error: String(e) });
     }
   };
-  const cambia = (i: number, g: string) => {
-    const b = bocados.map((x, j) => (j === i ? { ...x, grams: Math.max(0, +g.replace(/\D/g, "")) } : x));
-    setBocados(b);
-    setOtro({ ...otro, kcal: String(suma(b)) });
+  const pon = (b: Bocado[]) => (setBocados(b), setOtro({ ...otro, kcal: b.length ? String(suma(b)) : "" }));
+  const cambia = (i: number, g: string) => pon(bocados.map((x, j) => (j === i ? { ...x, grams: Math.max(0, +g.replace(/\D/g, "")) } : x)));
+  const elegir = (e?: FormEvent) => {
+    e?.preventDefault();
+    const f = foods.find((x) => x.name.toLowerCase() === busca.trim().toLowerCase());
+    if (!f) return setAviso("Elige uno de la lista.");
+    setAviso("");
+    setBusca("");
+    pon([...bocados, { name: f.name.toLowerCase(), food: f.id, grams: racion(f), kcal100: f.kcal, protein100: f.protein }]);
+  };
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    const name = otro.name.trim() || bocados.map((b) => `${b.name} (${b.grams} g)`).join(", ");
+    if (!name) return setAviso("Escribe qué has comido o elígelo de la lista.");
+    void apunta(otro.meal, name.slice(0, 200), otro.kcal ? Math.round(+otro.kcal.replace(",", ".")) : null, +otro.hace);
   };
   return (
     <form className="bloque otra-cosa" onSubmit={guardar}>
@@ -317,22 +337,32 @@ function OtraCosa({ otro, setOtro, guardar, sobras }: { otro: Otro; setOtro: (o:
       )}
       <div className="campos">
         <label>Qué comida<select value={otro.meal} onChange={(e) => setOtro({ ...otro, meal: e.target.value })}>{Object.keys(NOMBRES).map((k) => <option key={k} value={k}>{NOMBRES[k]}</option>)}</select></label>
-        <label className="ancho">Qué has comido<textarea required autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={otro.name} onChange={(e) => (setOtro({ ...otro, name: e.target.value }), setCalc(undefined))} /></label>
+        <label className="ancho">Qué has comido, escrito<textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={otro.name} onChange={(e) => (setOtro({ ...otro, name: e.target.value }), setCalc(undefined))} /></label>
       </div>
       <div className="fila">
         <button type="button" className="go b" disabled={!otro.name.trim() || calc?.state === "working"} onClick={calcular}>Calcular las calorías</button>
         {calc?.state === "working" && <span className="soft">{calc.step}… El modelo del PC tarda unos segundos.</span>}
         {calc?.state === "error" && <span className="error">{frase(calc.error)}</span>}
       </div>
-      {calc?.state === "done" && (
-        bocados.length ? (
-          <div className="bocados">
-            {bocados.map((b, i) => (
-              <label key={i}><span>{b.name}{b.food ? "" : " *"}</span><input className="mini" inputMode="numeric" value={b.grams || ""} onChange={(e) => cambia(i, e.target.value)} aria-label={`Gramos de ${b.name}`} /> g<b className="num">{Math.round((b.kcal100 * b.grams) / 100)} kcal</b></label>
-            ))}
-            <p className="soft">Corrige los gramos si no cuadran. {bocados.some((b) => !b.food) && "* No está en la tabla: las calorías son las que calcula el modelo."}</p>
-          </div>
-        ) : <p className="soft">No ha sacado ningún alimento: escríbelo de otra forma o pon las calorías a mano.</p>
+      {calc?.state === "done" && calc.items.length === 0 && <p className="soft">No ha sacado ningún alimento: escríbelo de otra forma, elígelo de la lista o pon las calorías a mano.</p>}
+      <div className="fila elegir">
+        <input list="alimentos" value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === "Enter" && elegir(e)} placeholder="O elige de la lista" aria-label="Alimento de la lista" />
+        <datalist id="alimentos">{[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => <option key={f.id} value={f.name} />)}</datalist>
+        <button type="button" className="go b" onClick={() => elegir()}>Añadir</button>
+      </div>
+      {aviso && <p className="error" role="alert">{aviso}</p>}
+      {bocados.length > 0 && (
+        <div className="bocados">
+          {bocados.map((b, i) => (
+            <label key={i}>
+              <span>{b.name}{b.food ? "" : " *"}</span>
+              <input className="mini" inputMode="numeric" value={b.grams || ""} onChange={(e) => cambia(i, e.target.value)} aria-label={`Gramos de ${b.name}`} /> g
+              <b className="num">{Math.round((b.kcal100 * b.grams) / 100)} kcal</b>
+              <button type="button" className="enlace dentro" aria-label={`Quitar ${b.name}`} onClick={() => pon(bocados.filter((_, j) => j !== i))}>×</button>
+            </label>
+          ))}
+          <p className="soft">Corrige los gramos si no cuadran. {bocados.some((b) => !b.food) && "* No está en la tabla: las calorías son las que calcula el modelo."}</p>
+        </div>
       )}
       <div className="campos">
         <label>Calorías<input inputMode="numeric" value={otro.kcal} onChange={(e) => setOtro({ ...otro, kcal: e.target.value })} /></label>

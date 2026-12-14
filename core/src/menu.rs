@@ -50,6 +50,9 @@ struct Raw {
     ingredientes: Vec<(String, String, String, f64, f64, f64, String, String)>,
     basicos: Vec<(String, String, f64, f64)>,
     recetas: Vec<Recipe>,
+    /// Lo que no sale en ninguna receta pero se come: para apuntarlo y para que el modelo cuadre las calorías.
+    #[serde(default)]
+    alimentos: Vec<(String, String, f64, f64)>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -92,6 +95,9 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
     }
     for (id, name, kcal, protein) in raw.basicos {
         ingredients.insert(id, Ingredient { name, aisle: "Básicos".into(), kcal, protein, pack: None });
+    }
+    for (id, name, kcal, protein) in raw.alimentos {
+        ingredients.insert(id, Ingredient { name, aisle: "Otros".into(), kcal, protein, pack: None });
     }
     Book { ingredients, recipes: raw.recetas }
 });

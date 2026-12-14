@@ -190,10 +190,12 @@ K-Fitness/
   - Hecho: texto libre («dos huevos y una tostada»). Qwen4 (Llama-Swap, con turno de GPU Swap) lo separa en alimentos con
     gramos; las calorías salen de la tabla del recetario y, si el alimento no está, de lo que estime el modelo. Se
     corrigen los gramos antes de apuntar (`app/src/ia.rs`).
+  - Hecho: elegir alimentos de una lista con sus gramos, sin el modelo (por si el PC está con un juego). La tabla tiene
+    los ingredientes del recetario y unos 30 alimentos comunes que no salen en las recetas (`alimentos` en
+    `core/src/recetas.json`), que también usa el modelo.
+  - Foto del plato: descartada.
   - Código de barras con el móvil, en Open Food Facts.
   - Comidas y recetas guardadas, para repetirlas con un toque.
-  - Foto del plato (opcional, sin decidir): solo para reconocer los alimentos. La cantidad y el aceite se confirman a
-    mano y las calorías salen de la base de datos. Como estimación directa falla bastante, sobre todo en la cantidad.
 - Qwen4 puede proponer recetas, pero no decide calorías ni cargas.
 - Valores de los alimentos: USDA FoodData Central (SR Legacy), de dominio público.
 
