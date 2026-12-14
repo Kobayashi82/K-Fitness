@@ -98,10 +98,16 @@ K-Fitness/
 - **Comprobado el 14-12-2026:** tiene Bluetooth, se anuncia como `MRK-T12-…` y habla el estándar **FTMS** (servicio 0x1826).
   Se conecta desde el PC sin emparejar. Se mira con `cargo run -p kfitness-devices --example cinta`, que solo lee.
   - **Datos** (0x2ACD, cerca de uno por segundo): `0x058C` con velocidad, distancia (de 10 en 10 m), inclinación, calorías,
-    pulso y tiempo; `0x2010` con velocidad, desnivel y 3 bytes que podrían ser los pasos (sin nadie encima, siempre 0).
+    pulso y tiempo; `0x2010` con velocidad y desnivel (en décimas de metro). Al parar lo pone todo a cero: hay que guardar
+    el último dato antes.
+  - **Pasos: no los envía**, ni por FTMS ni por FitShow; con alguien andando siguen a 0. Habría que estimarlos.
+  - **Pulso:** lo da al agarrar los sensores, pero cada vez que los coge empieza en 75 y va cambiando poco a poco. Hasta
+    pasado un minuto o más no dice nada fiable, y al soltar los agarres lo pierde. Falta compararlo con otro aparato.
   - **Órdenes: probadas, funcionan.** Por FTMS las rechaza (código 5); van por **FitShow** (escribir en 0xFFF2, respuesta en
     0xFFF1), tras el saludo de MERACH `aa 01 00 01 55`. Sacado de qdomyos-zwift. Trama: `02 <carga> <xor> 03`.
     Preparar `53 09`, arrancar `53 01` y ocho ceros, velocidad e inclinación juntas `53 02 <km/h × 10> <%>`, parar `53 03`.
+  - Probado también con alguien encima (`-- llevar`): arranca con su botón, la app sube de 0,5 en 0,5 hasta 6 km/h y 5 %, y
+    si se toca algo en la cinta se suelta el mando.
   - Límites comprobados en vacío: de 0,8 a 12 km/h y de 0 a 15 %. Prueba: `--example cinta_ordenes -- mover` (la mueve).
   - La velocidad y la inclinación que envía parecen las pedidas, no las reales: pasa de 0 a 15 % en 3 s. Al mover la
     inclinación hay que contar con que el motor va por detrás.

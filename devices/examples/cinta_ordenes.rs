@@ -1,6 +1,8 @@
 //! Prueba de órdenes de la cinta (los datos por FTMS; las órdenes por FitShow, que por FTMS las rechaza): arrancar, velocidades hasta la máxima, inclinación máxima y parar.
 //! LA CINTA SE MUEVE: sin nadie encima, sin nada alrededor y con la llave de seguridad a mano.
-//! `cargo run -p kfitness-devices --example cinta_ordenes -- mover` (sin `mover` solo conecta y escucha)
+//! `cargo run -p kfitness-devices --example cinta_ordenes -- mover` 
+//! Con `llevar` hace un paseo suave con alguien encima, que la arranca con su botón; si toca algo, se suelta el mando.
+//! Sin nada no manda órdenes: espera hasta 10 minutos a que alguien ande y escucha hasta que pare.
 
 use std::time::{Duration, Instant};
 
@@ -34,6 +36,8 @@ struct Cinta<S> {
     movida: Instant,
     /// Último estado FitShow, para enseñarlo solo cuando cambia.
     fase: u8,
+    /// En `llevar`: velocidad e inclinación pedidas. Si la cinta dice otra cosa, la ha tocado quien anda.
+    pedido: Option<(f64, f64)>,
 }
 
 fn trama(carga: &[u8]) -> Vec<u8> {
@@ -171,12 +175,84 @@ impl<S: Stream<Item = ValueNotification> + Unpin> Cinta<S> {
         false
     }
 
-    async fn prueba(&mut self) -> Result<()> {
+    fn tocada(&self) -> bool {
+        self.pedido.is_some_and(|(v, c)| (self.velocidad - v).abs() > 0.05 || (self.cuesta - c).abs() > 0.05)
+    }
+
+    /// Deja pasar el tiempo vigilando. `false` si hay que soltar el mando (dos segundos seguidos, por los datos sueltos).
+    async fn mantener(&mut self, segundos: u64) -> Result<bool> {
+        let mut raro = 0;
+        for _ in 0..segundos {
+            self.escuchar(1).await?;
+            raro = if self.tocada() { raro + 1 } else { 0 };
+            if raro >= 2 {
+                return Ok(false);
+            }
+        }
+        Ok(raro == 0 || self.mantener_uno().await?)
+    }
+
+    async fn mantener_uno(&mut self) -> Result<bool> {
+        self.escuchar(2).await?;
+        Ok(!self.tocada())
+    }
+
+    /// Una orden y esperar a que la cinta la dé por buena. `false` si no lo hace: alguien la ha tocado.
+    async fn pedir(&mut self, kmh: f64, pct: f64) -> Result<bool> {
+        if kmh > 6.0 || pct > 5.0 || self.tocada() {
+            return Ok(false);
+        }
+        self.tope = self.velocidad.max(kmh) + 0.6;
+        self.orden(&format!("{kmh} km/h, {pct} %"), &[0x53, 0x02, (kmh * 10.0).round() as u8, pct as u8]).await?;
+        self.pedido = Some((kmh, pct));
+        for _ in 0..8 {
+            self.escuchar(1).await?;
+            if !self.tocada() {
+                return self.mantener(2).await;
+            }
+        }
+        Ok(false)
+    }
+
+    /// Paseo con alguien encima. `false` si ha tomado el mando.
+    async fn paseo(&mut self) -> Result<bool> {
+        // (km/h, %, segundos)
+        let tramos = [
+            (2.0, 0.0, 45), (3.5, 0.0, 45), (5.0, 0.0, 45), (6.0, 0.0, 40), (4.0, 0.0, 20),
+            (4.0, 3.0, 45), (3.0, 5.0, 40), (3.0, 0.0, 40), (1.0, 0.0, 8),
+        ];
+        let (mut v, mut c) = (self.velocidad, self.cuesta);
+        for (kmh, pct, segundos) in tramos {
+            while v != kmh {
+                v = if v < kmh { ((v * 2.0).floor() / 2.0 + 0.5).min(kmh) } else { ((v * 2.0).ceil() / 2.0 - 0.5).max(kmh) };
+                if !self.pedir(v, c).await? {
+                    return Ok(false);
+                }
+            }
+            if c != pct {
+                c = pct;
+                if !self.pedir(v, c).await? {
+                    return Ok(false);
+                }
+            }
+            println!("==== {kmh} km/h, {pct} % durante {segundos} s");
+            if !self.mantener(segundos).await? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    async fn saludar(&mut self) -> Result<()> {
         let saludo = self.p.characteristics().into_iter().find(|c| c.uuid == SALUDO).context("sin canal de saludo")?;
         self.p.subscribe(&saludo).await?;
         println!("--> saludo");
         self.p.write(&saludo, &[0xaa, 0x01, 0x00, 0x01, 0x55], WriteType::WithResponse).await?;
-        self.escuchar(1).await?;
+        self.escuchar(1).await
+    }
+
+    async fn prueba(&mut self) -> Result<()> {
+        self.saludar().await?;
         for (nombre, dato) in [("modelo", 0), ("límites de velocidad", 2), ("límites de inclinación", 3)] {
             self.orden(nombre, &[0x50, dato]).await.unwrap_or_else(|e| println!("{e}"));
         }
@@ -222,7 +298,7 @@ async fn main() -> Result<()> {
         p.subscribe(todas.iter().find(|c| c.uuid == u).context("falta una característica")?).await?;
     }
     let ordenes = todas.iter().find(|c| c.uuid == ORDENES).context("sin órdenes")?.clone();
-    let mut c = Cinta { p, ordenes, datos, inicio: Instant::now(), velocidad: 0.0, cuesta: 0.0, tope: 2.0, andando: false, movida: Instant::now(), fase: 0 };
+    let mut c = Cinta { p, ordenes, datos, inicio: Instant::now(), velocidad: 0.0, cuesta: 0.0, tope: 2.0, andando: false, movida: Instant::now(), fase: 0, pedido: None };
     c.escuchar(3).await?;
     if mover {
         if c.velocidad > 0.0 {
@@ -236,6 +312,42 @@ async fn main() -> Result<()> {
         // Pase lo que pase, parar, y comprobar que se para.
         let parada = c.parar().await;
         println!("{}", if parada { "PARADA" } else { "NO CONFIRMA LA PARADA: usar la llave de seguridad" });
+    }
+    if !mover {
+        c.tope = f64::INFINITY;
+        let llevar = std::env::args().any(|a| a == "llevar");
+        if llevar {
+            if c.velocidad > 0.0 {
+                bail!("la cinta ya está en marcha: no la toco");
+            }
+            c.saludar().await?;
+        }
+        println!("ESCUCHANDO");
+        while llevar && c.velocidad == 0.0 {
+            if c.inicio.elapsed().as_secs() > 600 {
+                bail!("nadie la ha puesto en marcha");
+            }
+            c.escuchar(1).await?;
+        }
+        if llevar {
+            c.escuchar(6).await?;
+            if c.velocidad > 0.0 && c.velocidad <= 2.0 {
+                let r = c.paseo().await;
+                println!("Paseo: {r:?}");
+                if !matches!(r, Ok(false)) {
+                    println!("{}", if c.parar().await { "PARADA" } else { "NO CONFIRMA LA PARADA: usar su botón" });
+                }
+                c.pedido = None;
+                c.tope = f64::INFINITY;
+                println!("mando suelto: solo escucho");
+            }
+        }
+        let (mut anduvo, mut quieta) = (llevar, 0);
+        while c.inicio.elapsed().as_secs() < if anduvo { 1800 } else { 600 } && quieta < 10 {
+            c.escuchar(1).await?;
+            anduvo |= c.velocidad > 0.0;
+            quieta = if anduvo && c.velocidad == 0.0 { quieta + 1 } else { 0 };
+        }
     }
     c.p.disconnect().await?;
     Ok(())
