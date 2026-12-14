@@ -7,6 +7,12 @@ import { Primero } from "./Plan";
 
 type Props = { user: User; ver: (v: Vista) => void; entrenar: (i: Item[]) => void; caminar: () => void; asistente: () => void };
 
+/** «45 min» o «2 h 10 min». */
+const duracion = (seg: number) => {
+  const m = Math.round(seg / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+};
+
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
 const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "–", rest: "", open: "" };
 
@@ -38,7 +44,11 @@ export default function Inicio(p: Props) {
           <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} Si te apetece, un paseo.</small><Figura id="andar" /></div>
         )}
         <button className="b-silla" onClick={() => void invoke("answer_alert", { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
-          <small>{h.present ? "Sentado" : "En la silla, hoy"}</small><strong className="num">{Math.round((h.present ? h.seated : h.total) / 60)}<i> min</i></strong><small>{h.paused ? "Avisos en pausa" : h.present ? "Pulsa si te levantas" : `${h.stands} ${h.stands === 1 ? "vez" : "veces"} en pie`}</small>
+          <small>{h.present ? "Sentado" : "Sentado hoy"}</small>
+          <strong className="num">{h.present ? <>{Math.round(h.seated / 60)}<i> min</i></> : duracion(h.total).replace(/ min$/, "")}{!h.present && h.total < 3600 && <i> min</i>}</strong>
+          <small className="aviso-silla">{!h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? "Toca levantarse. Pulsa si te levantas" : `Aviso en ${Math.ceil((h.limit - h.seated) / 60)} min. Pulsa si te levantas`}</small>
+          <small className="resumen-silla">{h.present ? `Hoy: ${duracion(h.total)} sentado · ` : ""}{h.stands} {h.stands === 1 ? "vez" : "veces"} en pie{h.longest > 0 ? ` · el rato más largo, ${duracion(h.longest)}` : ""}</small>
+          <Figura id={!h.present ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
         </button>
       </div>
       {a && ratos.some((r) => !r.done) && <p className="soft enfermo">{a.ill ? <>Hoy no te encuentras bien: no cuenta para la racha. <button className="enlace dentro" onClick={() => haz("well")}>Ya estoy mejor</button></> : <button className="enlace dentro" onClick={() => haz("ill")}>No me encuentro bien hoy</button>}</p>}
