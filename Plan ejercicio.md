@@ -171,12 +171,24 @@ K-Fitness/
   - En «Lo que tengo» se marca lo que ya hay en casa, y la lista de la compra se queda con lo que falta.
   - En la tienda se tacha desde el móvil. Lo comprado pasa a «Lo que tengo», y al hacer una receta se descuenta.
   - Lo básico (aceite, sal, especias) se marca como que siempre hay.
-  - Falta: aprovechar lo fresco (que las recetas de la semana compartan verduras) y añadir recetas propias desde el
-    programa. Ahora están en `core/src/recetas.json`.
+  - Se marca desde Hoy, Mañana y Semana; lo que ya ha pasado se ve rayado y sale de la cesta. La cesta se filtra por comida
+    y por día.
+  - Recetario de 104 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
+    desayunos ligeros con el café. La carne, como mucho una vez por semana.
+  - «No me gusta» por plato o por ingrediente (desde la receta y en Ajustes, Comida): no vuelve a salir y se cambia donde ya
+    estaba.
+  - «Hacer el doble»: se cocinan dos raciones y la otra queda como sobras en una comida o cena de los dos días siguientes,
+    sin comprar ni cocinar.
+  - «En casa»: lo comprado se apunta con la fecha y una caducidad según el producto; lo demás, a mano. Lo que caduca en dos
+    días sale en Comida, Hoy («Gasta antes»), con recetas que lo usan para ponerlas hoy o mañana.
+  - Falta: añadir recetas propias desde el programa.
   - La lista tiene que poder verse sin cobertura en la tienda.
 - Para apuntar lo que se come:
+  - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche), y las sobras de ayer.
+  - Hecho: texto libre («dos huevos y una tostada»). Qwen4 (Llama-Swap, con turno de GPU Swap) lo separa en alimentos con
+    gramos; las calorías salen de la tabla del recetario y, si el alimento no está, de lo que estime el modelo. Se
+    corrigen los gramos antes de apuntar (`app/src/ia.rs`).
   - Código de barras con el móvil, en Open Food Facts.
-  - Texto libre («dos huevos y una tostada»): Qwen4 lo interpreta y las calorías salen de la base de datos de alimentos.
   - Comidas y recetas guardadas, para repetirlas con un toque.
   - Foto del plato (opcional, sin decidir): solo para reconocer los alimentos. La cantidad y el aceite se confirman a
     mano y las calorías salen de la base de datos. Como estimación directa falla bastante, sobre todo en la cantidad.
@@ -242,7 +254,7 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 - **Temas (hecho):** en Ajustes, y cada dispositivo recuerda el suyo. Piscina (azul oscuro y turquesa, por defecto), Claro
   y Pabellón (verde petróleo y amarillo). Cambian colores, formas y tamaños, no la disposición. Están en
   `ui/src/temas.ts` y `ui/src/temas.css`. La sesión va en grande en todos, porque se mira de lejos.
-- **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Menú, Compra); Salud (Medirme, Peso, Tensión), y
+- **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el
   tiempo sentado (se llena según pasa y al pulsarlo apunta que te levantas), el peso, la próxima comida, la tensión y la
