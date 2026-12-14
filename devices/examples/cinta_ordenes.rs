@@ -1,0 +1,242 @@
+//! Prueba de órdenes de la cinta (los datos por FTMS; las órdenes por FitShow, que por FTMS las rechaza): arrancar, velocidades hasta la máxima, inclinación máxima y parar.
+//! LA CINTA SE MUEVE: sin nadie encima, sin nada alrededor y con la llave de seguridad a mano.
+//! `cargo run -p kfitness-devices --example cinta_ordenes -- mover` (sin `mover` solo conecta y escucha)
+
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use btleplug::api::{Central, Characteristic, Manager as _, Peripheral as _, ScanFilter, ValueNotification, WriteType};
+use btleplug::platform::{Manager, Peripheral};
+use futures::{Stream, StreamExt};
+use uuid::Uuid;
+
+const DATOS: Uuid = Uuid::from_u128(0x00002acd_0000_1000_8000_00805f9b34fb);
+const ESTADO: Uuid = Uuid::from_u128(0x00002ada_0000_1000_8000_00805f9b34fb);
+/// FitShow: respuestas y órdenes. Tramas `02 … xor 03`.
+const RESPUESTAS: Uuid = Uuid::from_u128(0x0000fff1_0000_1000_8000_00805f9b34fb);
+const ORDENES: Uuid = Uuid::from_u128(0x0000fff2_0000_1000_8000_00805f9b34fb);
+const PARAR: [u8; 2] = [0x53, 0x03];
+/// Canal propio de MERACH: hay que saludar antes de dar órdenes. Secuencia sacada de qdomyos-zwift.
+const SALUDO: Uuid = Uuid::from_u128(0x59554c55_0000_6666_8888_4d4552414348);
+
+struct Cinta<S> {
+    p: Peripheral,
+    ordenes: Characteristic,
+    datos: S,
+    inicio: Instant,
+    velocidad: f64,
+    cuesta: f64,
+    /// Por encima de esto (km/h), algo va mal y se para.
+    tope: f64,
+    /// Ya en marcha: si se queda a cero, la ha parado alguien y no se sigue.
+    andando: bool,
+    /// Última vez que se movía. A veces manda un cero suelto estando en marcha.
+    movida: Instant,
+    /// Último estado FitShow, para enseñarlo solo cuando cambia.
+    fase: u8,
+}
+
+fn trama(carga: &[u8]) -> Vec<u8> {
+    let mut t = vec![0x02];
+    t.extend(carga);
+    t.push(carga.iter().fold(0, |x, b| x ^ b));
+    t.push(0x03);
+    t
+}
+
+impl<S: Stream<Item = ValueNotification> + Unpin> Cinta<S> {
+    /// Enseña lo que llega y devuelve la respuesta a una orden, si lo es.
+    fn leer(&mut self, n: &ValueNotification) -> Result<Option<Vec<u8>>> {
+        let (t, v) = (self.inicio.elapsed().as_secs_f32(), &n.value);
+        if n.uuid == DATOS && v.len() >= 4 {
+            self.velocidad = u16::from_le_bytes([v[2], v[3]]) as f64 / 100.0;
+            if v.starts_with(&[0x8c, 0x05]) && v.len() == 19 {
+                let metros = u32::from_le_bytes([v[4], v[5], v[6], 0]);
+                self.cuesta = i16::from_le_bytes([v[7], v[8]]) as f64 / 10.0;
+                let segundos = u16::from_le_bytes([v[17], v[18]]);
+                println!("{t:5.1}  {:.1} km/h  {:.1} %  {metros} m  {segundos} s  {v:02x?}", self.velocidad, self.cuesta);
+            } else {
+                println!("{t:5.1}  {v:02x?}");
+            }
+            if self.velocidad > self.tope {
+                bail!("va a {} km/h, más de lo pedido", self.velocidad);
+            }
+            if self.velocidad > 0.0 {
+                self.movida = Instant::now();
+            }
+            if self.andando && self.movida.elapsed().as_secs() >= 3 {
+                bail!("se ha parado desde la cinta");
+            }
+        } else if n.uuid == ESTADO {
+            println!("{t:5.1}  estado {v:02x?}");
+            if self.andando && matches!(v.first(), Some(0x02 | 0x03)) {
+                bail!("parada desde la cinta o con la llave");
+            }
+        } else if n.uuid == SALUDO {
+            println!("{t:5.1}  saludo {v:02x?}");
+        } else if n.uuid == RESPUESTAS && v.len() >= 4 {
+            if v[1] != 0x51 {
+                return Ok(Some(v.clone()));
+            }
+            if v[2] != self.fase || v[2] == 3 {
+                self.fase = v[2];
+                println!("{t:5.1}  fase {} {v:02x?}", v[2]);
+            }
+            if matches!(v[2], 5 | 6) {
+                bail!("error o llave de seguridad quitada (fase {})", v[2]);
+            }
+        }
+        Ok(None)
+    }
+
+    async fn escuchar(&mut self, segundos: u64) -> Result<()> {
+        let fin = tokio::time::Instant::now() + Duration::from_secs(segundos);
+        while let Ok(n) = tokio::time::timeout_at(fin, self.datos.next()).await {
+            self.leer(&n.context("se ha cortado la conexión")?)?;
+        }
+        Ok(())
+    }
+
+    async fn orden(&mut self, nombre: &str, bytes: &[u8]) -> Result<()> {
+        println!("--> {nombre}  {bytes:02x?}");
+        self.p.write(&self.ordenes, &trama(bytes), WriteType::WithResponse).await?;
+        let fin = tokio::time::Instant::now() + Duration::from_secs(3);
+        while let Ok(n) = tokio::time::timeout_at(fin, self.datos.next()).await {
+            if let Some(r) = self.leer(&n.context("se ha cortado la conexión")?)? {
+                println!("<-- {r:02x?}");
+                if r[1..3] == bytes[..2] {
+                    return Ok(());
+                }
+            }
+        }
+        bail!("{nombre}: sin respuesta")
+    }
+
+    async fn a_velocidad(&mut self, kmh: f64) -> Result<()> {
+        self.tope = self.velocidad.max(kmh) + 0.6;
+        let v = (kmh * 10.0).round() as u8;
+        self.orden(&format!("{kmh} km/h"), &[0x53, 0x02, v, self.cuesta as u8]).await?;
+        let antes = Instant::now();
+        while (self.velocidad - kmh).abs() > 0.05 {
+            if antes.elapsed().as_secs() > 40 {
+                bail!("no llega a {kmh} km/h: se queda en {}", self.velocidad);
+            }
+            self.escuchar(1).await?;
+        }
+        println!("    {kmh} km/h en {:.0} s", antes.elapsed().as_secs_f32());
+        self.escuchar(5).await
+    }
+
+    async fn a_cuesta(&mut self, pct: f64) -> Result<()> {
+        let v = (self.velocidad * 10.0).round() as u8;
+        self.orden(&format!("inclinación {pct} %"), &[0x53, 0x02, v, pct as u8]).await?;
+        let antes = Instant::now();
+        while (self.cuesta - pct).abs() > 0.05 {
+            if antes.elapsed().as_secs() > 90 {
+                bail!("no llega al {pct} %: se queda en {}", self.cuesta);
+            }
+            self.escuchar(1).await?;
+        }
+        println!("    {pct} % en {:.0} s", antes.elapsed().as_secs_f32());
+        // El dato puede ir por delante del motor.
+        self.escuchar(20).await
+    }
+
+    async fn arrancar(&mut self) -> Result<()> {
+        self.tope = 2.0;
+        self.orden("preparar", &[0x53, 0x09]).await.unwrap_or_else(|e| println!("{e}"));
+        self.orden("arrancar", &[0x53, 0x01, 0, 0, 0, 0, 0, 0, 0, 0]).await?;
+        // Hace una cuenta atrás antes de moverse.
+        for _ in 0..15 {
+            self.escuchar(1).await?;
+            if self.velocidad > 0.0 {
+                self.andando = true;
+                return self.escuchar(4).await;
+            }
+        }
+        bail!("no ha arrancado")
+    }
+
+    /// Insiste hasta comprobar que está quieta.
+    async fn parar(&mut self) -> bool {
+        (self.tope, self.andando) = (f64::INFINITY, false);
+        for _ in 0..8 {
+            let r = self.orden("parar", &PARAR).await;
+            let e = self.escuchar(8).await;
+            println!("    {r:?} {e:?}");
+            if e.is_ok() && self.velocidad == 0.0 {
+                return true;
+            }
+        }
+        false
+    }
+
+    async fn prueba(&mut self) -> Result<()> {
+        let saludo = self.p.characteristics().into_iter().find(|c| c.uuid == SALUDO).context("sin canal de saludo")?;
+        self.p.subscribe(&saludo).await?;
+        println!("--> saludo");
+        self.p.write(&saludo, &[0xaa, 0x01, 0x00, 0x01, 0x55], WriteType::WithResponse).await?;
+        self.escuchar(1).await?;
+        for (nombre, dato) in [("modelo", 0), ("límites de velocidad", 2), ("límites de inclinación", 3)] {
+            self.orden(nombre, &[0x50, dato]).await.unwrap_or_else(|e| println!("{e}"));
+        }
+        // Antes de correr, comprobar que sabe parar.
+        self.arrancar().await?;
+        if !self.parar().await {
+            bail!("no hace caso a la orden de parar");
+        }
+        println!("==== La parada funciona: a por los límites ====");
+        self.arrancar().await?;
+        for v in [1.0, 3.0, 6.0, 9.0, 12.0, 6.0, 2.0] {
+            self.a_velocidad(v).await?;
+        }
+        for c in [5.0, 15.0, 0.0] {
+            self.a_cuesta(c).await?;
+        }
+        Ok(())
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let mover = std::env::args().any(|a| a == "mover");
+    let central = Manager::new().await?.adapters().await?.into_iter().next().context("no hay adaptador Bluetooth")?;
+    central.start_scan(ScanFilter::default()).await?;
+    let mut hallada = None;
+    'buscar: for _ in 0..20 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        for p in central.peripherals().await? {
+            if p.properties().await?.and_then(|d| d.local_name).is_some_and(|n| n.starts_with("MRK-T12")) {
+                hallada = Some(p);
+                break 'buscar;
+            }
+        }
+    }
+    central.stop_scan().await?;
+    let p = hallada.context("la cinta no aparece")?;
+    p.connect().await?;
+    p.discover_services().await?;
+    let datos = p.notifications().await?;
+    let todas = p.characteristics();
+    for u in [DATOS, ESTADO, RESPUESTAS] {
+        p.subscribe(todas.iter().find(|c| c.uuid == u).context("falta una característica")?).await?;
+    }
+    let ordenes = todas.iter().find(|c| c.uuid == ORDENES).context("sin órdenes")?.clone();
+    let mut c = Cinta { p, ordenes, datos, inicio: Instant::now(), velocidad: 0.0, cuesta: 0.0, tope: 2.0, andando: false, movida: Instant::now(), fase: 0 };
+    c.escuchar(3).await?;
+    if mover {
+        if c.velocidad > 0.0 {
+            bail!("la cinta ya está en marcha: no la toco");
+        }
+        let resultado = tokio::select! {
+            r = c.prueba() => r,
+            _ = tokio::signal::ctrl_c() => Err(anyhow::anyhow!("cancelada")),
+        };
+        println!("Prueba: {resultado:?}");
+        // Pase lo que pase, parar, y comprobar que se para.
+        let parada = c.parar().await;
+        println!("{}", if parada { "PARADA" } else { "NO CONFIRMA LA PARADA: usar la llave de seguridad" });
+    }
+    c.p.disconnect().await?;
+    Ok(())
+}

@@ -97,9 +97,15 @@ K-Fitness/
 
 - **Comprobado el 14-12-2026:** tiene Bluetooth, se anuncia como `MRK-T12-…` y habla el estándar **FTMS** (servicio 0x1826).
   Se conecta desde el PC sin emparejar. Se mira con `cargo run -p kfitness-devices --example cinta`, que solo lee.
-  - Datos (0x2ACD), en dos tramas por envío: `0x058C` (velocidad, distancia, inclinación, calorías, pulso y tiempo) y
-    `0x2010` (velocidad, desnivel y 3 bytes más que podrían ser los pasos). Falta verlas con la cinta en marcha.
-  - Declara que acepta órdenes de velocidad (0,8 a 12 km/h, de 0,1 en 0,1) y de inclinación (0 a 15 %, de 1 en 1). Sin probar.
+  - **Datos** (0x2ACD, cerca de uno por segundo): `0x058C` con velocidad, distancia (de 10 en 10 m), inclinación, calorías,
+    pulso y tiempo; `0x2010` con velocidad, desnivel y 3 bytes que podrían ser los pasos (sin nadie encima, siempre 0).
+  - **Órdenes: probadas, funcionan.** Por FTMS las rechaza (código 5); van por **FitShow** (escribir en 0xFFF2, respuesta en
+    0xFFF1), tras el saludo de MERACH `aa 01 00 01 55`. Sacado de qdomyos-zwift. Trama: `02 <carga> <xor> 03`.
+    Preparar `53 09`, arrancar `53 01` y ocho ceros, velocidad e inclinación juntas `53 02 <km/h × 10> <%>`, parar `53 03`.
+  - Límites comprobados en vacío: de 0,8 a 12 km/h y de 0 a 15 %. Prueba: `--example cinta_ordenes -- mover` (la mueve).
+  - La velocidad y la inclinación que envía parecen las pedidas, no las reales: pasa de 0 a 15 % en 3 s. Al mover la
+    inclinación hay que contar con que el motor va por detrás.
+  - Si se corta el Bluetooth, el PC no puede pararla: las órdenes desde la app necesitan su propio cuidado.
 - Pendiente: dónde guardarla cuando no se usa, porque no cabe debajo de la cama. Mejor si se puede quedar montada
   delante de una pantalla.
 
