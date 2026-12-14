@@ -4,7 +4,7 @@ import { type Cinta, enVentana, invoke, type Item, type Logro, type User, usar }
 import Ajustes, { Perfil } from "./Ajustes";
 import Asistente from "./Asistente";
 import SesionCinta from "./SesionCinta";
-import Comer from "./Comer";
+import Comer, { ComerDia } from "./Comer";
 import Compra from "./Compra";
 import Dia from "./Dia";
 import Entrenar from "./Entrenar";
@@ -97,8 +97,10 @@ export default function App() {
         {vista === "entrenar" && <Entrenar key={user.id} {...entreno} primero={empieza} />}
         {vista === "ejercicios" && <Entrenar key={`e${user.id}`} {...entreno} catalogo />}
         {vista === "ruta" && <Ruta key={user.id} user={user} ajustes={() => ver("ajustes")} />}
-        {vista === "comer" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
-        {vista === "compra" && <Compra menu={() => ver("comer")} />}
+        {vista === "comer" && <ComerDia key={`h${user.id}`} user={user} cual={0} comprar={() => ver("compra")} semana={() => ver("semana")} />}
+        {vista === "manana" && <ComerDia key={`m${user.id}`} user={user} cual={1} comprar={() => ver("compra")} semana={() => ver("semana")} />}
+        {vista === "semana" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
+        {vista === "compra" && <Compra menu={() => ver("semana")} />}
         {(vista === "medirme" || vista === "tension" || vista === "peso") && <Medirme key={vista + user.id} user={user} solo={vista === "medirme" ? undefined : vista} ver={ver} />}
         {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} ver={ver} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}

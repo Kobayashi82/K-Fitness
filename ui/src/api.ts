@@ -52,6 +52,12 @@ export type Guiada = {
   seconds: number; meters: number; kcal: number; ground: boolean; moreSpeed: number; moreIncline: number; complete: boolean;
 };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null };
+/** Un rato del día: la fuerza (o su primera y segunda parte) o la cinta, con su hora en minutos. */
+export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; at: number; minutes: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
+export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open";
+export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean };
+export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean };
+export const ahoraMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {
   totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;

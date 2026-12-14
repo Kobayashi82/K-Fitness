@@ -3,16 +3,21 @@ import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
-import { type AjustesEj, type Cinta, enVentana, type Hoy, invoke, num, type User, usar } from "./api";
+import { type AjustesEj, type Cinta, enVentana, type Hoy, hora, invoke, num, type User, usar } from "./api";
 
 type Props = { user: User; alGuardar: () => void };
+
+const GRUPOS = [["avisos", "Avisos y horario"], ["ejercicio", "Ejercicio"], ["cinta", "Cinta"], ["voz", "Voz"], ["despertador", "Despertador"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["perfil", "Perfil"]] as const;
+const RATOS = [["fuerza", "Fuerza"], ["fuerza2", "Fuerza, segunda parte"], ["cinta", "Cinta"]] as const;
 
 export default function Ajustes({ user, alGuardar }: Props) {
   const { data: h, pedir } = usar<Hoy>("get_today");
   const { data: cinta, pedir: leerCinta } = usar<Cinta>("get_treadmill", { userId: user.id }, 5000);
   const { data: ej, pedir: leerEj } = usar<AjustesEj>("get_exercise");
+  const { data: horas, pedir: leerHoras } = usar<Record<string, number>>("get_hours");
   const [auto, setAuto] = useState<boolean>();
   const [color, setColor] = useState(tema);
+  const [grupo, setGrupo] = useState<(typeof GRUPOS)[number][0]>("avisos");
   const leer = () => invoke<boolean>("get_autostart").then(setAuto);
   useEffect(() => {
     if (enVentana) leer();
@@ -23,7 +28,8 @@ export default function Ajustes({ user, alGuardar }: Props) {
   return (
     <>
       <h1>Ajustes</h1>
-      <div className="ajustes">
+      <div className="filtros grupos" role="tablist">{GRUPOS.map(([k, t]) => <button key={k} role="tab" aria-selected={grupo === k} aria-pressed={grupo === k} onClick={() => setGrupo(k)}>{t}</button>)}</div>
+      {grupo === "avisos" && <div className="ajustes">
         <div>
           <h2>Avisarme de que me levante cada</h2>
           <span className="paso">
@@ -36,13 +42,35 @@ export default function Ajustes({ user, alGuardar }: Props) {
           <h2>Avisos de hoy</h2>
           <button className="go b" onClick={() => invoke("set_paused", { paused: !h.paused }).then(pedir)}>{h.paused ? "Reanudar" : "Pausar hasta mañana"}</button>
         </div>
-        <div>
-          <h2>Tema</h2>
-          <div className="opciones temas">{TEMAS.map((t) => <button key={t.id} aria-pressed={color === t.id} onClick={() => (eligeTema(t.id), setColor(t.id))}><i style={{ background: t.fondo, borderColor: t.figura.c }} />{t.nombre}</button>)}</div>
-        </div>
+        {horas && RATOS.map(([k, t]) => (
+          <div key={k}>
+            <div><h2>Hora de partida: {t.toLowerCase()}</h2><p className="soft">{k === "fuerza2" ? "Solo si la sesión es larga y se parte en dos." : "Se mueve sola si has comido hace poco. Avisa 10 minutos antes."}</p></div>
+            <input type="time" aria-label={`Hora de ${t.toLowerCase()}`} value={hora(horas[k])} onChange={(e) => e.target.value && invoke("set_hour", { id: k, at: +e.target.value.slice(0, 2) * 60 + +e.target.value.slice(3) }).then(leerHoras)} />
+          </div>
+        ))}
+        {enVentana && <div>
+          <h2>Arrancar con Windows</h2>
+          <button className="go b" onClick={() => invoke("set_autostart", { on: !auto }).then(leer)}>{auto ? "Activado" : "Desactivado"}</button>
+        </div>}
+      </div>}
+      {grupo === "ejercicio" && <div className="ajustes">
+        {ej && <div>
+          <div><h2>Pantalla completa al hacer ejercicio</h2><p className="soft">En la ventana del PC. Al acabar vuelve a como estaba.</p></div>
+          <button className="go b" role="switch" aria-checked={ej.fullscreen} aria-label="Pantalla completa al hacer ejercicio" onClick={() => invoke("set_exercise_fullscreen", { on: !ej.fullscreen }).then(leerEj)}>{ej.fullscreen ? "Activado" : "Desactivado"}</button>
+        </div>}
+      </div>}
+      {grupo === "cinta" && <div className="ajustes">
         {cinta && <div>
           <div><h2>Leer la cinta de andar</h2><p className="soft">{!cinta.on ? "Libre, para usarla con otra aplicación." : cinta.connected ? "Conectada." : "Buscándola. Tiene que estar encendida y sin otra aplicación conectada."}</p></div>
           <button className="go b" role="switch" aria-checked={cinta.on} aria-label="Leer la cinta de andar" onClick={() => invoke("set_treadmill", { on: !cinta.on }).then(leerCinta)}>{cinta.on ? "Activado" : "Desactivado"}</button>
+        </div>}
+        {ej && <div>
+          <div><h2>Cuestas de la ruta en la cinta</h2><p className="soft">La inclinación sigue el terreno por donde vas. Sin esto, las cuestas las pone la app.</p></div>
+          <button className="go b" role="switch" aria-checked={ej.ground} aria-label="Cuestas de la ruta en la cinta" onClick={() => invoke("set_belt_ground", { on: !ej.ground }).then(leerEj)}>{ej.ground ? "Activado" : "Desactivado"}</button>
+        </div>}
+        {ej && <div>
+          <div><h2>Enseñar la ruta en la cinta</h2><p className="soft">Por dónde vas y cuánto falta para la siguiente parada.</p></div>
+          <button className="go b" role="switch" aria-checked={ej.route} aria-label="Enseñar la ruta en la cinta" onClick={() => invoke("set_belt_route", { on: !ej.route }).then(leerEj)}>{ej.route ? "Activado" : "Desactivado"}</button>
         </div>}
         {ej && ([["speed", "Velocidad máxima en la cinta", "km/h", 3, 12, 0.5], ["incline", "Inclinación máxima en las cuestas de la app", "%", 0, 15, 1], ["route", "Inclinación máxima en las cuestas de la ruta", "%", 0, 15, 1]] as const).filter(([k]) => k === "speed" || (k === "route") === ej.ground).map(([k, t, u, min, max, d]) => (
           <div key={k}>
@@ -54,28 +82,17 @@ export default function Ajustes({ user, alGuardar }: Props) {
             </span>
           </div>
         ))}
-        {ej && <div>
-          <div><h2>Cuestas de la ruta en la cinta</h2><p className="soft">La inclinación sigue el terreno por donde vas. Sin esto, las cuestas las pone la app.</p></div>
-          <button className="go b" role="switch" aria-checked={ej.ground} aria-label="Cuestas de la ruta en la cinta" onClick={() => invoke("set_belt_ground", { on: !ej.ground }).then(leerEj)}>{ej.ground ? "Activado" : "Desactivado"}</button>
-        </div>}
-        {ej && <div>
-          <div><h2>Enseñar la ruta en la cinta</h2><p className="soft">Por dónde vas y cuánto falta para la siguiente parada.</p></div>
-          <button className="go b" role="switch" aria-checked={ej.route} aria-label="Enseñar la ruta en la cinta" onClick={() => invoke("set_belt_route", { on: !ej.route }).then(leerEj)}>{ej.route ? "Activado" : "Desactivado"}</button>
-        </div>}
-        {ej && <div>
-          <div><h2>Pantalla completa al hacer ejercicio</h2><p className="soft">En la ventana del PC. Al acabar vuelve a como estaba.</p></div>
-          <button className="go b" role="switch" aria-checked={ej.fullscreen} aria-label="Pantalla completa al hacer ejercicio" onClick={() => invoke("set_exercise_fullscreen", { on: !ej.fullscreen }).then(leerEj)}>{ej.fullscreen ? "Activado" : "Desactivado"}</button>
-        </div>}
-        {enVentana && <div>
-          <h2>Arrancar con Windows</h2>
-          <button className="go b" onClick={() => invoke("set_autostart", { on: !auto }).then(leer)}>{auto ? "Activado" : "Desactivado"}</button>
-        </div>}
-      </div>
-      <Voz />
-      <Compartir key={`c${user.id}`} user={user} />
-      <Despertador />
-      <h2 className="sep">Tu perfil</h2>
-      <Perfil key={user.id} user={user} alGuardar={alGuardar} />
+      </div>}
+      {grupo === "voz" && <Voz />}
+      {grupo === "despertador" && <Despertador />}
+      {grupo === "compartir" && <Compartir key={`c${user.id}`} user={user} />}
+      {grupo === "aspecto" && <div className="ajustes">
+        <div>
+          <h2>Tema</h2>
+          <div className="opciones temas">{TEMAS.map((t) => <button key={t.id} aria-pressed={color === t.id} onClick={() => (eligeTema(t.id), setColor(t.id))}><i style={{ background: t.fondo, borderColor: t.figura.c }} />{t.nombre}</button>)}</div>
+        </div>
+      </div>}
+      {grupo === "perfil" && <Perfil key={user.id} user={user} alGuardar={alGuardar} />}
     </>
   );
 }

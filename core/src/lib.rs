@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod agenda;
 pub mod alarm;
 pub mod body;
 pub mod db;

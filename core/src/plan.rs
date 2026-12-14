@@ -269,6 +269,19 @@ fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity]) -> i64 {
     level
 }
 
+/// Lo que toca un día concreto, con lo hecho marcado. `None` si falta el asistente o el plan aún no había empezado.
+pub fn on(db: &Connection, user: i64, date: NaiveDate) -> Result<Option<Day>> {
+    let Some(f) = fitness(db, user) else { return Ok(None) };
+    let first: NaiveDate = settings::text(db, &format!("plan-start:{user}")).and_then(|s| s.parse().ok()).unwrap_or(monday(date));
+    let start = monday(date);
+    if start < first {
+        return Ok(None);
+    }
+    let all = walk::all(db, user)?;
+    let n = (start - first).num_days() / 7;
+    Ok(week_of(&f, start, level(&f, first, n, &all), n, n % 4 == 3, &all).into_iter().find(|d| d.date == date.to_string()))
+}
+
 /// La semana de hoy, o `None` si falta el asistente.
 pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<Week>> {
     let Some(f) = fitness(db, user) else { return Ok(None) };

@@ -17,7 +17,6 @@ export default function Voz() {
   };
   return (
     <>
-      <h2 className="sep">Voz en las sesiones</h2>
       {v.voces.length === 0 && <p className="soft nota">Aún no hay ninguna voz grabada. Mientras, las indicaciones salen escritas.</p>}
       <div className="ajustes">
         {v.voces.length > 0 && (

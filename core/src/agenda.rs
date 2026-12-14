@@ -1,0 +1,540 @@
+//! La agenda del día: a qué hora toca cada cosa, cuándo avisar, qué se ha comido y la racha.
+//!
+//! El plan dice qué toca; aquí se reparte en ratos con hora. A medianoche, lo que falte queda como no hecho.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Result, anyhow};
+use chrono::{Days, NaiveDate, NaiveDateTime, Timelike};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+use crate::{menu::{MEALS, monday}, plan, settings, train::{self, Item}, walk};
+
+pub(crate) const SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS day_log (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day TEXT NOT NULL,
+        result TEXT NOT NULL,
+        PRIMARY KEY (user_id, day)
+    );
+    CREATE TABLE IF NOT EXISTS eaten (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        ts INTEGER NOT NULL,
+        meal TEXT NOT NULL,
+        name TEXT NOT NULL,
+        kcal INTEGER,
+        planned INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS eaten_user_ts ON eaten(user_id, ts);";
+
+/// Minutos antes de la hora en que se avisa.
+const AHEAD: i64 = 10;
+/// Pasado este rato sin hacerlo, se propone otra hora.
+const LATE: i64 = 60;
+/// Más tarde que esto no se propone nada.
+const LAST: i64 = 23 * 60;
+/// Una sesión de fuerza más larga se parte en dos.
+const LONG: i64 = 25;
+
+/// Cada rato, con su hora de partida.
+const SLOTS: [(&str, i64); 3] = [("fuerza", 12 * 60 + 30), ("fuerza2", 17 * 60 + 30), ("cinta", 19 * 60)];
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Mark {
+    /// Hora elegida, en minutos, en vez de la propuesta.
+    at: Option<i64>,
+    skip: bool,
+    /// 0, sin avisar; 1, avisado antes; 2, avisado a la hora o ya contestado; 3, ya no se avisa hoy.
+    told: u8,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Marks {
+    day: String,
+    ill: bool,
+    slots: BTreeMap<String, Mark>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Slot {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Hora, en minutos desde medianoche.
+    pub at: i64,
+    pub minutes: i64,
+    /// Ejercicios; vacío si es caminar.
+    pub items: Vec<Item>,
+    pub names: Vec<String>,
+    /// Los que quedan por hacer.
+    pub left: Vec<Item>,
+    pub done: bool,
+    pub skip: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum State {
+    Done,
+    Missed,
+    Ill,
+    Rest,
+    /// Por hacer, o de antes de llevar la cuenta.
+    Open,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Agenda {
+    pub today: String,
+    pub ill: bool,
+    pub slots: Vec<Slot>,
+    pub week: Vec<(String, State)>,
+    pub streak: i64,
+    pub best: i64,
+    /// Queda el comodín de esta semana.
+    pub joker: bool,
+}
+
+fn key(user: i64) -> String {
+    format!("agenda:{user}")
+}
+
+fn load(db: &Connection, user: i64) -> Marks {
+    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn store(db: &Connection, user: i64, m: &Marks) -> Result<()> {
+    settings::set_text(db, &key(user), &serde_json::to_string(m)?)
+}
+
+/// Hora de partida de cada rato, en minutos.
+pub fn hours(db: &Connection) -> BTreeMap<&'static str, i64> {
+    SLOTS.iter().map(|(id, at)| (*id, settings::number(db, &format!("slot:{id}")).unwrap_or(*at))).collect()
+}
+
+pub fn set_hour(db: &Connection, id: &str, at: i64) -> Result<()> {
+    if !SLOTS.iter().any(|s| s.0 == id) || !(0..24 * 60).contains(&at) {
+        return Err(anyhow!("esa hora no es válida"));
+    }
+    settings::set(db, &format!("slot:{id}"), at)
+}
+
+/// Minutos aproximados, descansos incluidos.
+fn minutes(items: &[Item]) -> i64 {
+    let seconds: f64 = items
+        .iter()
+        .map(|i| {
+            let each = if train::exercise(&i.exercise).is_some_and(|e| e.unit == "reps") { 3.2 } else { 1.0 };
+            i.sets as f64 * (i.amount as f64 * each + 35.0)
+        })
+        .sum();
+    (seconds / 60.0).ceil() as i64
+}
+
+/// Cierra los días que ya han pasado y, si ha cambiado el día, empieza la agenda de cero.
+fn sync(db: &Connection, user: i64, today: NaiveDate) -> Result<Marks> {
+    let marks = load(db, user);
+    if marks.day == today.to_string() {
+        return Ok(marks);
+    }
+    let start_key = format!("agenda-start:{user}");
+    let start: NaiveDate = match settings::text(db, &start_key).and_then(|s| s.parse().ok()) {
+        Some(d) => d,
+        None => {
+            // El día que se estrena va empezado: no cuenta.
+            let d = today + Days::new(1);
+            settings::set_text(db, &start_key, &d.to_string())?;
+            d
+        }
+    };
+    let last: Option<String> = db.query_row("SELECT MAX(day) FROM day_log WHERE user_id=?1", [user], |r| r.get(0)).optional()?.flatten();
+    let mut d = last.and_then(|s| s.parse::<NaiveDate>().ok()).map_or(start, |d| d + Days::new(1)).max(start);
+    while d < today {
+        let ill = marks.day == d.to_string() && marks.ill;
+        let tasks = plan::on(db, user, d)?.map_or(vec![], |d| d.tasks);
+        let result = if tasks.is_empty() {
+            "rest"
+        } else if tasks.iter().all(|t| t.done) {
+            "done"
+        } else if ill {
+            "ill"
+        } else {
+            "missed"
+        };
+        db.execute("INSERT OR IGNORE INTO day_log (user_id, day, result) VALUES (?1, ?2, ?3)", params![user, d.to_string(), result])?;
+        d = d + Days::new(1);
+    }
+    let fresh = Marks { day: today.to_string(), ..Marks::default() };
+    store(db, user, &fresh)?;
+    Ok(fresh)
+}
+
+fn log(db: &Connection, user: i64) -> Result<Vec<(NaiveDate, State)>> {
+    let mut st = db.prepare("SELECT day, result FROM day_log WHERE user_id=?1 ORDER BY day")?;
+    let rows = st.query_map([user], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out = vec![];
+    for r in rows {
+        let (d, s) = r?;
+        out.push((d.parse()?, match s.as_str() { "done" => State::Done, "missed" => State::Missed, "ill" => State::Ill, _ => State::Rest }));
+    }
+    Ok(out)
+}
+
+/// (racha, la mejor, si queda el comodín de la semana de `today`). El descanso y la enfermedad ni suman ni rompen; el
+/// primer fallo de cada semana lo perdona el comodín.
+fn streak(days: &[(NaiveDate, State)], today: NaiveDate) -> (i64, i64, bool) {
+    let (mut n, mut best, mut used) = (0, 0, None);
+    for (d, s) in days {
+        match s {
+            State::Done => n += 1,
+            State::Missed if n > 0 && used != Some(monday(*d)) => used = Some(monday(*d)),
+            State::Missed => n = 0,
+            _ => {}
+        }
+        best = best.max(n);
+    }
+    (n, best, used != Some(monday(today)))
+}
+
+pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agenda>> {
+    let today = now.date();
+    let marks = sync(db, user, today)?;
+    let Some(day) = plan::on(db, user, today)? else { return Ok(None) };
+    let hours = hours(db);
+    let mark = |id: &str| marks.slots.get(id).cloned().unwrap_or_default();
+
+    let (strength, walks): (Vec<_>, Vec<_>) = day.tasks.into_iter().partition(|t| t.item.is_some());
+    let items: Vec<Item> = strength.iter().filter_map(|t| t.item.clone()).collect();
+    let halves: Vec<Vec<_>> = if minutes(&items) > LONG {
+        // Alternando, para que cada mitad toque de todo.
+        (0..2).map(|k| strength.iter().skip(k).step_by(2).cloned().collect()).collect()
+    } else if strength.is_empty() {
+        vec![]
+    } else {
+        vec![strength]
+    };
+    let two = halves.len() == 2;
+    let mut slots: Vec<Slot> = vec![];
+    for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Fuerza, primera", "Fuerza, segunda"] } else { ["Fuerza"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
+        let items: Vec<Item> = tasks.iter().filter_map(|t| t.item.clone()).collect();
+        let left: Vec<Item> = tasks.iter().filter(|t| !t.done).filter_map(|t| t.item.clone()).collect();
+        slots.push(Slot { id, name, at: hours[id], minutes: minutes(&items), names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
+    }
+    for t in &walks {
+        slots.push(Slot { id: "cinta", name: "Cinta", at: hours["cinta"], minutes: t.minutes as i64, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
+    }
+    let ate = eaten(db, user, today)?;
+    let mut before: Option<(i64, i64)> = None;
+    for s in &mut slots {
+        match mark(s.id).at {
+            Some(at) => s.at = at,
+            None => {
+                // Con la comida reciente, se espera: más para la fuerza y tras las comidas grandes.
+                for e in &ate {
+                    let big = e.meal == "comida" || e.meal == "cena";
+                    let wait = match (s.id == "cinta", big) { (false, true) => 120, (true, true) => 60, (false, false) => 45, (true, false) => 20 };
+                    let at = minute_of(e.ts);
+                    if at <= s.at && at + wait > s.at {
+                        s.at = quarter(at + wait);
+                    }
+                }
+                // Y entre un rato y el siguiente, un descanso.
+                if let Some((at, long)) = before
+                    && s.at < at + long + 45
+                {
+                    s.at = quarter(at + long + 45);
+                }
+                s.at = s.at.min(LAST);
+            }
+        }
+        if !s.done && !s.skip {
+            before = Some((s.at, s.minutes));
+        }
+    }
+    slots.sort_by_key(|s| s.at);
+
+    let mut days = log(db, user)?;
+    let state = if slots.is_empty() {
+        State::Rest
+    } else if slots.iter().all(|s| s.done) {
+        State::Done
+    } else if marks.ill {
+        State::Ill
+    } else if slots.iter().any(|s| s.skip && !s.done) {
+        State::Missed
+    } else {
+        State::Open
+    };
+    let counts = settings::text(db, &format!("agenda-start:{user}")).is_some_and(|s| s <= today.to_string());
+    if counts || state == State::Done {
+        days.push((today, state));
+    }
+    let (n, best, joker) = streak(&days, today);
+    let first = monday(today);
+    let week = (0..7)
+        .map(|k| {
+            let d = first + Days::new(k);
+            let s = if d == today { state } else if let Some(x) = days.iter().find(|x| x.0 == d) { x.1 } else if d > today && plan::on(db, user, d)?.is_some_and(|p| p.tasks.is_empty()) { State::Rest } else { State::Open };
+            Ok((d.to_string(), s))
+        })
+        .collect::<Result<_>>()?;
+    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker }))
+}
+
+fn quarter(m: i64) -> i64 {
+    (m + 14) / 15 * 15
+}
+
+fn minute_of(ts: i64) -> i64 {
+    use chrono::TimeZone;
+    chrono::Local.timestamp_opt(ts, 0).earliest().map_or(0, |t| (t.hour() * 60 + t.minute()) as i64)
+}
+
+fn change(db: &Connection, user: i64, now: NaiveDateTime, id: &str, f: impl FnOnce(&mut Mark)) -> Result<()> {
+    let mut m = sync(db, user, now.date())?;
+    if !SLOTS.iter().any(|s| s.0 == id) {
+        return Err(anyhow!("eso no está en el plan de hoy"));
+    }
+    f(m.slots.entry(id.into()).or_default());
+    store(db, user, &m)
+}
+
+/// «Más tarde», o a una hora elegida.
+pub fn move_to(db: &Connection, user: i64, now: NaiveDateTime, id: &str, at: i64) -> Result<()> {
+    let m = (now.hour() * 60 + now.minute()) as i64;
+    if at <= m || at >= 24 * 60 {
+        return Err(anyhow!("tiene que ser más tarde, y hoy"));
+    }
+    // Si ya casi es la hora, no hace falta el aviso de antes.
+    change(db, user, now, id, |x| *x = Mark { at: Some(at), skip: false, told: (at - m <= AHEAD) as u8 })
+}
+
+/// «Hoy no», o echarse atrás.
+pub fn skip(db: &Connection, user: i64, now: NaiveDateTime, id: &str, on: bool) -> Result<()> {
+    change(db, user, now, id, |x| x.skip = on)
+}
+
+/// «Vamos»: ya no hace falta avisar.
+pub fn going(db: &Connection, user: i64, now: NaiveDateTime, id: &str) -> Result<()> {
+    change(db, user, now, id, |x| (x.told, x.skip) = (2, false))
+}
+
+pub fn ill(db: &Connection, user: i64, now: NaiveDateTime, on: bool) -> Result<()> {
+    let mut m = sync(db, user, now.date())?;
+    m.ill = on;
+    store(db, user, &m)
+}
+
+/// El aviso que toca dar ahora. Se da una vez antes y otra a la hora; si no se hace caso, se propone otra hora.
+pub fn notice(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<&'static str>> {
+    let Some(a) = get(db, user, now)? else { return Ok(None) };
+    if a.ill {
+        return Ok(None);
+    }
+    let m = (now.hour() * 60 + now.minute()) as i64;
+    let marks = load(db, user);
+    for s in a.slots.iter().filter(|s| !s.done && !s.skip) {
+        let told = marks.slots.get(s.id).map_or(0, |x| x.told);
+        if m > s.at + LATE && told < 3 {
+            // Otra hora, si aún da tiempo; si no, ya no se insiste hoy.
+            let at = quarter(m + 30);
+            change(db, user, now, s.id, |x| (x.at, x.told) = if at <= LAST { (Some(at), 0) } else { (x.at, 3) })?;
+        } else if m >= s.at && told < 2 {
+            change(db, user, now, s.id, |x| x.told = 2)?;
+            return Ok(Some(s.id));
+        } else if m >= s.at - AHEAD && told == 0 {
+            change(db, user, now, s.id, |x| x.told = 1)?;
+            return Ok(Some(s.id));
+        }
+    }
+    Ok(None)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Eaten {
+    pub id: i64,
+    pub ts: i64,
+    pub meal: String,
+    pub name: String,
+    pub kcal: Option<i64>,
+    /// Es el plato del menú.
+    pub planned: bool,
+}
+
+pub fn eat(db: &Connection, user: i64, ts: i64, meal: &str, name: &str, kcal: Option<i64>, planned: bool) -> Result<()> {
+    let name = name.trim();
+    if !MEALS.contains(&meal) || name.is_empty() || name.chars().count() > 200 || kcal.is_some_and(|k| !(0..=5000).contains(&k)) {
+        return Err(anyhow!("revisa lo que has comido"));
+    }
+    db.execute("INSERT INTO eaten (user_id, ts, meal, name, kcal, planned) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", params![user, ts, meal, name, kcal, planned])?;
+    Ok(())
+}
+
+pub fn eaten(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<Eaten>> {
+    let mut st = db.prepare("SELECT id, ts, meal, name, kcal, planned FROM eaten WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id")?;
+    // Margen de un día por cada lado; el día de verdad lo dice la hora local.
+    let t = day.and_hms_opt(0, 0, 0).expect("hora válida").and_utc().timestamp();
+    let rows = st.query_map(params![user, t - 86_400, t + 2 * 86_400], |r| Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)? }))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter(|e| walk::day(e.ts) == day).collect())
+}
+
+pub fn uneat(db: &Connection, user: i64, id: i64) -> Result<()> {
+    db.execute("DELETE FROM eaten WHERE id=?1 AND user_id=?2", params![id, user])?;
+    Ok(())
+}
+
+/// Desmarca el plato del menú de un día.
+pub fn uneat_planned(db: &Connection, user: i64, day: NaiveDate, meal: &str) -> Result<()> {
+    for e in eaten(db, user, day)?.iter().filter(|e| e.planned && e.meal == meal) {
+        uneat(db, user, e.id)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{Local, TimeZone};
+
+    use super::*;
+    use crate::{activity::{self, Activity}, db::test_db, plan::{Answers, assess}};
+
+    /// Lunes.
+    fn day(n: u64) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2027, 3, 1).unwrap() + Days::new(n)
+    }
+
+    fn at(n: u64, h: u32, m: u32) -> NaiveDateTime {
+        day(n).and_hms_opt(h, m, 0).unwrap()
+    }
+
+    fn ready(minutes: i32) -> Connection {
+        let db = test_db();
+        let a = Answers { caution: false, cleared: false, avoid: vec![], walking: 20, days: 3, minutes, chair: Some(12), pushups: Some(10), pushup_kind: Some("flexion_mesa".into()), plank: Some(15) };
+        assess(&db, 1, &a, day(0)).unwrap();
+        // Se estrena el domingo, así que cuenta desde el lunes.
+        settings::set_text(&db, "agenda-start:1", &day(0).to_string()).unwrap();
+        db
+    }
+
+    fn ts(t: NaiveDateTime) -> i64 {
+        Local.from_local_datetime(&t).earliest().unwrap().timestamp()
+    }
+
+    /// Hace lo que toque ese día.
+    fn do_all(db: &Connection, n: u64) {
+        for t in plan::on(db, 1, day(n)).unwrap().unwrap().tasks {
+            let a = Activity { kind: t.kind.clone(), ts: ts(at(n, 12, 0)), seconds: 60 * t.minutes.max(5) as i64, meters: None, incline: None, resistance: None, sets: t.item.map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None };
+            activity::add(db, 1, &a).unwrap();
+        }
+    }
+
+    fn slots(db: &Connection, t: NaiveDateTime) -> Vec<(&'static str, i64)> {
+        get(db, 1, t).unwrap().unwrap().slots.iter().map(|s| (s.id, s.at)).collect()
+    }
+
+    #[test]
+    fn hours_and_meals() {
+        let db = ready(20);
+        assert_eq!(slots(&db, at(0, 11, 0)), [("fuerza", 750), ("cinta", 1140)]);
+        assert_eq!(slots(&db, at(1, 11, 0)), [("cinta", 1140)], "los martes, solo andar");
+        assert!(slots(&db, at(6, 11, 0)).is_empty(), "el domingo se descansa");
+        // Come a las 12:10: la fuerza espera dos horas. Un café, menos.
+        eat(&db, 1, ts(at(0, 12, 10)), "comida", "Lentejas", Some(500), false).unwrap();
+        assert_eq!(slots(&db, at(0, 12, 15))[0], ("fuerza", 14 * 60 + 15));
+        let e = eaten(&db, 1, day(0)).unwrap();
+        assert_eq!((e.len(), eaten(&db, 1, day(1)).unwrap().len()), (1, 0));
+        uneat(&db, 1, e[0].id).unwrap();
+        eat(&db, 1, ts(at(0, 12, 10)), "desayuno", "Café", None, false).unwrap();
+        assert_eq!(slots(&db, at(0, 12, 15))[0], ("fuerza", 13 * 60));
+        // Elegida a mano, manda la persona.
+        move_to(&db, 1, at(0, 12, 15), "fuerza", 12 * 60 + 40).unwrap();
+        assert_eq!(slots(&db, at(0, 12, 15))[0], ("fuerza", 760));
+        assert!(move_to(&db, 1, at(0, 12, 15), "fuerza", 600).is_err());
+        set_hour(&db, "cinta", 18 * 60).unwrap();
+        assert_eq!(slots(&db, at(1, 9, 0)), [("cinta", 1080)], "y al día siguiente, la de siempre");
+    }
+
+    #[test]
+    fn warns_before_and_on_time() {
+        let db = ready(20);
+        let said = |h, m| notice(&db, 1, at(0, h, m)).unwrap();
+        assert_eq!((said(12, 19), said(12, 20), said(12, 25)), (None, Some("fuerza"), None));
+        assert_eq!((said(12, 30), said(12, 40)), (Some("fuerza"), None));
+        // No la hace: pasada una hora se propone otra.
+        assert_eq!(said(13, 31), None);
+        assert_eq!(slots(&db, at(0, 13, 31))[0], ("fuerza", 14 * 60 + 15));
+        assert_eq!(said(14, 5), Some("fuerza"));
+        going(&db, 1, at(0, 14, 6), "fuerza").unwrap();
+        assert_eq!(said(14, 15), None, "ya está en ello");
+        skip(&db, 1, at(0, 14, 20), "fuerza", true).unwrap();
+        skip(&db, 1, at(0, 14, 20), "cinta", true).unwrap();
+        assert_eq!(said(18, 55), None);
+        skip(&db, 1, at(0, 18, 56), "cinta", false).unwrap();
+        assert_eq!(said(18, 57), Some("cinta"));
+        ill(&db, 1, at(0, 18, 58), true).unwrap();
+        assert_eq!(said(19, 1), None);
+        ill(&db, 1, at(0, 22, 0), false).unwrap();
+        assert_eq!((said(22, 40), said(22, 55)), (None, None), "de noche ya no se propone otra hora");
+    }
+
+    #[test]
+    fn long_sessions_are_split() {
+        let db = ready(45);
+        let a = get(&db, 1, at(0, 10, 0)).unwrap().unwrap();
+        for s in &a.slots {
+            assert!(s.minutes <= 40, "{s:?}");
+        }
+        let items = vec![Item { exercise: "sentadilla".into(), sets: 3, amount: 15, rest: 60 }; 8];
+        assert!(minutes(&items) > LONG);
+    }
+
+    #[test]
+    fn the_streak_and_its_joker() {
+        let db = ready(20);
+        let see = |n: u64| {
+            let a = get(&db, 1, at(n, 10, 0)).unwrap().unwrap();
+            (a.streak, a.joker)
+        };
+        assert_eq!(see(0), (0, true));
+        do_all(&db, 0);
+        assert_eq!(see(0), (1, true), "el día de hoy suma al acabarlo");
+        do_all(&db, 1);
+        assert_eq!(see(2), (2, true));
+        // El miércoles falla: lo paga el comodín.
+        assert_eq!(see(3), (2, false));
+        do_all(&db, 3);
+        assert_eq!(see(4), (3, false));
+        // «Hoy no» el viernes, ya sin comodín: adiós racha, y deshacerlo la recupera.
+        skip(&db, 1, at(4, 10, 0), "cinta", true).unwrap();
+        assert_eq!(see(4), (0, false));
+        skip(&db, 1, at(4, 10, 5), "cinta", false).unwrap();
+        assert_eq!(see(4), (3, false));
+        ill(&db, 1, at(4, 11, 0), true).unwrap();
+        assert_eq!(see(5), (3, false), "enfermo, ni suma ni rompe");
+        do_all(&db, 5);
+        // El domingo no hay nada; el lunes vuelve el comodín.
+        assert_eq!(see(7), (4, true));
+        let a = get(&db, 1, at(7, 10, 0)).unwrap().unwrap();
+        assert_eq!((a.best, a.week[6].1, a.week[0].1), (4, State::Rest, State::Open));
+        // Una semana entera sin el programa.
+        assert_eq!(see(15).0, 0);
+        assert_eq!(get(&db, 1, at(15, 10, 0)).unwrap().unwrap().best, 4);
+    }
+
+    #[test]
+    fn the_first_day_is_free() {
+        let db = test_db();
+        assert!(get(&db, 1, at(0, 10, 0)).unwrap().is_none(), "sin plan no hay agenda");
+        let a = Answers { caution: false, cleared: false, avoid: vec![], walking: 20, days: 3, minutes: 20, chair: None, pushups: None, pushup_kind: None, plank: None };
+        assess(&db, 1, &a, day(0)).unwrap();
+        settings::set_text(&db, "agenda-start:1", &day(1).to_string()).unwrap();
+        get(&db, 1, at(0, 10, 0)).unwrap();
+        get(&db, 1, at(1, 10, 0)).unwrap();
+        assert!(log(&db, 1).unwrap().is_empty());
+        get(&db, 1, at(2, 10, 0)).unwrap();
+        assert_eq!(log(&db, 1).unwrap(), [(day(1), State::Missed)]);
+    }
+}

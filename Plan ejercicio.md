@@ -299,6 +299,12 @@ comparar.
 `github.com/yogeshdasa-droid/weight-tracker`: Electron. Su autor da permiso para usar su código y lo que haga falta (lo dice
 el usuario, 2026-12-13).
 
+- **Hecho: agenda del día** (`core/src/agenda.rs`). Cada día de fuerza tiene dos ratos, la fuerza y la cinta, con su hora; si la fuerza
+  pasa de 25 minutos se parte en dos. La hora se mueve si se acaba de comer (lo que se apunta en Comida, con su hora). Aviso 10
+  minutos antes y a la hora, con «Vamos», «Más tarde» y «Hoy no»; sin respuesta, pasada una hora propone otra.
+  - Racha por días cumplidos; descanso y «No me encuentro bien» ni suman ni rompen; un comodín por semana para el primer fallo.
+    «Hoy no» y no acabar el día cuentan como fallo. Sin castigo de ejercicio extra (decisión del usuario).
+  - La fuerza alterna los ejercicios por vueltas, primero los de pie y luego los de suelo (`ui/src/orden.ts`).
 - **Hecho:** en Ruta se pueden corregir y borrar los paseos que suman en ella.
 - **Hecho:** pueblos entre las paradas, que hacen los tramos más cortos, y alturas (`core/src/relieve.json`, lo genera
   `scripts/alturas.py`). Las paradas no se han tocado: son las de Weight Tracker.

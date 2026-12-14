@@ -4,9 +4,10 @@ import { cantidad } from "./Entrenar";
 import Figura from "./Figura";
 import { EX } from "./figura-dibujo";
 import { type AjustesVoz, Locutor } from "./locutor";
+import { ordenar } from "./orden";
 import { type Momento, toca } from "./voz-logica";
 
-type Marcha = { i: number; serie: number; fase: "pronto" | "haz" | "descanso"; t: number };
+type Marcha = { k: number; fase: "pronto" | "haz" | "descanso"; t: number };
 type Hecho = { exercise: string; seconds: number; sets: number[] };
 
 const PRONTO = 5;
@@ -28,15 +29,17 @@ function pitido(alto: boolean) {
   } catch { /* sin sonido se puede seguir */ }
 }
 
-type Props = { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void };
+type Props = { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void; alternar?: boolean };
 
 export default function Sesion(p: Props) {
   const { data, error } = usar<AjustesVoz>("get_voice");
   return data || error ? <Marchando {...p} voz={data ?? { voz: "", voces: [], nivel: 1, contar: false, volumen: 100 }} /> : null;
 }
 
-function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { voz: AjustesVoz }) {
-  const m = useRef<Marcha>({ i: 0, serie: 0, fase: "pronto", t: 0 });
+function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = true }: Props & { voz: AjustesVoz }) {
+  const turnos = useMemo(() => ordenar(items, (i) => ejercicios.get(items[i].exercise)!.floor, alternar), []);
+  const m = useRef<Marcha>({ k: 0, fase: "pronto", t: 0 });
+  const de = (k: number) => turnos[Math.min(k, turnos.length - 1)];
   const hechos = useRef<Hecho[]>(items.map((i) => ({ exercise: i.exercise, seconds: 0, sets: [] })));
   const total = useRef(0);
   // Cuándo se sumó tiempo por última vez. Entre medias, el muñeco sigue desde ahí.
@@ -60,7 +63,8 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
     return true;
   };
 
-  const item = items[m.current.i];
+  const { i: actual, serie: laSerie } = de(m.current.k);
+  const item = items[actual];
   const e = ejercicios.get(item.exercise)!;
   const reps = e.unit === "reps";
   const dura = reps ? item.amount * ritmo(e.id) : item.amount;
@@ -71,17 +75,17 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
   const cierra = () => {
     const x = m.current;
     const n = llevo();
-    if (n > 0) hechos.current[x.i].sets.push(n);
+    if (n > 0) hechos.current[actual].sets.push(n);
     if (!voz.voz) pitido(false);
-    const otra = x.serie + 1 < item.sets;
-    if (!otra && x.i + 1 >= items.length) return setFin(true);
-    const baja = !otra && e.floor && !ejercicios.get(items[x.i + 1].exercise)!.floor;
-    m.current = { i: x.i, serie: x.serie, fase: "descanso", t: otra ? item.rest : Math.max(item.rest, baja ? 60 : 30) };
+    const sig = turnos[x.k + 1];
+    if (!sig) return setFin(true);
+    // Al cambiar de ejercicio se descansa menos: el otro ya ha descansado mientras.
+    const cambia = sig.i !== actual;
+    const baja = e.floor && !ejercicios.get(items[sig.i].exercise)!.floor;
+    m.current = { k: x.k, fase: "descanso", t: baja ? Math.max(item.rest, 60) : cambia ? Math.min(item.rest, 30) : item.rest };
   };
   const sigue = () => {
-    const x = m.current;
-    const otra = x.serie + 1 < items[x.i].sets;
-    m.current = { i: otra ? x.i : x.i + 1, serie: otra ? x.serie + 1 : 0, fase: "pronto", t: 0 };
+    m.current = { k: Math.min(m.current.k + 1, turnos.length - 1), fase: "pronto", t: 0 };
   };
 
   const habla = (ahora: Momento) => {
@@ -106,7 +110,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
       tic.current = ahora;
       const x = m.current;
       total.current += dt;
-      hechos.current[x.i].seconds += dt;
+      hechos.current[de(x.k).i].seconds += dt;
       if (x.fase === "descanso") {
         x.t -= dt;
         if (x.t <= 0) sigue();
@@ -116,11 +120,13 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
         else if (x.fase === "haz" && x.t >= dura) cierra();
       }
       const y = m.current;
-      const it = items[y.i];
+      const { i: yi, serie: ys } = de(y.k);
+      const it = items[yi];
       const ej = ejercicios.get(it.exercise)!;
       const r = ej.unit === "reps";
-      const sale = y.fase === "descanso" && y.serie + 1 >= it.sets && ej.floor && !!items[y.i + 1] && !ejercicios.get(items[y.i + 1].exercise)!.floor;
-      habla({ fase: y.fase, ejercicio: it.exercise, serie: y.serie, series: it.sets, total: it.amount, reps: r, queda: y.fase === "descanso" ? y.t : 0, descanso: it.rest, incorporarse: sale,
+      const prox = turnos[y.k + 1];
+      const sale = y.fase === "descanso" && ej.floor && !!prox && !ejercicios.get(items[prox.i].exercise)!.floor;
+      habla({ fase: y.fase, ejercicio: it.exercise, serie: ys, series: it.sets, total: it.amount, reps: r, queda: y.fase === "descanso" ? y.t : 0, descanso: it.rest, incorporarse: sale,
         n: y.fase !== "haz" ? 0 : r ? Math.min(it.amount, Math.floor(y.t / ritmo(ej.id) + 0.12)) : Math.ceil(it.amount - y.t) });
       pinta((n) => n + 1);
     }, 100);
@@ -142,15 +148,17 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
 
   const x = m.current;
   const descanso = x.fase === "descanso";
-  const ultima = x.serie + 1 >= item.sets;
-  const despues = items[x.i + 1] && ejercicios.get(items[x.i + 1].exercise)!;
-  const enseña = descanso && ultima && despues ? despues : e;
+  const prox = turnos[x.k + 1];
+  const despues = prox && ejercicios.get(items[prox.i].exercise)!;
+  // En el descanso se enseña lo que viene.
+  const enseña = descanso && despues ? despues : e;
   const n = llevo();
   const pronto = x.fase === "pronto";
-  const incorpora = descanso && ultima && e.floor && despues && !despues.floor;
+  const incorpora = descanso && e.floor && despues && !despues.floor;
+  const vuelta = alternar && items.length > 1 ? `Vuelta ${laSerie + 1} de ${Math.max(...items.map((y) => y.sets))}` : "";
   return (
     <div className={`ses ${e.cardio ? "cardio" : ""}`}>
-      <div className="st"><h1>{enseña.name}</h1><span className="num">{reloj(total.current)}</span>
+      <div className="st"><h1>{enseña.name}</h1>{vuelta && <span className="soft">{vuelta}</span>}<span className="num">{reloj(total.current)}</span>
         <button onClick={() => setPausa(!pausa)}>{pausa ? "Seguir" : "Pausa"}</button><button onClick={() => setFin(true)}>Terminar</button></div>
       <div className="sm">
         <div className="esc">
@@ -158,27 +166,27 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
           <p className="voz" role="status">{dicho.current && dicho.current.hasta > total.current ? dicho.current.texto : incorpora ? "Siéntate un momento y levántate despacio, apoyándote en algo." : descanso ? "Respira. Bebe un poco de agua si quieres." : e.tips[pronto ? 0 : Math.min(2, Math.floor((x.t / dura) * 3))]}</p>
         </div>
         <div className={`cont ${descanso ? "desc" : ""}`}>
-          <p>{descanso ? "Descanso" : pronto ? "Prepárate" : `Serie ${x.serie + 1} de ${item.sets}`}</p>
+          <p>{descanso ? "Descanso" : pronto ? "Prepárate" : `Serie ${laSerie + 1} de ${item.sets}`}</p>
           <p className="num">{Math.ceil(descanso ? x.t : pronto ? PRONTO - x.t : reps ? n : item.amount - x.t)}</p>
-          <p>{descanso ? (ultima && despues ? `Luego, ${despues.name.toLowerCase()}` : `Luego, serie ${x.serie + 2}`) : pronto ? `${item.sets} × ${cantidad(e, item.amount)}` : reps ? `de ${item.amount}. Faltan ${item.amount - n}` : "segundos para acabar"}</p>
-          <button className="go" onClick={() => (descanso ? sigue() : pronto ? (m.current = { ...x, fase: "haz", t: 0 }) : cierra(), pinta((k) => k + 1))}>{descanso ? "Saltar descanso" : pronto ? "Ya" : "Serie terminada"}</button>
+          <p>{descanso ? (despues ? `Luego, ${despues.name.toLowerCase()}${prox.i === actual ? `, serie ${prox.serie + 1}` : ""}` : "Última") : pronto ? `${item.sets} × ${cantidad(e, item.amount)}` : reps ? `de ${item.amount}. Faltan ${item.amount - n}` : "segundos para acabar"}</p>
+          <button className="go" onClick={() => (descanso ? sigue() : pronto ? (m.current = { ...x, fase: "haz", t: 0 }) : cierra(), pinta((q) => q + 1))}>{descanso ? "Saltar descanso" : pronto ? "Ya" : "Serie terminada"}</button>
         </div>
       </div>
       <div className="sb">
         <div className="series">
           {Array.from({ length: item.sets }, (_, k) => {
-            const hecha = hechos.current[x.i].sets[k];
+            const hecha = hechos.current[actual].sets[k];
             return (
-              <div key={k} className={`serie ${k === x.serie ? "act" : ""}`}><span className="num">{k + 1}</span>
+              <div key={k} className={`serie ${k === laSerie ? "act" : ""}`}><span className="num">{k + 1}</span>
                 <div className="cel">{Array.from({ length: reps ? Math.min(item.amount, 30) : 1 }, (_, j) => {
-                  const actual = k === x.serie && x.fase === "haz";
-                  const lleno = reps ? +(j < (hecha ?? (actual ? n : 0))) : hecha !== undefined ? hecha / item.amount : actual ? x.t / dura : 0;
+                  const ahora = k === laSerie && x.fase === "haz";
+                  const lleno = reps ? +(j < (hecha ?? (ahora ? n : 0))) : hecha !== undefined ? hecha / item.amount : ahora ? x.t / dura : 0;
                   return <i key={j}><b style={{ transform: `scaleX(${lleno})` }} /></i>;
                 })}</div></div>
             );
           })}
         </div>
-        {despues && <div className="luego"><Figura id={despues.id} /><div><p className="soft">Después</p><p>{despues.name}, {items[x.i + 1].sets} × {cantidad(despues, items[x.i + 1].amount)}</p></div></div>}
+        {despues && <div className="luego"><Figura id={despues.id} /><div><p className="soft">Después</p><p>{despues.name}, serie {prox.serie + 1} de {items[prox.i].sets}</p></div></div>}
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ use anyhow::Result;
 use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 use kfitness_core::{
     activity::{self, Activity},
+    agenda,
     alarm::{self, Alarm},
     db::{self, MeasurementView, User, UserInput},
     menu::{self, Line, Meal},
@@ -124,13 +125,13 @@ fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
 
 /// «Vamos» en el aviso de medirse: abre la ventana por la guía.
 #[tauri::command]
-async fn open_measure(handle: AppHandle, go: bool) -> Cmd<()> {
+async fn open_measure(handle: AppHandle, go: bool, view: Option<String>) -> Cmd<()> {
     if let Some(w) = handle.get_webview_window("aviso") {
         w.close().map_err(err)?;
     }
     if go {
         show_main(&handle);
-        handle.emit_to("main", "go", "medirme").map_err(err)?;
+        handle.emit_to("main", "go", view.as_deref().unwrap_or("medirme")).map_err(err)?;
     }
     Ok(())
 }
@@ -446,6 +447,40 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(progress::unseen(&db, user, &goals(&db, user)?).map_err(err)?)
         }
         "seen_goals" => out(progress::mark_seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),
+        "get_agenda" => out(agenda::get(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local()).map_err(err)?),
+        "agenda_do" => {
+            let (user, what, id): (i64, String, String) = (arg(v, "userId")?, arg(v, "what")?, arg(v, "id")?);
+            let (db, t) = (app.db.lock().unwrap(), Local::now().naive_local());
+            let r = match what.as_str() {
+                "later" => agenda::move_to(&db, user, t, &id, arg(v, "at")?),
+                "skip" => agenda::skip(&db, user, t, &id, true),
+                "unskip" => agenda::skip(&db, user, t, &id, false),
+                "go" => agenda::going(&db, user, t, &id),
+                "ill" => agenda::ill(&db, user, t, true),
+                "well" => agenda::ill(&db, user, t, false),
+                _ => return Err("no se sabe qué hacer".into()),
+            };
+            drop(db);
+            if let Some(w) = handle.get_webview_window("aviso").filter(|_| what != "ill" && what != "well") {
+                let _ = w.close();
+            }
+            out(r.map_err(err)?)
+        }
+        "set_hour" => out(agenda::set_hour(&app.db.lock().unwrap(), &arg::<String>(v, "id")?, arg(v, "at")?).map_err(err)?),
+        "get_hours" => out(agenda::hours(&app.db.lock().unwrap())),
+        "get_eaten" => {
+            let (user, day): (i64, String) = (arg(v, "userId")?, arg(v, "day")?);
+            out(agenda::eaten(&app.db.lock().unwrap(), user, day.parse().map_err(err)?).map_err(err)?)
+        }
+        "eat" => {
+            let (user, meal, name): (i64, String, String) = (arg(v, "userId")?, arg(v, "meal")?, arg(v, "name")?);
+            let (kcal, planned, ago): (Option<i64>, bool, i64) = (arg(v, "kcal")?, arg(v, "planned")?, arg(v, "minutesAgo")?);
+            if !(0..=24 * 60).contains(&ago) {
+                return Err("¿cuándo?".into());
+            }
+            out(agenda::eat(&app.db.lock().unwrap(), user, now() - ago * 60, &meal, &name, kcal, planned).map_err(err)?)
+        }
+        "uneat" => out(agenda::uneat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),
         "get_voice" => out(voice::load(app)),
         "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),
@@ -580,14 +615,15 @@ fn measure_due(db: &Connection) -> Result<bool> {
     Ok(due)
 }
 
-/// Aviso: para levantarse, de la esquina (1) al centro (3); para medirse (0), en la esquina. No quita el foco.
+/// Aviso: para levantarse, de la esquina (1) al centro (3); para medirse (0) o hacer ejercicio (4), en la esquina. No
+/// quita el foco.
 fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
     if let Some(w) = app.get_webview_window("aviso") {
         // `destroy` es inmediato; con `close` la etiqueta seguiría ocupada al crear la siguiente.
         w.destroy()?;
         std::thread::sleep(Duration::from_millis(200));
     }
-    let (w, h) = [(470.0, 190.0), (640.0, 270.0), (800.0, 350.0)][level.clamp(1, 3) as usize - 1];
+    let (w, h) = [(470.0, 190.0), (640.0, 270.0), (800.0, 350.0), (560.0, 230.0)][level.clamp(1, 4) as usize - 1];
     let mut b = WebviewWindowBuilder::new(app, "aviso", WebviewUrl::App(format!("index.html#aviso-{level}").into()))
         .title("K-Fitness")
         .inner_size(w, h)
@@ -603,7 +639,7 @@ fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
         let area = m.work_area();
         let (x, y) = (area.position.x as f64 / k, area.position.y as f64 / k);
         let (aw, ah) = (area.size.width as f64 / k, area.size.height as f64 / k);
-        b = if level >= 3 { b.position(x + (aw - w) / 2.0, y + (ah - h) / 2.0) } else { b.position(x + aw - w - 20.0, y + ah - h - 20.0) };
+        b = if level == 3 { b.position(x + (aw - w) / 2.0, y + (ah - h) / 2.0) } else { b.position(x + aw - w - 20.0, y + ah - h - 20.0) };
     }
     b.build()?;
     Ok(())
@@ -623,6 +659,16 @@ fn watch_sitting(app: AppHandle) {
             let quiet = paused(&db);
             (quiet, !quiet && !busy && idle < 60 && measure_due(&db).unwrap_or(false))
         };
+        // Lo que toca hacer y a qué hora. Si está ocupado a pantalla completa o no hay nadie, se espera.
+        let plan = (!quiet && !busy && idle < 300).then(|| {
+            let db = st.db.lock().unwrap();
+            active_user(&db).ok().flatten().and_then(|u| agenda::notice(&db, u.id, Local::now().naive_local()).ok().flatten())
+        });
+        if let Some(Some(_)) = plan
+            && let Err(e) = show_alert(&app, 4)
+        {
+            eprintln!("no se pudo mostrar el aviso: {e:#}");
+        }
         if measure && let Err(e) = show_alert(&app, 0) {
             eprintln!("no se pudo mostrar el aviso: {e:#}");
         }

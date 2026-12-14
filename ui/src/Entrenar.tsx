@@ -1,5 +1,5 @@
 import { type FormEvent, useRef, useState } from "react";
-import { type Ejercicio, frase, invoke, type Item, type Plan, type SesionHecha, type User, usar } from "./api";
+import { type Agenda, type Ejercicio, frase, invoke, type Item, type Plan, type SesionHecha, type User, usar } from "./api";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
 import { Hoy, Primero, Semana } from "./Plan";
@@ -21,6 +21,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   const { data: sesiones, pedir } = usar<SesionHecha[]>("get_sessions", { userId: user.id });
   const { data: plan, pedir: pedirPlan } = usar<Plan | null>("get_plan", { userId: user.id });
   const { data: h, pedir: pedirH } = usar<Historial>("get_activities", { userId: user.id });
+  const { data: agenda, pedir: pedirAg } = usar<Agenda | null>("get_agenda", { userId: user.id }, 30000);
   const [edita, setEdita] = useState<SesionHecha>();
   const [corre, setCorre] = useState(primero);
   // Atrás, en plena sesión, lleva al resumen: lo hecho no se pierde.
@@ -36,7 +37,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   if (!ejercicios || !sesiones || !h || plan === undefined) return null;
   const de = new Map(ejercicios.map((e) => [e.id, e]));
 
-  if (corre) return <Sesion user={user} items={corre} ejercicios={de} atras={enSesion} cerrar={() => (setCorre(undefined), pedirH(), pedirPlan())} />;
+  if (corre) return <Sesion user={user} items={corre} ejercicios={de} atras={enSesion} cerrar={() => (setCorre(undefined), pedirH(), pedirPlan(), pedirAg())} />;
   if (edita)
     return <Editor user={user} sesion={edita} ejercicios={ejercicios} de={de} cerrar={() => (setEdita(undefined), pedir())} empezar={(i) => (setEdita(undefined), pedir(), setCorre(i))} />;
 
@@ -47,7 +48,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
     <>
       <h1>Mi plan</h1>
 
-      {plan ? <><Hoy plan={plan} empezar={setCorre} caminar={caminar} /><Semana plan={plan} asistente={asistente} /></> : <Primero empezar={asistente} />}
+      {plan ? <><Hoy user={user.id} plan={plan} agenda={agenda} empezar={setCorre} caminar={caminar} cambiado={pedirAg} /><Semana plan={plan} asistente={asistente} /></> : <Primero empezar={asistente} />}
 
       <div className="cab sep"><h2>Tus sesiones</h2>{crear}</div>
       {sesiones.length === 0 && <p className="soft">Junta los ejercicios que quieras y repítelos cuando te apetezca. <button className="enlace dentro" onClick={verEjercicios}>Ver todos los ejercicios</button></p>}

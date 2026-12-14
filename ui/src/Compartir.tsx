@@ -22,7 +22,6 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
   const on = d.share.enabled;
   return (
     <>
-      <h2 className="sep">Caminar juntos</h2>
       <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Todos los de la familia ponen el mismo código. Es como una contraseña: pásalo solo en privado.</p>
       <div className="ajustes">
         <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>

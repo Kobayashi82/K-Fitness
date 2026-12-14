@@ -1,4 +1,5 @@
-import { invoke } from "./api";
+import { useEffect, useState } from "react";
+import { type Agenda, ahoraMin, hora, invoke, type User, usar } from "./api";
 import Figura from "./Figura";
 
 const TEXTOS = [
@@ -8,8 +9,9 @@ const TEXTOS = [
   ["Venga, arriba", "Camina 5 minutos. Apoya los pies, espera un momento y levántate despacio."],
 ];
 
-/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse. */
+/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio. */
 export default function Aviso({ nivel }: { nivel: number }) {
+  if (nivel === 4) return <AvisoRato />;
   const [titulo, texto] = TEXTOS[nivel];
   const medir = nivel === 0;
   const fin = (si: boolean) => (medir ? invoke("open_measure", { go: si }) : invoke("answer_alert", { stand: si }));
@@ -23,6 +25,46 @@ export default function Aviso({ nivel }: { nivel: number }) {
           <button className="go" onClick={() => fin(true)}>{medir ? "Vamos" : "Me levanto"}</button>
           <button className="go b" onClick={() => fin(false)}>{medir ? "Ahora no" : "En 10 minutos"}</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Toca ejercicio: el rato que sigue, con «Vamos», «Más tarde» y «Hoy no». */
+function AvisoRato() {
+  const { data: users } = usar<User[]>("get_users");
+  const yo = users?.[0]?.id;
+  const [a, setA] = useState<Agenda | null>();
+  const [mas, setMas] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    if (yo !== undefined) void invoke<Agenda | null>("get_agenda", { userId: yo }).then(setA);
+  }, [yo]);
+  const r = a?.slots.find((x) => !x.done && !x.skip);
+  if (!a || !r) return null;
+  const haz = (what: string, at?: number) => invoke("agenda_do", { userId: yo, what, id: r.id, at }).catch((e) => setMsg(String(e)));
+  const falta = r.at - ahoraMin();
+  const cinta = r.id === "cinta";
+  const otra = (m: number) => Math.ceil((ahoraMin() + m) / 15) * 15;
+  return (
+    <div className="aviso n4">
+      <Figura id={cinta ? "cinta" : r.left[0]?.exercise ?? "sentadilla"} />
+      <div>
+        <h1>{falta > 0 ? `En ${falta} min: ${r.name.toLowerCase()}` : `Toca: ${r.name.toLowerCase()}`}</h1>
+        <p>{cinta ? `${r.minutes} minutos de cinta.` : `${r.names.slice(0, 3).join(", ")}${r.names.length > 3 ? ` y ${r.names.length - 3} más` : ""}. Unos ${r.minutes} min.`}</p>
+        {mas ? (
+          <div className="fila">
+            {[30, 60, 120].map((m) => <button key={m} className="go b" onClick={() => haz("later", otra(m))}>{m < 60 ? `${m} min` : `${m / 60} h`}</button>)}
+            <button className="go b rojo" onClick={() => haz("skip")} title="Gasta el comodín de la semana, o rompe la racha">Hoy no</button>
+          </div>
+        ) : (
+          <div className="fila">
+            <button className="go" onClick={() => invoke("agenda_do", { userId: yo, what: "go", id: r.id }).then(() => invoke("open_measure", { go: true, view: cinta ? "cinta" : "entrenar" }))}>Vamos</button>
+            <button className="go b" onClick={() => setMas(true)}>Más tarde</button>
+          </div>
+        )}
+        {msg && <p className="error">{msg}</p>}
+        <p className="soft">A las {hora(r.at)}</p>
       </div>
     </div>
   );

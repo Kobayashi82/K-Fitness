@@ -90,7 +90,6 @@ export default function Despertador() {
   const manana = a.skip === tomorrow;
   return (
     <>
-      <h2 className="sep">Despertador</h2>
       <p className="soft nota">La Raspberry enciende el PC unos minutos antes y K-Fitness te despierta con música. Si ya estás usando el PC, no suena. Deja puesta también la alarma del móvil.</p>
       <div className="ajustes">
         <div>
