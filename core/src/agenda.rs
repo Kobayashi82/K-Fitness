@@ -86,6 +86,22 @@ pub enum State {
     Rest,
     /// Por hacer, o de antes de llevar la cuenta.
     Open,
+    /// Sin hacer, pero lo ha pagado el comodín.
+    Joker,
+}
+
+/// Días «no me encuentro bien» que no cuentan en contra, en cada `ILL_SPAN` días. Desde el siguiente, cuenta como sin hacer.
+const ILL_DAYS: i64 = 2;
+const ILL_SPAN: u64 = 14;
+
+/// Días «no me encuentro bien» ya cerrados en los `ILL_SPAN` días que acaban el anterior a `day`.
+fn ill_before(db: &Connection, user: i64, day: NaiveDate) -> Result<i64> {
+    let from = day - Days::new(ILL_SPAN - 1);
+    Ok(db.query_row(
+        "SELECT COUNT(*) FROM day_log WHERE user_id=?1 AND result='ill' AND day>=?2 AND day<?3",
+        params![user, from.to_string(), day.to_string()],
+        |r| r.get(0),
+    )?)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,6 +114,8 @@ pub struct Agenda {
     pub best: i64,
     /// Queda el comodín de esta semana.
     pub joker: bool,
+    /// Días «no me encuentro bien» que quedan en estas dos semanas, contando hoy.
+    pub ill_left: i64,
     /// Si ayer quedó algo sin hacer: qué y qué ha pasado con la racha.
     pub yesterday: Option<Missed>,
 }
@@ -174,7 +192,7 @@ fn sync(db: &Connection, user: i64, today: NaiveDate) -> Result<Marks> {
             "rest"
         } else if tasks.iter().all(|t| t.done) {
             "done"
-        } else if ill {
+        } else if ill && ill_before(db, user, d)? < ILL_DAYS {
             "ill"
         } else {
             "missed"
@@ -198,20 +216,23 @@ fn log(db: &Connection, user: i64) -> Result<Vec<(NaiveDate, State)>> {
     Ok(out)
 }
 
-/// (racha, la mejor, si queda el comodín de la semana de `today`). El descanso y la enfermedad ni suman ni rompen; el
-/// primer fallo de cada semana lo perdona el comodín.
-fn streak(days: &[(NaiveDate, State)], today: NaiveDate) -> (i64, i64, bool) {
-    let (mut n, mut best, mut used) = (0, 0, None);
+/// (racha, la mejor, si queda el comodín de la semana de `today`, días que ha pagado el comodín). El descanso y la
+/// enfermedad ni suman ni rompen; el primer fallo de cada semana lo perdona el comodín.
+fn streak(days: &[(NaiveDate, State)], today: NaiveDate) -> (i64, i64, bool, Vec<NaiveDate>) {
+    let (mut n, mut best, mut used, mut paid) = (0, 0, None, vec![]);
     for (d, s) in days {
         match s {
             State::Done => n += 1,
-            State::Missed if n > 0 && used != Some(monday(*d)) => used = Some(monday(*d)),
+            State::Missed if n > 0 && used != Some(monday(*d)) => {
+                used = Some(monday(*d));
+                paid.push(*d);
+            }
             State::Missed => n = 0,
             _ => {}
         }
         best = best.max(n);
     }
-    (n, best, used != Some(monday(today)))
+    (n, best, used != Some(monday(today)), paid)
 }
 
 pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agenda>> {
@@ -276,9 +297,9 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
         State::Rest
     } else if slots.iter().all(|s| s.done) {
         State::Done
-    } else if marks.ill {
+    } else if marks.ill && ill_before(db, user, today)? < ILL_DAYS {
         State::Ill
-    } else if slots.iter().any(|s| s.skip && !s.done) {
+    } else if marks.ill || slots.iter().any(|s| s.skip && !s.done) {
         State::Missed
     } else {
         State::Open
@@ -287,17 +308,18 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     if counts || state == State::Done {
         days.push((today, state));
     }
-    let (n, best, joker) = streak(&days, today);
+    let (n, best, joker, paid) = streak(&days, today);
+    let ill_left = (ILL_DAYS - ill_before(db, user, today)?).max(0);
     let yesterday = missed(db, user, &days, today - Days::new(1))?;
     let first = monday(today);
     let week = (0..7)
         .map(|k| {
             let d = first + Days::new(k);
-            let s = if d == today { state } else if let Some(x) = days.iter().find(|x| x.0 == d) { x.1 } else if d > today && plan::on(db, user, d)?.is_some_and(|p| p.tasks.is_empty()) { State::Rest } else { State::Open };
+            let s = if paid.contains(&d) { State::Joker } else if d == today { state } else if let Some(x) = days.iter().find(|x| x.0 == d) { x.1 } else if d > today && plan::on(db, user, d)?.is_some_and(|p| p.tasks.is_empty()) { State::Rest } else { State::Open };
             Ok((d.to_string(), s))
         })
         .collect::<Result<_>>()?;
-    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker, yesterday }))
+    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker, ill_left, yesterday }))
 }
 
 /// Lo que quedó sin hacer `day`, si contaba, y cómo ha dejado la racha.
@@ -311,9 +333,9 @@ fn missed(db: &Connection, user: i64, days: &[(NaiveDate, State)], day: NaiveDat
     if tasks.iter().any(|t| t.item.is_none() && !t.done) {
         what.push("cinta");
     }
-    let (before, _, _) = streak(&days[..at], day);
+    let (before, ..) = streak(&days[..at], day);
     // Con el comodín, la racha sigue igual después del fallo.
-    let (after, _, _) = streak(&days[..=at], day);
+    let (after, ..) = streak(&days[..=at], day);
     let effect = if before == 0 { "none" } else if after == before { "joker" } else { "broken" };
     Ok(Some(Missed { day: day.to_string(), what, effect, streak: before }))
 }
@@ -524,6 +546,24 @@ mod tests {
         }
         let items = vec![Item { exercise: "sentadilla".into(), sets: 3, amount: 15, rest: 60 }; 8];
         assert!(minutes(&items) > LONG);
+    }
+
+    #[test]
+    fn being_ill_has_a_limit() {
+        let db = ready(20);
+        do_all(&db, 0);
+        do_all(&db, 1);
+        let a = |n: u64| get(&db, 1, at(n, 10, 0)).unwrap().unwrap();
+        assert_eq!(a(2).ill_left, 2);
+        for n in 2..5 {
+            ill(&db, 1, at(n, 11, 0), true).unwrap();
+        }
+        let w = a(5);
+        assert_eq!((w.week[2].1, w.week[3].1), (State::Ill, State::Ill));
+        assert_eq!(w.week[4].1, State::Joker, "el tercero ya cuenta como sin hacer; lo paga el comodín");
+        assert_eq!((w.streak, w.ill_left), (2, 0));
+        assert_eq!(w.yesterday.map(|y| y.effect), Some("joker"));
+        assert_eq!((a(16).ill_left, a(17).ill_left), (1, 2), "pasados 14 días, vuelven");
     }
 
     #[test]

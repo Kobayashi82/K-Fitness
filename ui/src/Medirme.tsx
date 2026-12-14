@@ -37,11 +37,14 @@ const PESO: Paso = {
 };
 const FIN: Paso = { fig: "peso", titulo: "Hecho", puntos: [], fin: true };
 
-/** `solo`: la página de la tensión o la del peso, con su historia. */
-export default function Medirme({ user, solo, ver }: { user: User; solo?: "tension" | "peso"; ver: (v: "tension" | "peso") => void }) {
+/** La tensión, por la mañana con lo de antes de empezar. */
+const guiaTension = () => (new Date().getHours() < 14 ? [ANTES, ...TENSION] : TENSION);
+
+/** `solo`: la página de la tensión o la del peso, con su historia. `empezar`: abrir ya la guía de uno de los dos. */
+export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?: "tension" | "peso"; empezar?: "tension" | "peso" }) {
   const { data: t, pedir } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: pesos, pedir: pedirPesos } = usar<Peso[]>("get_weights", { userId: user.id });
-  const [guia, setGuia] = useState<Paso[]>();
+  const [guia, setGuia] = useState<Paso[] | undefined>(() => (ya ? [...(ya === "peso" ? [PESO] : guiaTension()), FIN] : undefined));
   const [i, setI] = useState(0);
   useAtras(!!guia, () => setGuia(undefined));
   if (!t || !pesos) return null;
@@ -72,7 +75,6 @@ export default function Medirme({ user, solo, ver }: { user: User; solo?: "tensi
     );
   }
 
-  const manana = new Date().getHours() < 14;
   if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar([PESO])} recarga={pedirPesos} />;
   if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(ts) => invoke("delete_pressure", { userId: user.id, ts }).then(pedir)} />;
   const ultimo = pesos.at(-1);
@@ -80,15 +82,12 @@ export default function Medirme({ user, solo, ver }: { user: User; solo?: "tensi
     <>
       <h1>Medirme</h1>
       <p className="soft baja">{t.due > 0 ? "Tienes pendiente la tensión." : "La tensión no toca ahora."} El peso, cada mañana antes de desayunar.</p>
-      <div className="fila">
-        <button className="go" onClick={() => empezar(manana ? [ANTES, ...TENSION, PESO] : TENSION)}>{manana ? "Tensión y peso" : "Tomarme la tensión"}</button>
-        <button className="go b" onClick={() => empezar([PESO])}>Solo el peso</button>
-      </div>
       <Mensajes t={t} />
       <div className="pie">
-        <button onClick={() => ver("tension")}><Figura id="tension" /><span><span>Tensión</span><b className="num azul">{t.mean ? `${t.mean[0]}/${t.mean[1]}` : "Sin datos"}</b><span className="soft">Ver la evolución</span></span></button>
-        <button onClick={() => ver("peso")}><Figura id="peso" /><span><span>Peso</span><b className="num azul">{ultimo ? `${num(ultimo.weight)} kg` : "Sin datos"}</b><span className="soft">Ver la evolución</span></span></button>
+        <button onClick={() => empezar([PESO])}><Figura id="peso" /><span><span>Peso</span><b className="num azul">{ultimo ? `${num(ultimo.weight)} kg` : "Sin datos"}</b><span className="soft">Pesarme ahora</span></span></button>
+        <button onClick={() => empezar(guiaTension())}><Figura id="tension" /><span><span>Tensión</span><b className="num azul">{t.mean ? `${t.mean[0]}/${t.mean[1]}` : "Sin datos"}</b><span className="soft">{t.due > 0 ? "Toca ahora: tomármela" : "Tomármela ahora"}</span></span></button>
       </div>
+      <p className="soft nota">La evolución de cada uno está en sus pestañas, Peso y Tensión.</p>
     </>
   );
 }

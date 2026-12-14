@@ -101,7 +101,8 @@ export default function App() {
         {vista === "manana" && <ComerDia key={`m${user.id}`} user={user} cual={1} comprar={() => ver("compra")} />}
         {vista === "semana" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
         {vista === "compra" && <Compra menu={() => ver("semana")} />}
-        {(vista === "medirme" || vista === "tension" || vista === "peso") && <Medirme key={vista + user.id} user={user} solo={vista === "medirme" ? undefined : vista} ver={ver} />}
+        {(vista === "medirme" || vista === "tension" || vista === "peso") && <Medirme key={vista + user.id} user={user} solo={vista === "medirme" ? undefined : vista} />}
+        {(vista === "pesarme" || vista === "tomarme") && <Medirme key={vista + user.id} user={user} empezar={vista === "pesarme" ? "peso" : "tension"} />}
         {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} ver={ver} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "ajustes" && (

@@ -318,7 +318,10 @@ el usuario, 2026-12-13).
 - **Hecho: agenda del día** (`core/src/agenda.rs`). Cada día de fuerza tiene dos ratos, la fuerza y la cinta, con su hora; si la fuerza
   pasa de 25 minutos se parte en dos. La hora se mueve si se acaba de comer (lo que se apunta en Comida, con su hora). Aviso 10
   minutos antes y a la hora, con «Vamos», «Más tarde» y «Hoy no»; sin respuesta, pasada una hora propone otra.
-  - Racha por días cumplidos; descanso y «No me encuentro bien» ni suman ni rompen; un comodín por semana para el primer fallo.
+  - Racha por días cumplidos; descanso y «No me encuentro bien» ni suman ni rompen; un comodín por semana para el primer fallo
+    (solo si hay racha que salvar). «No me encuentro bien», como mucho 2 días cada 14; desde el tercero cuenta como sin hacer.
+  - En Hoy, la racha dice qué falta hoy para sumar, marca la semana (hecho, comodín, sin hacer, enfermo, descanso) y el
+    siguiente objetivo. Si ayer quedó algo sin hacer, sale una vez arriba con lo que ha pasado con la racha.
     «Hoy no» y no acabar el día cuentan como fallo. Sin castigo de ejercicio extra (decisión del usuario).
   - La fuerza alterna los ejercicios por vueltas, primero los de pie y luego los de suelo (`ui/src/orden.ts`).
 - **Hecho:** en Ruta se pueden corregir y borrar los paseos que suman en ella.

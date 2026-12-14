@@ -15,7 +15,29 @@ const duracion = (seg: number) => {
 };
 
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
-const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "–", rest: "", open: "" };
+const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★" };
+/** Rachas redondas a las que apuntar. */
+const HITOS = [3, 7, 14, 21, 30, 45, 60, 90, 120, 180, 365];
+const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
+
+/** Lo que falta hoy para que el día sume, y el siguiente objetivo. */
+function racha(a: Agenda) {
+  const quedan = a.slots.filter((r) => !r.done && !r.skip);
+  const hoyHecho = a.slots.length > 0 && a.slots.every((r) => r.done);
+  const que = [...new Set(quedan.map((r) => (r.id === "cinta" ? "la cinta" : "la fuerza")))].join(" y ");
+  const hoy = a.ill
+    ? a.ill_left > 0 ? "Hoy no te encuentras bien: ni suma ni rompe." : "Hoy cuenta como día sin hacer: ya habías usado los 2 días de estas dos semanas."
+    : a.slots.length === 0 ? "Hoy toca descanso: ni suma ni rompe."
+    : hoyHecho ? "Hoy ya suma. ✓"
+    : a.slots.some((r) => r.skip && !r.done) ? (a.joker ? "Hoy no lo haces: lo pagará el comodín." : "Hoy no lo haces: sin comodín, la racha se rompe.")
+    : `Hoy: te falta ${que} para llegar a ${dias(a.streak + 1)}.`;
+  const hito = HITOS.find((h) => h > a.streak)!;
+  const falta = (n: number) => `te ${n === 1 ? "falta 1 día" : `faltan ${n} días`}`;
+  const meta = a.best > a.streak && a.best - a.streak <= hito - a.streak
+    ? `Siguiente objetivo: tu mejor racha, ${dias(a.best)}; ${falta(a.best - a.streak)}.`
+    : `Siguiente objetivo: ${dias(hito)} seguidos; ${falta(hito - a.streak)}.`;
+  return { hoy, meta };
+}
 
 /** Primero lo que se hace: cada rato de ejercicio y el tiempo sentado. Después, la comida y la semana; lo de medirse, abajo. */
 export default function Inicio(p: Props) {
@@ -57,7 +79,9 @@ export default function Inicio(p: Props) {
           <Figura id={!h.present ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
         </button>
       </div>
-      {a && ratos.some((r) => !r.done) && <p className="soft enfermo">{a.ill ? <>Hoy no te encuentras bien: no cuenta para la racha. <button className="enlace dentro" onClick={() => haz("well")}>Ya estoy mejor</button></> : <button className="enlace dentro" onClick={() => haz("ill")}>No me encuentro bien hoy</button>}</p>}
+      {a && ratos.some((r) => !r.done) && <p className="soft enfermo">{a.ill
+        ? <>{a.ill_left > 0 ? "Hoy no te encuentras bien: no cuenta para la racha." : "Hoy no te encuentras bien. Como ya habías usado los 2 días de estas dos semanas, cuenta como día sin hacer."} <button className="enlace dentro" onClick={() => haz("well")}>Ya estoy mejor</button></>
+        : <><button className="enlace dentro" onClick={() => haz("ill")}>No me encuentro bien hoy</button> {a.ill_left > 0 ? `(te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`} de 2 en 14 días sin que cuente en contra)` : "(ya has usado los 2 días de estas dos semanas: contaría como día sin hacer)"}</>}</p>}
 
       <div className="mosaico abajo-hoy">
         {quedan.length > 0 && (
@@ -71,12 +95,16 @@ export default function Inicio(p: Props) {
         )}
         {a && (
           <button className="b-semana" onClick={() => ver("entrenar")}>
-            <small>Racha: {a.streak} {a.streak === 1 ? "día" : "días"}{a.best > a.streak ? `. La mejor, ${a.best}` : ""}. {a.joker ? "Te queda el comodín de la semana." : "Ya has gastado el comodín de la semana."}</small>
-            <span>{a.week.map(([d, s]) => <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${s}`}>{diaDe(d)[0]}<b>{MARCA[s]}</b></i>)}</span>
+            <small>Racha</small>
+            <strong className="num">{a.streak}<em> {a.streak === 1 ? "día" : "días"}</em></strong>
+            <small className="hoy-racha">{racha(a).hoy}</small>
+            <span>{a.week.map(([d, st]) => <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={st === "joker" ? "Lo pagó el comodín" : undefined}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>)}</span>
+            <small>{racha(a).meta} {a.joker ? "Te queda el comodín de la semana." : "Comodín gastado esta semana."}</small>
+            <small className="leyenda-racha">✓ hecho · ★ comodín · ✕ sin hacer · ✚ no te encontrabas bien · – descanso</small>
           </button>
         )}
-        <button className="b-peso chico" onClick={() => ver("peso")}><small>Peso</small><strong className="num">{ultimo ? num(ultimo.weight) : "–"}<i> kg</i></strong><small>{pesado ? "De hoy" : "Hoy sin pesar"}</small></button>
-        <button className="b-tension chico" onClick={() => ver("tension")}><small>Tensión</small><strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong><small>{t.due > 0 ? "Pendiente" : "Media"}</small></button>
+        <button className="b-peso chico" onClick={() => ver("pesarme")}><small>Peso</small><strong className="num">{ultimo ? num(ultimo.weight) : "–"}<i> kg</i></strong><small>{pesado ? "De hoy" : "Hoy sin pesar"}</small></button>
+        <button className="b-tension chico" onClick={() => ver("tomarme")}><small>Tensión</small><strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong><small>{t.due > 0 ? "Pendiente" : "Media"}</small></button>
       </div>
     </>
   );
