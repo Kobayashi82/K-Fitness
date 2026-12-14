@@ -7,7 +7,7 @@ import type { Vista } from "./Menu";
 const media = (p: Tramo[]) => p.reduce((t, x) => t + (x.speed / 3.6) * x.seconds, 0);
 
 /** Los tramos: el ancho es lo que duran; el alto, la velocidad. Debajo, la cuesta de cada uno. */
-function Perfil({ parts, part, progress }: { parts: Tramo[]; part?: number; progress?: number }) {
+function Perfil({ parts, part, within = 0 }: { parts: Tramo[]; part?: number; within?: number }) {
   const max = Math.max(5, ...parts.map((p) => p.speed));
   return (
     <div className="perfil" role="img" aria-label={parts.map((p) => `${p.name}, ${num(p.speed)} km/h al ${p.incline} %`).join(". ")}>
@@ -15,9 +15,9 @@ function Perfil({ parts, part, progress }: { parts: Tramo[]; part?: number; prog
         <div key={i} className={part === undefined ? "" : i < part ? "pasado" : i === part ? "este" : ""} style={{ flexGrow: p.seconds }}>
           <span><i style={{ height: `${(p.speed / max) * 100}%` }}><b>{num(p.speed)}</b></i></span>
           <em className={p.incline ? "sube" : ""}>{p.incline} %</em>
+          {i === part && <u style={{ left: `${within * 100}%` }} />}
         </div>
       ))}
-      {progress !== undefined && <u style={{ left: `${progress * 100}%` }} />}
     </div>
   );
 }
@@ -143,7 +143,7 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
     : g.state === "parked" ? "Lleva un rato parada. Pulsa «Seguir» y luego arranca la cinta."
     : g.state === "taking" ? "Enseguida la llevo yo."
     : g.state === "ending" ? "Parando. No te bajes hasta que se quede quieta."
-    : dicho || (sig ? `Luego, ${sig.name.toLowerCase()}: ${num(sig.speed)} km/h${sig.incline ? ` al ${sig.incline} %` : ""}` : "Último tramo.");
+    : dicho || (g.moreSpeed || g.moreIncline ? "Seguimos con tu ajuste." : sig ? "" : "Último tramo.");
 
   if (g.state === "done")
     return (
@@ -155,27 +155,26 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
         <div className="fila"><button className="go" onClick={cerrar}>Terminar</button></div>
       </>
     );
+  const cifras: [string, string, string][] = [
+    ["Velocidad", num(w?.speed ?? 0), "km/h"],
+    ["Cuesta", num(w?.incline ?? 0, 0), "%"],
+    ["Quedan", g.goal.km ? num(queda / 1000, 2) : reloj(queda), g.goal.km ? "km" : ""],
+    g.goal.km ? ["Tiempo", reloj(g.seconds), ""] : ["Distancia", num(g.meters / 1000, 2), "km"],
+    ["Calorías", `${w?.kcal ?? 0}`, ""],
+    ...(w?.pulse ? [["Pulso aproximado", `${w.pulse}`, ""] as [string, string, string]] : []),
+  ];
   return (
     <div className="ses cardio guiada">
-      <div className="st"><h1>{g.title}</h1><span className="num">{reloj(g.seconds)}</span>
-        <button onClick={salir}>Ocultar</button>
+      <div className="st"><h1>{g.title}</h1>
+        {g.state === "paused" || g.state === "waiting" ? <button onClick={() => invoke("belt_do", { what: "park" }).then(salir, (e) => setMsg(frase(String(e))))}>Seguir luego</button> : <button onClick={salir}>Ocultar</button>}
         {g.state !== "ending" && <button className={seguro ? "seguro" : ""} onClick={() => (seguro ? haz("end") : setSeguro(true))}>{seguro ? "¿Seguro?" : "Terminar"}</button>}</div>
-      <div className="sm">
-        <div className="esc">
-          <Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} grande t={quieta || !d.connected ? () => 0 : undefined} />
-          <p className="voz" role="status">{msg || texto}</p>
-        </div>
-        <div className="cont">
-          <p>{quieta ? (g.state === "waiting" ? "Preparada" : "En pausa") : g.state === "ending" ? "Parando" : este.name}</p>
-          <p className="num">{num(w?.speed ?? 0)}</p>
-          <p>km/h, al {num(w?.incline ?? 0, 0)} %{g.state === "going" && <><br /><span className="soft">Cambia en {reloj(g.left)}</span></>}</p>
-          {g.state === "parked" && <button className="go" onClick={() => haz("resume")}>Seguir</button>}
-        </div>
+      <dl className="marcador">{cifras.map(([n, v, u]) => <div key={n}><dt>{n}</dt><dd className="num">{v}{u && <small> {u}</small>}</dd></div>)}</dl>
+      <div className="ahora">
+        <p><b>{quieta ? (g.state === "waiting" ? "Preparada" : "En pausa") : g.state === "ending" ? "Parando" : este.name}</b>{g.state === "going" && sig && <> Cambia en <span className="num">{reloj(g.left)}</span> <span className="soft">a {sig.name.toLowerCase()}, {num(sig.speed)} km/h{sig.incline ? ` al ${sig.incline} %` : ""}</span></>}</p>
+        {g.state === "parked" && <button className="go" onClick={() => haz("resume")}>Seguir</button>}
       </div>
-      <div className="abajo">
-        <Perfil parts={g.parts} part={g.part} progress={g.progress} />
-        <dl>{[["Quedan", g.goal.km ? `${num(queda / 1000, 2)} km` : reloj(queda)], ["Distancia", `${num(g.meters / 1000, 2)} km`], ["Calorías", `${w?.kcal ?? 0}`], ...(w?.pulse ? [["Pulso aproximado", `${w.pulse}`]] : [])].map(([n, v]) => <div key={n}><dt>{n}</dt><dd className="num">{v}</dd></div>)}</dl>
-      </div>
+      <Perfil parts={g.parts} part={g.part} within={g.within} />
+      <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} t={quieta || !d.connected ? () => 0 : undefined} /><p role="status">{msg || texto}</p></div>
     </div>
   );
 }

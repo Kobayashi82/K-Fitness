@@ -125,6 +125,8 @@ K-Fitness/
   turnan. «Vamos» en la app y arrancar con el botón de la cinta; entonces la app lleva la velocidad y la inclinación.
   - La app nunca la arranca. Si se para, espera, y al arrancar sigue en el mismo punto. Tras 15 minutos hay que pulsar «Seguir».
   - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. También ajusta las siguientes.
+  - «Seguir luego» la deja guardada y suelta la cinta; se retoma desde Hoy con «Ver la sesión» y «Seguir».
+  - En marcha, las cifras y los tramos van arriba y grandes: andando, la parte de arriba es la que mejor se ve.
   - Topes de la app en Ajustes: 6 km/h y 6 % de partida.
   - Pantalla completa al hacer ejercicio, en Ajustes.
 - Pendiente: horario del día (a qué hora toca cada cosa, según cuándo se ha comido y levantado), apuntar las comidas con su hora,

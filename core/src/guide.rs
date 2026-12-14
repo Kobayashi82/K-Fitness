@@ -134,7 +134,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     };
     let (v, c) = (level.speed, level.incline);
     let (title, cycle) = match level.done.rem_euclid(5) {
-        0 => ("Cambios de ritmo", vec![part("A tu ritmo", v, 0.0, 150.0), part("Más rápido", v + 0.8, 0.0, 90.0)]),
+        0 => ("Cambios de ritmo", vec![part("A tu ritmo", v, 0.0, 150.0), part("Más rápido", v + 0.8, 0.0, 90.0), part("Cuesta suave", v - 0.4, c * 2.0 / 3.0, 90.0)]),
         1 => ("Cuestas", vec![part("Llano", v, 0.0, 120.0), part("Cuesta", v - 0.5, c, 120.0)]),
         2 => ("Paseo tranquilo", vec![part("Tranquilo", v - 0.3, 0.0, 240.0), part("Cuesta suave", v - 0.3, (c / 3.0).max(1.0), 180.0)]),
         3 => ("Escalera", [(1.0, "Subiendo"), (2.0, "Subiendo"), (3.0, "Arriba"), (2.0, "Bajando"), (1.0, "Bajando"), (0.0, "Llano")].map(|(k, n)| part(n, v - 0.3, c * k / 3.0, 90.0)).into()),
@@ -190,6 +190,15 @@ impl Guide {
         }
     }
 
+    /// «Seguir luego»: se guarda y la cinta queda libre. Solo si está parada.
+    pub fn park(&mut self, now: i64) -> bool {
+        let still = matches!(self.state, State::Waiting | State::Paused);
+        if still {
+            self.go(State::Parked, now);
+        }
+        still
+    }
+
     /// «Terminar», antes de tiempo. La banda se para si está en marcha.
     pub fn end(&mut self, now: i64) {
         let moving = matches!(self.state, State::Taking | State::Going);
@@ -210,6 +219,11 @@ impl Guide {
     pub fn part_left(&self) -> f64 {
         let left = (self.size(&self.parts[self.part]) - self.at).max(0.0);
         if self.goal.km { left / (self.target().0 / 3.6) } else { left }
+    }
+
+    /// Parte hecha del tramo actual, de 0 a 1.
+    pub fn within(&self) -> f64 {
+        (self.at / self.size(&self.parts[self.part]).max(0.1)).min(1.0)
     }
 
     /// Parte hecha, de 0 a 1.
@@ -244,7 +258,10 @@ impl Guide {
                 _ => {}
             }
             self.asked = None;
-            self.count = s.seconds;
+            // En la cuenta atrás no dice el tiempo, pero lo conserva: solo parada del todo lo pierde.
+            if s.phase == Phase::Idle {
+                self.count = 0;
+            }
             return None;
         }
         // También cuenta lo andado mientras no llegaban datos; si la cinta ha empezado otra vez, desde cero.
@@ -382,6 +399,15 @@ mod tests {
             (self.s.phase, self.s.speed, self.s.incline, self.order) = (Phase::Held, 0.0, 0.0, None);
         }
 
+        /// Como la de verdad: tres segundos de cuenta atrás, sin decir el tiempo, y sigue con el que llevaba.
+        fn again(&mut self, g: &mut Guide) {
+            let kept = self.s.seconds;
+            self.s = Seen { phase: Phase::Held, ..Seen::default() };
+            self.run(g, 3);
+            self.s.seconds = kept;
+            self.start();
+        }
+
         /// Pasan `seconds` segundos, con dos datos en cada uno.
         fn run(&mut self, g: &mut Guide, seconds: i64) {
             for _ in 0..seconds * 2 {
@@ -464,7 +490,7 @@ mod tests {
         b.pause();
         b.run(&mut g, 300);
         assert_eq!((g.state, g.seconds, b.sent.len()), (State::Paused, at, n), "ni cuenta ni manda");
-        b.start();
+        b.again(&mut g);
         b.run(&mut g, 60);
         assert_eq!(g.state, State::Going);
         assert!((g.seconds - at - 60.0).abs() <= 1.0);
@@ -487,6 +513,10 @@ mod tests {
         g.resume(b.now);
         b.run(&mut g, 30);
         assert!(b.sent.len() > n);
+        assert!(!g.park(b.now), "en marcha no se puede dejar");
+        b.pause();
+        b.run(&mut g, 2);
+        assert!(g.park(b.now) && g.state == State::Parked);
     }
 
     #[test]

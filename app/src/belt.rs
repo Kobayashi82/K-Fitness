@@ -58,7 +58,7 @@ pub fn info(app: &App, user: i64) -> Value {
     let s = app.belt.state.lock().unwrap();
     let guide = s.guide.as_ref().map(|g| {
         json!({
-            "title": g.title, "goal": g.goal, "parts": g.parts, "state": g.state, "part": g.part, "left": g.part_left(), "progress": g.progress(),
+            "title": g.title, "goal": g.goal, "parts": g.parts, "state": g.state, "part": g.part, "left": g.part_left(), "progress": g.progress(), "within": g.within(),
             "seconds": g.seconds, "meters": g.meters, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
         })
     });
@@ -135,7 +135,7 @@ fn stage(handle: &AppHandle, app: &App) {
     }
 }
 
-/// `resume`: seguir con la que se quedó a medias. `end`: terminar ya. `close`: quitar la terminada.
+/// `resume`: seguir con la que se quedó a medias. `park`: dejarla para luego. `end`: terminar ya. `close`: quitar la terminada.
 pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
     let t = millis();
     let (g, early) = {
@@ -144,6 +144,8 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
         let before = g.state;
         match what {
             "resume" => g.resume(t),
+            "park" if g.park(t) => {}
+            "park" => return Err("para antes la cinta".into()),
             "end" => g.end(t),
             "close" if !g.active() => s.guide = None,
             _ => return Err("la sesión sigue en marcha".into()),
