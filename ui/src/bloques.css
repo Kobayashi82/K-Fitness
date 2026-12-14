@@ -34,7 +34,7 @@
 & .marcador{margin:0;padding:0 44px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 40px}& .marcador dt{font-size:clamp(16px,2.2vh,28px);color:var(--soft)}& .marcador dd{margin:0;font-size:clamp(54px,min(16vh,8.4vw),230px);line-height:1;letter-spacing:-.03em;white-space:nowrap}& .marcador small{font-size:.3em;letter-spacing:0;color:var(--soft)}& .marcador div:nth-child(-n+2) dd{color:var(--cardio)}
 & .ahora{display:flex;align-items:center;gap:24px;padding:clamp(8px,2vh,26px) 44px 10px;font-size:clamp(22px,3.6vh,46px)}& .ahora b{margin-right:.6em}& .ahora .num{font-size:1.15em}
 & .guiada .perfil{height:auto;max-height:44vh;margin:0 44px}& .guiada .perfil>div{position:relative;grid-template-rows:1fr clamp(26px,4.4vh,50px)}& .guiada .perfil i b{font-size:clamp(17px,3vh,38px);line-height:1.4}& .guiada .perfil em{font-size:clamp(14px,2.3vh,28px);line-height:clamp(26px,4.4vh,50px)}& .guiada .perfil .pasado u{display:none}
-& .dicho{display:flex;align-items:center;gap:24px;padding:8px 44px;margin-top:14px;background:var(--deep);font-size:clamp(20px,2.8vh,34px)}& .dicho canvas{width:150px;height:clamp(90px,14vh,170px);flex:none}
+& .dicho{display:flex;align-items:center;gap:24px;padding:8px 44px;margin-top:14px;background:var(--zone);font-size:clamp(20px,2.8vh,34px)}& .dicho canvas{width:150px;height:clamp(90px,14vh,170px);flex:none}
 
 /* Ejercicio */
 & .fichas{border:0;gap:8px}& .fichas button{border:0;border-radius:18px;background:var(--bloque);padding:10px 12px 14px}& .fichas :is(button:hover,[aria-expanded=true]){background:var(--alza)}& .editor .fichas button{background:var(--bloque)}
