@@ -1,6 +1,6 @@
 [package]
 name = "kfitness-devices"
-description = "K-Fitness: aparatos Bluetooth (de momento, la báscula)"
+description = "K-Fitness: aparatos Bluetooth (báscula y cinta)"
 version.workspace = true
 edition.workspace = true
 

@@ -3,12 +3,13 @@ import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
-import { enVentana, type Hoy, invoke, type User, usar } from "./api";
+import { type Cinta, enVentana, type Hoy, invoke, type User, usar } from "./api";
 
 type Props = { user: User; alGuardar: () => void };
 
 export default function Ajustes({ user, alGuardar }: Props) {
   const { data: h, pedir } = usar<Hoy>("get_today");
+  const { data: cinta, pedir: leerCinta } = usar<Cinta>("get_treadmill", { userId: user.id }, 5000);
   const [auto, setAuto] = useState<boolean>();
   const [color, setColor] = useState(tema);
   const leer = () => invoke<boolean>("get_autostart").then(setAuto);
@@ -38,6 +39,10 @@ export default function Ajustes({ user, alGuardar }: Props) {
           <h2>Tema</h2>
           <div className="opciones temas">{TEMAS.map((t) => <button key={t.id} aria-pressed={color === t.id} onClick={() => (eligeTema(t.id), setColor(t.id))}><i style={{ background: t.fondo, borderColor: t.figura.c }} />{t.nombre}</button>)}</div>
         </div>
+        {cinta && <div>
+          <div><h2>Leer la cinta de andar</h2><p className="soft">{!cinta.on ? "Libre, para usarla con otra aplicación." : cinta.connected ? "Conectada." : "Buscándola. Tiene que estar encendida y sin otra aplicación conectada."}</p></div>
+          <button className="go b" role="switch" aria-checked={cinta.on} aria-label="Leer la cinta de andar" onClick={() => invoke("set_treadmill", { on: !cinta.on }).then(leerCinta)}>{cinta.on ? "Activado" : "Desactivado"}</button>
+        </div>}
         {enVentana && <div>
           <h2>Arrancar con Windows</h2>
           <button className="go b" onClick={() => invoke("set_autostart", { on: !auto }).then(leer)}>{auto ? "Activado" : "Desactivado"}</button>

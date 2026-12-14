@@ -43,8 +43,8 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 ## Hoja de ruta
 
 - [ ] Pruebas previas: Bluetooth de la cinta y postura en la CPU
-- [ ] Avisos, perfiles, asistente, historial y báscula
-- [ ] Cinta, y bicicleta a mano
+- [x] Avisos, perfiles, asistente, historial y báscula
+- [x] Cinta, y bicicleta a mano
 - [ ] Pruebas físicas y plan semanal
 - [ ] Dieta
 - [ ] Cámaras y detección de ejercicios

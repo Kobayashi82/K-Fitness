@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { diaDe, type Hoy, invoke, type Item, num, type Peso, type Plan, rato, type Semana, type Tarea, type Tension, type User, usar } from "./api";
+import Cinta from "./Cinta";
 import Figura from "./Figura";
 import type { Vista } from "./Menu";
 import { Primero } from "./Plan";
@@ -50,6 +51,8 @@ export default function Inicio(p: Props) {
   if (!d) return null;
   const { ahora: a, h, t, sigue } = d;
   return (
+    <>
+    <Cinta user={p.user} />
     <div className="mosaico">
       {!d.plan && <Primero empezar={p.asistente} />}
       <button className="b-ahora" onClick={a.boton ? a.boton[1] : () => p.ver("entrenar")}>
@@ -61,5 +64,6 @@ export default function Inicio(p: Props) {
       <button className="b-tension" onClick={() => p.ver("tension")}><small>Tensión</small><strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong><small>{t.due > 0 ? "Pendiente" : "Media"}</small></button>
       <button className="b-semana" onClick={() => p.ver("entrenar")}><small>Semana {d.plan?.number ?? 1}</small><span>{d.plan?.days.map((x) => <i key={x.date} className={`${x.date === d.plan!.today ? "eshoy" : ""} ${x.tasks.length && x.tasks.every((y) => y.done) ? "si" : x.tasks.length ? "" : "no"}`}>{diaDe(x.date)[0]}</i>)}</span><small>{d.proximo ? `${diaDe(d.proximo.date)}: ${d.proximo.title.toLowerCase()}` : "Última sesión de la semana"}</small></button>
     </div>
+    </>
   );
 }

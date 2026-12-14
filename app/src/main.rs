@@ -1,6 +1,7 @@
 // En release, sin consola.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod belt;
 mod pc;
 mod together;
 mod voice;
@@ -54,6 +55,7 @@ struct App {
     scale: Mutex<Scale>,
     ring: wake::Ringing,
     together: together::Together,
+    belt: belt::Belt,
 }
 
 type Cmd<T> = Result<T, String>;
@@ -395,6 +397,12 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             arg(v, "pulse")?,
         )?),
         "get_scale" => out(get_scale(app)),
+        "get_treadmill" => Ok(belt::info(app, arg(v, "userId")?)),
+        "set_treadmill" => out(belt::set_on(app, arg(v, "on")?)?),
+        "answer_walk" => {
+            let fix: Option<(i64, f64)> = arg(v, "fix")?;
+            out(belt::answer(app, arg(v, "userId")?, arg(v, "ts")?, arg(v, "keep")?, fix)?)
+        }
         "get_menu" => out(get_menu(app, arg(v, "userId")?, arg(v, "offset")?)?),
         "menu_choose" | "menu_swap" | "menu_cook" => {
             let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
@@ -641,7 +649,8 @@ fn main() {
             if let Some(limit) = settings::number(&conn, "limit") {
                 config.limit = limit;
             }
-            app.manage(App { dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default() });
+            let belt = belt::Belt::load(&conn);
+            app.manage(App { belt, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default() });
 
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -687,6 +696,7 @@ fn main() {
             tauri::async_runtime::spawn(together::run(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));
             tauri::async_runtime::spawn(watch_scale(app.handle().clone(), rx));
+            tauri::async_runtime::spawn(belt::watch(app.handle().clone()));
             Ok(())
         })
         // Cerrar la ventana la esconde: el programa sigue en la bandeja.

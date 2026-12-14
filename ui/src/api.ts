@@ -36,6 +36,10 @@ export type Amigo = {
 };
 export type Compartido = { enabled: boolean; code: string; name: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
+/** Un paseo en la cinta: en curso, o terminado (con `id`, ya guardado; sin él, hay que preguntar). */
+export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
+export type Paseo = { id: number | null; ts: number; seconds: number; meters: number; incline: number; kcal: number };
+export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[] };
 export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {
   totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;
@@ -61,7 +65,7 @@ const SOLO_VENTANA = ["open_measure", "get_autostart", "set_autostart"];
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);
   // Algo nuevo en el historial: puede haber un logro.
-  if (["add_activity", "add_weight", "add_pressure"].includes(cmd)) dispatchEvent(new Event("apuntado"));
+  if (["add_activity", "add_weight", "add_pressure", "answer_walk"].includes(cmd)) dispatchEvent(new Event("apuntado"));
   return r;
 }
 

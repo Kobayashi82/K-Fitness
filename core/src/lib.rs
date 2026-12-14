@@ -10,4 +10,5 @@ pub mod settings;
 pub mod share;
 pub mod sitting;
 pub mod train;
+pub mod treadmill;
 pub mod walk;

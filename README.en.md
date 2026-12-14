@@ -44,8 +44,8 @@ Tauri 2 (Rust and React) with a built-in web server, so the same interface works
 ## Roadmap
 
 - [ ] Early tests: treadmill Bluetooth and pose detection on the CPU
-- [ ] Reminders, profiles, assistant, history and scale
-- [ ] Treadmill, and bike by hand
+- [x] Reminders, profiles, assistant, history and scale
+- [x] Treadmill, and bike by hand
 - [ ] Fitness tests and weekly plan
 - [ ] Diet
 - [ ] Cameras and exercise detection

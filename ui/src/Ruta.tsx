@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { type Amigo, frase, hace, invoke, num, type Ruta as R, type User, usar } from "./api";
+import Cinta from "./Cinta";
 import Figura from "./Figura";
 
 type Punto = [number, number];
@@ -51,12 +52,14 @@ type Datos = { current: R; routes: { id: string; name: string; group: string; le
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
+  const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
   const [quien, setQuien] = useState<string>();
   if (!d) return null;
   const r = d.current;
   const len = r.stops.at(-1)![1];
-  const km = d.routes.find((x) => x.id === r.id)?.km ?? 0;
+  // Con lo que se esté andando ahora mismo en la cinta.
+  const km = Math.min(len, (d.routes.find((x) => x.id === r.id)?.km ?? 0) + ahora / 1000);
   const p = plano(r);
   const sig = r.stops.find((s) => s[1] > km);
   // En mi ruta, aunque ahora anden por otra, si alguna vez han pasado por aquí.
@@ -76,6 +79,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
   const abierto = d.friends.find((f) => f.id === quien);
   return (
     <>
+      <Cinta user={user} cambia={pedir} anda={setAhora} />
       <div className="cab">
         <div><h1>{r.name}</h1>
           <p className="soft baja">{km >= len ? "Ruta terminada. Elige otra cuando quieras." : `Llevas ${num(km)} de ${num(len)} km. ${sig ? `${sig[0]}, a ${num(sig[1] - km)} km.` : ""}`}{aqui.length > 0 && ` Entre todos, ${num(juntos)} km.`}</p></div>

@@ -112,6 +112,14 @@ K-Fitness/
   - La velocidad y la inclinación que envía parecen las pedidas, no las reales: pasa de 0 a 15 % en 3 s. Al mover la
     inclinación hay que contar con que el motor va por detrás.
   - Si se corta el Bluetooth, el PC no puede pararla: las órdenes desde la app necesitan su propio cuidado.
+- **Hecho:** la app la lee sola (`devices/src/treadmill.rs`, `core/src/treadmill.rs`, `app/src/belt.rs`). En Hoy y en Ruta sale en
+  directo, y al parar el paseo queda en el historial y en la ruta. Detalles:
+  - No sabe si hay alguien encima. Lo guarda igual, con «No era yo» y «Corregir»; si se estaba usando el PC más de la mitad
+    del rato y no hubo pulso, pregunta antes. Menos de un minuto no cuenta.
+  - Andar en la cinta pone a cero el tiempo sentado.
+  - Un corte de Bluetooth de menos de 3 minutos, o cerrar la app un momento, no parte el paseo.
+  - Solo admite un programa a la vez: en Ajustes se puede soltar para usar otra aplicación.
+- Pendiente: que la app le dé órdenes (cuestas de la ruta, tramos de la sesión).
 - Pendiente: dónde guardarla cuando no se usa, porque no cabe debajo de la cama. Mejor si se puede quedar montada
   delante de una pantalla.
 
