@@ -102,7 +102,7 @@ K-Fitness/
     el último dato antes.
   - **Pasos: no los envía**, ni por FTMS ni por FitShow; con alguien andando siguen a 0. Habría que estimarlos.
   - **Pulso:** lo da al agarrar los sensores, pero cada vez que los coge empieza en 75 y va cambiando poco a poco. Hasta
-    pasado un minuto o más no dice nada fiable, y al soltar los agarres lo pierde. Falta compararlo con otro aparato.
+    pasado un minuto o más no dice nada fiable, y al soltar los agarres lo pierde. Es un solo número: no distingue una mano de la otra. Falta compararlo con otro aparato.
   - **Órdenes: probadas, funcionan.** Por FTMS las rechaza (código 5); van por **FitShow** (escribir en 0xFFF2, respuesta en
     0xFFF1), tras el saludo de MERACH `aa 01 00 01 55`. Sacado de qdomyos-zwift. Trama: `02 <carga> <xor> 03`.
     Preparar `53 09`, arrancar `53 01` y ocho ceros, velocidad e inclinación juntas `53 02 <km/h × 10> <%>`, parar `53 03`.
