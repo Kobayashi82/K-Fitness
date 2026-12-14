@@ -93,12 +93,13 @@ K-Fitness/
 - Protocolo Bluetooth y fórmulas ya resueltos, comprobados con la app oficial.
 - **Hecho:** las 14 medidas de K-Scale, con su rango, el cambio desde la anterior, qué significan y su evolución.
 
-### 5. Cinta: MERACH T12 (plegable, inclinación del 15 %, probablemente el modelo T12B2)
+### 5. Cinta: MERACH T12 (plegable, inclinación del 15 %)
 
-- Velocidad, inclinación, distancia y tiempo por Bluetooth, si lo tiene.
-  - MERACH dice que funciona con su app, con Kinomap y con Zwift, lo que apunta al estándar **FTMS**. No está confirmado.
-  - Si es FTMS, quizá también acepte órdenes, como cambiar la inclinación.
-  - Si usa un protocolo propio, se descifra como se hizo con la báscula.
+- **Comprobado el 14-12-2026:** tiene Bluetooth, se anuncia como `MRK-T12-…` y habla el estándar **FTMS** (servicio 0x1826).
+  Se conecta desde el PC sin emparejar. Se mira con `cargo run -p kfitness-devices --example cinta`, que solo lee.
+  - Datos (0x2ACD), en dos tramas por envío: `0x058C` (velocidad, distancia, inclinación, calorías, pulso y tiempo) y
+    `0x2010` (velocidad, desnivel y 3 bytes más que podrían ser los pasos). Falta verlas con la cinta en marcha.
+  - Declara que acepta órdenes de velocidad (0,8 a 12 km/h, de 0,1 en 0,1) y de inclinación (0 a 15 %, de 1 en 1). Sin probar.
 - Pendiente: dónde guardarla cuando no se usa, porque no cabe debajo de la cama. Mejor si se puede quedar montada
   delante de una pantalla.
 
@@ -282,7 +283,7 @@ el usuario, 2026-12-13).
 
 Pruebas previas, en pequeño, porque son las que podrían cambiar el diseño:
 
-- Bluetooth de la cinta: encenderla con la app de MERACH cerrada y escanear desde el PC.
+- **Hecho:** Bluetooth de la cinta (FTMS).
 - Postura en la CPU desde Rust.
 
 Fases:
@@ -296,7 +297,6 @@ Fases:
 
 ## Pendiente de decidir o comprobar
 
-- Si la cinta tiene Bluetooth y si habla FTMS.
 - Qué móvil o móviles se usan como cámara: marca, modelo y versión de Android.
 - Dónde se guarda la cinta.
 - Si se compra la pulsera.
