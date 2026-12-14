@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { type AjustesEj, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Ruta, type Tramo, type User, usar } from "./api";
+import { type AjustesEj, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar } from "./api";
+import Etapa from "./Etapa";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
 import type { Vista } from "./Menu";
 
+/** Metros de unos tramos, al ritmo previsto. */
 const media = (p: Tramo[]) => p.reduce((t, x) => t + (x.speed / 3.6) * x.seconds, 0);
 
 /** Los tramos: el ancho es lo que duran; el alto, la velocidad. Debajo, la cuesta de cada uno. */
@@ -32,6 +34,7 @@ export default function SesionCinta({ user, ver }: { user: User; ver: (v: Vista)
 function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void }) {
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
   const toca = plan?.days.find((x) => x.date === plan.today)?.tasks.find((t) => !t.item && !t.done)?.minutes;
+  const { data: ajustes } = usar<AjustesEj>("get_exercise");
   const [elegido, elige] = useState<Objetivo>();
   const [msg, setMsg] = useState("");
   const goal = elegido ?? { km: false, amount: toca ?? 20 };
@@ -61,32 +64,13 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
       {g && (
         <div className="bloque">
           <div className="cab"><h2>{g.title}</h2><p className="soft">{goal.km ? `Unos ${Math.round(g.parts.reduce((t, p) => t + p.seconds, 0) / 60)} minutos` : `Unos ${num(media(g.parts) / 1000)} km`}, hasta {num(Math.max(...g.parts.map((p) => p.speed)))} km/h{Math.max(...g.parts.map((p) => p.incline)) > 0 && ` y el ${Math.max(...g.parts.map((p) => p.incline))} %`}</p></div>
+          {ajustes?.route && <Etapa user={user} metros={0} quedan={media(g.parts)} />}
           <Perfil parts={g.parts} />
           <p className="leyenda"><i className="tramo c" /> Velocidad, en km/h <i className="tramo f" /> Cuesta, en %</p>
           <ol className="tramos-lista">{g.parts.map((p, i) => <li key={i}><span>{p.name}</span><span className="num">{reloj(p.seconds)}</span><b className="num">{num(p.speed)} km/h</b><b className={`num ${p.incline ? "sube" : ""}`}>{p.incline} %</b></li>)}</ol>
         </div>
       )}
     </>
-  );
-}
-
-/** La etapa en la que se va: de una parada a la siguiente, con lo que se está andando. La ruta entera apenas se movería. */
-function Etapa({ user, metros }: { user: User; metros: number }) {
-  const { data: d, pedir } = usar<{ current: Ruta; routes: { id: string; km: number }[] }>("get_route", { userId: user.id }, 10000);
-  // Al guardarse el paseo, lo andado pasa de la cinta a la ruta.
-  useEffect(() => void pedir(), [metros > 0]);
-  if (!d) return null;
-  const { name, stops } = d.current;
-  const fin = stops.at(-1)![1];
-  const km = Math.min(fin, (d.routes.find((r) => r.id === d.current.id)?.km ?? 0) + metros / 1000);
-  const i = stops.findIndex((s) => s[1] > km);
-  if (i < 1) return <div className="etapa"><p><b>{name}</b> Ruta terminada. Puedes elegir otra en Ruta.</p></div>;
-  const [de, al] = [stops[i - 1], stops[i]];
-  return (
-    <div className="etapa">
-      <p><b>{name}</b> {al[0]}, a <span className="num">{num(al[1] - km, 2)} km</span> <span className="soft">Llevas {num(km)} de {num(fin)} km</span></p>
-      <div className="camino"><span>{de[0]}</span><i><b style={{ width: `${((km - de[1]) / (al[1] - de[1])) * 100}%` }} /></i><span>{al[0]}</span></div>
-    </div>
   );
 }
 
@@ -105,8 +89,9 @@ function dice(a: Guiada | undefined, g: Guiada): string | null {
   if (a.part !== g.part || a.left <= 10 || g.left > 10 || !sig) return null;
   const este = g.parts[g.part];
   if (sig.name === "Aflojar") return este.name === "Aflojar" ? null : "cinta-aflojar";
-  if (sig.incline !== este.incline) return sig.incline > este.incline ? "cinta-cuesta" : "cinta-baja";
-  return sig.speed === este.speed ? null : sig.speed > este.speed ? "cinta-rapido" : "cinta-suave";
+  // En la ruta la cuesta cambia de uno en uno: solo se avisa si se va a notar.
+  if (Math.abs(sig.incline - este.incline) >= (g.ground ? 2 : 1)) return sig.incline > este.incline ? "cinta-cuesta" : "cinta-baja";
+  return Math.abs(sig.speed - este.speed) < 0.3 ? null : sig.speed > este.speed ? "cinta-rapido" : "cinta-suave";
 }
 
 const CLAVES = ["cinta-lista", "cinta-empieza", "cinta-rapido", "cinta-suave", "cinta-cuesta", "cinta-baja", "cinta-aflojar", "cinta-ajuste", "cinta-pausa", "fin"];
@@ -157,6 +142,8 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
   const w = d.walk;
   const meta = g.goal.km ? g.goal.amount * 1000 : g.goal.amount * 60;
   const queda = Math.max(0, meta - (g.goal.km ? g.meters : g.seconds));
+  // Lo que queda por andar, según lo previsto: para saber dónde acabará.
+  const faltan = media(g.parts.slice(g.part + 1)) + media([este]) * (1 - g.within);
   const quieta = ["waiting", "paused", "parked"].includes(g.state);
   const texto = !d.connected && !quieta ? "Sin señal de la cinta. Si quieres pararla, usa su botón."
     : !d.connected && g.state !== "parked" ? "Buscando la cinta. Comprueba que esté encendida."
@@ -194,7 +181,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
         {g.state === "parked" && <button className="go" onClick={() => haz("resume")}>Seguir</button>}
       </div>
       <Perfil parts={g.parts} part={g.part} within={g.within} />
-      {ajustes?.route ? <Etapa user={user} metros={w?.meters ?? 0} /> : <div />}
+      {ajustes?.route ? <Etapa user={user} metros={w?.meters ?? 0} quedan={faltan} /> : <div />}
       <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} t={quieta || !d.connected ? () => 0 : undefined} /><p role="status">{msg || texto}</p>
         {quieta ? <button className="go b" onClick={() => invoke("belt_do", { what: "later" }).then(salir, (e) => setMsg(frase(String(e))))}>Seguir luego</button> : <button className="go b" onClick={salir}>Ocultar</button>}
         {g.state !== "ending" && <button className={`go b ${seguro ? "seguro" : ""}`} onClick={() => (seguro ? haz("end") : setSeguro(true))}>{seguro ? "¿Seguro?" : "Terminar"}</button>}

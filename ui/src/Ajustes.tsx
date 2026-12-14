@@ -44,7 +44,7 @@ export default function Ajustes({ user, alGuardar }: Props) {
           <div><h2>Leer la cinta de andar</h2><p className="soft">{!cinta.on ? "Libre, para usarla con otra aplicación." : cinta.connected ? "Conectada." : "Buscándola. Tiene que estar encendida y sin otra aplicación conectada."}</p></div>
           <button className="go b" role="switch" aria-checked={cinta.on} aria-label="Leer la cinta de andar" onClick={() => invoke("set_treadmill", { on: !cinta.on }).then(leerCinta)}>{cinta.on ? "Activado" : "Desactivado"}</button>
         </div>}
-        {ej && ([["speed", "Velocidad máxima en la cinta", "km/h", 3, 12, 0.5], ["incline", "Inclinación máxima en la cinta", "%", 0, 15, 1]] as const).map(([k, t, u, min, max, d]) => (
+        {ej && ([["speed", "Velocidad máxima en la cinta", "km/h", 3, 12, 0.5], ["incline", "Inclinación máxima en las cuestas de la app", "%", 0, 15, 1], ["route", "Inclinación máxima en las cuestas de la ruta", "%", 0, 15, 1]] as const).filter(([k]) => k === "speed" || (k === "route") === ej.ground).map(([k, t, u, min, max, d]) => (
           <div key={k}>
             <div><h2>{t}</h2><p className="soft">Lo más que pone la app. Con los botones puedes pasarlo.</p></div>
             <span className="paso">
@@ -54,6 +54,10 @@ export default function Ajustes({ user, alGuardar }: Props) {
             </span>
           </div>
         ))}
+        {ej && <div>
+          <div><h2>Cuestas de la ruta en la cinta</h2><p className="soft">La inclinación sigue el terreno por donde vas. Sin esto, las cuestas las pone la app.</p></div>
+          <button className="go b" role="switch" aria-checked={ej.ground} aria-label="Cuestas de la ruta en la cinta" onClick={() => invoke("set_belt_ground", { on: !ej.ground }).then(leerEj)}>{ej.ground ? "Activado" : "Desactivado"}</button>
+        </div>}
         {ej && <div>
           <div><h2>Enseñar la ruta en la cinta</h2><p className="soft">Por dónde vas y cuánto falta para la siguiente parada.</p></div>
           <button className="go b" role="switch" aria-checked={ej.route} aria-label="Enseñar la ruta en la cinta" onClick={() => invoke("set_belt_route", { on: !ej.route }).then(leerEj)}>{ej.route ? "Activado" : "Desactivado"}</button>

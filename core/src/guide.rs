@@ -32,11 +32,18 @@ const SLOWEST: f64 = 1.5;
 pub struct Caps {
     pub speed: f64,
     pub incline: f64,
+    /// La inclinación, cuando las cuestas son las de la ruta.
+    #[serde(default = "steepest")]
+    pub route: f64,
+}
+
+fn steepest() -> f64 {
+    15.0
 }
 
 impl Default for Caps {
     fn default() -> Self {
-        Self { speed: 6.0, incline: 6.0 }
+        Self { speed: 6.0, incline: 6.0, route: steepest() }
     }
 }
 
@@ -110,6 +117,9 @@ pub struct Guide {
     /// Lo que se ha cambiado con los botones, sobre lo previsto.
     pub more_speed: f64,
     pub more_incline: f64,
+    /// Las cuestas son las de la ruta.
+    #[serde(default)]
+    pub ground: bool,
     /// Se ha llegado al final, sin cortarla antes.
     pub complete: bool,
     /// Milisegundos Unix del último cambio de estado.
@@ -166,9 +176,58 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     }
     parts.extend(cool);
     Ok(Guide {
-        title: title.into(), goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
+        title: title.into(), ground: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
         caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0,
     })
+}
+
+/// Con las cuestas de la ruta: `grade` da la pendiente a tantos metros del principio. Cambia el ritmo como las demás, y
+/// en las subidas baja la velocidad. Al calentar y al aflojar, media cuesta.
+pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, grade: impl Fn(f64) -> f64) -> Result<Guide> {
+    // Se va mirando el terreno cada pocos segundos.
+    const LOOK: f64 = 15.0;
+    const SHORT: f64 = 45.0;
+    let mut g = build(level, caps, goal, now)?;
+    let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
+    let (warm, cool) = (2, g.parts.len() - 2);
+    let (mut out, mut meters, mut done): (Vec<Part>, f64, f64) = (vec![], 0.0, 0.0);
+    for (i, p) in g.parts.iter().enumerate() {
+        let gentle = i < warm || i >= cool;
+        let mut left = g.size(p);
+        let mut first = true;
+        while left > 0.01 {
+            let slope = grade(meters).clamp(0.0, caps.route) * if gentle { 0.5 } else { 1.0 };
+            let mut incline = slope.round();
+            // Un trozo muy corto no da tiempo ni a que suba el motor: sigue como estaba.
+            if let Some(l) = out.last()
+                && !first
+                && l.seconds < SHORT
+            {
+                incline = l.incline;
+            }
+            let speed = ((p.speed - 0.12 * (incline - 2.0).max(0.0)).max(2.5f64.min(p.speed)) * 10.0).round() / 10.0;
+            let full = if goal.km { speed / 3.6 * LOOK } else { LOOK };
+            let size = full.min(left);
+            let seconds = LOOK * size / full;
+            match out.last_mut() {
+                Some(l) if !first && l.speed == speed && l.incline == incline => l.seconds += seconds,
+                _ => {
+                    let name = if gentle { p.name.clone() } else { match incline as i64 { 0 => "Llano", 1..=7 => "Subida", _ => "Subida fuerte" }.into() };
+                    out.push(Part { name, speed, incline, seconds });
+                }
+            }
+            first = false;
+            left -= size;
+            done += size;
+            meters += speed / 3.6 * seconds;
+        }
+    }
+    debug_assert!((done - total).abs() < 1.0);
+    g.parts = out;
+    g.caps.incline = caps.route;
+    g.title = route.into();
+    g.ground = true;
+    Ok(g)
 }
 
 impl Guide {
@@ -185,6 +244,11 @@ impl Guide {
     /// ¿Lleva, o va a llevar, la cinta?
     pub fn active(&self) -> bool {
         !matches!(self.state, State::Parked | State::Done)
+    }
+
+    /// ¿Es de esta sesión un paseo que empezó entonces? En milisegundos.
+    pub fn covers(&self, start: i64) -> bool {
+        self.seconds > 0.0 && self.last_at >= start
     }
 
     /// Seguir con una que se quedó a medias.
@@ -362,7 +426,9 @@ pub fn learn(db: &Connection, user: i64, g: &Guide) -> Result<()> {
     // Cortarla pronto no dice que se quisiera más.
     let ease = |x: f64| if g.complete { x } else { x.min(0.0) };
     l.speed = (l.speed + half(ease(g.more_speed), 0.4) + if up { 0.1 } else { 0.0 }).clamp(2.5, 10.0);
-    l.incline = (l.incline + half(ease(g.more_incline), 1.0) + if up { 0.2 } else { 0.0 }).clamp(1.0, 12.0);
+    // Las cuestas de la ruta no dicen nada de las que pone la app.
+    let hills = if g.ground { 0.0 } else { 1.0 };
+    l.incline = (l.incline + hills * ( half(ease(g.more_incline), 1.0) + if up { 0.2 } else { 0.0 })).clamp(1.0, 12.0);
     l.done += g.complete as i64;
     settings::set_text(db, &key(user), &serde_json::to_string(&l)?)
 }
@@ -453,6 +519,33 @@ mod tests {
         }
         assert!(build(&lv(0), Caps::default(), Goal { km: false, amount: 1.0 }, 0).is_err());
         assert_ne!(guide(0, false, 30.0).title, guide(1, false, 30.0).title);
+    }
+
+    #[test]
+    fn the_ground_sets_the_slopes() {
+        // Medio kilómetro llano, 500 m al 9 % y después cuesta abajo.
+        let ground = |m: f64| if m < 500.0 { 0.2 } else if m < 1000.0 { 9.0 } else { -7.0 };
+        for (done, km, amount) in [(0, true, 1.5), (3, false, 25.0), (4, false, 60.0)] {
+            let mut g = build_on(&lv(done), Caps::default(), Goal { km, amount }, 1_797_200_000_000, "La Alpujarra", ground).unwrap();
+            let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
+            assert!((total - amount * if km { 1000.0 } else { 60.0 }).abs() < 1.0, "{total}");
+            let mut m = 0.0;
+            for p in &g.parts {
+                assert!(p.seconds >= 10.0 && p.incline <= 9.0, "{p:?}");
+                assert!(p.incline == 0.0 || (m > 400.0 && m < 1100.0), "{m}: {p:?}");
+                assert!(p.incline < 9.0 || p.speed <= 4.0, "en la cuesta, más despacio");
+                m += p.meters();
+            }
+            assert!(g.parts.iter().any(|p| p.incline == 9.0), "no manda el tope del 6");
+            let mut b = Belt::new();
+            b.start();
+            b.run(&mut g, 5000);
+            assert!(g.complete && b.sent.iter().any(|o| o.1 == 9.0));
+            assert_eq!((g.more_speed, g.more_incline), (0.0, 0.0));
+        }
+        let low = Caps { route: 4.0, ..Caps::default() };
+        let g = build_on(&lv(0), low, Goal { km: true, amount: 1.5 }, 0, "x", ground).unwrap();
+        assert!(g.parts.iter().all(|p| p.incline <= 4.0));
     }
 
     #[test]

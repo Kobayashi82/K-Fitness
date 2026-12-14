@@ -29,6 +29,9 @@ export type Tarea = { kind: string; name: string; minutes: number; item: Item | 
 export type EnForma = { date: string; gentle: boolean; walking: number; steps: Record<string, number> };
 export type Plan = { number: number; easy: boolean; today: string; fitness: EnForma; retest: boolean; days: { date: string; title: string; tasks: Tarea[] }[] };
 export type Ruta = { id: string; name: string; stops: [string, number][]; legs: [number, number][][] };
+/** Todos los puntos de una ruta, en orden: las paradas y los pueblos de en medio. */
+export const puntosDe = (r: Ruta, places: [string, number][]) =>
+  [...r.stops.map(([n, k]) => ({ n, k, parada: true })), ...places.map(([n, k]) => ({ n, k, parada: false }))].sort((a, b) => a.k - b.k);
 type Cosa = { name: string; detail: string };
 export type Amigo = {
   id: string; name: string; updated: string; route: string; routeName: string; km: number; routes: Record<string, number>; todaySteps: number;
@@ -40,13 +43,13 @@ export type Totales = { times: number; seconds: number; days: number; km: number
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
 export type Paseo = { id: number; ts: number; seconds: number; meters: number; incline: number; kcal: number };
 /** Ajustes de la cinta y de los ejercicios. */
-export type AjustesEj = { fullscreen: boolean; route: boolean; caps: { speed: number; incline: number } };
+export type AjustesEj = { fullscreen: boolean; route: boolean; ground: boolean; caps: { speed: number; incline: number; route: number } };
 export type Tramo = { name: string; speed: number; incline: number; seconds: number };
 export type Objetivo = { km: boolean; amount: number };
 /** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */
 export type Guiada = {
   title: string; goal: Objetivo; parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
-  seconds: number; meters: number; kcal: number; moreSpeed: number; moreIncline: number; complete: boolean;
+  seconds: number; meters: number; kcal: number; ground: boolean; moreSpeed: number; moreIncline: number; complete: boolean;
 };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null };
 export type Silla = { seconds: number; longest: number; stands: number };
@@ -125,7 +128,7 @@ export function mediaPorDias(p: { ts: number; v: number }[]) {
 }
 export const num = (n: number, d = 1) => n.toFixed(d).replace(".", ",");
 export const rato = (s: number) => {
-  const m = Math.floor(s / 60);
+  const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 export const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;

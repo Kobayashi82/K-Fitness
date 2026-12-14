@@ -9,7 +9,7 @@ use anyhow::Result;
 use kfitness_core::{
     db,
     guide::{self, Caps, Goal, Guide, State as Stage},
-    settings,
+    relief, settings, walk,
     treadmill::{self, Phase, Recorder, Seen, Walk},
 };
 use kfitness_devices::treadmill::{self as device, Event};
@@ -64,7 +64,7 @@ pub fn info(app: &App, user: i64) -> Value {
     let guide = s.guide.as_ref().map(|g| {
         json!({
             "title": g.title, "goal": g.goal, "parts": g.parts, "state": g.state, "part": g.part, "left": g.part_left(), "progress": g.progress(), "within": g.within(),
-            "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
+            "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "ground": g.ground, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
         })
     });
     json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide })
@@ -91,16 +91,28 @@ pub fn caps(db: &Connection) -> Caps {
 }
 
 pub fn set_caps(db: &Connection, c: Caps) -> Cmd<()> {
-    if !(3.0..=12.0).contains(&c.speed) || !(0.0..=15.0).contains(&c.incline) {
+    if !(3.0..=12.0).contains(&c.speed) || !(0.0..=15.0).contains(&c.incline) || !(0.0..=15.0).contains(&c.route) {
         return Err("la velocidad va de 3 a 12 km/h, y la inclinación, de 0 a 15 %".into());
     }
     settings::set_text(db, "belt-caps", &serde_json::to_string(&c).map_err(err)?).map_err(err)
 }
 
+/// ¿Las cuestas son las de la ruta?
+pub fn on_route(db: &Connection) -> bool {
+    settings::number(db, "belt_flat") != Some(1)
+}
+
 /// Cómo sería la sesión, sin empezarla.
 pub fn preview(app: &App, user: i64, goal: Goal) -> Cmd<Guide> {
     let db = app.db.lock().unwrap();
-    guide::build(&guide::level(&db, user), caps(&db), goal, millis()).map_err(err)
+    let (level, caps, t) = (guide::level(&db, user), caps(&db), millis());
+    let route = walk::current(&db, user);
+    let km = walk::progress(&walk::all(&db, user).map_err(err)?).get(route.id.as_str()).copied().unwrap_or(0.0);
+    if on_route(&db) && km < route.len() {
+        guide::build_on(&level, caps, goal, t, &route.name, |m| relief::grade(&route.id, km + m / 1000.0)).map_err(err)
+    } else {
+        guide::build(&level, caps, goal, t).map_err(err)
+    }
 }
 
 fn keep(app: &App, g: Option<&Guide>) {
@@ -255,6 +267,7 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         s.saved = t;
         (serde_json::to_string(&s.recorder), s.guide.clone())
     });
+    let guided = ended.as_ref().is_some_and(|w| s.guide.as_ref().is_some_and(|g| g.covers(w.start * 1000)));
     drop(s);
     if back {
         self::stage(handle, app);
@@ -263,7 +276,7 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
     }
     // Primero el paseo y luego el estado: si se cerrara en medio, se repetiría antes que perderse.
     if let Some(w) = ended {
-        finish(app, &w);
+        finish(app, &w, !guided);
     }
     let Some((recorder, guide)) = copy else { return };
     if let Err(e) = recorder.map_err(Into::into).and_then(|r| settings::set_text(&app.db.lock().unwrap(), "treadmill", &r)) {
@@ -275,9 +288,9 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
     }
 }
 
-fn finish(app: &App, w: &Walk) {
+fn finish(app: &App, w: &Walk, notice: bool) {
     let db = app.db.lock().unwrap();
-    let saved: Result<()> = active_user(&db).and_then(|u| u.map_or(Ok(()), |u| treadmill::record(&db, u.id, w)));
+    let saved: Result<()> = active_user(&db).and_then(|u| u.map_or(Ok(()), |u| treadmill::record(&db, u.id, w, notice)));
     drop(db);
     match saved {
         Ok(()) => app.together.changed(),

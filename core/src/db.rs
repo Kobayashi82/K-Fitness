@@ -213,6 +213,11 @@ pub fn assign(db: &Connection, id: i64, user_id: Option<i64>) -> Result<()> {
     Ok(())
 }
 
+/// Lo que pesaba en un momento: la última pesada anterior o, si no hay, la primera que haya.
+pub fn weight_at(db: &Connection, user_id: i64, ts: i64) -> Result<Option<f64>> {
+    Ok(db.query_row("SELECT weight FROM measurements WHERE user_id=?1 ORDER BY ts > ?2, ABS(ts - ?2) LIMIT 1", [user_id, ts], |r| r.get(0)).optional()?)
+}
+
 /// Último peso de una persona.
 pub fn last_weight(db: &Connection, user_id: i64) -> Result<Option<f64>> {
     Ok(db.query_row("SELECT weight FROM measurements WHERE user_id=?1 ORDER BY ts DESC LIMIT 1", [user_id], |r| r.get(0)).optional()?)

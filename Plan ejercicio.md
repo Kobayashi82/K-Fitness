@@ -300,6 +300,11 @@ comparar.
 el usuario, 2026-12-13).
 
 - **Hecho:** en Ruta se pueden corregir y borrar los paseos que suman en ella.
+- **Hecho:** pueblos entre las paradas, que hacen los tramos más cortos, y alturas (`core/src/relieve.json`, lo genera
+  `scripts/alturas.py`). Las paradas no se han tocado: son las de Weight Tracker.
+- **Hecho: las cuestas de la sesión de cinta son las del terreno** (`core/src/relief.rs`), hasta el 15 %; cuesta abajo, llano. En las
+  subidas baja el ritmo, y al calentar y aflojar se hace media cuesta. En Ajustes se quita o se cambia el tope.
+  Las pendientes son aproximadas: un punto cada 200 o 300 m, medidas en trechos de 400 m.
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX.
 - **Caminar juntos** (hecho en K-Fitness, falta probarlo con Weight Tracker): misma ruta, ánimos y un interruptor para cada
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Faltan el peso y la tensión, cifrados.

@@ -178,10 +178,13 @@ fn add(db: &Connection, user: i64, d: &Done) -> Result<i64> {
     })
 }
 
-/// Guarda un paseo que ha terminado. Los avisos de otros días se van solos.
-pub fn record(db: &Connection, user: i64, w: &Walk) -> Result<()> {
+/// Guarda un paseo que ha terminado. Con `notice`, queda un aviso para descartarlo o corregirlo. Los avisos de otros días se van solos.
+pub fn record(db: &Connection, user: i64, w: &Walk, notice: bool) -> Result<()> {
     let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64 };
     d.id = add(db, user, &d)?;
+    if !notice {
+        return Ok(());
+    }
     let mut l = pending(db, user);
     l.retain(|x| walk::day(x.ts) == walk::day(w.start));
     l.push(d);
@@ -293,22 +296,24 @@ mod tests {
         let db = crate::db::test_db();
         let all = |db: &Connection| activity::between(db, 1, 0, i64::MAX).unwrap();
         let w = Walk { start: 1000, seconds: 600, meters: 600.0, slope: 1200.0, ..Walk::default() };
-        record(&db, 1, &w).unwrap();
+        record(&db, 1, &w, true).unwrap();
         assert_eq!((all(&db)[0].source.as_str(), all(&db)[0].incline, all(&db)[0].kind.as_str()), ("treadmill", Some(2.0), "walk"));
         assert!(all(&db)[0].route.is_some(), "avanza en la ruta");
         answer(&db, 1, 1000, true, Some((300, 300.0))).unwrap();
         assert_eq!((all(&db).len(), all(&db)[0].meters), (1, Some(300.0)));
         assert!(pending(&db, 1).is_empty());
 
-        record(&db, 1, &Walk { start: 2000, ..w.clone() }).unwrap();
+        record(&db, 1, &Walk { start: 2000, ..w.clone() }, true).unwrap();
         answer(&db, 1, 2000, true, None).unwrap();
         assert_eq!(all(&db).len(), 2);
 
-        record(&db, 1, &Walk { start: 3000, ..w }).unwrap();
+        record(&db, 1, &Walk { start: 3000, ..w.clone() }, true).unwrap();
         assert!(answer(&db, 1, 3000, true, Some((60, 5000.0))).is_err());
         assert_eq!((all(&db).len(), pending(&db, 1).len()), (3, 1), "un error no borra nada");
         answer(&db, 1, 3000, false, None).unwrap();
         assert_eq!(all(&db).len(), 2, "no era yo");
         assert!(answer(&db, 1, 3000, false, None).is_err());
+        record(&db, 1, &Walk { start: 4000, ..w }, false).unwrap();
+        assert_eq!((all(&db).len(), pending(&db, 1).len()), (3, 0), "en una sesión no se pregunta");
     }
 }

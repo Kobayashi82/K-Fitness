@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Amigo, fechaHora, frase, hace, invoke, num, rato, type Ruta as R, type User, usar } from "./api";
+import { type Amigo, fechaHora, frase, hace, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
 import Borrar from "./Borrar";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
@@ -49,7 +49,7 @@ function plano(r: R) {
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
 const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
-type Datos = { current: R; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean };
+type Datos = { current: R; places: [string, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean };
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
@@ -62,7 +62,8 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
   // Con lo que se esté andando ahora mismo en la cinta.
   const km = Math.min(len, (d.routes.find((x) => x.id === r.id)?.km ?? 0) + ahora / 1000);
   const p = plano(r);
-  const sig = r.stops.find((s) => s[1] > km);
+  const puntos = puntosDe(r, d.places);
+  const i = puntos.findIndex((x) => x.k > km);
   // En mi ruta, aunque ahora anden por otra, si alguna vez han pasado por aquí.
   const aqui = d.friends.map((f, i) => ({ f, color: COLORES[i % COLORES.length], km: f.route === r.id ? f.km : f.routes[r.id] })).filter((x) => x.km !== undefined) as { f: Amigo; color: string; km: number }[];
   const yo = p.hasta(km).at(-1)!;
@@ -83,7 +84,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
       <Cinta user={user} cambia={pedir} anda={setAhora} />
       <div className="cab">
         <div><h1>{r.name}</h1>
-          <p className="soft baja">{km >= len ? "Ruta terminada. Elige otra cuando quieras." : `Llevas ${num(km)} de ${num(len)} km. ${sig ? `${sig[0]}, a ${num(sig[1] - km)} km.` : ""}`}{aqui.length > 0 && ` Entre todos, ${num(juntos)} km.`}</p></div>
+          <p className="soft baja">{km >= len ? "Ruta terminada. Elige otra cuando quieras." : i > 0 ? `Hacia ${puntos[i].n}: ${num(km - puntos[i - 1].k, 2)} de ${num(puntos[i].k - puntos[i - 1].k, 2)} km. Ruta completa: ${num(km)} de ${num(len)} km.` : ""}{aqui.length > 0 && ` Entre todos, ${num(juntos)} km.`}</p></div>
         <button className="go b" onClick={() => setElige(!elige)}>{elige ? "Cerrar" : "Cambiar de ruta"}</button>
       </div>
 
@@ -107,6 +108,10 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
           {aqui.map((x, i) => <path key={x.f.id} d={linea(p.hasta(x.km))} stroke={x.color} strokeWidth={5} transform={`translate(0 ${8 + i * 5})`} opacity=".9" />)}
           <path d={linea(p.hasta(km))} stroke="var(--cardio)" strokeWidth="12" />
         </g>
+        {d.places.map(([n, k]) => {
+          const [x, y] = p.hasta(k).at(-1)!;
+          return <g key={n} className="pueblo"><circle cx={x} cy={y} r="5" fill={km >= k ? "var(--cardio)" : "var(--paint)"} /><title>{`${n}, km ${num(k)}`}</title></g>;
+        })}
         {r.stops.map(([n, k], i) => {
           const [x, y] = p.paradas[i];
           const l = letras[i];
@@ -118,7 +123,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         })}
         <g transform={`translate(${yo[0]} ${yo[1]})`}><circle r="15" fill="var(--cardio)" stroke="var(--deep)" strokeWidth="4" /><text className="yo" y="-24" textAnchor="middle" style={{ fill: "var(--cardio)" }}>Tú</text></g>
       </svg>
-      <p className="soft fuente">Trazado © OpenStreetMap</p>
+      <p className="soft fuente">Trazado © OpenStreetMap. Alturas, Copernicus. Lugares, GeoNames</p>
 
       <div className="pistas">
         {[{ id: "yo", nombre: "Tú", km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, km: x.km, color: x.color, pasos: x.f.todaySteps }))].map((x) => (

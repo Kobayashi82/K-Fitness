@@ -3,7 +3,8 @@ import { type Ejercicio, invoke, num, OTROS, rato, type User, usar } from "./api
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
 
-type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; resistance: number | null; sets: number[] };
+type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; kcal: number | null };
+type Rutas = { routes: { id: string; name: string }[] };
 const DIA = 86400000;
 
 const lunes = (d: Date) => {
@@ -15,6 +16,7 @@ const lunes = (d: Date) => {
 export default function Historial({ user }: { user: User }) {
   const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id });
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
+  const { data: rutas } = usar<Rutas>("get_route", { userId: user.id });
   const [cual, setCual] = useState("");
   const [todos, setTodos] = useState(false);
   if (!l || !ej) return null;
@@ -42,7 +44,27 @@ export default function Historial({ user }: { user: User }) {
     const k = new Date(h.ts * 1000).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
     dias.set(k, [...(dias.get(k) ?? []), h]);
   }
-  const detalle = (h: Hecho) => (h.sets.length ? `${h.sets.join(", ")}${de.get(h.kind)?.unit === "seconds" ? " s" : ""}` : [h.meters && `${num(h.meters / 1000)} km`, rato(h.seconds), h.resistance && `resistencia ${h.resistance}`].filter(Boolean).join(", "));
+  const unidad = (h: Hecho) => (de.get(h.kind)?.unit === "seconds" ? "segundos" : "repeticiones");
+  const suma = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  /** Lo principal, en grande. */
+  const detalle = (h: Hecho) => (h.sets.length ? `${suma(h.sets)} ${unidad(h)}` : [h.meters && `${num(h.meters / 1000, 2)} km`, rato(h.seconds)].filter(Boolean).join(", "));
+  /** Todo lo demás que se sepa. */
+  const mas = (h: Hecho) => {
+    const m = h.meters ?? 0;
+    const ruta = rutas?.routes.find((r) => r.id === h.route)?.name;
+    return [
+      new Date(h.ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }),
+      h.sets.length > 0 && `${h.sets.length} ${h.sets.length === 1 ? "serie" : "series"} (${h.sets.join(", ")})`,
+      h.sets.length > 0 && rato(h.seconds),
+      m > 0 && h.seconds > 0 && `${num((m / h.seconds) * 3.6)} km/h de media`,
+      !!h.incline && m > 0 && `cuesta media del ${num(h.incline)} %, ${Math.round((m * h.incline) / 100)} m de subida`,
+      h.kcal && `${Math.round(h.kcal)} kcal`,
+      h.resistance && `resistencia ${h.resistance}`,
+      ruta && `ruta ${ruta}`,
+      h.source === "treadmill" ? "en la cinta" : h.kind in OTROS && "apuntado a mano",
+    ].filter(Boolean).join(" · ");
+  };
+  const delDia = (hs: Hecho[]) => [rato(suma(hs.map((h) => h.seconds))), suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) > 0 && `${num(suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000, 2)} km`, suma(hs.map((h) => h.kcal ?? 0)) > 0 && `${Math.round(suma(hs.map((h) => h.kcal ?? 0)))} kcal andando`].filter(Boolean).join(", ");
   return (
     <>
       <h1>Historial</h1>
@@ -73,8 +95,8 @@ export default function Historial({ user }: { user: User }) {
           )}
           {cual && <p className="soft nota">{e ? (e.unit === "reps" ? "Repeticiones en total, cada vez." : "Segundos en total, cada vez.") : "Kilómetros cada vez."}</p>}
           {[...dias].slice(0, todos ? undefined : 14).map(([d, hs]) => (
-            <section key={d} className="dia-hecho"><h3>{d[0].toUpperCase() + d.slice(1)}</h3>
-              {hs.map((h) => <p key={h.id} className="linea con-borrar"><span>{nombre(h.kind)}</span><b>{detalle(h)}</b><span /><Borrar que={`${nombre(h.kind)}, ${d}`} si={() => invoke("delete_activity", { userId: user.id, id: h.id }).then(pedir)} /></p>)}
+            <section key={d} className="dia-hecho"><h3>{d[0].toUpperCase() + d.slice(1)}{hs.length > 1 && <span> {delDia(hs)}</span>}</h3>
+              {hs.map((h) => <p key={h.id} className="linea con-borrar"><span>{nombre(h.kind)}<small className="soft">{mas(h)}</small></span><b>{detalle(h)}</b><span /><Borrar que={`${nombre(h.kind)}, ${d}`} si={() => invoke("delete_activity", { userId: user.id, id: h.id }).then(pedir)} /></p>)}
             </section>
           ))}
           {!todos && dias.size > 14 && <button className="go b" onClick={() => setTodos(true)}>Ver los {dias.size - 14} días anteriores</button>}

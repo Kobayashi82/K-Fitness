@@ -21,6 +21,7 @@ use kfitness_core::{
     plan,
     pressure::{self, Level, Reading},
     progress,
+    relief,
     settings,
     share::{self, Share},
     sitting::{self, Config, Seen, Tracker},
@@ -349,6 +350,7 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
     let mut v = together::info(app, user_id);
     v["share"] = Value::Null;
     v["current"] = out(current)?;
+    v["places"] = out(relief::places(&current.id))?;
     v["routes"] = list.into();
     Ok(v)
 }
@@ -406,9 +408,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
         "get_exercise" => {
             let db = app.db.lock().unwrap();
-            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1) }))
+            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db) }))
         }
         "set_belt_caps" => out(belt::set_caps(&app.db.lock().unwrap(), arg(v, "caps")?)?),
+        "set_belt_ground" => out(settings::set(&app.db.lock().unwrap(), "belt_flat", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "set_belt_route" => out(settings::set(&app.db.lock().unwrap(), "belt_route_off", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "set_exercise_fullscreen" => out(settings::set(&app.db.lock().unwrap(), "exercise_window", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "answer_walk" => {

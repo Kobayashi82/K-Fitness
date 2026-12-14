@@ -7,6 +7,7 @@ pub mod menu;
 pub mod plan;
 pub mod pressure;
 pub mod progress;
+pub mod relief;
 pub mod settings;
 pub mod share;
 pub mod sitting;

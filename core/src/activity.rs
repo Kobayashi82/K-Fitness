@@ -4,6 +4,8 @@ use anyhow::{Result, anyhow};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
+use crate::{db, treadmill, walk};
+
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS activities (
         id INTEGER PRIMARY KEY,
@@ -86,15 +88,23 @@ pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<
 #[derive(Debug, Clone, Serialize)]
 pub struct Saved {
     pub id: i64,
+    /// De andar y correr, con lo que se pesaba ese día. De lo demás no hay con qué calcularlas.
+    pub kcal: Option<f64>,
     #[serde(flatten)]
     pub activity: Activity,
+}
+
+fn kcal(db: &Connection, user_id: i64, a: &Activity) -> Result<Option<f64>> {
+    let Some(m) = a.meters.filter(|_| walk::is_walk(a) && a.seconds > 0) else { return Ok(None) };
+    let speed = m / a.seconds as f64 * 3.6;
+    Ok(db::weight_at(db, user_id, a.ts)?.map(|w| treadmill::burn(w, speed, a.incline.unwrap_or(0.0), a.seconds as f64)))
 }
 
 /// Todo lo hecho, lo más reciente primero.
 pub fn history(db: &Connection, user_id: i64) -> Result<Vec<Saved>> {
     let mut st = db.prepare("SELECT id FROM activities WHERE user_id=?1 ORDER BY ts, id")?;
     let ids: Vec<i64> = st.query_map([user_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    let mut all: Vec<_> = ids.into_iter().zip(between(db, user_id, 0, i64::MAX)?).map(|(id, activity)| Saved { id, activity }).collect();
+    let mut all: Vec<_> = ids.into_iter().zip(between(db, user_id, 0, i64::MAX)?).map(|(id, activity)| Ok(Saved { id, kcal: kcal(db, user_id, &activity)?, activity })).collect::<Result<_>>()?;
     all.reverse();
     Ok(all)
 }
@@ -120,7 +130,7 @@ pub fn fix_walk(db: &Connection, user_id: i64, id: i64, seconds: i64, meters: f6
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{body::Sex, db};
+    use crate::body::Sex;
 
     fn bike(ts: i64) -> Activity {
         Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into(), route: None }
@@ -146,6 +156,12 @@ mod tests {
         fix_walk(&c, u.id, w, 1800, 2000.0).unwrap();
         let fixed = between(&c, u.id, 1600, 1601).unwrap().remove(0);
         assert_eq!((fixed.seconds, fixed.meters, fixed.route.as_deref(), fixed.ts), (1800, Some(2000.0), Some("alpujarra"), 1600));
+        let seen = |c: &Connection| history(c, u.id).unwrap().into_iter().find(|s| s.id == w).unwrap().kcal;
+        assert_eq!(seen(&c), None, "sin ningún peso no se puede saber");
+        let m = db::add_measurement(&c, chrono::Local::now().timestamp(), 70.0, 0, 0, "manual").unwrap().unwrap();
+        db::assign(&c, m.id, Some(u.id)).unwrap();
+        assert_eq!(seen(&c).unwrap().round(), 107.0);
+        assert!(history(&c, u.id).unwrap().iter().all(|s| s.id == w || s.kcal.is_none()));
         assert!(fix_walk(&c, u.id, w, 60, 5000.0).is_err());
         assert!(fix_walk(&c, u.id + 1, w, 1800, 2000.0).is_err(), "lo de otra persona");
         delete(&c, u.id, w).unwrap();
