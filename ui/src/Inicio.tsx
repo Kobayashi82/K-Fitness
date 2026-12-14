@@ -48,6 +48,7 @@ export default function Inicio(p: Props) {
           <small>{h.present ? "Sentado" : "Sentado hoy"}</small>
           <strong className="num">{h.present ? <>{Math.round(h.seated / 60)}<i> min</i></> : duracion(h.total).replace(/\smin$/, "")}{!h.present && h.total < 3600 && <i> min</i>}</strong>
           <small className="aviso-silla">{!h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? "Toca levantarse. Pulsa si te levantas" : `Aviso en ${Math.ceil((h.limit - h.seated) / 60)} min. Pulsa si te levantas`}</small>
+          {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
           <small className="resumen-silla">{h.present ? `Hoy: ${duracion(h.total)} sentado · ` : ""}{h.stands} {h.stands === 1 ? "vez" : "veces"} en pie{h.longest > 0 && <><br />El rato más largo sentado, {duracion(h.longest)}</>}</small>
           <Figura id={!h.present ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
         </button>
