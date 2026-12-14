@@ -260,6 +260,9 @@ pub struct Meal {
     pub leftover_of: Option<String>,
     /// Ingredientes que se compran (no los básicos): (id, nombre).
     pub items: Vec<(String, String)>,
+    /// Lo que falta en casa para hacerla, con lo que hay repartido entre las comidas de antes. `None` si no viene al
+    /// caso: ya hecha, ya pasada o sobras.
+    pub missing: Option<Vec<String>>,
 }
 
 fn grams(id: &str, g: f64) -> String {
@@ -330,6 +333,7 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
                 portions,
                 leftover_of,
                 items,
+                missing: None,
             });
         }
     }
@@ -483,6 +487,44 @@ pub struct InBasket {
     pub day: String,
     pub meal: String,
     pub name: String,
+}
+
+/// Lo que falta en casa para cada comida por hacer desde `now`, de todos los perfiles (la despensa es de la casa): (día,
+/// comida, perfil) → nombres. Lo que hay se reparte por orden: primero las comidas de la cesta, por fecha; después las
+/// demás, con lo que sobre. Así, si hay para la comida y no para la cena, a la cena le falta.
+pub fn missing(db: &Connection, now: NaiveDateTime) -> Result<BTreeMap<(String, String, i64), Vec<String>>> {
+    let mut have: BTreeMap<String, f64> =
+        db.prepare("SELECT item, grams FROM pantry")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut rows: Vec<(String, String, i64, String, bool, f64)> = db
+        .prepare("SELECT day, meal, user_id, recipe, chosen, portions FROM menu WHERE NOT done AND leftover_of IS NULL AND day>=?1")?
+        .query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    rows.retain(|(d, m, ..)| !passed(d, m, now));
+    rows.sort_by_key(|(d, m, u, _, chosen, _)| (!*chosen, d.clone(), MEALS.iter().position(|x| x == m), *u));
+    let mut out = BTreeMap::new();
+    for (day, meal, user, id, _, portions) in rows {
+        let Some(r) = recipe(&id) else { continue };
+        let mut lacks = Vec::new();
+        for (item, g) in &r.con {
+            let i = &BOOK.ingredients[item];
+            if i.pack.is_none() {
+                // Los básicos se dan por tenidos hasta que se diga que se han acabado.
+                if have.get(item).is_some_and(|h| *h <= 0.0) {
+                    lacks.push(i.name.clone());
+                }
+                continue;
+            }
+            let need = g * portions;
+            let got = have.entry(item.clone()).or_default();
+            // El mismo margen que en la compra: por 10 g no falta nada.
+            if *got < need * 0.95 {
+                lacks.push(i.name.clone());
+            }
+            *got = (*got - need).max(0.0);
+        }
+        out.insert((day, meal, user), lacks);
+    }
+    Ok(out)
 }
 
 /// Hora a la que se da por pasada cada comida.
@@ -892,6 +934,31 @@ mod tests {
         assert!(m.iter().all(|x| x.leftover_of.is_none() && x.portions == 1));
         assert!(leftovers(&c, u, &d1, "comida", Some((&d0, "cena"))).is_err(), "hacia atrás, no");
         assert!(leftovers(&c, u, &d0, "merienda", Some((&d1, "comida"))).is_err());
+    }
+
+    #[test]
+    fn what_is_missing_goes_in_order() {
+        let (c, u) = mem();
+        week(&c, u, mon(), 1900.0).unwrap();
+        let d = mon().to_string();
+        c.execute("UPDATE menu SET recipe='garbanzos_espinacas' WHERE meal='comida' AND day=?1", [&d]).unwrap();
+        c.execute("UPDATE menu SET recipe='potaje_acelgas' WHERE meal='cena' AND day=?1", [&d]).unwrap();
+        c.execute("UPDATE menu SET done=1 WHERE meal IN ('desayuno', 'merienda') AND day=?1", [&d]).unwrap();
+        for (i, g) in [("garbanzos", 500.0), ("huevo", 55.0), ("espinacas", 250.0), ("tomate_triturado", 400.0), ("acelgas", 500.0), ("patata", 300.0), ("cebolla", 200.0)] {
+            set_have(&c, i, g, mon()).unwrap();
+        }
+        let get = |c: &Connection| missing(c, at9(mon())).unwrap();
+        let m = get(&c);
+        assert!(m[&(d.clone(), "comida".into(), u)].is_empty(), "para la comida hay de todo");
+        assert_eq!(m[&(d.clone(), "cena".into(), u)], ["Huevos"], "el único huevo se lo lleva la comida");
+        // Si la cena va en la cesta y la comida no, el huevo es para la cena.
+        choose(&c, u, &d, "cena", true).unwrap();
+        let m = get(&c);
+        assert!(m[&(d.clone(), "cena".into(), u)].is_empty());
+        assert_eq!(m[&(d.clone(), "comida".into(), u)], ["Huevos"]);
+        // Lo hecho ya no cuenta.
+        cook(&c, u, &d, "cena", true).unwrap();
+        assert!(!get(&c).contains_key(&(d, "cena".into(), u)));
     }
 
     #[test]

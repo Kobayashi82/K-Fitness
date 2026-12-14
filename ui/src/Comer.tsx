@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useAtras } from "./atras";
 import {
-  type Alimento, type Bocado, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
+  type Alimento, type Bocado, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
 } from "./api";
 
 const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
@@ -38,6 +38,7 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana }: {
       <p className="soft">{NOMBRES[c.meal]}, {diaDe(c.day).toLowerCase()}</p>
       <h1>{c.name}</h1>
       <p>{c.minutes} minutos, {c.kcal} kcal, {c.protein} g de proteína</p>
+      {c.missing && <p className={c.missing.length ? "falta" : "lo-hay"}>{falta(c.missing)}.</p>}
       {origen && <p className="ojo">Son las sobras de {cual(origen.day, origen.meal, today)}: no hay que cocinar ni comprar nada.</p>}
       {sobras.length > 0 && <p className="ojo">Haces el doble: sobra para {sobras.map((m) => cual(m.day, m.meal, today)).join(" y ")}.</p>}
       {!origen && <>
@@ -137,6 +138,7 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
                     <div key={m.meal} className={`plato ${m.chosen && !paso ? "si" : ""} ${m.done ? "hecho" : ""} ${paso && !m.done ? "ya-paso" : ""} ${abierta === d + m.meal ? "ver" : ""}`}>
                       <button className="nombre" aria-expanded={abierta === d + m.meal} onClick={() => abrir(abierta === d + m.meal ? undefined : d + m.meal)}>
                         <span>{NOMBRES[m.meal]}{nota}</span>{m.name}
+                        {m.missing && <em className={m.missing.length ? "falta" : "lo-hay"}>{m.missing.length ? `Falta${m.missing.length > 1 ? `n ${m.missing.length} cosas` : `: ${m.missing[0].toLowerCase()}`}` : "Lo tienes todo"}</em>}
                       </button>
                       {!paso && !m.done && !m.leftover_of && (
                         <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} onClick={() => orden("menu_choose", m, !m.chosen)} />
@@ -244,6 +246,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
                   <button className="nombre" aria-expanded={abierta === m.meal} onClick={() => abrir(abierta === m.meal ? undefined : m.meal)}>
                     <small>{NOMBRES[m.meal]}{ya.length ? " · Comida" : paso ? " · Ya pasó" : origen ? ` · Sobras de ${cual(origen.day, origen.meal, s.today)}` : m.portions > 1 ? " · Haces el doble" : ""}</small>
                     <b>{m.name}</b><span className="soft">{m.minutes} min, {m.kcal} kcal</span>
+                    {m.missing && <span className={m.missing.length ? "falta" : "lo-hay"}>{falta(m.missing)}</span>}
                   </button>
                   {!paso && !m.done && !m.leftover_of && <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} title="A la cesta" onClick={() => invoke("menu_choose", { userId: user.id, day: m.day, meal: m.meal, on: !m.chosen }).then(pedir, err)} />}
                 </div>

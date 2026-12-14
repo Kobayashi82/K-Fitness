@@ -62,6 +62,7 @@
 & .bocados{display:flex;flex-direction:column;gap:6px}& .bocados label{display:grid;grid-template-columns:1fr auto auto 90px;gap:8px;align-items:center}& .bocados b{text-align:right}& .bocados p{margin:4px 0 0}
 & .gustos{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}& .linea-gusto{display:inline-flex;gap:12px;align-items:center;padding:6px 14px;border-radius:15px;background:var(--alza)}
 & .en-casa .producto .punto{width:12px;height:12px;border-radius:50%;background:var(--alza);justify-self:center}& .en-casa .producto.pronto .punto{background:#e0a526}& .en-casa .producto.urge .punto{background:#d2452f}& .en-casa .producto.urge>span:last-child{color:#e8604a}
+& :is(.falta,.lo-hay){font-size:15px;font-style:normal;font-weight:600;display:flex;align-items:center;gap:6px;margin:2px 0 0}& .lo-hay{color:var(--cardio)}& .falta{color:#f0a35e}& .lo-hay:before{content:"✓"}& .falta:before{content:"●";font-size:11px}& .plato :is(.falta,.lo-hay){font-size:13px;margin-top:4px}& .plato.si :is(.falta,.lo-hay){color:var(--tinta)}
 & .filtro-cesta{margin-top:16px}& .filtro-cesta .filtros{margin:0 0 10px;gap:6px 18px}& .filtro-cesta p{margin:0}
 & .ajustes [role=switch][aria-checked=true]{background:var(--b-cardio);color:var(--tinta);box-shadow:none}& .grupos{flex-wrap:wrap;margin:6px 0 4px}& .rato-plan{padding:16px 20px;border-radius:22px;background:var(--bloque);margin:0 0 10px}& .rato-plan.es-fuerza{box-shadow:inset 6px 0 0 var(--b-fuerza)}& .rato-plan.es-cinta{box-shadow:inset 6px 0 0 var(--b-cardio)}& .rato-plan .fila{margin-top:8px}
 

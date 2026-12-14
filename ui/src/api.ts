@@ -18,7 +18,7 @@ export type Tension = {
 export type Comida = {
   day: string; id: string; name: string; meal: string; minutes: number; steps: string[];
   kcal: number; protein: number; chosen: boolean; done: boolean; needs: string[];
-  portions: number; leftover_of: string | null; items: [string, string][];
+  portions: number; leftover_of: string | null; items: [string, string][]; missing: string[] | null;
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
@@ -170,3 +170,8 @@ export type NoGusta = { recipes: [string, string][]; ingredients: [string, strin
 export const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** «caduca hoy», «caduca mañana», «caducó hace 2 días»… */
 export const caduca = (left: number) => left < -1 ? `caducó hace ${-left} días` : left === -1 ? "caducó ayer" : left === 0 ? "caduca hoy" : left === 1 ? "caduca mañana" : `caduca en ${left} días`;
+/** «Lo tienes todo en casa» o «Falta: huevos y espinacas». */
+export const falta = (m: string[]) => {
+  const l = m.map((x) => x.toLowerCase());
+  return l.length === 0 ? "Lo tienes todo en casa" : `Falta: ${l.length > 1 ? `${l.slice(0, -1).join(", ")} y ${l.at(-1)}` : l[0]}`;
+};

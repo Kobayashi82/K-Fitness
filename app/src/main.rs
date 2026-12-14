@@ -242,7 +242,11 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
     let today = Local::now().date_naive();
     let monday = menu::monday(today) + Days::new(offset as u64 * 7);
     let (kcal, protein) = day_target(&db, user_id).map_err(err)?;
-    let meals = menu::week(&db, user_id, monday, kcal).map_err(err)?;
+    let mut meals = menu::week(&db, user_id, monday, kcal).map_err(err)?;
+    let missing = menu::missing(&db, Local::now().naive_local()).map_err(err)?;
+    for m in &mut meals {
+        m.missing = missing.get(&(m.day.clone(), m.recipe.comida.clone(), user_id)).cloned();
+    }
     Ok(Week { today: today.to_string(), monday: monday.to_string(), kcal: kcal as i64, protein: protein as i64, meals })
 }
 

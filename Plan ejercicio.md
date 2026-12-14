@@ -181,6 +181,8 @@ K-Fitness/
     sin comprar ni cocinar.
   - «En casa»: lo comprado se apunta con la fecha y una caducidad según el producto; lo demás, a mano. Lo que caduca en dos
     días sale en Comida, Hoy («Gasta antes»), con recetas que lo usan para ponerlas hoy o mañana.
+  - Cada comida por hacer dice si está todo en casa o qué falta. Lo que hay se reparte por orden: primero las comidas de la
+    cesta, por fecha; después las demás con lo que sobre (si hay para la comida y no para la cena, a la cena le falta).
   - Falta: añadir recetas propias desde el programa.
   - La lista tiene que poder verse sin cobertura en la tienda.
 - Para apuntar lo que se come:
