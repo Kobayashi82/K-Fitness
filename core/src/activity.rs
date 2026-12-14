@@ -104,6 +104,19 @@ pub fn delete(db: &Connection, user_id: i64, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// Corrige lo andado: segundos y metros. El día, la ruta y lo demás se quedan.
+pub fn fix_walk(db: &Connection, user_id: i64, id: i64, seconds: i64, meters: f64) -> Result<()> {
+    let kmh = meters / seconds as f64 * 3.6;
+    if !(1..=12 * 3600).contains(&seconds) || !(meters > 0.0 && kmh <= 25.0) {
+        return Err(anyhow!("esos kilómetros no cuadran con el tiempo"));
+    }
+    let n = db.execute(
+        "UPDATE activities SET seconds=?1, meters=?2, kind=?3 WHERE id=?4 AND user_id=?5 AND kind IN ('walk', 'run')",
+        params![seconds, meters, if kmh >= 7.0 { "run" } else { "walk" }, id, user_id],
+    )?;
+    if n == 0 { Err(anyhow!("ese paseo ya no está")) } else { Ok(()) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +142,13 @@ mod tests {
         let extra = add(&c, u.id, &bike(1500)).unwrap();
         delete(&c, u.id, extra).unwrap();
         assert!(history(&c, u.id).unwrap().iter().all(|s| s.activity.ts != 1500));
+        let w = add(&c, u.id, &Activity { kind: "walk".into(), route: Some("alpujarra".into()), ..bike(1600) }).unwrap();
+        fix_walk(&c, u.id, w, 1800, 2000.0).unwrap();
+        let fixed = between(&c, u.id, 1600, 1601).unwrap().remove(0);
+        assert_eq!((fixed.seconds, fixed.meters, fixed.route.as_deref(), fixed.ts), (1800, Some(2000.0), Some("alpujarra"), 1600));
+        assert!(fix_walk(&c, u.id, w, 60, 5000.0).is_err());
+        assert!(fix_walk(&c, u.id + 1, w, 1800, 2000.0).is_err(), "lo de otra persona");
+        delete(&c, u.id, w).unwrap();
         assert!(add(&c, u.id, &Activity { seconds: -1, ..bike(0) }).is_err());
         assert!(add(&c, 99, &bike(0)).is_err(), "perfil inexistente");
         db::delete_user(&c, u.id).unwrap();

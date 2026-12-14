@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar } from "./api";
+import { type AjustesEj, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Ruta, type Tramo, type User, usar } from "./api";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
 import type { Vista } from "./Menu";
@@ -26,7 +26,7 @@ export default function SesionCinta({ user, ver }: { user: User; ver: (v: Vista)
   const { data: d, error, pedir } = usar<Cinta>("get_treadmill", { userId: user.id }, 500);
   if (error && !d) return <p className="error">{frase(error)}</p>;
   if (!d) return null;
-  return d.guide ? <EnMarcha d={d} g={d.guide} pedir={pedir} salir={() => ver("hoy")} /> : <Preparar user={user} d={d} pedir={pedir} />;
+  return d.guide ? <EnMarcha user={user} d={d} g={d.guide} pedir={pedir} salir={() => ver("hoy")} /> : <Preparar user={user} d={d} pedir={pedir} />;
 }
 
 function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void }) {
@@ -70,6 +70,26 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   );
 }
 
+/** La etapa en la que se va: de una parada a la siguiente, con lo que se está andando. La ruta entera apenas se movería. */
+function Etapa({ user, metros }: { user: User; metros: number }) {
+  const { data: d, pedir } = usar<{ current: Ruta; routes: { id: string; km: number }[] }>("get_route", { userId: user.id }, 10000);
+  // Al guardarse el paseo, lo andado pasa de la cinta a la ruta.
+  useEffect(() => void pedir(), [metros > 0]);
+  if (!d) return null;
+  const { name, stops } = d.current;
+  const fin = stops.at(-1)![1];
+  const km = Math.min(fin, (d.routes.find((r) => r.id === d.current.id)?.km ?? 0) + metros / 1000);
+  const i = stops.findIndex((s) => s[1] > km);
+  if (i < 1) return <div className="etapa"><p><b>{name}</b> Ruta terminada. Puedes elegir otra en Ruta.</p></div>;
+  const [de, al] = [stops[i - 1], stops[i]];
+  return (
+    <div className="etapa">
+      <p><b>{name}</b> {al[0]}, a <span className="num">{num(al[1] - km, 2)} km</span> <span className="soft">Llevas {num(km)} de {num(fin)} km</span></p>
+      <div className="camino"><span>{de[0]}</span><i><b style={{ width: `${((km - de[1]) / (al[1] - de[1])) * 100}%` }} /></i><span>{al[0]}</span></div>
+    </div>
+  );
+}
+
 /** Qué decir al cambiar algo. Como mucho, una cosa. */
 function dice(a: Guiada | undefined, g: Guiada): string | null {
   if (!a || a.state !== g.state) {
@@ -91,8 +111,9 @@ function dice(a: Guiada | undefined, g: Guiada): string | null {
 
 const CLAVES = ["cinta-lista", "cinta-empieza", "cinta-rapido", "cinta-suave", "cinta-cuesta", "cinta-baja", "cinta-aflojar", "cinta-ajuste", "cinta-pausa", "fin"];
 
-function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => void; salir: () => void }) {
+function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiada; pedir: () => void; salir: () => void }) {
   const { data: voz } = usar<AjustesVoz>("get_voice");
+  const { data: ajustes } = usar<AjustesEj>("get_exercise");
   const locutor = useRef<Locutor>(undefined);
   const antes = useRef<Guiada>(undefined);
   const [dicho, setDicho] = useState("");
@@ -173,6 +194,7 @@ function EnMarcha({ d, g, pedir, salir }: { d: Cinta; g: Guiada; pedir: () => vo
         {g.state === "parked" && <button className="go" onClick={() => haz("resume")}>Seguir</button>}
       </div>
       <Perfil parts={g.parts} part={g.part} within={g.within} />
+      {ajustes?.route ? <Etapa user={user} metros={w?.meters ?? 0} /> : <div />}
       <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} t={quieta || !d.connected ? () => 0 : undefined} /><p role="status">{msg || texto}</p>
         {quieta ? <button className="go b" onClick={() => invoke("belt_do", { what: "later" }).then(salir, (e) => setMsg(frase(String(e))))}>Seguir luego</button> : <button className="go b" onClick={salir}>Ocultar</button>}
         {g.state !== "ending" && <button className={`go b ${seguro ? "seguro" : ""}`} onClick={() => (seguro ? haz("end") : setSeguro(true))}>{seguro ? "¿Seguro?" : "Terminar"}</button>}

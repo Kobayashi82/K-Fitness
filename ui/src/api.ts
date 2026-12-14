@@ -39,6 +39,8 @@ export type Totales = { times: number; seconds: number; days: number; km: number
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
 export type Paseo = { id: number; ts: number; seconds: number; meters: number; incline: number; kcal: number };
+/** Ajustes de la cinta y de los ejercicios. */
+export type AjustesEj = { fullscreen: boolean; route: boolean; caps: { speed: number; incline: number } };
 export type Tramo = { name: string; speed: number; incline: number; seconds: number };
 export type Objetivo = { km: boolean; amount: number };
 /** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */

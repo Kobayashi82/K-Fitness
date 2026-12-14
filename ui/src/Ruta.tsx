@@ -1,5 +1,6 @@
-import { type FormEvent, useState } from "react";
-import { type Amigo, frase, hace, invoke, num, type Ruta as R, type User, usar } from "./api";
+import { type FormEvent, useEffect, useState } from "react";
+import { type Amigo, fechaHora, frase, hace, invoke, num, rato, type Ruta as R, type User, usar } from "./api";
+import Borrar from "./Borrar";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
 
@@ -129,6 +130,8 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         ))}
       </div>
 
+      <Andado key={r.id} user={user} ruta={r.id} km={km} cambia={pedir} />
+
       <div className="listas">
         <Apuntar user={user} hecho={pedir} />
         <div>
@@ -149,6 +152,46 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         </div>
       </div>
     </>
+  );
+}
+
+type Paseo = { id: number; kind: string; ts: number; seconds: number; meters: number | null; route: string | null };
+
+/** Los paseos que suman en esta ruta, para corregirlos o quitarlos. */
+function Andado({ user, ruta, km, cambia }: { user: User; ruta: string; km: number; cambia: () => void }) {
+  const { data, pedir } = usar<Paseo[]>("get_history", { userId: user.id });
+  const [todos, setTodos] = useState(false);
+  const [edita, setEdita] = useState<{ id: number; km: string; min: string }>();
+  const [msg, setMsg] = useState("");
+  // Al guardarse o apuntarse otro, sale aquí.
+  useEffect(() => void pedir(), [km]);
+  const l = data?.filter((p) => p.route === ruta && p.meters);
+  if (!l?.length) return null;
+  const n = (s: string) => +s.replace(",", ".");
+  const listo = () => (setEdita(undefined), setMsg(""), pedir(), cambia());
+  const guarda = (e: FormEvent) => {
+    e.preventDefault();
+    invoke("fix_walk", { userId: user.id, id: edita!.id, seconds: Math.round(n(edita!.min) * 60), km: n(edita!.km) }).then(listo, (x) => setMsg(frase(String(x))));
+  };
+  return (
+    <section className="bloque andado">
+      <h2>Lo andado en esta ruta</h2>
+      {l.slice(0, todos ? undefined : 5).map((p) => edita?.id === p.id ? (
+        <form key={p.id} className="linea editando" onSubmit={guarda}>
+          <label>Kilómetros<input required autoFocus inputMode="decimal" value={edita.km} onChange={(e) => setEdita({ ...edita, km: e.target.value })} /></label>
+          <label>Minutos<input required inputMode="decimal" value={edita.min} onChange={(e) => setEdita({ ...edita, min: e.target.value })} /></label>
+          <button className="go">Guardar</button><button type="button" className="enlace dentro" onClick={() => (setEdita(undefined), setMsg(""))}>Cancelar</button>
+          {msg && <p className="error" role="alert">{msg}</p>}
+        </form>
+      ) : (
+        <p key={p.id} className="linea">
+          <span>{fechaHora(p.ts)}</span><b className="num">{num(p.meters! / 1000, 2)} km</b><span className="soft">{rato(p.seconds)}</span>
+          <button className="enlace dentro" aria-label={`Editar el paseo del ${fechaHora(p.ts)}`} onClick={() => setEdita({ id: p.id, km: num(p.meters! / 1000, 2), min: num(p.seconds / 60) })}>Editar</button>
+          <Borrar que={`el paseo del ${fechaHora(p.ts)}`} si={() => invoke("delete_activity", { userId: user.id, id: p.id }).then(listo)} />
+        </p>
+      ))}
+      {!todos && l.length > 5 && <button className="enlace" onClick={() => setTodos(true)}>Ver los {l.length - 5} anteriores</button>}
+    </section>
   );
 }
 

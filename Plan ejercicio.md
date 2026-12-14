@@ -130,6 +130,7 @@ K-Fitness/
   - En marcha, las cifras y los tramos van arriba y grandes: andando, la parte de arriba es la que mejor se ve.
   - Las calorías las calcula K-Fitness (fórmulas del ACSM, con el último peso, la velocidad y la cuesta; incluyen las de reposo).
     Las de la cinta no se usan: no sabe cuánto pesa quien anda.
+  - Enseña también la etapa de la ruta elegida, que avanza en directo. Se quita en Ajustes.
   - Topes de la app en Ajustes: 6 km/h y 6 % de partida.
   - Pantalla completa al hacer ejercicio, en Ajustes.
 - Pendiente: horario del día (a qué hora toca cada cosa, según cuándo se ha comido y levantado), apuntar las comidas con su hora,
@@ -298,6 +299,7 @@ comparar.
 `github.com/yogeshdasa-droid/weight-tracker`: Electron. Su autor da permiso para usar su código y lo que haga falta (lo dice
 el usuario, 2026-12-13).
 
+- **Hecho:** en Ruta se pueden corregir y borrar los paseos que suman en ella.
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX.
 - **Caminar juntos** (hecho en K-Fitness, falta probarlo con Weight Tracker): misma ruta, ánimos y un interruptor para cada
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Faltan el peso y la tensión, cifrados.

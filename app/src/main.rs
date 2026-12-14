@@ -25,6 +25,7 @@ use kfitness_core::{
     share::{self, Share},
     sitting::{self, Config, Seen, Tracker},
     train::{self, Session},
+    treadmill,
     walk,
 };
 use kfitness_devices::scale::{self, Event as Scale};
@@ -405,9 +406,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
         "get_exercise" => {
             let db = app.db.lock().unwrap();
-            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db) }))
+            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1) }))
         }
         "set_belt_caps" => out(belt::set_caps(&app.db.lock().unwrap(), arg(v, "caps")?)?),
+        "set_belt_route" => out(settings::set(&app.db.lock().unwrap(), "belt_route_off", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "set_exercise_fullscreen" => out(settings::set(&app.db.lock().unwrap(), "exercise_window", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "answer_walk" => {
             let fix: Option<(i64, f64)> = arg(v, "fix")?;
@@ -451,7 +453,18 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "get_history" => out(activity::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
         "delete_activity" => {
-            activity::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
+            let (user, id): (i64, i64) = (arg(v, "userId")?, arg(v, "id")?);
+            let db = app.db.lock().unwrap();
+            activity::delete(&db, user, id).and_then(|()| treadmill::forget(&db, user, id)).map_err(err)?;
+            drop(db);
+            app.together.changed();
+            out(())
+        }
+        "fix_walk" => {
+            let (user, id, seconds, km): (i64, i64, i64, f64) = (arg(v, "userId")?, arg(v, "id")?, arg(v, "seconds")?, arg(v, "km")?);
+            let db = app.db.lock().unwrap();
+            activity::fix_walk(&db, user, id, seconds, km * 1000.0).and_then(|()| treadmill::forget(&db, user, id)).map_err(err)?;
+            drop(db);
             app.together.changed();
             out(())
         }

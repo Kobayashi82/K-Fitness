@@ -188,6 +188,13 @@ pub fn record(db: &Connection, user: i64, w: &Walk) -> Result<()> {
     set_pending(db, user, &l)
 }
 
+/// Quita el aviso de un paseo que se ha cambiado o borrado en otro sitio.
+pub fn forget(db: &Connection, user: i64, id: i64) -> Result<()> {
+    let mut l = pending(db, user);
+    l.retain(|d| d.id != id);
+    set_pending(db, user, &l)
+}
+
 /// Respuesta a un paseo: `keep`, si lo anduvo. Con `fix` (segundos, metros), corregido.
 pub fn answer(db: &Connection, user: i64, ts: i64, keep: bool, fix: Option<(i64, f64)>) -> Result<()> {
     let mut l = pending(db, user);
