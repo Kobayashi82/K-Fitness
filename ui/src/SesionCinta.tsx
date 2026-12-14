@@ -33,7 +33,9 @@ export default function SesionCinta({ user, ver }: { user: User; ver: (v: Vista)
 
 function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void }) {
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
-  const toca = plan?.days.find((x) => x.date === plan.today)?.tasks.find((t) => !t.item && !t.done)?.minutes;
+  // Lo que queda del día, de 5 en 5: si ya se ha andado algo, no se empieza de cero.
+  const tarea = plan?.days.find((x) => x.date === plan.today)?.tasks.find((t) => !t.item && !t.done);
+  const toca = tarea && Math.max(5, Math.ceil((tarea.minutes - tarea.walked) / 5) * 5);
   const { data: ajustes } = usar<AjustesEj>("get_exercise");
   const [elegido, elige] = useState<Objetivo>();
   const [msg, setMsg] = useState("");
@@ -52,7 +54,7 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   return (
     <>
       <h1>Cinta</h1>
-      <p className="soft baja">{toca ? `Hoy tocan ${toca} minutos. ` : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
+      <p className="soft baja">{tarea ? (tarea.walked > 0 ? `Llevas ${tarea.walked} de ${tarea.minutes} minutos: quedan unos ${toca}. ` : `Hoy tocan ${toca} minutos. `) : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
       <div className="bloque preparar">
         <div className="filtros"><button aria-pressed={!goal.km} onClick={() => cambia(false)}>Por tiempo</button><button aria-pressed={goal.km} onClick={() => cambia(true)}>Por distancia</button></div>
         <span className="paso"><button aria-label="Menos" onClick={() => pasa(-1)}>−</button><b className="num">{goal.km ? `${num(goal.amount)} km` : `${goal.amount} min`}</b><button aria-label="Más" onClick={() => pasa(1)}>+</button></span>

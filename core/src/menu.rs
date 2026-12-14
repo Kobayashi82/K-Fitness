@@ -7,7 +7,7 @@
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use anyhow::{Result, anyhow};
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -311,12 +311,48 @@ pub struct Line {
     pub missing: bool,
 }
 
-/// Lo que piden las comidas marcadas, desde `today`, de todos los perfiles: la compra es de la casa.
-pub fn shopping(db: &Connection, today: NaiveDate) -> Result<Vec<Line>> {
-    let mut st = db.prepare("SELECT recipe FROM menu WHERE chosen AND NOT done AND day>=?1")?;
+#[derive(Debug, Serialize)]
+pub struct InBasket {
+    pub day: String,
+    pub meal: String,
+    pub name: String,
+}
+
+/// Hora a la que se da por pasada cada comida.
+const PASSES: [u32; 4] = [12, 17, 20, 24];
+
+/// Si una comida ya ha pasado: de un día anterior, o de hoy y pasada su hora.
+pub fn passed(day: &str, meal: &str, now: NaiveDateTime) -> bool {
+    let today = now.date().to_string();
+    day < today.as_str() || (day == today && MEALS.iter().position(|m| *m == meal).is_some_and(|i| now.hour() >= PASSES[i]))
+}
+
+/// Las comidas marcadas y aún sin hacer que no han pasado, de todos los perfiles.
+pub fn basket(db: &Connection, now: NaiveDateTime) -> Result<Vec<InBasket>> {
+    let today = now.date();
+    let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE chosen AND NOT done AND day>=?1")?;
+    let rows = st.query_map([today.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+    let mut out: Vec<InBasket> = rows
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
+        .filter(|(day, meal, _)| !passed(day, meal, now))
+        .filter_map(|(day, meal, id)| Some(InBasket { day, meal, name: recipe(&id)?.nombre.clone() }))
+        .collect();
+    out.sort_by_key(|b| (b.day.clone(), MEALS.iter().position(|x| *x == b.meal)));
+    Ok(out)
+}
+
+/// Lo que piden las comidas marcadas, desde `today`, de todos los perfiles: la compra es de la casa. Con `days` o
+/// `meals` no vacíos, solo esos días o esas comidas.
+pub fn shopping(db: &Connection, now: NaiveDateTime, days: &[String], meals: &[String]) -> Result<Vec<Line>> {
     let mut need: BTreeMap<&str, f64> = BTreeMap::new();
-    for id in st.query_map([today.to_string()], |r| r.get::<_, String>(0))? {
-        if let Some(r) = recipe(&id?) {
+    let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE chosen AND NOT done AND day>=?1")?;
+    let rows: Vec<(String, String, String)> = st.query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+    for (day, meal, id) in rows {
+        if passed(&day, &meal, now) || (!days.is_empty() && !days.contains(&day)) || (!meals.is_empty() && !meals.contains(&meal)) {
+            continue;
+        }
+        if let Some(r) = recipe(&id) {
             for (i, g) in &r.con {
                 *need.entry(i).or_default() += g;
             }
@@ -368,6 +404,10 @@ mod tests {
         (c, u.id)
     }
 
+    fn at9(d: NaiveDate) -> NaiveDateTime {
+        d.and_hms_opt(9, 0, 0).unwrap()
+    }
+
     fn mon() -> NaiveDate {
         NaiveDate::from_ymd_opt(2027, 3, 1).unwrap()
     }
@@ -417,11 +457,11 @@ mod tests {
         let (c, u) = mem();
         let day = mon().to_string();
         assert_eq!(week(&c, u, mon(), 1900.0).unwrap().len(), 28);
-        assert!(shopping(&c, mon()).unwrap().is_empty());
+        assert!(shopping(&c, at9(mon()), &[], &[]).unwrap().is_empty());
         for d in [0, 1] {
             c.execute("UPDATE menu SET recipe='garbanzos_espinacas', chosen=1 WHERE meal='comida' AND day=?1", [(mon() + Days::new(d)).to_string()]).unwrap();
         }
-        let get = |id: &str| shopping(&c, mon()).unwrap().into_iter().find(|l| l.id == id).unwrap();
+        let get = |id: &str| shopping(&c, at9(mon()), &[], &[]).unwrap().into_iter().find(|l| l.id == id).unwrap();
         let chick = get("garbanzos");
         assert_eq!((chick.amount.as_str(), chick.missing), ("2 botes", true), "480 g entre las dos");
         assert!(!get("aceite").missing);
@@ -435,8 +475,15 @@ mod tests {
         cook(&c, u, &day, "comida", false).unwrap();
         assert_eq!(get("garbanzos").have, 800.0);
         // Pasado el día, esa comida ya no pide nada.
-        assert_eq!(shopping(&c, mon() + Days::new(1)).unwrap().iter().find(|l| l.id == "huevo").unwrap().amount, "1 huevo");
+        assert_eq!(shopping(&c, at9(mon() + Days::new(1)), &[], &[]).unwrap().iter().find(|l| l.id == "huevo").unwrap().amount, "1 huevo");
         assert!(set_have(&c, "nada", 1.0).is_err());
+        let next = (mon() + Days::new(1)).to_string();
+        assert_eq!(basket(&c, at9(mon())).unwrap().len(), 2);
+        assert_eq!(basket(&c, at9(mon() + Days::new(1))).unwrap().len(), 1, "lo de días pasados ya no está");
+        assert!(!shopping(&c, at9(mon()), &[next.clone()], &["comida".into()]).unwrap().is_empty());
+        assert!(shopping(&c, at9(mon()), &[next], &["cena".into()]).unwrap().is_empty(), "solo lo de las cenas");
+        let late = (mon() + Days::new(1)).and_hms_opt(18, 0, 0).unwrap();
+        assert!(basket(&c, late).unwrap().is_empty(), "pasada la hora de comer, la comida de ese día ya no se compra");
     }
 
     #[test]

@@ -63,17 +63,25 @@ export default function Inicio(p: Props) {
 function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () => void; haz: (what: string) => void }) {
   const falta = r.at - ahoraMin();
   const cinta = r.id === "cinta";
-  const cuando = r.done ? "Hecho" : r.skip ? "Hoy no" : falta > 0 ? `A las ${hora(r.at)}` : falta > -60 ? "Ahora" : `Tocaba a las ${hora(r.at)}`;
+  // Lo empezado se sigue: queda lo que falta, no el rato entero.
+  const hechos = r.items.length - r.left.length;
+  const empezado = !r.done && (cinta ? r.walked > 0 : hechos > 0);
+  const quedan = cinta ? Math.max(0, r.minutes - r.walked) : r.left.length;
+  const cuando = r.done ? "Hecho" : r.skip ? "Hoy no" : empezado ? "A medias" : falta > 0 ? `A las ${hora(r.at)}` : falta > -60 ? "Ahora" : `Tocaba a las ${hora(r.at)}`;
+  const nombres = (empezado ? r.left.map((i) => r.names[r.items.findIndex((x) => x.exercise === i.exercise)] ?? "") : r.names).filter(Boolean);
   return (
     <div className={`b-rato ${cinta ? "es-cinta" : "es-fuerza"} ${r.done ? "hecho" : ""} ${r.skip ? "saltado" : ""}`}>
       <small>{r.name} · {cuando}</small>
-      <strong>{cinta ? `${r.minutes} min de cinta` : `${r.names.length} ejercicios`}</strong>
-      <small>{cinta ? "La app lleva la velocidad y la cuesta." : `${r.names.slice(0, 3).join(", ")}${r.names.length > 3 ? ` y ${r.names.length - 3} más` : ""}. Unos ${r.minutes} min.`}</small>
+      <strong>{cinta ? (empezado ? `Quedan ${quedan} min` : `${r.minutes} min de cinta`) : empezado ? `Quedan ${quedan} de ${r.items.length}` : `${r.names.length} ejercicios`}</strong>
+      <small>{cinta
+        ? (r.done ? `${r.walked} min andados hoy.` : empezado ? `Llevas ${r.walked} de ${r.minutes} min andados.` : "La app lleva la velocidad y la cuesta.")
+        : `${nombres.slice(0, 3).join(", ")}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ""}.${empezado ? "" : ` Unos ${r.minutes} min.`}`}</small>
+      {(empezado || (cinta && r.done)) && <span className="avance" style={{ "--p": `${Math.min(100, cinta ? (r.walked / r.minutes) * 100 : (hechos / r.items.length) * 100)}%` } as CSSProperties} />}
       {!r.done && (r.skip ? (
         <span className="fila"><button className="go b" onClick={() => haz("unskip")}>Al final, sí</button></span>
       ) : (
         <span className="fila">
-          <button className="go" onClick={empezar}>Empezar</button>
+          <button className="go" onClick={empezar}>{empezado ? "Seguir" : "Empezar"}</button>
           {!ill && <button className="go b rojo" onClick={() => haz("skip")} title="Gasta el comodín de la semana; sin él, rompe la racha">Hoy no</button>}
         </span>
       ))}

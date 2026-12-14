@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke, type Linea } from "./api";
+import { diaDe, type EnCesta, invoke, type Linea } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
 // conexión se envía cuando vuelva.
 const LISTA = "compra-lista";
 const COLA = "compra-cola";
+const FILTRO = "compra-filtro";
+const COMIDAS: [string, string][] = [["desayuno", "Desayunos"], ["comida", "Comidas"], ["merienda", "Meriendas"], ["cena", "Cenas"]];
+type Filtro = { days: string[]; meals: string[] };
 
 function leer<T>(clave: string, si: T): T {
   try {
@@ -16,6 +19,9 @@ function leer<T>(clave: string, si: T): T {
 
 export default function Compra({ menu }: { menu: () => void }) {
   const [lista, setLista] = useState<Linea[] | null>(() => leer<Linea[] | null>(LISTA, null));
+  const [cesta, setCesta] = useState<EnCesta[]>([]);
+  const [filtro, setFiltroYa] = useState<Filtro>(() => leer<Filtro>(FILTRO, { days: [], meals: [] }));
+  const actual = useRef(filtro);
   const [sin, setSin] = useState(false);
   const ocupado = useRef(false);
 
@@ -35,8 +41,10 @@ export default function Compra({ menu }: { menu: () => void }) {
         if (ahora[item] === cola[item]) delete ahora[item];
         localStorage.setItem(COLA, JSON.stringify(ahora));
       }
-      const nueva = await invoke<Linea[]>("get_shopping");
-      if (Object.keys(leer(COLA, {})).length === 0) guardar(nueva);
+      const f = actual.current;
+      const [nueva, hay] = await Promise.all([invoke<Linea[]>("get_shopping", f), invoke<EnCesta[]>("get_basket")]);
+      if (Object.keys(leer(COLA, {})).length === 0 && f === actual.current) guardar(nueva);
+      setCesta(hay);
       setSin(false);
     } catch {
       setSin(true);
@@ -51,6 +59,14 @@ export default function Compra({ menu }: { menu: () => void }) {
     addEventListener("online", sincroniza);
     return () => (clearInterval(t), removeEventListener("online", sincroniza));
   }, [sincroniza]);
+
+  const setFiltro = (f: Filtro) => {
+    actual.current = f;
+    setFiltroYa(f);
+    localStorage.setItem(FILTRO, JSON.stringify(f));
+    sincroniza();
+  };
+  const cambia = (k: keyof Filtro, v: string) => setFiltro({ ...filtro, [k]: filtro[k].includes(v) ? filtro[k].filter((x) => x !== v) : [...filtro[k], v] });
 
   if (!lista) return sin ? <p className="error">No hay conexión con el PC y aún no hay ninguna lista guardada aquí.</p> : null;
 
@@ -72,10 +88,23 @@ export default function Compra({ menu }: { menu: () => void }) {
 
   return (
     <>
-      <h1>La compra</h1>
+      <h1>La cesta</h1>
+      {cesta.length > 0 && (
+        <div className="bloque filtro-cesta">
+          <div className="filtros">
+            <button aria-pressed={!filtro.meals.length} onClick={() => setFiltro({ ...filtro, meals: [] })}>Todo</button>
+            {COMIDAS.filter(([m]) => cesta.some((c) => c.meal === m)).map(([m, t]) => <button key={m} aria-pressed={filtro.meals.includes(m)} onClick={() => cambia("meals", m)}>{t}</button>)}
+          </div>
+          <div className="filtros">
+            <button aria-pressed={!filtro.days.length} onClick={() => setFiltro({ ...filtro, days: [] })}>Todos los días</button>
+            {[...new Set(cesta.map((c) => c.day))].map((d) => <button key={d} aria-pressed={filtro.days.includes(d)} onClick={() => cambia("days", d)}>{diaDe(d)} {+d.slice(8)}</button>)}
+          </div>
+          <p className="soft">Para: {cesta.filter((c) => (!filtro.days.length || filtro.days.includes(c.day)) && (!filtro.meals.length || filtro.meals.includes(c.meal))).map((c) => `${c.name.toLowerCase()} (${diaDe(c.day).toLowerCase()})`).join(", ") || "nada con este filtro"}.</p>
+        </div>
+      )}
       {lista.length === 0 ? (
         <>
-          <p className="soft baja">Marca en el menú las comidas que vas a hacer y aquí saldrá lo que necesitas.</p>
+          <p className="soft baja">{cesta.length ? "Con este filtro no hace falta nada." : "Marca en Comida las comidas que vas a hacer y aquí saldrá lo que necesitas."}</p>
           <div className="fila"><button className="go" onClick={menu}>Ir al menú</button></div>
         </>
       ) : (

@@ -81,6 +81,8 @@ pub struct Task {
     pub reps: bool,
     pub cardio: bool,
     pub done: bool,
+    /// Minutos ya andados ese día, si es caminar.
+    pub walked: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -187,7 +189,7 @@ fn item(area: &str, step: i64, turn: usize, avoid: &[String], easy: bool) -> Opt
 
 fn exercise_task(i: Item) -> Option<Task> {
     let e = train::exercise(&i.exercise)?;
-    Some(Task { kind: e.id.clone(), name: e.name.clone(), minutes: 0, reps: e.unit == "reps", cardio: e.cardio, item: Some(i), done: false })
+    Some(Task { kind: e.id.clone(), name: e.name.clone(), minutes: 0, reps: e.unit == "reps", cardio: e.cardio, item: Some(i), done: false, walked: 0 })
 }
 
 /// Lo que toca un día de la semana (0, lunes) tras `level` semanas cumplidas.
@@ -201,7 +203,7 @@ fn tasks(f: &Fitness, day: usize, level: i64, week: i64, easy: bool) -> (&'stati
     let share = if nth.is_some() { 0.6 } else if day == 5 { 1.3 } else { 1.0 };
     let base = (f.walking as i64 + level * 5).min(60) as f64 * share * if easy { 0.8 } else { 1.0 };
     let minutes = ((base / 5.0).round() * 5.0).clamp(10.0, 75.0) as i32;
-    let mut out = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes, item: None, reps: false, cardio: true, done: false }];
+    let mut out = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes, item: None, reps: false, cardio: true, done: false, walked: 0 }];
     let Some(nth) = nth else { return (if day == 5 { "Paseo largo" } else { "Caminar" }, out) };
 
     let mut items: Vec<Item> = Vec::new();
@@ -233,6 +235,9 @@ fn mark(tasks: &mut [Task], date: NaiveDate, all: &[Activity]) {
     let walked: i64 = today.iter().filter(|a| walk::is_walk(a)).map(|a| a.seconds).sum();
     for t in tasks {
         let same = |k: &str| k == t.kind || (area_of(k).is_some() && area_of(k) == area_of(&t.kind));
+        if t.item.is_none() {
+            t.walked = (walked / 60) as i32;
+        }
         t.done = match &t.item {
             None => walked >= t.minutes as i64 * 48,
             Some(i) => today.iter().filter(|a| same(&a.kind)).map(|a| a.sets.len() as i32).sum::<i32>() >= i.sets.min(2),

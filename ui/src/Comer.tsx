@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useAtras } from "./atras";
-import { type Comida, type Comido, diaDe, frase, invoke, type Semana, type User, usar } from "./api";
+import { type Comida, comidaPasada, type Comido, diaDe, frase, invoke, type Semana, type User, usar } from "./api";
 
 const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena" };
 
@@ -22,7 +22,7 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
     invoke(cmd, { userId: user.id, day: c.day, meal: c.meal, on }).then(() => (setFallo(""), pedir()), (e) => setFallo(String(e)));
   const dias = [...new Set(s.meals.map((m) => m.day))];
   const primero = dias.filter((d) => d < s.today).length;
-  const marcadas = s.meals.filter((m) => m.chosen && !m.done).length;
+  const marcadas = s.meals.filter((m) => m.chosen && !m.done && !comidaPasada(m.day, m.meal, s.today)).length;
   const c = s.meals.find((m) => m.day + m.meal === abierta);
 
   return (
@@ -30,11 +30,11 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
       <div className="cab">
         <div>
           <h1>{offset ? "La semana que viene" : "Esta semana"}</h1>
-          <p className="soft baja">Pulsa una comida para ver la receta. Marca las que vas a hacer y tendrás la compra.</p>
+          <p className="soft baja">Pulsa una comida para ver la receta. Marca las que vas a hacer y en la cesta saldrá lo que hay que comprar.</p>
         </div>
         <div className="fila">
           <button className="go b" onClick={() => (setOffset(offset ? 0 : 1), abrir(undefined))}>{offset ? "Esta semana" : "La que viene"}</button>
-          <button className="go" onClick={comprar}>Ver la compra</button>
+          <button className="go" onClick={comprar}>Cesta</button>
         </div>
       </div>
       {fallo && <p className="error" role="alert">{fallo}</p>}
@@ -43,7 +43,7 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
           {dias.map((d, i) => {
             if (i < primero && !pasados) return null;
             const suyas = s.meals.filter((m) => m.day === d);
-            const libres = suyas.filter((m) => !m.done);
+            const libres = suyas.filter((m) => !m.done && !comidaPasada(m.day, m.meal, s.today));
             const todas = libres.length > 0 && libres.every((m) => m.chosen);
             const pasado = d < s.today;
             const kcal = suyas.reduce((a, m) => a + m.kcal, 0);
@@ -61,16 +61,19 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
                     </button>
                   )}
                 </div>
-                {suyas.map((m) => (
-                  <div key={m.meal} className={`plato ${m.chosen ? "si" : ""} ${m.done ? "hecho" : ""} ${abierta === d + m.meal ? "ver" : ""}`}>
+                {suyas.map((m) => {
+                  const paso = comidaPasada(m.day, m.meal, s.today);
+                  return (
+                  <div key={m.meal} className={`plato ${m.chosen && !paso ? "si" : ""} ${m.done ? "hecho" : ""} ${paso && !m.done ? "ya-paso" : ""} ${abierta === d + m.meal ? "ver" : ""}`}>
                     <button className="nombre" aria-expanded={abierta === d + m.meal} onClick={() => abrir(abierta === d + m.meal ? undefined : d + m.meal)}>
-                      <span>{NOMBRES[m.meal]}</span>{m.name}
+                      <span>{NOMBRES[m.meal]}{m.done ? " · Hecha" : paso ? " · Ya pasó" : ""}</span>{m.name}
                     </button>
-                    {!pasado && !m.done && (
-                      <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`Voy a hacer: ${m.name}`} onClick={() => orden("menu_choose", m, !m.chosen)} />
+                    {!paso && !m.done && (
+                      <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} onClick={() => orden("menu_choose", m, !m.chosen)} />
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </section>
             );
           })}
@@ -85,7 +88,7 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
             <h2>Cómo se hace</h2>
             <ol>{c.steps.map((p) => <li key={p}>{p}</li>)}</ol>
             <div className="fila">
-              {!c.done && <button className="go" onClick={() => orden("menu_choose", c, !c.chosen)}>{c.chosen ? "Ya no la quiero" : "La voy a hacer"}</button>}
+              {!c.done && !comidaPasada(c.day, c.meal, s.today) && <button className="go" onClick={() => orden("menu_choose", c, !c.chosen)}>{c.chosen ? "Quitar de la cesta" : "A la cesta"}</button>}
               <button className="go b" onClick={() => orden("menu_cook", c, !c.done)}>{c.done ? "No la he hecho" : "Ya la he hecho"}</button>
               {!c.done && <button className="go b" onClick={() => orden("menu_swap", c)}>Cambiar por otra</button>}
             </div>
@@ -95,7 +98,7 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
       </div>
       {primero > 0 && <button className="enlace" onClick={() => setPasados(!pasados)}>{pasados ? "Ocultar los días pasados" : "Ver los días pasados"}</button>}
       <p className="soft nota">
-        {marcadas === 0 ? "Aún no has marcado ninguna." : marcadas === 1 ? "Hay 1 comida marcada." : `Hay ${marcadas} comidas marcadas.`} Tu
+        {marcadas === 0 ? "Aún no hay nada en la cesta." : marcadas === 1 ? "Hay 1 comida en la cesta." : `Hay ${marcadas} comidas en la cesta.`} Tu
         referencia, según tu perfil y tu último peso, son unas {s.kcal.toLocaleString("es")} kcal y {s.protein} g de proteína al día. Es orientativa.
       </p>
     </>
@@ -106,7 +109,7 @@ const HORAS: Record<string, [number, number]> = { desayuno: [5, 12], comida: [12
 const ahoraToca = () => Object.entries(HORAS).find(([, [a, b]]) => new Date().getHours() >= a && new Date().getHours() < b)?.[0] ?? "cena";
 
 /** Hoy o mañana: las cuatro comidas del menú, la receta al pulsar y, hoy, «He comido» con la hora. */
-export function ComerDia({ user, cual, comprar, semana }: { user: User; cual: 0 | 1; comprar: () => void; semana: () => void }) {
+export function ComerDia({ user, cual, comprar }: { user: User; cual: 0 | 1; comprar: () => void }) {
   const fecha = new Date(Date.now() + cual * 86400000);
   const dia = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
   // Mañana puede ser ya la semana que viene.
@@ -132,23 +135,29 @@ export function ComerDia({ user, cual, comprar, semana }: { user: User; cual: 0 
   };
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
   const c = del.find((m) => m.meal === abierta);
+  const cesta = (m: Comida) => invoke("menu_choose", { userId: user.id, day: m.day, meal: m.meal, on: !m.chosen }).then(pedir, err);
+  const enCesta = s.meals.filter((m) => m.chosen && !m.done && !comidaPasada(m.day, m.meal, s.today)).length;
   return (
     <>
       <div className="cab">
         <div><h1>{hoy ? "Hoy comes" : `Mañana, ${diaDe(dia).toLowerCase()}`}</h1>
           <p className="soft baja">{hoy ? `${comido.length ? `Llevas ${total.toLocaleString("es")} kcal apuntadas` : "Aún no has apuntado nada"}. Tu referencia son unas ${s.kcal.toLocaleString("es")} kcal.` : "Pulsa una comida para ver la receta o cambiarla."}</p></div>
-        <div className="fila"><button className="go b" onClick={semana}>Ver la semana</button><button className="go" onClick={comprar}>Cesta</button></div>
+        <div className="fila"><button className="go" onClick={comprar}>{enCesta ? `Cesta (${enCesta})` : "Cesta"}</button></div>
       </div>
       {fallo && <p className="error" role="alert">{fallo}</p>}
       <div className={c ? "menu con" : "menu"}>
         <div className="comidas-dia">
           {del.map((m) => {
             const ya = comido.filter((x) => x.meal === m.meal);
+            const paso = comidaPasada(m.day, m.meal, s.today);
             return (
-              <section key={m.meal} className={`bloque comida-dia ${ya.length ? "comida-hecha" : ""} ${hoy && m.meal === ahoraToca() && !ya.length ? "toca-ya" : ""}`}>
-                <button className="nombre" aria-expanded={abierta === m.meal} onClick={() => abrir(abierta === m.meal ? undefined : m.meal)}>
-                  <small>{NOMBRES[m.meal]}</small><b>{m.name}</b><span className="soft">{m.minutes} min, {m.kcal} kcal</span>
-                </button>
+              <section key={m.meal} className={`bloque comida-dia ${ya.length ? "comida-hecha" : ""} ${paso && !ya.length ? "comida-pasada" : ""} ${m.chosen && !m.done && !paso ? "en-cesta" : ""} ${hoy && m.meal === ahoraToca() && !ya.length && !paso ? "toca-ya" : ""}`}>
+                <div className="cabeza">
+                  <button className="nombre" aria-expanded={abierta === m.meal} onClick={() => abrir(abierta === m.meal ? undefined : m.meal)}>
+                    <small>{NOMBRES[m.meal]}{ya.length ? " · Comida" : paso ? " · Ya pasó" : ""}</small><b>{m.name}</b><span className="soft">{m.minutes} min, {m.kcal} kcal</span>
+                  </button>
+                  {!paso && !m.done && <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} title="A la cesta" onClick={() => cesta(m)} />}
+                </div>
                 {ya.map((x) => <p key={x.id} className="soft comido">Comido a las {new Date(x.ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}{x.planned ? "" : `: ${x.name}${x.kcal ? `, ${x.kcal} kcal` : ""}`} <button className="enlace dentro" onClick={() => invoke("uneat", { userId: user.id, id: x.id }).then(pedirC, err)}>Quitar</button></p>)}
                 {hoy && !ya.length && <span className="fila"><button className="go" onClick={() => he(m)}>He comido esto</button><button className="go b" onClick={() => setOtro({ meal: m.meal, name: "", kcal: "", hace: "0" })}>Otra cosa</button></span>}
               </section>
@@ -165,7 +174,7 @@ export function ComerDia({ user, cual, comprar, semana }: { user: User; cual: 0 
             <h2>Cómo se hace</h2>
             <ol>{c.steps.map((p) => <li key={p}>{p}</li>)}</ol>
             <div className="fila">
-              {!c.done && <button className="go b" onClick={() => invoke("menu_choose", { userId: user.id, day: c.day, meal: c.meal, on: !c.chosen }).then(pedir, err)}>{c.chosen ? "Quitar de la cesta" : "A la cesta"}</button>}
+              {!c.done && !comidaPasada(c.day, c.meal, s.today) && <button className="go b" onClick={() => cesta(c)}>{c.chosen ? "Quitar de la cesta" : "A la cesta"}</button>}
               {!c.done && <button className="go b" onClick={() => invoke("menu_swap", { userId: user.id, day: c.day, meal: c.meal }).then(pedir, err)}>Cambiar por otra</button>}
             </div>
             <button className="enlace" onClick={() => abrir(undefined)}>Cerrar</button>

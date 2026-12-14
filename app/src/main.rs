@@ -245,8 +245,8 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
     Ok(Week { today: today.to_string(), monday: monday.to_string(), kcal: kcal as i64, protein: protein as i64, meals })
 }
 
-fn get_shopping(app: &App) -> Cmd<Vec<Line>> {
-    menu::shopping(&app.db.lock().unwrap(), Local::now().date_naive()).map_err(err)
+fn get_shopping(app: &App, days: Option<Vec<String>>, meals: Option<Vec<String>>) -> Cmd<Vec<Line>> {
+    menu::shopping(&app.db.lock().unwrap(), Local::now().naive_local(), &days.unwrap_or_default(), &meals.unwrap_or_default()).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -432,7 +432,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(res.map_err(err)?)
         }
-        "get_shopping" => out(get_shopping(app)?),
+        "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
+        "get_basket" => out(menu::basket(&app.db.lock().unwrap(), Local::now().naive_local()).map_err(err)?),
         "set_have" => {
             let (item, grams): (String, f64) = (arg(v, "item")?, arg(v, "grams")?);
             out(menu::set_have(&app.db.lock().unwrap(), &item, grams).map_err(err)?)

@@ -25,7 +25,7 @@ export type Alarma = { enabled: boolean; minute: number; days: boolean[]; skip: 
 export type Ejercicio = { id: string; name: string; area: string; unit: "reps" | "seconds"; sets: number; amount: number; level: number; floor: boolean; cardio: boolean; gear: string | null; tips: string[] };
 export type Item = { exercise: string; sets: number; amount: number; rest: number };
 export type SesionHecha = { id: number | null; name: string; items: Item[] };
-export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; cardio: boolean; done: boolean };
+export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; cardio: boolean; done: boolean; walked: number };
 export type EnForma = { date: string; gentle: boolean; walking: number; steps: Record<string, number> };
 export type Plan = { number: number; easy: boolean; today: string; fitness: EnForma; retest: boolean; days: { date: string; title: string; tasks: Tarea[] }[] };
 export type Ruta = { id: string; name: string; stops: [string, number][]; legs: [number, number][][] };
@@ -53,7 +53,7 @@ export type Guiada = {
 };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null };
 /** Un rato del día: la fuerza (o su primera y segunda parte) o la cinta, con su hora en minutos. */
-export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; at: number; minutes: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
+export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; at: number; minutes: number; walked: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open";
 export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean };
 export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean };
@@ -152,3 +152,9 @@ export const diaCorto = (d: string) => {
 export const fechaCorta = (ts: number) => new Date(ts * 1000).toLocaleDateString("es", { day: "numeric", month: "long" });
 export const fechaHora = (ts: number) =>
   new Date(ts * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Hora a la que se da por pasada cada comida. */
+const PASA: Record<string, number> = { desayuno: 12, comida: 17, merienda: 20, cena: 24 };
+/** Si una comida del menú ya ha pasado: un día anterior, o hoy pasada su hora. */
+export const comidaPasada = (day: string, meal: string, today: string) => day < today || (day === today && new Date().getHours() >= (PASA[meal] ?? 24));
+export type EnCesta = { day: string; meal: string; name: string };
