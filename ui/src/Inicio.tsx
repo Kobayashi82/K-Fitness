@@ -52,7 +52,7 @@ export default function Inicio(p: Props) {
   const { ahora: a, h, t, sigue } = d;
   return (
     <>
-    <Cinta user={p.user} />
+    <Cinta user={p.user} abrir={p.caminar} />
     <div className="mosaico">
       {!d.plan && <Primero empezar={p.asistente} />}
       <button className="b-ahora" onClick={a.boton ? a.boton[1] : () => p.ver("entrenar")}>

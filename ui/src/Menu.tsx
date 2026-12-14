@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { enVentana, invoke } from "./api";
 
-export type Vista = "hoy" | "dia" | "entrenar" | "ejercicios" | "ruta" | "progreso" | "logros" | "historial" | "comer" | "compra" | "medirme" | "peso" | "tension" | "ajustes";
+export type Vista = "hoy" | "dia" | "cinta" | "entrenar" | "ejercicios" | "ruta" | "progreso" | "logros" | "historial" | "comer" | "compra" | "medirme" | "peso" | "tension" | "ajustes";
 type Seccion = { nombre: string; icono: ReactNode; /** La primera es la que se abre. */ vistas: [Vista, string][] };
 
 const SECCIONES: Seccion[] = [
@@ -11,7 +11,7 @@ const SECCIONES: Seccion[] = [
   { nombre: "Salud", icono: <path d="M12 20S3.5 15 3.5 9.200A4.600 4.600 0 0 1 12 6.800a4.600 4.600 0 0 1 8.5 2.400C20.5 15 12 20 12 20zM6.5 12H10l1.5-2.5L13.5 14l1-2h3" />, vistas: [["medirme", "Medirme"], ["peso", "Peso"], ["tension", "Tensión"]] },
 ];
 /** Páginas sin pestaña propia: el resumen de la mañana sale solo, y los logros son parte del progreso. Los ajustes van en su icono. */
-const DENTRO: Partial<Record<Vista, Vista>> = { dia: "hoy", logros: "progreso" };
+const DENTRO: Partial<Record<Vista, Vista>> = { dia: "hoy", cinta: "entrenar", logros: "progreso" };
 const pestana = (v: Vista) => DENTRO[v] ?? v;
 const seccionDe = (v: Vista) => SECCIONES.find((s) => s.vistas.some(([x]) => x === pestana(v)));
 

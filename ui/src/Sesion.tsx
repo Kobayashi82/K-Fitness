@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Ejercicio, frase, invoke, type Item, reloj, type User, usar } from "./api";
+import { type Ejercicio, enVentana, frase, invoke, type Item, reloj, type User, usar } from "./api";
 import { cantidad } from "./Entrenar";
 import Figura from "./Figura";
 import { EX } from "./figura-dibujo";
@@ -126,6 +126,11 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz }: Props & { vo
     }, 100);
     return () => clearInterval(r);
   });
+  useEffect(() => {
+    if (!enVentana) return;
+    void invoke("exercise_fullscreen", { on: true });
+    return () => void invoke("exercise_fullscreen", { on: false });
+  }, []);
   useEffect(() => {
     // Que no se apague la pantalla a mitad de serie.
     let w: WakeLockSentinel | undefined;

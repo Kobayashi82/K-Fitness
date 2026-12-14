@@ -39,7 +39,14 @@ export type Totales = { times: number; seconds: number; days: number; km: number
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
 export type Paseo = { id: number; ts: number; seconds: number; meters: number; incline: number; kcal: number };
-export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[] };
+export type Tramo = { name: string; speed: number; incline: number; seconds: number };
+export type Objetivo = { km: boolean; amount: number };
+/** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */
+export type Guiada = {
+  title: string; goal: Objetivo; parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number;
+  seconds: number; meters: number; moreSpeed: number; moreIncline: number; complete: boolean;
+};
+export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null };
 export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {
   totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;
@@ -60,7 +67,7 @@ export type Bascula =
 /** En la ventana hay avisos y arranque con Windows; en la web, no. */
 export const enVentana = isTauri();
 
-const SOLO_VENTANA = ["open_measure", "toggle_fullscreen", "get_autostart", "set_autostart"];
+const SOLO_VENTANA = ["open_measure", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart"];
 
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);

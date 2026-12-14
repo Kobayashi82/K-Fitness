@@ -1,5 +1,7 @@
 //! La ventana principal se abre como se dejó: tamaño, sitio, maximizada o a pantalla completa.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use anyhow::Result;
 use kfitness_core::settings;
 use rusqlite::Connection;
@@ -9,6 +11,8 @@ use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 use crate::App;
 
 const KEY: &str = "window";
+/// La pantalla completa la ha puesto un ejercicio: al acabar se quita, y no se recuerda.
+static EXERCISE: AtomicBool = AtomicBool::new(false);
 
 /// En píxeles de la pantalla. El tamaño y el sitio son los de la ventana normal, aunque ahora esté maximizada.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -28,7 +32,7 @@ fn load(db: &Connection) -> Option<Place> {
 /// Se llama cada pocos segundos, y no al cerrar: así también se guarda si el programa termina de golpe.
 pub fn remember(app: &AppHandle) -> Result<()> {
     let Some(w) = app.get_webview_window("main") else { return Ok(()) };
-    if !w.is_visible()? || w.is_minimized()? {
+    if !w.is_visible()? || w.is_minimized()? || EXERCISE.load(Ordering::Relaxed) {
         return Ok(());
     }
     let st = app.state::<App>();
@@ -70,9 +74,40 @@ pub fn restore(app: &AppHandle, w: &WebviewWindow) -> Result<()> {
     Ok(())
 }
 
+pub fn wants_fullscreen(db: &Connection) -> bool {
+    settings::number(db, "exercise_window") != Some(1)
+}
+
+/// Pantalla completa mientras dura un ejercicio. Si ya lo estaba, se queda como está.
+pub fn exercise(app: &AppHandle, on: bool) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let full = w.is_fullscreen().unwrap_or(false);
+    let res = if on && !full {
+        EXERCISE.store(true, Ordering::Relaxed);
+        w.set_fullscreen(true)
+    } else if !on && EXERCISE.swap(false, Ordering::Relaxed) && full {
+        w.set_fullscreen(false)
+    } else {
+        Ok(())
+    };
+    if let Err(e) = res {
+        eprintln!("no se pudo cambiar la pantalla completa: {e}");
+    }
+}
+
+/// Lo mismo, para las sesiones que lleva la ventana.
+#[tauri::command]
+pub async fn exercise_fullscreen(handle: AppHandle, on: bool) {
+    if !on || wants_fullscreen(&handle.state::<App>().db.lock().unwrap()) {
+        exercise(&handle, on);
+    }
+}
+
 /// Entra o sale de la pantalla completa.
 #[tauri::command]
 pub async fn toggle_fullscreen(handle: AppHandle) -> Result<(), String> {
     let Some(w) = handle.get_webview_window("main") else { return Ok(()) };
+    // A mano: manda la persona, también lo que quede de ejercicio.
+    EXERCISE.store(false, Ordering::Relaxed);
     w.is_fullscreen().and_then(|on| w.set_fullscreen(!on)).map_err(|e| e.to_string())
 }

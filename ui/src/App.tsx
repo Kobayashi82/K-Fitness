@@ -1,8 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import { enVentana, invoke, type Item, type Logro, type User, usar } from "./api";
+import { type Cinta, enVentana, invoke, type Item, type Logro, type User, usar } from "./api";
 import Ajustes, { Perfil } from "./Ajustes";
 import Asistente from "./Asistente";
+import SesionCinta from "./SesionCinta";
 import Comer from "./Comer";
 import Compra from "./Compra";
 import Dia from "./Dia";
@@ -53,6 +54,10 @@ export default function App() {
     return () => removeEventListener("keydown", tecla);
   }, []);
   const yo = users.data?.[0]?.id;
+  useEffect(() => {
+    // Con una sesión de cinta en marcha, la ventana se abre por ella.
+    if (yo !== undefined) void invoke<Cinta>("get_treadmill", { userId: yo }).then((c) => c.guide && !["parked", "done"].includes(c.guide.state) && ver("cinta"), () => {});
+  }, [yo]);
   const [nuevos, setNuevos] = useState<Logro[]>([]);
   useEffect(() => {
     if (yo === undefined) return;
@@ -78,7 +83,7 @@ export default function App() {
         <Perfil alGuardar={users.pedir} />
       </main>
     );
-  const entreno = { user, caminar: () => ver("ruta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial"), verLogros: () => ver("logros") };
+  const entreno = { user, caminar: () => ver("cinta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial"), verLogros: () => ver("logros") };
   return (
     <>
       <Cabecera vista={vista} ver={ver} />
@@ -86,8 +91,9 @@ export default function App() {
       <main>
         <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"))} cerrar={vistos} />
         {asiste ? <Asistente user={user} cerrar={() => setAsiste(false)} /> : <>
-        {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("ruta")} asistente={() => setAsiste(true)} />}
+        {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("cinta")} asistente={() => setAsiste(true)} />}
         {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
+        {vista === "cinta" && <SesionCinta key={user.id} user={user} ver={ver} />}
         {vista === "entrenar" && <Entrenar key={user.id} {...entreno} primero={empieza} />}
         {vista === "ejercicios" && <Entrenar key={`e${user.id}`} {...entreno} catalogo />}
         {vista === "ruta" && <Ruta key={user.id} user={user} ajustes={() => ver("ajustes")} />}

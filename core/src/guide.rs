@@ -1,0 +1,572 @@
+//! Sesión guiada en la cinta: la app lleva la velocidad y la inclinación, por tramos.
+//!
+//! La arranca siempre la persona, con el botón de la cinta. Si la para, la sesión espera. Si cambia la velocidad o la
+//! inclinación, se respeta, y ese ajuste vale para lo que queda. No sabe nada de Bluetooth: recibe lo que marca la cinta
+//! y devuelve la orden que toca.
+
+use anyhow::{Result, anyhow};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+
+use crate::{settings, treadmill::{Phase, Seen}};
+
+/// Milisegundos desde que arranca hasta que la app toma el mando.
+const TAKE: i64 = 5_000;
+/// Entre una orden y la siguiente.
+const PACE: i64 = 3_000;
+/// Un valor quieto este tiempo es el que quiere quien anda: con los botones se pasa por los de en medio.
+const STILL: i64 = 2_000;
+/// Si la cinta no ha hecho caso en este tiempo, es que se ha tocado a la vez.
+const DEAF: i64 = 6_000;
+/// Sin datos durante este tiempo se vuelve a tomar el mando desde cero.
+const GAP: i64 = 5_000;
+/// Tras este rato parada, para seguir hay que decirlo en la app: puede que la cinta se use para otra cosa.
+const WAIT: i64 = 15 * 60_000;
+/// Cambio de velocidad en cada orden.
+const STEP: f64 = 0.5;
+const SLOWEST: f64 = 1.5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Caps {
+    pub speed: f64,
+    pub incline: f64,
+}
+
+impl Default for Caps {
+    fn default() -> Self {
+        Self { speed: 6.0, incline: 6.0 }
+    }
+}
+
+/// Lo que se ha aprendido de cada uno: su ritmo cómodo y sus cuestas.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Level {
+    pub speed: f64,
+    pub incline: f64,
+    /// Sesiones terminadas: cada vez toca otro tipo.
+    pub done: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Goal {
+    /// Por distancia; si no, por tiempo.
+    pub km: bool,
+    /// Kilómetros o minutos.
+    pub amount: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub name: String,
+    pub speed: f64,
+    pub incline: f64,
+    /// Lo que dura al ritmo previsto.
+    pub seconds: f64,
+}
+
+impl Part {
+    fn meters(&self) -> f64 {
+        self.speed / 3.6 * self.seconds
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum State {
+    /// Esperando a que arranque la cinta.
+    Waiting,
+    /// Acaba de arrancar: aún no se toca nada.
+    Taking,
+    Going,
+    Paused,
+    /// Lleva mucho parada: sigue guardada, pero hay que decir que se sigue.
+    Parked,
+    /// Hecha del todo, o terminada antes: solo falta que se pare la banda.
+    Ending,
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Order {
+    Set { speed: f64, incline: f64 },
+    Stop,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Guide {
+    pub title: String,
+    pub goal: Goal,
+    pub parts: Vec<Part>,
+    pub state: State,
+    /// Tramo actual y lo que se lleva de él, en segundos o metros.
+    pub part: usize,
+    pub at: f64,
+    pub seconds: f64,
+    pub meters: f64,
+    /// Lo que se ha cambiado con los botones, sobre lo previsto.
+    pub more_speed: f64,
+    pub more_incline: f64,
+    /// Se ha llegado al final, sin cortarla antes.
+    pub complete: bool,
+    /// Milisegundos Unix del último cambio de estado.
+    pub since: i64,
+    caps: Caps,
+    asked: Option<(f64, f64)>,
+    asked_at: i64,
+    reached: bool,
+    last: (f64, f64),
+    last_at: i64,
+    still: i64,
+    /// Segundos que marcaba la cinta.
+    count: i64,
+}
+
+/// Los tramos de una sesión. `level.done` decide de qué tipo es, para que cada día sea distinta.
+pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
+    if !(if goal.km { 0.5..=15.0 } else { 5.0..=120.0 }).contains(&goal.amount) {
+        return Err(anyhow!(if goal.km { "elige entre medio kilómetro y 15" } else { "elige entre 5 minutos y 2 horas" }));
+    }
+    let part = |name: &str, speed: f64, incline: f64, seconds: f64| Part {
+        name: name.into(),
+        speed: (speed.clamp(SLOWEST, caps.speed.max(SLOWEST)) * 10.0).round() / 10.0,
+        incline: incline.clamp(0.0, caps.incline).round(),
+        seconds,
+    };
+    let (v, c) = (level.speed, level.incline);
+    let (title, cycle) = match level.done.rem_euclid(5) {
+        0 => ("Cambios de ritmo", vec![part("A tu ritmo", v, 0.0, 150.0), part("Más rápido", v + 0.8, 0.0, 90.0)]),
+        1 => ("Cuestas", vec![part("Llano", v, 0.0, 120.0), part("Cuesta", v - 0.5, c, 120.0)]),
+        2 => ("Paseo tranquilo", vec![part("Tranquilo", v - 0.3, 0.0, 240.0), part("Cuesta suave", v - 0.3, (c / 3.0).max(1.0), 180.0)]),
+        3 => ("Escalera", [(1.0, "Subiendo"), (2.0, "Subiendo"), (3.0, "Arriba"), (2.0, "Bajando"), (1.0, "Bajando"), (0.0, "Llano")].map(|(k, n)| part(n, v - 0.3, c * k / 3.0, 90.0)).into()),
+        _ => ("De todo un poco", vec![part("A tu ritmo", v, 0.0, 120.0), part("Cuesta", v - 0.5, c, 90.0), part("Más rápido", v + 0.8, 0.0, 90.0), part("Cuesta suave", v - 0.5, c / 2.0, 90.0)]),
+    };
+    // En distancia, los tramos se miden en metros al ritmo previsto: si se va más despacio, se tarda más.
+    let size = |p: &Part| if goal.km { p.meters() } else { p.seconds };
+    let total = if goal.km { goal.amount * 1000.0 } else { goal.amount * 60.0 };
+    let short = if goal.km { total / (v / 3.6) } else { total } < 900.0;
+    let k = if short { 0.5 } else { 1.0 };
+    let mut parts = vec![part("Calentar", v - 1.2, 0.0, 90.0 * k), part("Calentar", v - 0.5, 0.0, 90.0 * k)];
+    let cool = [part("Aflojar", v - 0.7, 0.0, 90.0 * k), part("Aflojar", v - 1.8, 0.0, 60.0 * k)];
+    let mut left = total - parts.iter().chain(&cool).map(size).sum::<f64>();
+    for p in cycle.iter().cycle() {
+        let s = size(p);
+        // Un resto muy corto no da para otro tramo: se suma al que hay.
+        if left < s * 1.4 {
+            let mut p = p.clone();
+            p.seconds *= (left / s).max(0.0);
+            parts.push(p);
+            break;
+        }
+        parts.push(p.clone());
+        left -= s;
+    }
+    parts.extend(cool);
+    Ok(Guide {
+        title: title.into(), goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
+        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0,
+    })
+}
+
+impl Guide {
+    fn size(&self, p: &Part) -> f64 {
+        if self.goal.km { p.meters() } else { p.seconds }
+    }
+
+    fn go(&mut self, state: State, now: i64) {
+        if self.state != state {
+            (self.state, self.since) = (state, now);
+        }
+    }
+
+    /// ¿Lleva, o va a llevar, la cinta?
+    pub fn active(&self) -> bool {
+        !matches!(self.state, State::Parked | State::Done)
+    }
+
+    /// Seguir con una que se quedó a medias.
+    pub fn resume(&mut self, now: i64) {
+        if self.state == State::Parked {
+            self.go(State::Waiting, now);
+        }
+    }
+
+    /// «Terminar», antes de tiempo. La banda se para si está en marcha.
+    pub fn end(&mut self, now: i64) {
+        let moving = matches!(self.state, State::Taking | State::Going);
+        self.go(if moving { State::Ending } else { State::Done }, now);
+        self.asked_at = 0;
+    }
+
+    /// Lo que debería marcar ahora la cinta.
+    fn target(&self) -> (f64, f64) {
+        let p = &self.parts[self.part];
+        // El tope es para lo que pide la app. Si se ha subido a mano por encima, ese pasa a ser el tope.
+        let v = (p.speed + self.more_speed).clamp(SLOWEST.min(p.speed + self.more_speed).max(0.8), self.caps.speed);
+        let c = (p.incline + self.more_incline).clamp(0.0, self.caps.incline);
+        ((v * 10.0).round() / 10.0, c.round())
+    }
+
+    /// Segundos que faltan para cambiar de tramo, al ritmo actual.
+    pub fn part_left(&self) -> f64 {
+        let left = (self.size(&self.parts[self.part]) - self.at).max(0.0);
+        if self.goal.km { left / (self.target().0 / 3.6) } else { left }
+    }
+
+    /// Parte hecha, de 0 a 1.
+    pub fn progress(&self) -> f64 {
+        let total: f64 = self.parts.iter().map(|p| self.size(p)).sum();
+        let done: f64 = self.parts[..self.part].iter().map(|p| self.size(p)).sum::<f64>() + self.at;
+        if self.complete { 1.0 } else { (done / total).min(1.0) }
+    }
+
+    /// Que pase el tiempo sin datos.
+    pub fn idle(&mut self, now: i64) {
+        if matches!(self.state, State::Waiting | State::Paused) && now - self.since > WAIT {
+            self.go(State::Parked, now);
+        } else if matches!(self.state, State::Taking | State::Going | State::Ending) && now - self.last_at > WAIT {
+            let state = if self.state == State::Ending { State::Done } else { State::Parked };
+            self.go(state, now);
+        }
+    }
+
+    /// Un dato de la cinta, con la hora en milisegundos.
+    pub fn feed(&mut self, now: i64, s: Seen) -> Option<Order> {
+        self.idle(now);
+        if !self.active() {
+            return None;
+        }
+        let gap = now - self.last_at > GAP;
+        self.last_at = now;
+        if s.phase != Phase::Moving {
+            match self.state {
+                State::Taking | State::Going => self.go(State::Paused, now),
+                State::Ending if s.phase == Phase::Idle => self.go(State::Done, now),
+                _ => {}
+            }
+            self.asked = None;
+            self.count = s.seconds;
+            return None;
+        }
+        // También cuenta lo andado mientras no llegaban datos; si la cinta ha empezado otra vez, desde cero.
+        let step = if s.seconds >= self.count { s.seconds - self.count } else { s.seconds };
+        self.count = s.seconds;
+        let cur = (s.speed, s.incline);
+        if cur != self.last || gap {
+            (self.last, self.still) = (cur, now);
+        }
+        if self.state == State::Ending {
+            if now - self.asked_at >= PACE {
+                self.asked_at = now;
+                return Some(Order::Stop);
+            }
+            return None;
+        }
+        if matches!(self.state, State::Waiting | State::Paused) || (gap && self.state == State::Going) {
+            self.go(State::Taking, now);
+            self.asked = None;
+            if matches!(self.part, 0) && self.seconds == 0.0 {
+                // Lo que marcara antes de empezar la sesión no es de ella.
+                return None;
+            }
+        }
+        self.advance(step as f64, s.speed);
+        if self.complete {
+            self.go(State::Ending, now);
+            self.asked_at = now;
+            return Some(Order::Stop);
+        }
+        if self.state == State::Taking {
+            if now - self.since < TAKE || now - self.still < STILL {
+                return None;
+            }
+            self.go(State::Going, now);
+            (self.asked, self.reached) = (Some(cur), true);
+        }
+        let asked = self.asked.unwrap_or(cur);
+        if cur == asked {
+            self.reached = true;
+        } else if self.reached || now - self.asked_at > DEAF {
+            // La ha cambiado quien anda. Hasta que deje de moverla, quieto.
+            if now - self.still < STILL {
+                return None;
+            }
+            self.accept(asked, cur);
+            (self.asked, self.reached, self.asked_at) = (Some(cur), true, now);
+            return None;
+        } else {
+            return None;
+        }
+        let (v, c) = self.target();
+        if cur == (v, c) || now - self.asked_at < PACE {
+            return None;
+        }
+        let next = if (v - cur.0).abs() <= STEP + 0.01 { v } else { cur.0 + STEP.copysign(v - cur.0) };
+        let next = ((next * 10.0).round() / 10.0, c);
+        (self.asked, self.reached, self.asked_at) = (Some(next), false, now);
+        Some(Order::Set { speed: next.0, incline: next.1 })
+    }
+
+    fn accept(&mut self, asked: (f64, f64), cur: (f64, f64)) {
+        let p = &self.parts[self.part];
+        if cur.0 != asked.0 {
+            self.more_speed = cur.0 - p.speed;
+            self.caps.speed = self.caps.speed.max(cur.0);
+        }
+        if cur.1 != asked.1 {
+            self.more_incline = cur.1 - p.incline;
+            self.caps.incline = self.caps.incline.max(cur.1);
+        }
+    }
+
+    fn advance(&mut self, seconds: f64, speed: f64) {
+        let meters = speed / 3.6 * seconds;
+        self.seconds += seconds;
+        self.meters += meters;
+        self.at += if self.goal.km { meters } else { seconds };
+        while self.at >= self.size(&self.parts[self.part]) {
+            if self.part + 1 == self.parts.len() {
+                self.complete = true;
+                return;
+            }
+            self.at -= self.size(&self.parts[self.part]);
+            self.part += 1;
+        }
+    }
+}
+
+fn key(user: i64) -> String {
+    format!("belt-level:{user}")
+}
+
+pub fn level(db: &Connection, user: i64) -> Level {
+    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Level { speed: 4.0, incline: 3.0, done: 0 })
+}
+
+/// Lo que enseña una sesión: si se acabó sin bajarla, la próxima es un poco más dura; y si se ajustó, va hacia ahí.
+pub fn learn(db: &Connection, user: i64, g: &Guide) -> Result<()> {
+    let mut l = level(db, user);
+    let up = g.complete && g.more_speed > -0.05 && g.more_incline > -0.5;
+    let half = |x: f64, max: f64| (x / 2.0).clamp(-max, max);
+    // Cortarla pronto no dice que se quisiera más.
+    let ease = |x: f64| if g.complete { x } else { x.min(0.0) };
+    l.speed = (l.speed + half(ease(g.more_speed), 0.4) + if up { 0.1 } else { 0.0 }).clamp(2.5, 10.0);
+    l.incline = (l.incline + half(ease(g.more_incline), 1.0) + if up { 0.2 } else { 0.0 }).clamp(1.0, 12.0);
+    l.done += g.complete as i64;
+    settings::set_text(db, &key(user), &serde_json::to_string(&l)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Una cinta de mentira: hace caso a los dos segundos, como la de verdad, y la pueden tocar.
+    struct Belt {
+        now: i64,
+        s: Seen,
+        order: Option<(i64, f64, f64)>,
+        sent: Vec<(f64, f64)>,
+        stops: usize,
+        half: bool,
+    }
+
+    impl Belt {
+        fn new() -> Self {
+            Self { now: 1_000_000, s: Seen::default(), order: None, sent: vec![], stops: 0, half: false }
+        }
+
+        fn start(&mut self) {
+            (self.s.phase, self.s.speed, self.s.incline) = (Phase::Moving, 0.8, 0.0);
+        }
+
+        fn pause(&mut self) {
+            (self.s.phase, self.s.speed, self.s.incline, self.order) = (Phase::Held, 0.0, 0.0, None);
+        }
+
+        /// Pasan `seconds` segundos, con dos datos en cada uno.
+        fn run(&mut self, g: &mut Guide, seconds: i64) {
+            for _ in 0..seconds * 2 {
+                self.now += 500;
+                if self.s.phase == Phase::Moving {
+                    self.half = !self.half;
+                    self.s.seconds += self.half as i64;
+                }
+                if let Some((t, v, c)) = self.order
+                    && self.now >= t
+                {
+                    (self.s.speed, self.s.incline, self.order) = (v, c, None);
+                }
+                match g.feed(self.now, self.s) {
+                    Some(Order::Set { speed, incline }) => {
+                        assert!(self.s.phase == Phase::Moving, "orden con la cinta parada");
+                        self.sent.push((speed, incline));
+                        self.order = Some((self.now + 1500, speed, incline));
+                    }
+                    Some(Order::Stop) => {
+                        self.stops += 1;
+                        self.s = Seen::default();
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+
+    fn lv(done: i64) -> Level {
+        Level { speed: 4.0, incline: 3.0, done }
+    }
+
+    fn guide(done: i64, km: bool, amount: f64) -> Guide {
+        build(&lv(done), Caps::default(), Goal { km, amount }, 1_000_000).unwrap()
+    }
+
+    #[test]
+    fn sessions_last_what_was_asked() {
+        for done in 0..5 {
+            for (km, amount) in [(false, 5.0), (false, 10.0), (false, 30.0), (false, 75.0), (true, 0.5), (true, 3.0), (true, 8.0)] {
+                let g = guide(done, km, amount);
+                let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
+                assert!((total - amount * if km { 1000.0 } else { 60.0 }).abs() < 1.0, "{} {amount}: {total}", g.title);
+                assert!(g.parts.iter().all(|p| (SLOWEST..=6.0).contains(&p.speed) && (0.0..=6.0).contains(&p.incline) && p.seconds >= 10.0), "{:?}", g.parts);
+                assert!(amount < 10.0 || g.parts.windows(2).any(|w| w[0].speed != w[1].speed), "varía");
+            }
+        }
+        assert!(build(&lv(0), Caps::default(), Goal { km: false, amount: 1.0 }, 0).is_err());
+        assert_ne!(guide(0, false, 30.0).title, guide(1, false, 30.0).title);
+    }
+
+    #[test]
+    fn a_whole_session() {
+        for (done, km, amount) in [(1, false, 20.0), (3, false, 30.0), (4, true, 2.0)] {
+            let (mut g, mut b) = (guide(done, km, amount), Belt::new());
+            b.run(&mut g, 60);
+            assert_eq!((g.state, b.sent.len()), (State::Waiting, 0), "no la arranca nunca");
+            b.start();
+            b.run(&mut g, 4);
+            assert!(b.sent.is_empty(), "los primeros segundos, quieta");
+            b.run(&mut g, 4000);
+            assert_eq!((g.state, g.complete, b.stops), (State::Done, true, 1));
+            if km { assert!((g.meters - amount * 1000.0).abs() < 10.0, "{}", g.meters) } else { assert!((g.seconds - amount * 60.0).abs() < 4.0, "{}", g.seconds) }
+            let mut last = 0.8;
+            for (v, _) in &b.sent {
+                assert!((v - last).abs() <= STEP + 0.01 && *v <= 6.0, "de {last} a {v}");
+                last = *v;
+            }
+            assert!((g.more_speed, g.more_incline) == (0.0, 0.0), "nadie la ha tocado");
+        }
+    }
+
+    #[test]
+    fn a_pause_waits() {
+        let (mut g, mut b) = (guide(1, false, 20.0), Belt::new());
+        b.start();
+        b.run(&mut g, 400);
+        let (at, n) = (g.seconds, b.sent.len());
+        b.pause();
+        b.run(&mut g, 300);
+        assert_eq!((g.state, g.seconds, b.sent.len()), (State::Paused, at, n), "ni cuenta ni manda");
+        b.start();
+        b.run(&mut g, 60);
+        assert_eq!(g.state, State::Going);
+        assert!((g.seconds - at - 60.0).abs() <= 1.0);
+        assert_eq!(b.sent[n].0, 1.3, "vuelve a subir poco a poco");
+        assert_eq!((g.more_speed, g.more_incline), (0.0, 0.0), "volver a 0,8 no es un ajuste");
+        // La para del todo: la cinta pierde la cuenta, la sesión no.
+        let at = g.seconds;
+        b.s = Seen::default();
+        b.run(&mut g, 30);
+        b.start();
+        b.run(&mut g, 20);
+        assert!((g.seconds - at - 20.0).abs() <= 1.0, "{} {at}", g.seconds);
+        b.pause();
+        b.run(&mut g, 16 * 60);
+        assert_eq!(g.state, State::Parked);
+        let n = b.sent.len();
+        b.start();
+        b.run(&mut g, 60);
+        assert_eq!(b.sent.len(), n, "pasado mucho rato, no toma el mando sin decirlo");
+        g.resume(b.now);
+        b.run(&mut g, 30);
+        assert!(b.sent.len() > n);
+    }
+
+    #[test]
+    fn buttons_are_respected() {
+        let (mut g, mut b) = (guide(0, false, 30.0), Belt::new());
+        b.start();
+        b.run(&mut g, 260);
+        assert_eq!((b.s.speed, g.parts[g.part].name.as_str()), (4.0, "A tu ritmo"));
+        // Baja de toque en toque.
+        let n = b.sent.len();
+        for v in [3.8, 3.6, 3.5] {
+            b.s.speed = v;
+            b.run(&mut g, 1);
+        }
+        b.run(&mut g, 20);
+        assert_eq!((b.sent.len(), b.s.speed), (n, 3.5), "no se lo discute");
+        while g.parts[g.part].name == "A tu ritmo" {
+            b.run(&mut g, 1);
+        }
+        b.run(&mut g, 20);
+        assert_eq!(b.s.speed, 4.3, "el siguiente, también medio menos");
+        b.s.incline = 2.0;
+        b.run(&mut g, 60);
+        assert_eq!((b.s.speed, b.s.incline), (4.3, 2.0));
+        // Por encima del tope, si lo pone quien anda.
+        b.s.speed = 7.0;
+        b.run(&mut g, 4);
+        assert_eq!((b.s.speed, g.caps.speed), (7.0, 7.0));
+        b.run(&mut g, 2000);
+        assert!(b.sent.iter().all(|(v, _)| *v <= 7.0));
+        assert!(g.complete);
+    }
+
+    #[test]
+    fn touching_it_at_the_same_time_as_an_order() {
+        let (mut g, mut b) = (guide(0, false, 30.0), Belt::new());
+        b.start();
+        while b.order.is_none() {
+            b.run(&mut g, 1);
+        }
+        (b.order, b.s.speed) = (None, 2.2);
+        b.run(&mut g, 30);
+        assert_eq!(b.s.speed, 2.2, "gana quien anda");
+    }
+
+    #[test]
+    fn lost_signal_and_ending_early() {
+        let (mut g, mut b) = (guide(0, false, 30.0), Belt::new());
+        b.start();
+        b.run(&mut g, 200);
+        let at = g.seconds;
+        // Un minuto sin Bluetooth, con la banda en marcha.
+        b.now += 60_000;
+        b.s.seconds += 60;
+        let mut g: Guide = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        b.run(&mut g, 20);
+        assert!((g.seconds - at - 80.0).abs() <= 1.0, "cuenta lo andado");
+        assert_eq!((g.state, g.more_speed), (State::Going, 0.0));
+        g.end(b.now);
+        b.run(&mut g, 5);
+        assert_eq!((g.state, g.complete, b.stops), (State::Done, false, 1));
+        let n = b.sent.len();
+        b.start();
+        b.run(&mut g, 60);
+        assert_eq!(b.sent.len(), n, "terminada, la cinta es suya");
+    }
+
+    #[test]
+    fn learns_from_the_buttons() {
+        let db = crate::db::test_db();
+        let mut g = guide(0, false, 20.0);
+        g.complete = true;
+        learn(&db, 1, &g).unwrap();
+        assert_eq!(level(&db, 1), Level { speed: 4.1, incline: 3.2, done: 1 });
+        g.more_speed = -0.6;
+        learn(&db, 1, &g).unwrap();
+        assert!((level(&db, 1).speed - 3.8).abs() < 1e-9);
+        (g.complete, g.more_speed) = (false, 2.0);
+        learn(&db, 1, &g).unwrap();
+        assert!((level(&db, 1).speed - 3.8).abs() < 1e-9, "a medias no sube");
+        assert_eq!(level(&db, 1).done, 2);
+    }
+}

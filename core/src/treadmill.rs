@@ -10,14 +10,26 @@ use crate::{activity::{self, Activity}, settings, walk};
 
 /// Sin noticias de la cinta durante este tiempo, el paseo ha terminado. Un corte más breve no lo parte.
 const LOST: i64 = 180;
-/// Parada sin poner a cero la cuenta: una pausa. Más larga que esto, se acabó.
+/// Una pausa más larga que esto es el final.
 const PAUSE: i64 = 600;
 /// Lo que dure menos no se guarda.
 const MIN_SECONDS: i64 = 60;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Phase {
+    /// Parada: los totales vuelven a cero.
+    #[default]
+    Idle,
+    /// Se mueve, aunque sea frenando.
+    Moving,
+    /// En pausa, en la cuenta atrás o con la llave quitada: los totales siguen guardados.
+    Held,
+}
+
 /// Lo que marca la cinta. Los totales son desde que arrancó la banda.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Seen {
+    pub phase: Phase,
     pub speed: f64,
     pub incline: f64,
     pub meters: f64,
@@ -64,23 +76,25 @@ struct Base {
 pub struct Recorder {
     pub walk: Option<Walk>,
     base: Base,
-    /// Datos seguidos a cero. Uno suelto no es una parada.
-    zeros: u8,
 }
 
 impl Recorder {
     /// Un dato de la cinta. Devuelve el paseo que acaba de terminar, si alguno.
     pub fn feed(&mut self, now: i64, s: Seen) -> Option<Walk> {
         let ended = self.tick(now);
-        if s.seconds == 0 && s.speed == 0.0 {
-            self.zeros = self.zeros.saturating_add(1);
-            if self.zeros < 2 {
+        match s.phase {
+            Phase::Idle => {
+                self.base = Base::default();
+                return ended.or_else(|| self.finish());
+            }
+            Phase::Held => {
+                if let Some(w) = &mut self.walk {
+                    (w.last, w.speed, w.pulse) = (now, 0.0, 0);
+                }
                 return ended;
             }
-            self.base = Base::default();
-            return ended.or_else(|| self.finish());
+            Phase::Moving => {}
         }
-        self.zeros = 0;
         // La cuenta ha vuelto a empezar sin que se viera la parada.
         let before = self.base.seconds + self.walk.as_ref().map_or(0, |w| w.seconds);
         let mut restarted = None;
@@ -88,15 +102,10 @@ impl Recorder {
             restarted = self.finish();
             self.base = Base::default();
         }
-        if self.walk.is_none() && s.speed == 0.0 {
-            return ended.or(restarted);
-        }
         let seconds = s.seconds - self.base.seconds;
         let w = self.walk.get_or_insert_with(|| Walk { start: now - seconds, moved: now, ..Walk::default() });
         w.slope += s.incline * (seconds - w.seconds) as f64;
-        if s.speed > 0.0 {
-            w.moved = now;
-        }
+        w.moved = now;
         (w.last, w.seconds, w.speed, w.incline, w.pulse) = (now, seconds, s.speed, s.incline, s.pulse);
         w.meters = (s.meters - self.base.meters).max(0.0);
         w.kcal = (s.kcal - self.base.kcal).max(0);
@@ -195,11 +204,11 @@ mod tests {
 
     /// Anda a 3,6 km/h (un metro por segundo) desde que la cinta marca `from` hasta `to`.
     fn go(r: &mut Recorder, t0: i64, from: i64, to: i64) -> Vec<Walk> {
-        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, kcal: s / 10, pulse: 0 })).collect()
+        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { phase: Phase::Moving, speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, kcal: s / 10, pulse: 0 })).collect()
     }
 
     fn stop(r: &mut Recorder, now: i64) -> Option<Walk> {
-        r.feed(now, Seen::default()).or_else(|| r.feed(now + 1, Seen::default()))
+        r.feed(now, Seen::default())
     }
 
     #[test]
@@ -207,10 +216,8 @@ mod tests {
         let mut r = Recorder::default();
         assert!(stop(&mut r, 0).is_none());
         assert!(go(&mut r, 1000, 1, 300).is_empty());
-        assert!(r.feed(1301, Seen::default()).is_none(), "un cero suelto no la acaba");
-        go(&mut r, 1002, 300, 310);
         let w = stop(&mut r, 1320).unwrap();
-        assert_eq!((w.start, w.seconds, w.meters, w.kcal, w.mean_incline()), (1000, 310, 310.0, 31, 4.0));
+        assert_eq!((w.start, w.seconds, w.meters, w.kcal, w.mean_incline()), (1000, 300, 300.0, 30, 4.0));
         assert!(r.walk.is_none());
     }
 
@@ -247,11 +254,10 @@ mod tests {
     fn a_pause_goes_on() {
         let mut r = Recorder::default();
         go(&mut r, 0, 1, 100);
-        let paused = Seen { seconds: 100, meters: 100.0, ..Seen::default() };
+        let paused = Seen { phase: Phase::Held, ..Seen::default() };
         assert!((101..400).all(|t| r.feed(t, paused).is_none()));
         go(&mut r, 300, 101, 200);
         assert_eq!(r.walk.as_ref().unwrap().seconds, 200);
-        let paused = Seen { seconds: 200, meters: 200.0, ..paused };
         let ended: Vec<_> = (501..1300).filter_map(|t| r.feed(t, paused)).collect();
         assert_eq!(ended.len(), 1, "una pausa de más de diez minutos es el final");
         assert!(r.walk.is_none());

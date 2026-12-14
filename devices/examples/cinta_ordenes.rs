@@ -343,7 +343,7 @@ async fn main() -> Result<()> {
             }
         }
         let (mut anduvo, mut quieta) = (llevar, 0);
-        while c.inicio.elapsed().as_secs() < if anduvo { 1800 } else { 600 } && quieta < 10 {
+        while c.inicio.elapsed().as_secs() < if anduvo { 1800 } else { 600 } && quieta < 60 {
             c.escuchar(1).await?;
             anduvo |= c.velocidad > 0.0;
             quieta = if anduvo && c.velocidad == 0.0 { quieta + 1 } else { 0 };

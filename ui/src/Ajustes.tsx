@@ -3,13 +3,14 @@ import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
-import { type Cinta, enVentana, type Hoy, invoke, type User, usar } from "./api";
+import { type Cinta, enVentana, type Hoy, invoke, num, type User, usar } from "./api";
 
 type Props = { user: User; alGuardar: () => void };
 
 export default function Ajustes({ user, alGuardar }: Props) {
   const { data: h, pedir } = usar<Hoy>("get_today");
   const { data: cinta, pedir: leerCinta } = usar<Cinta>("get_treadmill", { userId: user.id }, 5000);
+  const { data: ej, pedir: leerEj } = usar<{ fullscreen: boolean; caps: { speed: number; incline: number } }>("get_exercise");
   const [auto, setAuto] = useState<boolean>();
   const [color, setColor] = useState(tema);
   const leer = () => invoke<boolean>("get_autostart").then(setAuto);
@@ -42,6 +43,20 @@ export default function Ajustes({ user, alGuardar }: Props) {
         {cinta && <div>
           <div><h2>Leer la cinta de andar</h2><p className="soft">{!cinta.on ? "Libre, para usarla con otra aplicación." : cinta.connected ? "Conectada." : "Buscándola. Tiene que estar encendida y sin otra aplicación conectada."}</p></div>
           <button className="go b" role="switch" aria-checked={cinta.on} aria-label="Leer la cinta de andar" onClick={() => invoke("set_treadmill", { on: !cinta.on }).then(leerCinta)}>{cinta.on ? "Activado" : "Desactivado"}</button>
+        </div>}
+        {ej && ([["speed", "Velocidad máxima en la cinta", "km/h", 3, 12, 0.5], ["incline", "Inclinación máxima en la cinta", "%", 0, 15, 1]] as const).map(([k, t, u, min, max, d]) => (
+          <div key={k}>
+            <div><h2>{t}</h2><p className="soft">Lo más que pone la app. Con los botones puedes pasarlo.</p></div>
+            <span className="paso">
+              <button aria-label={`Menos: ${t}`} disabled={ej.caps[k] <= min} onClick={() => invoke("set_belt_caps", { caps: { ...ej.caps, [k]: ej.caps[k] - d } }).then(leerEj)}>−</button>
+              <b className="num">{num(ej.caps[k], k === "speed" ? 1 : 0)} {u}</b>
+              <button aria-label={`Más: ${t}`} disabled={ej.caps[k] >= max} onClick={() => invoke("set_belt_caps", { caps: { ...ej.caps, [k]: ej.caps[k] + d } }).then(leerEj)}>+</button>
+            </span>
+          </div>
+        ))}
+        {ej && <div>
+          <div><h2>Pantalla completa al hacer ejercicio</h2><p className="soft">En la ventana del PC. Al acabar vuelve a como estaba.</p></div>
+          <button className="go b" role="switch" aria-checked={ej.fullscreen} aria-label="Pantalla completa al hacer ejercicio" onClick={() => invoke("set_exercise_fullscreen", { on: !ej.fullscreen }).then(leerEj)}>{ej.fullscreen ? "Activado" : "Desactivado"}</button>
         </div>}
         {enVentana && <div>
           <h2>Arrancar con Windows</h2>

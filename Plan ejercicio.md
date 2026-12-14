@@ -118,7 +118,16 @@ K-Fitness/
   - No toca el tiempo sentado: de eso se encargarán las cámaras (decisión del usuario).
   - Un corte de Bluetooth de menos de 3 minutos, o cerrar la app un momento, no parte el paseo.
   - Solo admite un programa a la vez: en Ajustes se puede soltar para usar otra aplicación.
-- Pendiente: que la app le dé órdenes (cuestas de la ruta, tramos de la sesión).
+- **En pausa** la cinta manda por FTMS lo mismo que parada (todo a cero) y al seguir recupera la cuenta. Por eso la app lee el
+  estado por FitShow (0xFFF1, dos por segundo): 0 parada, 2 cuenta atrás, 3 en marcha, 4 frenando, 10 en pausa.
+- **Hecho: sesión guiada** (`core/src/guide.rs`, `ui/src/SesionCinta.tsx`). Por tiempo o por distancia, con cinco tipos de sesión que se
+  turnan. «Vamos» en la app y arrancar con el botón de la cinta; entonces la app lleva la velocidad y la inclinación.
+  - La app nunca la arranca. Si se para, espera, y al arrancar sigue en el mismo punto. Tras 15 minutos hay que pulsar «Seguir».
+  - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. También ajusta las siguientes.
+  - Topes de la app en Ajustes: 6 km/h y 6 % de partida.
+  - Pantalla completa al hacer ejercicio, en Ajustes.
+- Pendiente: horario del día (a qué hora toca cada cosa, según cuándo se ha comido y levantado), apuntar las comidas con su hora,
+  y las cuestas de la ruta.
 - Pendiente: dónde guardarla cuando no se usa, porque no cabe debajo de la cama. Mejor si se puede quedar montada
   delante de una pantalla.
 

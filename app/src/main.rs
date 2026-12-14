@@ -400,6 +400,15 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_scale" => out(get_scale(app)),
         "get_treadmill" => Ok(belt::info(app, arg(v, "userId")?)),
         "set_treadmill" => out(belt::set_on(app, arg(v, "on")?)?),
+        "belt_preview" => out(belt::preview(app, arg(v, "userId")?, arg(v, "goal")?)?),
+        "belt_go" => out(belt::go(handle, app, arg(v, "userId")?, arg(v, "goal")?)?),
+        "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
+        "get_exercise" => {
+            let db = app.db.lock().unwrap();
+            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db) }))
+        }
+        "set_belt_caps" => out(belt::set_caps(&app.db.lock().unwrap(), arg(v, "caps")?)?),
+        "set_exercise_fullscreen" => out(settings::set(&app.db.lock().unwrap(), "exercise_window", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "answer_walk" => {
             let fix: Option<(i64, f64)> = arg(v, "fix")?;
             out(belt::answer(app, arg(v, "userId")?, arg(v, "ts")?, arg(v, "keep")?, fix)?)
@@ -720,7 +729,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, window::toggle_fullscreen, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

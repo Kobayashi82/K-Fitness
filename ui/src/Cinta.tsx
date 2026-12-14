@@ -5,7 +5,7 @@ import Figura from "./Figura";
 const km = (m: number) => num(m / 1000, 2);
 
 /** Lo que se está andando en la cinta, en directo, y los paseos recién terminados. Sin nada de eso, no sale. */
-export default function Cinta({ user, cambia, anda }: { user: User; cambia?: () => void; anda?: (metros: number) => void }) {
+export default function Cinta({ user, cambia, anda, abrir }: { user: User; cambia?: () => void; anda?: (metros: number) => void; abrir?: () => void }) {
   const [viva, setViva] = useState(false);
   const { data: d, pedir } = usar<Datos>("get_treadmill", { userId: user.id }, viva ? 1000 : 3000);
   const w = d?.walk;
@@ -22,9 +22,16 @@ export default function Cinta({ user, cambia, anda }: { user: User; cambia?: () 
     }
     antes.current = cuantos;
   }, [cuantos]);
-  if (!d || (!w && !d.done.length)) return null;
+  const g = d?.guide && d.guide.state !== "done" ? d.guide : null;
+  if (!d || (!w && !d.done.length && !g)) return null;
   return (
     <div className="cintas">
+      {g && abrir && (
+        <section className="bloque paseo">
+          <div><h2>{g.title}</h2><p className="soft">{g.state === "waiting" ? "Súbete a la cinta y pulsa su botón de arrancar." : g.state === "paused" || g.state === "parked" ? `En pausa. Llevas ${reloj(g.seconds)}.` : `Llevas ${reloj(g.seconds)}.`}</p></div>
+          <div className="fila"><button className="go" onClick={abrir}>Ver la sesión</button></div>
+        </section>
+      )}
       {w && (
         <section className="en-cinta">
           <div className="veloz"><p>{!d.connected ? "Sin señal de la cinta" : w.speed ? "En la cinta" : "En pausa"}</p><p className="num">{num(w.speed)}<i> km/h</i></p></div>

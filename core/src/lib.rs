@@ -2,6 +2,7 @@ pub mod activity;
 pub mod alarm;
 pub mod body;
 pub mod db;
+pub mod guide;
 pub mod menu;
 pub mod plan;
 pub mod pressure;

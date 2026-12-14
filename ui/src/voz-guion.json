@@ -39,5 +39,14 @@
   "ejercicio:bicho": ["Boca arriba, estira un brazo y la pierna contraria."],
   "ejercicio:bici_suelo": ["Bicicleta en el suelo. Despacio, estirando cada pierna."],
   "ejercicio:patada": ["Patada atrás, a cuatro patas. Empuja con el talón."],
-  "ejercicio:puente_una": ["Puente con una pierna. Sube la cadera sin torcerla."]
+  "ejercicio:puente_una": ["Puente con una pierna. Sube la cadera sin torcerla."],
+  "cinta-lista": ["Súbete a la cinta y pulsa el botón de arrancar.", "Cuando quieras, súbete y arranca la cinta."],
+  "cinta-empieza": ["Yo me encargo de la velocidad. Empezamos despacio.", "Ya la llevo yo. Vamos poco a poco."],
+  "cinta-rapido": ["En diez segundos, un poco más rápido.", "Prepárate, ahora subimos el ritmo."],
+  "cinta-suave": ["En diez segundos, bajamos el ritmo.", "Ahora, un poco más despacio."],
+  "cinta-cuesta": ["En diez segundos, cuesta.", "Viene una cuesta. Pasos cortos y sin prisa."],
+  "cinta-baja": ["En diez segundos, menos cuesta.", "Se acaba la cuesta. Ahora, más fácil."],
+  "cinta-aflojar": ["Lo difícil ya está. Ahora, a aflojar.", "Último tramo. Vamos bajando."],
+  "cinta-ajuste": ["De acuerdo, seguimos así.", "Vale, me adapto a ti."],
+  "cinta-pausa": ["En pausa. Cuando quieras seguir, pulsa arrancar.", "Paramos. Te espero."]
 }
