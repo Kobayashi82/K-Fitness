@@ -1,6 +1,7 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Elegir } from "./Combo";
 import { type Camaras as Datos, frase, invoke, num, usar } from "./api";
+import { useMirada } from "./Ojo";
 
 const SITIOS = [{ valor: "ejercicio", texto: "Zona de ejercicio" }, { valor: "cinta", texto: "Cinta" }, { valor: "ejercicio+cinta", texto: "Ejercicio y cinta" }, { valor: "escritorio", texto: "Escritorio" }, { valor: "otro", texto: "Otro sitio" }];
 const VISTAS = [{ valor: "lateral", texto: "Lateral" }, { valor: "frontal", texto: "Frontal" }, { valor: "otra", texto: "Otra" }];
@@ -63,72 +64,10 @@ function Quitar({ alQuitar }: { alQuitar: () => void }) {
   return <button className="enlace" onClick={() => (seguro ? alQuitar() : set(true))}>{seguro ? "¿Seguro?" : "Quitar"}</button>;
 }
 
-type Mirada = { stage: "off" | "opening" | "on" | "lost"; n: number; mirror: boolean; fps: number; delay: number; battery: number; heat: number; local: boolean; walking: boolean | null; pose: [number, number, number][] | null; jpeg: string | null };
-const HUESOS = [[11, 12], [23, 24], [11, 23], [12, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
-const ARTICULACIONES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
-
 /** Lo que ve la cámara, con el esqueleto. Mientras está abierto, la cámara está encendida. */
 function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }) {
-  const lienzo = useRef<HTMLCanvasElement>(null);
-  const [m, setM] = useState<Mirada>();
   const [solo, setSolo] = useState(false);
-  const sinFoto = useRef(solo);
-  sinFoto.current = solo;
-  useEffect(() => {
-    let vivo = true;
-    let n = 0;
-    let cifras = 0;
-    const pinta = async (d: Mirada) => {
-      const c = lienzo.current;
-      const x = c?.getContext("2d");
-      if (!c || !x) return;
-      const foto = d.jpeg ? await createImageBitmap(new Blob([Uint8Array.from(atob(d.jpeg), (l) => l.charCodeAt(0))], { type: "image/jpeg" })) : undefined;
-      if (foto && (c.width !== foto.width || c.height !== foto.height)) [c.width, c.height] = [foto.width, foto.height];
-      const [w, h] = [c.width, c.height];
-      x.setTransform(d.mirror ? -1 : 1, 0, 0, 1, d.mirror ? w : 0, 0);
-      x.clearRect(0, 0, w, h);
-      if (foto && !sinFoto.current) x.drawImage(foto, 0, 0);
-      foto?.close();
-      const p = d.pose;
-      if (!p) return;
-      const s = getComputedStyle(c);
-      const [izq, der, centro] = ["--comida", "--cardio", "--paint"].map((v) => s.getPropertyValue(v).trim() || "#fff");
-      x.lineWidth = 5;
-      x.lineCap = "round";
-      for (const [a, b] of HUESOS) {
-        x.globalAlpha = Math.min(p[a][2], p[b][2]) > 0.5 ? 1 : 0.28;
-        x.strokeStyle = a % 2 !== b % 2 ? centro : a % 2 ? izq : der;
-        x.beginPath();
-        x.moveTo(p[a][0] * w, p[a][1] * h);
-        x.lineTo(p[b][0] * w, p[b][1] * h);
-        x.stroke();
-      }
-      x.fillStyle = centro;
-      for (const i of ARTICULACIONES) {
-        x.globalAlpha = p[i][2] > 0.5 ? 1 : 0.28;
-        x.beginPath();
-        x.arc(p[i][0] * w, p[i][1] * h, 5, 0, 7);
-        x.fill();
-      }
-      x.globalAlpha = 1;
-    };
-    void (async () => {
-      while (vivo) {
-        try {
-          const d = await invoke<Mirada>("look_camera", { id, after: n });
-          if (!vivo) return;
-          if (d.stage === "on" && d.n !== n) await pinta(d);
-          n = d.n;
-          if (Date.now() - cifras > 500) (setM(d), (cifras = Date.now()));
-        } catch (e) {
-          if (vivo) alFallar(frase(String(e)));
-          await new Promise((r) => setTimeout(r, 1500));
-        }
-        await new Promise((r) => setTimeout(r, 35));
-      }
-    })();
-    return () => void (vivo = false);
-  }, [id]);
+  const { lienzo, m } = useMirada(id, solo, alFallar);
   const texto = !m || m.stage === "off" || m.stage === "opening" ? "Encendiendo la cámara…" : m.stage === "lost" ? "No la encuentro. Comprueba que K-Cámara esté abierta y en la misma wifi." : "";
   return (
     <div className="directo">

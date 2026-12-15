@@ -4,6 +4,7 @@ import { cantidad } from "./Entrenar";
 import Figura from "./Figura";
 import { EX } from "./figura-dibujo";
 import { type AjustesVoz, Locutor } from "./locutor";
+import Ojo from "./Ojo";
 import { ordenar } from "./orden";
 import { type Momento, toca } from "./voz-logica";
 
@@ -207,6 +208,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
         <button onClick={() => setPausa(!pausa)}>{pausa ? "Seguir" : "Pausa"}</button><button onClick={() => setFin(true)}>Terminar</button></div>
       <div className="sm">
         <div className="esc">
+          <Ojo sitio="ejercicio" />
           <Figura id={enseña.id} grande t={x.fase === "haz" ? () => (m.current.t + (tic.current && Math.min(1, (performance.now() - tic.current) / 1000))) / ritmo(e.id) : pronto || pausa ? () => 0 : undefined} />
           <p className="voz" role="status">{dicho.current && dicho.current.hasta > total.current ? dicho.current.texto : incorpora ? "Siéntate un momento y levántate despacio, apoyándote en algo." : descanso ? "Respira. Bebe un poco de agua si quieres." : perdido ? "No te veo. Ponte donde te vea la cámara, de los hombros a los pies." : e.tips[pronto ? 0 : Math.min(2, Math.floor(parte * 3))]}</p>
         </div>
