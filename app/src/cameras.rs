@@ -84,6 +84,8 @@ struct View {
     jpeg: Arc<Vec<u8>>,
     pose: Option<[Point; POINTS]>,
     mirror: bool,
+    /// El giro está puesto a mano.
+    turned: bool,
     fps: f32,
     /// Desde que el móvil capta la imagen hasta tener los puntos, sin contar la wifi, en milisegundos.
     delay: f32,
@@ -308,7 +310,7 @@ pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, local: bool) ->
     let v = live.view.lock().unwrap();
     let new = v.n != after && v.stage == Stage::On;
     Ok(json!({
-        "stage": v.stage, "n": v.n, "mirror": v.mirror, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking,
+        "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking,
         "pose": v.pose.filter(|_| new).map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
         "jpeg": (new && local).then(|| BASE64_STANDARD.encode(&*v.jpeg)),
     }))
@@ -371,6 +373,14 @@ fn clock() -> f64 {
 /// Cambia entre la trasera y la delantera.
 pub fn flip(app: &App, id: &str) -> Cmd<()> {
     post(app, id, "/lado")
+}
+
+/// Gira la imagen un cuarto de vuelta y la deja así; con `auto`, vuelve a mandar el sensor del móvil.
+pub fn turn(app: &App, id: &str, auto: bool) -> Cmd<()> {
+    if app.cameras.versions.lock().unwrap().get(id).is_some_and(|v| *v < 5) {
+        return Err("Actualiza antes K-Cámara en ese móvil.".into());
+    }
+    post(app, id, if auto { "/gira-solo" } else { "/gira" })
 }
 
 /// Una orden para el móvil.
@@ -531,6 +541,7 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
         v.walking = steps.walking();
         v.jpeg = Arc::new(shot.jpeg);
         v.mirror = shot.data["espejo"] == true;
+        v.turned = shot.data["giroFijo"] == true;
         v.delay = (sent - taken) as f32 / 1e6 + t.elapsed().as_secs_f32() * 1e3;
         v.battery = shot.data["carga"].as_i64().unwrap_or(0);
         v.heat = shot.data["grados"].as_f64().unwrap_or(0.0);

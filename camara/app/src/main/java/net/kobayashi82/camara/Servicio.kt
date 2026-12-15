@@ -56,6 +56,7 @@ class Servicio : LifecycleService() {
     private var analisis: ImageAnalysis? = null
     private var postura: Postura? = null
     private var giro = Surface.ROTATION_0
+    private var oido = false
     private var puesto: Puesto? = null
     private var pedido = 0L
     private var ultima = 0L
@@ -74,6 +75,8 @@ class Servicio : LifecycleService() {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(g: Int) {
                 if (g == ORIENTATION_UNKNOWN) return
+                if (!oido) { oido = true; Log.i(TAG, "el sensor de giro dice $g") }
+                if (fijo()) return
                 val nuevo = when (g) { in 60..120 -> Surface.ROTATION_270; in 150..210 -> Surface.ROTATION_180; in 240..300 -> Surface.ROTATION_90; in 0..30, in 330..359 -> Surface.ROTATION_0; else -> return }
                 if (nuevo == giro) return
                 giro = nuevo
@@ -98,6 +101,8 @@ class Servicio : LifecycleService() {
         // El primero solo vale con la pantalla encendida; el otro, también apagada.
         @Suppress("DEPRECATION")
         wifi = listOf(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, WifiManager.WIFI_MODE_FULL_HIGH_PERF).map { getSystemService(WifiManager::class.java).createWifiLock(it, "$TAG$it").apply { setReferenceCounted(false) } }
+        if (fijo()) giro = ajustes.getInt("giro", 0)
+        ventana.giroFijo = fijo()
         ventana.abre()
         envio.abre()
         ajustes.edit { putBoolean("encendido", true) }
@@ -122,7 +127,19 @@ class Servicio : LifecycleService() {
 
     private fun fps() = maxOf(ventana.fps() ?: 0, if (envio.alguien() || ventana.mirando > 0 || pantalla != null) envio.fps() else 0).let { if (it == 0) 30 else it }
 
+    /** Puesto a mano desde el PC: el sensor no siempre avisa con la pantalla apagada. */
+    private fun fijo() = ajustes.getInt("giro", -1) >= 0
+
     private fun cambia(orden: String) {
+        if (orden == "gira" || orden == "gira-solo") {
+            // Las rotaciones de Android van de 0 a 3, en cuartos de vuelta.
+            if (orden == "gira") giro = (giro + 3) % 4
+            ajustes.edit { putInt("giro", if (orden == "gira") giro else -1) }
+            ventana.giroFijo = fijo()
+            Log.i(TAG, "giro $giro, ${if (fijo()) "fijo" else "automático"}")
+            analisis?.targetRotation = giro
+            return
+        }
         val clave = if (orden == "lado") "delantera" else "cpu"
         ajustes.edit { putBoolean(clave, !ajustes.getBoolean(clave, false)) }
         if (puesto != null) abre()

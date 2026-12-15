@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 const val PUERTO = 7120
+private val ORDENES = setOf("/lado", "/motor", "/gira", "/gira-solo")
 private val POR_NUMERO = Regex("host: (localhost|[0-9.]+):$PUERTO")
 
 /**
@@ -47,6 +48,9 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
     /** La batería: cuánta queda, en %, y a qué temperatura está. */
     @Volatile var carga = 0
     @Volatile var grados = 0.0
+
+    /** El giro está puesto a mano. */
+    @Volatile var giroFijo = false
 
     /** Páginas abiertas ahora. */
     @Volatile var mirando = 0
@@ -130,7 +134,7 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
                 c.inetAddress.hostAddress?.let { Actualiza.desde(contexto.applicationContext, it) }
                 responde("204 No Content", "text/plain", ByteArray(0))
             }
-            metodo == "POST" && (ruta == "/lado" || ruta == "/motor") && "x-camara: 1" in cabeceras -> {
+            metodo == "POST" && ruta in ORDENES && "x-camara: 1" in cabeceras -> {
                 ordena(ruta.drop(1))
                 responde("204 No Content", "text/plain", ByteArray(0))
             }
@@ -153,7 +157,7 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
             val foto = ByteArrayOutputStream().also { p.imagen?.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
             val puntos = JSONArray()
             for (x in p.puntos) puntos.put(JSONArray().put(x.x().toDouble()).put(x.y().toDouble()).put(x.visibility().orElse(1f).toDouble()))
-            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).put("captura", p.captura).put("salida", SystemClock.elapsedRealtimeNanos()).put("mA", gasto.first).put("mV", gasto.second).put("carga", carga).put("grados", grados).put("version", BuildConfig.VERSION_CODE).toString().toByteArray()
+            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).put("captura", p.captura).put("salida", SystemClock.elapsedRealtimeNanos()).put("mA", gasto.first).put("mV", gasto.second).put("carga", carga).put("grados", grados).put("version", BuildConfig.VERSION_CODE).put("giroFijo", giroFijo).toString().toByteArray()
             s.writeInt(datos.size)
             s.write(datos)
             s.writeInt(foto.size)

@@ -109,6 +109,8 @@ function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }
       </p>}
       <div className="fila">
         {m?.local !== false && <button className="go b" aria-pressed={solo} onClick={() => setSolo(!solo)}>Solo el esqueleto</button>}
+        <button className="go b" onClick={() => invoke("turn_camera", { id, auto: false }).then(() => alFallar(""), (e) => alFallar(frase(String(e))))}>Girar</button>
+        {m?.turned && <button className="go b" onClick={() => invoke("turn_camera", { id, auto: true }).then(() => alFallar(""), (e) => alFallar(frase(String(e))))}>Giro automático</button>}
         <button className="go b" onClick={() => invoke("flip_camera", { id }).then(() => alFallar(""), (e) => alFallar(frase(String(e))))}>Cambiar entre trasera y delantera</button>
       </div>
     </div>
