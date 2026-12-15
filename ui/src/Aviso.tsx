@@ -79,7 +79,7 @@ function AvisoRato() {
       <Figura id={cinta ? "cinta" : r.left[0]?.exercise ?? "sentadilla"} />
       <div>
         <h1>{falta > 0 ? `En ${falta} min: ${r.name.toLowerCase()}` : `Toca: ${r.name.toLowerCase()}`}</h1>
-        <p>{cinta ? `${r.minutes} minutos de cinta.` : `${r.names.slice(0, 3).join(", ")}${r.names.length > 3 ? ` y ${r.names.length - 3} más` : ""}. Unos ${r.minutes} min.`}</p>
+        <p>{cinta ? (r.walked > 0 ? `Llevas ${r.walked} de ${r.minutes} minutos: te quedan ${Math.max(0, r.minutes - r.walked)}.` : `${r.minutes} minutos de cinta.`) : `${r.names.slice(0, 3).join(", ")}${r.names.length > 3 ? ` y ${r.names.length - 3} más` : ""}. Unos ${r.minutes} min.`}</p>
         {mas ? (
           <div className="fila">
             {[30, 60, 120].map((m) => <button key={m} className="go b" onClick={() => haz("later", otra(m))}>{m < 60 ? `${m} min` : `${m / 60} h`}</button>)}

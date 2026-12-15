@@ -757,6 +757,7 @@ fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
 /// Cuenta el tiempo sentado mientras el programa esté abierto.
 fn watch_sitting(app: AppHandle) {
     restore_sitting(app.state::<App>().inner());
+    let started = std::time::Instant::now();
     let mut kept = 0;
     loop {
         std::thread::sleep(TICK);
@@ -766,8 +767,9 @@ fn watch_sitting(app: AppHandle) {
         }
         let st = app.state::<App>();
         let (idle, busy) = pc::seen();
-        // Jugando con BodyLink no se le pone nada encima del juego (su decisión): ya está andando.
-        let playing = st.link.playing();
+        // Jugando con BodyLink no se le pone nada encima del juego (su decisión): ya está andando. Recién abierto, se espera
+        // a que BodyLink se conecte y lo diga.
+        let playing = st.link.playing() || started.elapsed() < std::time::Duration::from_secs(20);
         let (quiet, measure) = {
             let db = st.db.lock().unwrap();
             let quiet = paused(&db);
