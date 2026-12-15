@@ -96,6 +96,8 @@ struct Today {
     paused: bool,
     /// Hay alguien delante del PC.
     present: bool,
+    /// Segundos hasta el siguiente aviso, si va a haber otro.
+    next_in: Option<i64>,
 }
 
 fn paused(db: &Connection) -> bool {
@@ -103,16 +105,16 @@ fn paused(db: &Connection) -> bool {
 }
 
 fn get_today(app: &App) -> Cmd<Today> {
-    let (seated, limit, present) = {
+    let (seated, limit, present, next_in) = {
         let t = app.tracker.lock().unwrap();
-        (t.seated(now()), t.config.limit, t.present())
+        (t.seated(now()), t.config.limit, t.present(), t.next_alert().map(|n| (n - now()).max(0)))
     };
     let db = app.db.lock().unwrap();
     let (from, to) = today();
     let (total, longest) = sitting::summary(&db, from, to).map_err(err)?;
     let current = seated.min(now() - from);
     let stands = sitting::stands(&db, from, to).map_err(err)?;
-    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db), present })
+    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db), present, next_in })
 }
 
 fn set_limit(app: &App, minutes: i64) -> Cmd<()> {

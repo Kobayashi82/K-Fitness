@@ -59,6 +59,8 @@ export default function Inicio(p: Props) {
   // Todo en minutos completos y a partir del mismo dato: así cambian a la vez y «47 min» + «Aviso en 3 min» suman el límite.
   const ahoraMins = Math.floor(h.seated / 60);
   const total = (Math.floor((h.total - h.seated) / 60) + ahoraMins) * 60;
+  // Minutos hasta el siguiente aviso, contados igual que el número grande: 47 min + «Aviso en 3 min» = 50.
+  const siguiente = h.nextIn === null ? null : Math.max(1, Math.floor((h.seated + h.nextIn) / 60) - ahoraMins);
   const largo = (h.longest > h.seated ? Math.floor(h.longest / 60) : ahoraMins) * 60;
   // Las comidas de hoy que quedan: se van quitando al hacerlas o apuntarlas.
   const quedan = COMIDAS.map(([id, nombre]) => ({ c: menu.meals.find((m) => m.day === menu.today && m.meal === id), nombre }))
@@ -79,7 +81,7 @@ export default function Inicio(p: Props) {
         <button className="b-silla" onClick={() => void invoke("answer_alert", { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
           <small>{h.present ? "Sentado" : "Sentado hoy"}</small>
           <strong className="num">{h.present ? <>{ahoraMins}<i> min</i></> : duracion(total).replace(/\smin$/, "")}{!h.present && total < 3600 && <i> min</i>}</strong>
-          <small className="aviso-silla">{!h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? "Toca levantarse y moverte al menos 5 min. Pulsa si te levantas" : `Aviso en ${Math.round(h.limit / 60) - ahoraMins} min. Pulsa si te levantas`}</small>
+          <small className="aviso-silla">{!h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? `Toca levantarse.${siguiente !== null ? ` Te vuelvo a avisar en ${siguiente} min.` : ""} Pulsa si te levantas` : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min. Pulsa si te levantas`}</small>
           {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
           <small className="resumen-silla">{h.present ? `Hoy: ${duracion(total)} sentado · ` : ""}{h.stands} {h.stands === 1 ? "vez" : "veces"} en pie{largo > 0 && <><br />El rato más largo sentado, {duracion(largo)}</>}</small>
           <Figura id={!h.present ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
@@ -173,12 +175,20 @@ const cuando = (ts: number) => {
   return d === 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? diaDe(isoDia(new Date(ts * 1000))).toLowerCase() : `hace ${d} días`;
 };
 
-/** Barritas de las últimas medidas, de la más baja a la más alta del tramo. */
-function Barras({ v, titulo }: { v: number[]; titulo: string }) {
-  if (v.length < 3) return null;
-  const lo = Math.min(...v), hi = Math.max(...v);
-  return <span className="barritas" role="img" aria-label={titulo} title={titulo}>{v.map((x, i) => <i key={i} style={{ height: `${hi > lo ? 25 + ((x - lo) / (hi - lo)) * 75 : 60}%` }} />)}</span>;
+type Barra = { v: number; dia: string; titulo: string };
+/** Barritas de las últimas medidas, con el día debajo. La escala empieza `margen` por debajo de la más baja, para que
+ * una diferencia pequeña se vea pequeña. */
+function Barras({ b, margen }: { b: Barra[]; margen: number }) {
+  if (b.length < 3) return null;
+  const lo = Math.min(...b.map((x) => x.v)) - margen, hi = Math.max(...b.map((x) => x.v));
+  return (
+    <span className="barritas">
+      {b.map((x, i) => <span key={i} title={x.titulo}><i style={{ "--h": (x.v - lo) / (hi - lo) } as CSSProperties} /><small>{x.dia}</small></span>)}
+    </span>
+  );
 }
+const letra = (ts: number) => String(new Date(ts * 1000).getDate());
+const fecha = (ts: number) => { const d = new Date(ts * 1000); return `${diaDe(isoDia(d)).toLowerCase()} ${d.getDate()}`; };
 
 /** Último peso, cómo va respecto a hace una semana y las últimas pesadas (la última de cada día). */
 function BloquePeso({ pesos, ver }: { pesos: Peso[]; ver: () => void }) {
@@ -196,7 +206,7 @@ function BloquePeso({ pesos, ver }: { pesos: Peso[]; ver: () => void }) {
       <small>{!ultimo ? "Aún no te has pesado" : mismoDia(ultimo.timestamp) ? "De hoy" : `Hoy sin pesar (último, ${cuando(ultimo.timestamp)})`}</small>
       {dif !== null && <small>{dif === 0 ? (semana ? "Igual que hace una semana" : "Sin cambios") : `${dif > 0 ? "+" : "−"}${num(Math.abs(dif))} kg ${semana ? "en una semana" : `desde ${cuando(antes!.timestamp) === "ayer" ? "ayer" : `el ${cuando(antes!.timestamp)}`}`}`}</small>}
       {!!grasa && <small>Grasa {num(Math.round(grasa * 10) / 10)} %</small>}
-      <Barras v={porDia.map((p) => p.weight)} titulo={`Últimas pesadas: ${porDia.map((p) => num(p.weight)).join(", ")} kg`} />
+      <Barras margen={2} b={porDia.map((p) => ({ v: p.weight, dia: letra(p.timestamp), titulo: `${fecha(p.timestamp)}: ${num(p.weight)} kg` }))} />
     </button>
   );
 }
@@ -214,7 +224,7 @@ function BloqueTension({ t, ver }: { t: Tension; ver: () => void }) {
       {t.level && <small className={`nivel-${t.level}`}>{NIVEL[t.level]}</small>}
       <small>{u ? `Última: ${u.systolic}/${u.diastolic}${u.pulse ? `, pulso ${u.pulse}` : ""} (${cuando(u.ts)})` : "Aún no te la has tomado"}</small>
       <small>{t.due > 0 ? `Ahora toca: ${t.due === 1 ? "1 toma" : `${t.due} tomas`}` : "Ahora no toca"}</small>
-      <Barras v={ult.map((r) => r.systolic)} titulo={`Últimas tomas: ${ult.map((r) => `${r.systolic}/${r.diastolic}`).join(", ")}`} />
+      <Barras margen={20} b={ult.map((r) => ({ v: r.systolic, dia: letra(r.ts), titulo: `${fecha(r.ts)}, ${hora(new Date(r.ts * 1000).getHours() * 60 + new Date(r.ts * 1000).getMinutes())}: ${r.systolic}/${r.diastolic}` }))} />
     </button>
   );
 }

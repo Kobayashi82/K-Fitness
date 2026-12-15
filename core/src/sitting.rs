@@ -106,6 +106,11 @@ impl Tracker {
         Some(Event::Ended { start, end: last })
     }
 
+    /// Cuándo saldrá el siguiente aviso del rato en curso; `None` si no hay nadie o ya salió el último.
+    pub fn next_alert(&self) -> Option<i64> {
+        (self.start.is_some() && self.level < 3).then_some(self.next)
+    }
+
     /// Segundos seguidos sentado.
     pub fn seated(&self, now: i64) -> i64 {
         self.start.map_or(0, |s| (now - s).max(0))
