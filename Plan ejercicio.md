@@ -244,7 +244,11 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   encima, y `http://<móvil>:7120` para verla desde el PC, abierta a la red local sin contraseña. `camara/ver.ps1` la abre
   por cable. Medido en un POCO F2 Pro a 640×480: 30 por segundo, unos 60-95 ms desde la captura hasta tener los puntos;
   el cálculo, 9-18 ms con la GPU y 17-19 ms con la CPU. Compilar: `gradlew assembleRelease` en `camara/`.
-- **Falta:** medir en un Redmi 9 y con el móvil caliente, mandar los puntos a K-Fitness, encenderla desde el PC y el QR.
+- **Envío de puntos (hecho, 2026-12-15):** por UDP, sin vídeo, a quien los pida (`Envio.kt`); `camara/medir.py` los recibe
+  y mide el retraso. Con alguien delante, dentro del móvil: 74 ms a 30 por segundo, 58 a 60, y 48 a 60 sin retoques de
+  cámara ni imagen en el móvil (`--ei fps 60 --ez crudo true --ez pantalla false`). La wifi añade 2 ms, pero 60-90 si una
+  descarga llena el enlace del PC.
+- **Falta:** medir en un Redmi 9 y con el móvil caliente, recibir los puntos en K-Fitness, encenderla desde el PC y el QR.
 - Para añadir una cámara: código QR en el programa del PC y escanearlo con el móvil.
 - Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que
   configurar el inicio automático y quitar el ahorro de batería.

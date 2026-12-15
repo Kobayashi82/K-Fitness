@@ -9,7 +9,6 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.Inet4Address
-import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
@@ -54,8 +53,6 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
             }
         }
     }
-
-    private fun deCasa(a: InetAddress) = a.isLoopbackAddress || a.isSiteLocalAddress
 
     /** La dirección de la página; `null` sin wifi. */
     fun direccion(): String? = NetworkInterface.getNetworkInterfaces().toList()

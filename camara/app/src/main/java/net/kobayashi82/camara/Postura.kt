@@ -18,12 +18,15 @@ import java.util.concurrent.ConcurrentHashMap
 const val TAG = "KCamara"
 
 /** Los 33 puntos de una imagen (vacío si no hay nadie), con el tamaño de la imagen ya derecha. */
-class Pose(val puntos: List<NormalizedLandmark>, val ancho: Int, val alto: Int, val retrasoMs: Float, val calculoMs: Float, val imagen: Bitmap?, val gpu: Boolean)
+class Pose(val puntos: List<NormalizedLandmark>, val ancho: Int, val alto: Int, val retrasoMs: Float, val calculoMs: Float, val imagen: Bitmap?, val gpu: Boolean, val captura: Long, val entregaMs: Float)
+
+/** `entrega`: lo que tarda la cámara en dar la imagen desde que la capta, en ms. */
+private class Entrada(val calculo: Long, val captura: Long, val entrega: Float, val foto: Bitmap)
 
 /** Busca la postura en lo que llega de la cámara. Se crea, se usa y se cierra en el hilo de análisis: la GPU lo exige. */
 class Postura(private val contexto: Context, private val conGpu: Boolean, private val alVer: (Pose) -> Unit) : ImageAnalysis.Analyzer {
     private var detector: PoseLandmarker? = null
-    private val entradas = ConcurrentHashMap<Long, Pair<Long, Bitmap>>()
+    private val entradas = ConcurrentHashMap<Long, Entrada>()
     private var ultimo = 0L
 
     /** Con qué calcula de verdad: si la GPU no vale en este móvil, la CPU. */
@@ -39,10 +42,10 @@ class Postura(private val contexto: Context, private val conGpu: Boolean, privat
             .setResultListener { r, imagen ->
                 val t = r.timestampMs()
                 val ahora = SystemClock.elapsedRealtimeNanos()
-                val (entro, foto) = entradas.remove(t) ?: (ahora to null)
+                val e = entradas.remove(t)
                 // Las que el detector se ha saltado por ir con retraso.
                 entradas.keys.removeAll { it < t }
-                alVer(Pose(r.landmarks().firstOrNull() ?: emptyList(), imagen.width, imagen.height, ahora / 1e6f - t, (ahora - entro) / 1e6f, foto, gpu))
+                alVer(Pose(r.landmarks().firstOrNull() ?: emptyList(), imagen.width, imagen.height, (ahora - (e?.captura ?: ahora)) / 1e6f, (ahora - (e?.calculo ?: ahora)) / 1e6f, e?.foto, gpu, e?.captura ?: ahora, e?.entrega ?: 0f))
             }
             .setErrorListener { Log.e(TAG, "detector", it) }
             .build()
@@ -58,6 +61,7 @@ class Postura(private val contexto: Context, private val conGpu: Boolean, privat
             gpu = false
             crea(false)
         }.also { detector = it }
+        val llega = SystemClock.elapsedRealtimeNanos()
         val imagen = p.use {
             val b = it.toBitmap()
             val giro = it.imageInfo.rotationDegrees
@@ -69,7 +73,7 @@ class Postura(private val contexto: Context, private val conGpu: Boolean, privat
         val t = (ahora - hace) / 1_000_000
         if (t <= ultimo) return
         ultimo = t
-        entradas[t] = ahora to imagen
+        entradas[t] = Entrada(ahora, ahora - hace, (llega - ahora + hace) / 1e6f, imagen)
         d.detectAsync(BitmapImageBuilder(imagen).build(), t)
     }
 
