@@ -79,12 +79,12 @@ export default function Inicio(p: Props) {
           <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} Si te apetece, un paseo.</small><Figura id="andar" /></div>
         )}
         <button className="b-silla" onClick={() => void invoke("answer_alert", { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
-          <small>{h.present ? "Sentado" : "Sentado hoy"}</small>
+          <small>{h.out !== null ? "Fuera de la silla" : h.present ? "Sentado" : "Sentado hoy"}</small>
           <strong className="num">{h.present ? <>{ahoraMins}<i> min</i></> : duracion(total).replace(/\smin$/, "")}{!h.present && total < 3600 && <i> min</i>}</strong>
-          <small className="aviso-silla">{!h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? `Toca levantarse.${siguiente !== null ? ` Te vuelvo a avisar en ${siguiente} min.` : ""} Pulsa si te levantas` : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min. Pulsa si te levantas`}</small>
+          <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : !h.present ? "Ahora no estás sentado en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? `Toca levantarse.${siguiente !== null ? ` Te vuelvo a avisar en ${siguiente} min.` : ""} Pulsa si te levantas` : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min. Pulsa si te levantas`}</small>
           {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
           <small className="resumen-silla">{h.present ? `Hoy: ${duracion(total)} sentado · ` : ""}{h.stands} {h.stands === 1 ? "vez" : "veces"} en pie{largo > 0 && <><br />El rato más largo sentado, {duracion(largo)}</>}</small>
-          <Figura id={!h.present ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
+          <Figura id={!h.present || h.out !== null ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
         </button>
       </div>
       {a && ratos.some((r) => !r.done) && <p className="soft enfermo">{a.ill

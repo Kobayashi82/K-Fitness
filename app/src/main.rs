@@ -103,6 +103,8 @@ struct Today {
     present: bool,
     /// Segundos hasta el siguiente aviso, si va a haber otro.
     next_in: Option<i64>,
+    /// La cámara no lo ve en la silla: segundos que faltan para darlo por levantado.
+    out: Option<i64>,
 }
 
 fn paused(db: &Connection) -> bool {
@@ -114,12 +116,13 @@ fn get_today(app: &App) -> Cmd<Today> {
         let t = app.tracker.lock().unwrap();
         (t.seated(now()), t.config.limit, t.present(), t.next_alert().map(|n| (n - now()).max(0)))
     };
+    let out = cameras::chair_empty(app).filter(|_| present).map(|t| (sitting::OUT - t).max(0));
     let db = app.db.lock().unwrap();
     let (from, to) = today();
     let (total, longest) = sitting::summary(&db, from, to).map_err(err)?;
     let current = seated.min(now() - from);
     let stands = sitting::stands(&db, from, to).map_err(err)?;
-    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db), present, next_in })
+    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db), present, next_in, out })
 }
 
 fn set_limit(app: &App, minutes: i64) -> Cmd<()> {

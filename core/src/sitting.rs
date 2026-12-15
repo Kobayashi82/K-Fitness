@@ -64,7 +64,7 @@ const GAP: i64 = 120;
 /// Lo que se tarda en irse después de decir que se levanta.
 const LEAVE: i64 = 120;
 /// Con la silla vacía este tiempo, se ha levantado. Con cámara no hay que esperar tanto como sin tocar nada.
-const OUT: i64 = 120;
+pub const OUT: i64 = 120;
 
 pub struct Tracker {
     pub config: Config,

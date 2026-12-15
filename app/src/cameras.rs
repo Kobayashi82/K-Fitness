@@ -152,8 +152,8 @@ impl Cameras {
 /// Miradas que hacen falta para decidir si hay alguien en la silla.
 const LOOKS: usize = 4;
 /// Cada cuántos segundos se mira la silla, y cuánto se espera a que la cámara conteste.
-const EVERY: i64 = 45;
-const RECHECK: i64 = 15;
+const EVERY: i64 = 30;
+const RECHECK: i64 = 10;
 const WAIT: i64 = 25;
 
 /// La silla se mira un momento cada poco: la cámara no está encendida todo el día.
@@ -178,14 +178,15 @@ impl Watch {
             (self.taken, self.empty, self.misses, self.next) = (Some(now), None, 0, now + EVERY);
         } else {
             self.misses += 1;
-            self.empty.get_or_insert(now);
+            // Se fue en algún momento desde la última vez que se le vio.
+            self.empty.get_or_insert(self.taken.filter(|t| now - t < 3 * EVERY).unwrap_or(now));
             self.next = now + RECHECK;
         }
     }
 
     fn says(&self, now: i64) -> sitting::Chair {
         // Si lleva rato sin contestar, como si no hubiera cámara.
-        if now - self.heard > 4 * EVERY {
+        if now - self.heard > 5 * EVERY {
             return sitting::Chair::Unknown;
         }
         match (self.empty, self.taken) {
@@ -194,6 +195,14 @@ impl Watch {
             (_, Some(_)) => sitting::Chair::Taken,
             _ => sitting::Chair::Unknown,
         }
+    }
+}
+
+/// Segundos que lleva la silla vacía, si es que lo está.
+pub fn chair_empty(app: &App) -> Option<i64> {
+    match app.cameras.watch.lock().unwrap().says(crate::now()) {
+        sitting::Chair::Empty(t) => Some(t),
+        _ => None,
     }
 }
 
@@ -685,12 +694,12 @@ mod tests {
         assert_eq!(w.says(1000), Unknown, "aún no ha mirado");
         w.saw(1000, true);
         assert_eq!((w.says(1010), w.next), (Taken, 1000 + EVERY));
+        w.saw(1030, false);
+        assert_eq!(w.says(1031), Taken, "una vez puede ser casualidad");
         w.saw(1045, false);
-        assert_eq!(w.says(1046), Taken, "una vez puede ser casualidad");
-        w.saw(1060, false);
-        assert_eq!(w.says(1070), Empty(25));
+        assert_eq!(w.says(1050), Empty(50), "desde la última vez que se le vio");
         w.saw(1075, true);
         assert_eq!(w.says(1076), Taken);
-        assert_eq!(w.says(1075 + 5 * EVERY), Unknown, "si la cámara se calla, no se inventa nada");
+        assert_eq!(w.says(1076 + 5 * EVERY), Unknown, "si la cámara se calla, no se inventa nada");
     }
 }
