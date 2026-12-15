@@ -49,6 +49,8 @@ struct Mark {
     skip: bool,
     /// 0, sin avisar; 1, avisado antes; 2, avisado a la hora o ya contestado; 3, ya no se avisa hoy.
     told: u8,
+    /// El cardio de hoy, si se ha cambiado: `walk`, `run` o `bike`.
+    how: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -63,6 +65,8 @@ struct Marks {
 pub struct Slot {
     pub id: &'static str,
     pub name: &'static str,
+    /// En el cardio, cómo se piensa hacer: `walk`, `run` o `bike`. Cuentan los minutos de todo, también mezclado.
+    pub how: &'static str,
     /// Hora, en minutos desde medianoche.
     pub at: i64,
     pub minutes: i64,
@@ -257,10 +261,11 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Tabla, primera parte", "Tabla, segunda parte"] } else { ["Tabla"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
         let items: Vec<Item> = tasks.iter().filter_map(|t| t.item.clone()).collect();
         let left: Vec<Item> = tasks.iter().filter(|t| !t.done).filter_map(|t| t.item.clone()).collect();
-        slots.push(Slot { id, name, at: hours[id], minutes: minutes(&items), walked: 0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
+        slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
     }
     for t in &walks {
-        slots.push(Slot { id: "cinta", name: "Caminar", at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
+        let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref()).unwrap_or(&HOW[0]);
+        slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
     }
     let ate = eaten(db, user, today)?;
     let mut before: Option<(i64, i64)> = None;
@@ -365,7 +370,18 @@ pub fn move_to(db: &Connection, user: i64, now: NaiveDateTime, id: &str, at: i64
         return Err(anyhow!("tiene que ser más tarde, y hoy"));
     }
     // Si ya casi es la hora, no hace falta el aviso de antes.
-    change(db, user, now, id, |x| *x = Mark { at: Some(at), skip: false, told: (at - m <= AHEAD) as u8 })
+    change(db, user, now, id, |x| (x.at, x.skip, x.told) = (Some(at), false, (at - m <= AHEAD) as u8))
+}
+
+/// Las formas de hacer el cardio del día; la primera, la de siempre.
+const HOW: [(&str, &str); 3] = [("walk", "Caminar"), ("run", "Correr"), ("bike", "Bici")];
+
+/// «Cambiar por»: hoy el cardio se hace corriendo o en bici. Los minutos cuentan igual.
+pub fn set_how(db: &Connection, user: i64, now: NaiveDateTime, how: &str) -> Result<()> {
+    if !HOW.iter().any(|h| h.0 == how) {
+        return Err(anyhow!("no se conoce esa forma de hacer el cardio"));
+    }
+    change(db, user, now, "cinta", |x| x.how = (how != "walk").then(|| how.to_string()))
 }
 
 /// «Hoy no», o echarse atrás.

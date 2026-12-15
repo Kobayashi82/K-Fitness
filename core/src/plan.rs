@@ -229,10 +229,10 @@ fn tasks(f: &Fitness, day: usize, level: i64, week: i64, easy: bool) -> (&'stati
     ("Tabla y paseo corto", out)
 }
 
-/// Marca lo hecho ese día. Caminar suma los ratos y vale con el 80 %. Un ejercicio vale si se hizo otro de su zona.
+/// Marca lo hecho ese día. El cardio suma los ratos de caminar, correr y bici, también mezclados, y vale con el 80 %. Un ejercicio vale si se hizo otro de su zona.
 fn mark(tasks: &mut [Task], date: NaiveDate, all: &[Activity]) {
     let today: Vec<_> = all.iter().filter(|a| walk::day(a.ts) == date).collect();
-    let walked: i64 = today.iter().filter(|a| walk::is_walk(a)).map(|a| a.seconds).sum();
+    let walked: i64 = today.iter().filter(|a| walk::is_walk(a) || a.kind == "bike").map(|a| a.seconds).sum();
     for t in tasks {
         let same = |k: &str| k == t.kind || (area_of(k).is_some() && area_of(k) == area_of(&t.kind));
         if t.item.is_none() {
@@ -331,6 +331,17 @@ mod tests {
     fn did(date: NaiveDate, t: &Task) -> Activity {
         let ts = Local.from_local_datetime(&date.and_hms_opt(12, 0, 0).unwrap()).unwrap().timestamp();
         Activity { kind: t.kind.clone(), ts, seconds: 60 * t.minutes.max(5) as i64, meters: None, incline: None, resistance: None, sets: t.item.as_ref().map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None }
+    }
+
+    #[test]
+    fn cardio_mixes_walking_running_and_bike() {
+        let mut t = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes: 45, item: None, reps: false, cardio: true, done: false, walked: 0 }];
+        let ts = |h: u32| mon().and_hms_opt(h, 0, 0).unwrap().and_local_timezone(chrono::Local).unwrap().timestamp();
+        let a = |kind: &str, h, min: i64| Activity { kind: kind.into(), ts: ts(h), seconds: min * 60, meters: None, incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: None };
+        mark(&mut t, mon(), &[a("walk", 10, 15), a("bike", 12, 10)]);
+        assert_eq!((t[0].walked, t[0].done), (25, false));
+        mark(&mut t, mon(), &[a("walk", 10, 15), a("bike", 12, 10), a("run", 18, 12)]);
+        assert_eq!((t[0].walked, t[0].done), (37, true), "con el 80 % vale");
     }
 
     #[test]

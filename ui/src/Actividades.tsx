@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type SesionHecha, type User } from "./api";
 import { Elegir } from "./Combo";
 import { Paso } from "./Entrenar";
@@ -32,7 +32,14 @@ type Props = {
 
 /** Caminar, correr, la bici y la tabla, como iguales: cada una con lo último que se hizo y cómo hacerla o apuntarla. */
 export default function Actividades(p: Props) {
-  const [abierta, abrir] = useState<Clase>();
+  // Desde Hoy, «Apuntar» la bici llega con ella abierta.
+  const [abierta, abrir] = useState<Clase | undefined>(() => {
+    const a = sessionStorage.getItem("abrir-actividad") as Clase | null;
+    sessionStorage.removeItem("abrir-actividad");
+    return a ?? undefined;
+  });
+  const caja = useRef<HTMLElement>(null);
+  useEffect(() => void (abierta && caja.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })), [abierta]);
   const minutos = (items: Item[]) => Math.max(1, Math.round(items.reduce((t, i) => t + i.sets * (i.amount * (p.de.get(i.exercise)?.unit === "reps" ? 3.2 : 1) + i.rest), 0) / 60));
   const panel: Record<Clase, ReactNode> = {
     caminar: (
@@ -69,19 +76,28 @@ export default function Actividades(p: Props) {
   return (
     <>
       <h2 className="sep">Hacer otra cosa</h2>
-      <div className="actividades" role="tablist" aria-label="Actividades">
+      <div className={`actividades ${abierta ? "con-abierta" : ""}`}>
         {CLASES.map((c) => {
           const u = p.ultimas.find((a) => esDe(c.id, a.kind, p.de));
+          const ultima = u ? `${cuandoFue(u.ts).replace(/^el /, "").replace(/^./, (x) => x.toUpperCase())}: ${resumen(u)}` : "Aún no la has hecho";
+          // La abierta se queda en su sitio, más ancha, con lo suyo dentro.
+          if (abierta === c.id)
+            return (
+              <section key={c.id} ref={caja} className={`actividad abierta ${c.color}`} aria-label={c.nombre}>
+                <div className="cab"><b>{c.nombre}</b><button className="go b chico" onClick={() => abrir(undefined)}>Cerrar</button></div>
+                <small className="ultima">{ultima}</small>
+                {panel[c.id]}
+              </section>
+            );
           return (
-            <button key={c.id} role="tab" aria-selected={abierta === c.id} className={`actividad ${c.color}`} onClick={() => abrir(abierta === c.id ? undefined : c.id)}>
+            <button key={c.id} aria-expanded={false} className={`actividad ${c.color}`} onClick={() => abrir(c.id)}>
               <b>{c.nombre}</b><small>{c.texto}</small>
-              <small className="ultima">{u ? `${cuandoFue(u.ts).replace(/^el /, "").replace(/^./, (c) => c.toUpperCase())}: ${resumen(u)}` : "Aún no la has hecho"}</small>
+              <small className="ultima">{ultima}</small>
               <Figura id={c.figura} />
             </button>
           );
         })}
       </div>
-      {abierta && <section className={`panel-actividad ${CLASES.find((c) => c.id === abierta)!.color}`} role="tabpanel"><h2>{CLASES.find((c) => c.id === abierta)!.nombre}</h2>{panel[abierta]}</section>}
     </>
   );
 }
@@ -112,7 +128,7 @@ export function Apuntar({ user, kind, hecho }: { user: User; kind: "walk" | "run
       <div className="campos estrechos">
         {bici && <label>Resistencia<Paso nombre="resistencia, de 1 a 8" v={res} min={1} max={8} cambia={setRes} /></label>}
         <label>Minutos<input inputMode="decimal" required value={v.min} onChange={(e) => set({ ...v, min: e.target.value })} /></label>
-        <label>Kilómetros<input inputMode="decimal" required={!bici} placeholder={bici ? "Si los marca" : undefined} value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
+        <label>Kilómetros<input inputMode="decimal" required={!bici} placeholder={bici ? "Opcional" : undefined} value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
         <label>Cuándo<Elegir etiqueta="Cuándo" valor={v.dias} cambia={(d) => set({ ...v, dias: d })} opciones={CUANDO} /></label>
       </div>
       <div className="fila"><button className="go">Apuntar</button><span role="status" className="soft">{msg}</span></div>

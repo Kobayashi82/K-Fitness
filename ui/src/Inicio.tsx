@@ -1,5 +1,5 @@
 import { type CSSProperties, useState } from "react";
-import { type Agenda, type Ayer, ahoraMin, comidaPasada, type Comido, diaDe, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
+import { type Agenda, type Ayer, ahoraMin, COMO, type Como, comidaPasada, type Comido, diaDe, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
 import type { Vista } from "./Menu";
@@ -74,7 +74,7 @@ export default function Inicio(p: Props) {
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
       <div className="mosaico hoy">
-        {ratos.map((r) => <Tarjeta key={r.id} r={r} ill={!!a?.ill} empezar={() => (void haz("go", r.id), r.id === "cinta" ? p.caminar() : p.entrenar(r.left))} haz={(w) => haz(w, r.id)} />)}
+        {ratos.map((r) => <Tarjeta key={r.id} r={r} ill={!!a?.ill} empezar={() => (void haz("go", r.id), r.how === "bike" ? (sessionStorage.setItem("abrir-actividad", "bici"), ver("entrenar")) : r.id === "cinta" ? p.caminar() : p.entrenar(r.left))} haz={(w) => haz(w, r.id)} />)}
         {plan && ratos.length === 0 && (
           <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} Si te apetece, un paseo.</small><Figura id="andar" /></div>
         )}
@@ -149,20 +149,20 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
   return (
     <div className={`b-rato ${cinta ? "es-cinta" : "es-fuerza"} ${r.done ? "hecho" : ""} ${r.skip ? "saltado" : ""}`}>
       <small>{r.name} · {cuando}</small>
-      <strong>{cinta ? (empezado ? `Quedan ${quedan} min` : `${r.minutes} min andando`) : empezado ? `Quedan ${quedan} de ${r.items.length}` : `${r.names.length} ejercicios`}</strong>
+      <strong>{cinta ? (empezado ? `Quedan ${quedan} min` : `${r.minutes} min ${COMO[(r.how || "walk") as Como].haciendo}`) : empezado ? `Quedan ${quedan} de ${r.items.length}` : `${r.names.length} ejercicios`}</strong>
       <small>{cinta
-        ? (r.done ? `${r.walked} min andados hoy.` : empezado ? `Llevas ${r.walked} de ${r.minutes} min andados.` : "En la cinta, la app lleva la velocidad y la cuesta.")
+        ? (r.done ? `${r.walked} min hoy.` : empezado ? `Llevas ${r.walked} de ${r.minutes} min.` : r.how === "bike" ? "Apúntala al terminar. Cuenta también lo que camines." : "En la cinta, la app lleva la velocidad y la cuesta.")
         : `${nombres.slice(0, 3).join(", ")}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ""}.${empezado ? "" : ` Unos ${r.minutes} min.`}`}</small>
       {(empezado || (cinta && r.done)) && <span className="avance" style={{ "--p": `${Math.min(100, cinta ? (r.walked / r.minutes) * 100 : (hechos / r.items.length) * 100)}%` } as CSSProperties} />}
       {!r.done && (r.skip ? (
         <span className="fila"><button className="go b" onClick={() => haz("unskip")}>Al final, sí</button></span>
       ) : (
         <span className="fila">
-          <button className="go" onClick={empezar}>{empezado ? "Seguir" : "Empezar"}</button>
+          <button className="go" onClick={empezar}>{r.how === "bike" ? "Apuntar" : empezado ? "Seguir" : "Empezar"}</button>
           {!ill && <button className="go b rojo" onClick={() => haz("skip")} title="Gasta el comodín de la semana; sin él, rompe la racha">Hoy no</button>}
         </span>
       ))}
-      <Figura id={cinta ? "cinta" : r.left[0]?.exercise ?? r.items[0]?.exercise ?? "sentadilla"} />
+      <Figura id={cinta ? COMO[(r.how || "walk") as Como].figura : r.left[0]?.exercise ?? r.items[0]?.exercise ?? "sentadilla"} />
     </div>
   );
 }

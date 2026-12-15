@@ -511,6 +511,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 "skip" => agenda::skip(&db, user, t, &id, true),
                 "unskip" => agenda::skip(&db, user, t, &id, false),
                 "go" => agenda::going(&db, user, t, &id),
+                "how" => agenda::set_how(&db, user, t, &arg::<String>(v, "how")?),
                 "ill" => agenda::ill(&db, user, t, true),
                 "well" => agenda::ill(&db, user, t, false),
                 _ => return Err("no se sabe qué hacer".into()),

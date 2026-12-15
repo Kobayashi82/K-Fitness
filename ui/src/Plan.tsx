@@ -1,5 +1,7 @@
 import { type CSSProperties, type FormEvent, useState } from "react";
-import { type Agenda, ahoraMin, diaDe, frase, hora, invoke, type Item, type Plan, type Rato, type Tarea } from "./api";
+import { Apuntar } from "./Actividades";
+import { type Agenda, ahoraMin, COMO, type Como, diaDe, frase, hora, invoke, type Item, type Plan, type Rato, type Tarea, type User } from "./api";
+import { Elegir } from "./Combo";
 import Figura from "./Figura";
 
 const detalle = (t: Tarea) => (t.item ? `${t.item.sets} × ${t.item.amount}${t.reps ? "" : " s"}` : `${t.minutes} min`);
@@ -20,7 +22,7 @@ export function Primero({ empezar }: { empezar: () => void }) {
 }
 
 /** Lo que toca hoy: cada rato por separado, con su hora y su botón. En la fuerza, uno suelto también se puede hacer. */
-export function Hoy({ user, plan, agenda, empezar, caminar, cambiado }: { user: number; plan: Plan; agenda: Agenda | null | undefined; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
+export function Hoy({ user, plan, agenda, empezar, caminar, cambiado }: { user: User; plan: Plan; agenda: Agenda | null | undefined; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
   const d = plan.days.find((x) => x.date === plan.today);
   if (!d)
     return <section className="b-plan descanso"><div className="b-plan-cab"><div><small>Hoy</small><strong>Empiezas el {diaDe(plan.days[0].date).toLowerCase()}</strong><small>Hoy, descanso. Si te apetece, un paseo tranquilo.</small></div><Figura id="andar" /></div></section>;
@@ -33,15 +35,18 @@ export function Hoy({ user, plan, agenda, empezar, caminar, cambiado }: { user: 
   );
 }
 
-function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: number; r: Rato; tareas: Tarea[]; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
+function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User; r: Rato; tareas: Tarea[]; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
   const cinta = r.id === "cinta";
   const suyas = cinta ? tareas.filter((t) => !t.item) : tareas.filter((t) => t.item && r.items.some((i) => i.exercise === t.kind));
   const [at, setAt] = useState<string>();
   const [msg, setMsg] = useState("");
+  const [apunta, setApunta] = useState(false);
+  const como = (r.how || "walk") as Como;
+  const bici = cinta && como === "bike";
   const cambia = (e: FormEvent) => {
     e.preventDefault();
     const [h, m] = at!.split(":").map(Number);
-    invoke("agenda_do", { userId: user, what: "later", id: r.id, at: h * 60 + m }).then(() => (setAt(undefined), setMsg(""), cambiado()), (x) => setMsg(frase(String(x))));
+    invoke("agenda_do", { userId: user.id, what: "later", id: r.id, at: h * 60 + m }).then(() => (setAt(undefined), setMsg(""), cambiado()), (x) => setMsg(frase(String(x))));
   };
   const hechos = r.items.length - r.left.length;
   const parte = cinta ? Math.min(1, r.walked / Math.max(1, r.minutes)) : hechos / Math.max(1, r.items.length);
@@ -51,22 +56,25 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: numbe
       <div className="b-plan-cab">
         <div>
           <small>{r.name} · {r.done ? "Hecho" : r.skip ? "Hoy no" : `A las ${hora(r.at)}`}</small>
-          <strong>{cinta ? `${r.minutes} min andando` : `${suyas.length} ejercicios, unos ${r.minutes} min`}</strong>
+          <strong>{cinta ? `${r.minutes} min ${COMO[como].haciendo}` : `${suyas.length} ejercicios, unos ${r.minutes} min`}</strong>
           <small>{r.done ? "Muy bien: hoy ya está." : cinta
-            ? (empezado ? `Llevas ${r.walked} de ${r.minutes} min. Se puede repartir en ratos.` : "En la cinta, la app lleva la velocidad y la cuesta. Se puede repartir en ratos.")
+            ? `${empezado ? `Llevas ${r.walked} de ${r.minutes} min. ` : ""}${bici ? "Apúntala al terminar." : "En la cinta, la app lleva la velocidad y la cuesta."} Cuenta todo lo que camines, corras o hagas en bici, también mezclado y en ratos.`
             : (empezado ? `Llevas ${hechos} de ${r.items.length}. ` : "") + "Primero los de pie, luego los de suelo. Pulsa uno para hacer solo ese."}</small>
           {(empezado || r.done) && <span className="avance" style={{ "--p": `${parte * 100}%` } as CSSProperties} />}
           {at !== undefined ? (
             <form className="fila" onSubmit={cambia}><input type="time" aria-label="Nueva hora" value={at} onChange={(e) => setAt(e.target.value)} /><button className="go">Cambiar</button><button type="button" className="go b" onClick={() => setAt(undefined)}>Cancelar</button></form>
           ) : !r.done && (
             <span className="fila">
-              {cinta ? <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button> : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
+              {cinta ? (bici ? <button className="go" onClick={() => setApunta(!apunta)}>{apunta ? "Cerrar" : "Apuntar la bici"}</button> : <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button>) : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
               <button className="go b" onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))}>Otra hora</button>
+              {cinta && <Elegir className="chico" etiqueta="Cambiar por" valor={como} cambia={(h) => invoke("agenda_do", { userId: user.id, what: "how", id: "cinta", how: h }).then(cambiado)}
+                opciones={[{ valor: "walk", texto: "Hoy, caminar" }, { valor: "run", texto: "Hoy, correr" }, { valor: "bike", texto: "Hoy, bici" }]} />}
             </span>
           )}
+          {bici && apunta && <Apuntar user={user} kind="bike" hecho={() => (setApunta(false), cambiado())} />}
           {msg && <p className="error">{msg}</p>}
         </div>
-        {cinta && <Figura id="cinta" />}
+        {cinta && <Figura key={como} id={COMO[como].figura} />}
       </div>
       {!cinta && (
         <div className="b-plan-ejercicios">

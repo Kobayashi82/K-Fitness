@@ -143,6 +143,8 @@ K-Fitness/
 - No tiene Bluetooth: la resistencia (del 1 al 8), los minutos y, si los marca, los kilómetros se ponen a mano, en
   Ejercicio → Mi plan → Bici. Las calorías salen del peso y de la resistencia (MET del Compendio: 3,5 / 4,8 / 6,8 / 8,8).
   No avanza en la ruta.
+- El cardio del día suma los minutos de caminar, correr y bici, también mezclados y en ratos. En Mi plan se puede cambiar
+  la forma de hacerlo hoy («Hoy, caminar / correr / bici»); solo cambia el nombre, el muñeco y el botón.
 - La cámara puede comprobar que se está pedaleando y contar las pedaladas y el tiempo.
 
 ### 7. Pulso: Amazfit Helio Strap (opcional, aparcado)

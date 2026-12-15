@@ -54,7 +54,10 @@ export type Guiada = {
 };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null };
 /** Un rato del día: la fuerza (o su primera y segunda parte) o la cinta, con su hora en minutos. */
-export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; at: number; minutes: number; walked: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
+/** Cómo se hace el cardio del día. */
+export type Como = "walk" | "run" | "bike";
+export const COMO: Record<Como, { figura: string; haciendo: string }> = { walk: { figura: "cinta", haciendo: "andando" }, run: { figura: "correr", haciendo: "corriendo" }, bike: { figura: "bici", haciendo: "de bici" } };
+export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
 export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; ill_left: number; yesterday: Ayer | null };
