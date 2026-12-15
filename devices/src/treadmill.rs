@@ -167,7 +167,13 @@ async fn attend(p: &Peripheral, tx: &UnboundedSender<Event>, orders: &mut Unboun
                     let _ = tx.send(Event::Data(d));
                 }
             }
-            Some(o) = orders.recv() => {
+            Some(mut o) = orders.recv() => {
+                // Mientras recibe órdenes no manda datos (calla 1,5 s tras cada una): de las que esperan, solo la última.
+                while let Ok(n) = orders.try_recv() {
+                    if !(o == Order::Stop && matches!(n, Order::Set { .. })) {
+                        o = n;
+                    }
+                }
                 if !greeted {
                     p.write(&hello, &[0xaa, 0x01, 0x00, 0x01, 0x55], WriteType::WithResponse).await.context("no responde al saludo")?;
                     greeted = true;

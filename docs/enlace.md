@@ -56,6 +56,8 @@ Respuestas:
 - `status`: vuelve a mandar lo de `hello` en `result`.
 - `set`: velocidad y/o inclinación. Solo con la cinta **en marcha** (`running`) y sin sesión guiada; recortado a `range`.
   La cinta tarda unos segundos en llegar: lo que manda es la velocidad que marca, no la pedida.
+  **Tras cada orden, la cinta no manda datos durante 1,5 segundos** (medido), y con órdenes seguidas, ninguno: esperar a
+  un dato nuevo antes de mandar la siguiente.
 - `stop`: siempre que esté conectada. Es la orden de seguridad (por ejemplo, si la cámara ve que no hay pasos).
 
 - `start`: la pone en marcha, con su cuenta atrás (unos 3 segundos, no se puede quitar); sale a 0,8 km/h. Solo **parada o en pausa** (`idle`, `paused`), con la
