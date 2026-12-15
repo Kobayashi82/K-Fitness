@@ -109,7 +109,7 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
             val (p, espejo) = siguiente() ?: return
             val puntos = JSONArray()
             for (x in p.puntos) puntos.put(JSONArray().put(x.x().toDouble()).put(x.y().toDouble()).put(x.visibility().orElse(1f).toDouble()))
-            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("cifras", cifras).toString().toByteArray()
+            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).toString().toByteArray()
             val foto = ByteArrayOutputStream().also { p.imagen?.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
             s.writeInt(datos.size)
             s.write(datos)

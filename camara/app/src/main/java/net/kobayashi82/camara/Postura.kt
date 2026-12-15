@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 const val TAG = "KCamara"
 
 /** Los 33 puntos de una imagen (vacío si no hay nadie), con el tamaño de la imagen ya derecha. */
-class Pose(val puntos: List<NormalizedLandmark>, val ancho: Int, val alto: Int, val retrasoMs: Float, val calculoMs: Float, val imagen: Bitmap?)
+class Pose(val puntos: List<NormalizedLandmark>, val ancho: Int, val alto: Int, val retrasoMs: Float, val calculoMs: Float, val imagen: Bitmap?, val gpu: Boolean)
 
 /** Busca la postura en lo que llega de la cámara. Se crea, se usa y se cierra en el hilo de análisis: la GPU lo exige. */
 class Postura(private val contexto: Context, private val conGpu: Boolean, private val alVer: (Pose) -> Unit) : ImageAnalysis.Analyzer {
@@ -42,7 +42,7 @@ class Postura(private val contexto: Context, private val conGpu: Boolean, privat
                 val (entro, foto) = entradas.remove(t) ?: (ahora to null)
                 // Las que el detector se ha saltado por ir con retraso.
                 entradas.keys.removeAll { it < t }
-                alVer(Pose(r.landmarks().firstOrNull() ?: emptyList(), imagen.width, imagen.height, ahora / 1e6f - t, (ahora - entro) / 1e6f, foto))
+                alVer(Pose(r.landmarks().firstOrNull() ?: emptyList(), imagen.width, imagen.height, ahora / 1e6f - t, (ahora - entro) / 1e6f, foto, gpu))
             }
             .setErrorListener { Log.e(TAG, "detector", it) }
             .build()

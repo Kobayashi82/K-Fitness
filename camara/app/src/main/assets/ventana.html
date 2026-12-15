@@ -5,14 +5,28 @@
 main{min-height:0;overflow:hidden;padding:16px 16px 0}canvas{width:100%;height:100%;min-height:0;object-fit:contain}
 footer{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;padding:14px 20px}#cifras{display:flex;flex-wrap:wrap;gap:4px 24px;flex:1}
 button{font:inherit;color:inherit;background:none;border:1px solid #7fa9a8;border-radius:9px;padding:8px 16px;cursor:pointer}button:hover{background:#225e61}
+.dos{display:flex}.dos button:first-child{border-radius:9px 0 0 9px}.dos button:last-child{border-radius:0 9px 9px 0;border-left:0}.dos [aria-pressed=true]{background:#f8cb4a;border-color:#f8cb4a;color:#17343a;font-weight:650}.dos button:disabled{opacity:.5;cursor:default}
 </style>
 <main><canvas width="640" height="480"></canvas></main>
-<footer><div id="cifras" role="status">Conectando…</div><label><input type="checkbox" id="solo"> Solo el esqueleto</label><button id="lado">Cambiar de cámara</button><button id="motor">GPU o CPU</button></footer>
+<footer><div id="cifras" role="status">Conectando…</div><label><input type="checkbox" id="solo"> Solo el esqueleto</label><span class="dos" role="group" aria-label="Cámara"><button data-o="lado" data-v="false">Trasera</button><button data-o="lado" data-v="true">Delantera</button></span><span class="dos" role="group" aria-label="Calcular con"><button data-o="motor" data-v="true">GPU</button><button data-o="motor" data-v="false">CPU</button></span></footer>
 <script>
 const q=s=>document.querySelector(s),c=q("canvas"),x=c.getContext("2d"),cifras=q("#cifras");
 const HUESOS=[[11,12],[23,24],[11,23],[12,24],[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]],ART=[0,11,12,13,14,15,16,23,24,25,26,27,28,29,30,31,32];
 const di=t=>cifras.replaceChildren(...t.split("\n").map(l=>Object.assign(document.createElement("span"),{textContent:l})));
-for(const b of ["lado","motor"])q("#"+b).onclick=()=>fetch("/"+b,{method:"POST",headers:{"X-Camara":"1"}}).catch(()=>{});
+// Cada botón dice lo que está puesto. Al cambiar, se apagan hasta que llega la primera imagen con lo nuevo.
+const botones=[...document.querySelectorAll("[data-o]")];let pedido=null;
+const puesto=d=>{
+  if(pedido&&String(d[pedido.o==="lado"?"espejo":"gpu"])!==pedido.v&&Date.now()<pedido.hasta)return;
+  pedido=null;
+  for(const b of botones){b.disabled=false;b.setAttribute("aria-pressed",String(b.dataset.o==="lado"?d.espejo:d.gpu)===b.dataset.v)}
+};
+for(const b of botones){b.disabled=true;b.onclick=()=>{
+  if(b.getAttribute("aria-pressed")==="true")return;
+  pedido={o:b.dataset.o,v:b.dataset.v,hasta:Date.now()+8000};
+  for(const x of botones)x.disabled=true;
+  di("Cambiando…");
+  fetch("/"+b.dataset.o,{method:"POST",headers:{"X-Camara":"1"}}).catch(()=>{});
+}}
 const espera=ms=>new Promise(r=>setTimeout(r,ms));
 async function pinta(d,foto){
   const f=await createImageBitmap(new Blob([foto],{type:"image/jpeg"})),w=f.width,h=f.height;
@@ -25,7 +39,8 @@ async function pinta(d,foto){
     for(const[a,b]of HUESOS){x.globalAlpha=Math.min(P[a][2],P[b][2])>.5?1:.28;x.strokeStyle=a%2!==b%2?"#fff":a%2?"#a5dc78":"#f8cb4a";x.beginPath();x.moveTo(P[a][0]*w,P[a][1]*h);x.lineTo(P[b][0]*w,P[b][1]*h);x.stroke()}
     x.fillStyle="#fff";for(const i of ART){x.globalAlpha=P[i][2]>.5?1:.28;x.beginPath();x.arc(P[i][0]*w,P[i][1]*h,5,0,7);x.fill()}
     x.globalAlpha=1}
-  if(d.cifras)di(d.cifras);
+  puesto(d);
+  if(d.cifras&&!pedido)di(d.cifras);
   window.vistas=(window.vistas||0)+1;
 }
 async function mira(){
