@@ -13,6 +13,8 @@ export default function Camaras() {
   const [dir, setDir] = useState("");
   const [buscado, setBuscado] = useState(false);
   const [fallo, setFallo] = useState("");
+  // Al entrar, pregunta en silencio: así se sabe qué versión tiene cada una.
+  useEffect(() => void invoke("find_cameras", { addr: null }).catch(() => {}), []);
   if (!d) return null;
   const haz = (cmd: string, args: Record<string, unknown>) => invoke(cmd, args).then(() => (setFallo(""), pedir()), (e) => setFallo(frase(String(e))));
   const buscar = (addr: string | null) => (setBuscado(true), haz("find_cameras", { addr }));
@@ -29,6 +31,7 @@ export default function Camaras() {
             <button className="go b" aria-expanded={viendo === c.id} onClick={() => ver(viendo === c.id ? "" : c.id)}>{viendo === c.id ? "Dejar de ver" : "Ver"}</button>
             <Quitar alQuitar={() => (viendo === c.id && ver(""), void haz("remove_camera", { id: c.id }))} />
           </div>
+          {c.update !== "no" && <Nueva id={c.id} aMano={c.update === "hand"} alFallar={setFallo} />}
           {viendo === c.id && <Directo id={c.id} alFallar={setFallo} />}
         </section>
       ))}
@@ -42,9 +45,35 @@ export default function Camaras() {
         <button className="go b" disabled={d.searching} onClick={() => buscar(null)}>{d.searching ? "Buscando…" : "Buscar cámaras"}</button>
         <form onSubmit={aMano}><input aria-label="Dirección de la cámara" placeholder="O su dirección" inputMode="decimal" value={dir} onChange={(e) => setDir(e.target.value)} /><button className="go b" disabled={d.searching || !dir.trim()}>Buscar ahí</button></form>
       </div>
+      <Instalar />
       {buscado && !d.searching && !d.found.length && !fallo && <p className="soft" role="status">No hay ninguna nueva. Comprueba que K-Cámara esté abierta en el móvil y en esta misma wifi.</p>}
       {fallo && <p className="error" role="alert">{fallo}</p>}
     </div>
+  );
+}
+
+/** La app del móvil es más vieja que la que trae K-Fitness. */
+function Nueva({ id, aMano, alFallar }: { id: string; aMano: boolean; alFallar: (e: string) => void }) {
+  const [pedida, setPedida] = useState(false);
+  if (aMano) return <p className="soft">Hay una versión nueva de K-Cámara. Esta es tan vieja que hay que instalarla a mano, con el código de abajo.</p>;
+  return (
+    <div className="fila"><button className="go b" onClick={() => invoke("update_camera", { id }).then(() => (setPedida(true), alFallar("")), (e) => alFallar(frase(String(e))))}>Actualizar K-Cámara</button>
+      {pedida && <span className="soft" role="status">Bajándola. Si el móvil pide permiso, acéptalo en su pantalla.</span>}</div>
+  );
+}
+
+/** Para poner K-Cámara en un móvil, sin cable. */
+function Instalar() {
+  const [a, setA] = useState<{ url: string; version: string; qr: string }>();
+  const [fallo, setFallo] = useState("");
+  if (!a) return <div className="fila"><button className="go b" onClick={() => invoke<typeof a>("camera_app").then(setA, (e) => setFallo(frase(String(e))))}>Instalar en un móvil</button>{fallo && <span className="error" role="alert">{fallo}</span>}</div>;
+  return (
+    <section className="bloque instalar">
+      <div ref={(x) => { if (x) x.innerHTML = atob(a.qr); }} role="img" aria-label="Código QR para bajar K-Cámara" />
+      <div><h2>K-Cámara {a.version}</h2>
+        <ol><li>Con el móvil en la wifi de casa, escanea el código o abre <a href={a.url}>{a.url}</a>.</li><li>Instálala, ábrela y dale permiso para la cámara.</li><li>Pulsa «Quitar el ahorro de batería» en la app. En un Xiaomi, activa también su inicio automático.</li><li>Vuelve aquí y pulsa «Buscar cámaras».</li></ol>
+        <button className="enlace" onClick={() => setA(undefined)}>Cerrar</button></div>
+    </section>
   );
 }
 

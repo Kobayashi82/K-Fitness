@@ -231,6 +231,10 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   ejercicio, escritorio, cinta, otro) y vista (lateral, frontal, otra). Se reconocen por un identificador suyo, no por la
   dirección. K-Fitness las enciende al pedirlas y las apaga al acabar (`app/src/cameras.rs`); si la conexión se queda
   colgada, el móvil apaga la cámara solo en unos 20 segundos. Desde fuera de casa sale el esqueleto, nunca la imagen.
+- **Instalar y actualizar desde K-Fitness (hecho, 2026-12-15):** Ajustes → Cámaras → «Instalar en un móvil» da un código
+  QR y la dirección, y la ficha de cada cámara ofrece actualizar (desde la 0.4). Para sacar versión: subir `versionCode`,
+  `gradlew assembleRelease` en `camara/` y `npm run tauri build`, que deja `K-Camara.apk` junto al ejecutable. Va
+  firmada con la clave de pruebas de este PC: con otra clave habría que desinstalar y volver a instalar.
 - **La cinta solo cuenta si se anda (hecho, 2026-12-15):** con una cámara que vea la cinta, el tiempo, los metros y las
   calorías suman solo mientras se ven pasos (`core/src/moves.rs`, `Steps`), y la sesión guiada espera. Probado andando y
   con los pies en los laterales. Sin cámara, o si se pierde, cuenta lo que marca la cinta, como antes. No para la cinta.

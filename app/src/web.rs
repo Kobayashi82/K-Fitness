@@ -48,6 +48,15 @@ async fn voice(State(app): State<AppHandle>, Path((voice, file)): Path<(String, 
     }
 }
 
+/// La app para los móviles que hacen de cámara.
+async fn camera_app() -> Response {
+    let read = tokio::task::spawn_blocking(|| crate::cameras::package().and_then(|p| std::fs::read(p.2).ok())).await;
+    match read {
+        Ok(Some(b)) => ([(header::CONTENT_TYPE, "application/vnd.android.package-archive"), (header::CONTENT_DISPOSITION, "attachment; filename=\"K-Camara.apk\""), (header::CACHE_CONTROL, "no-cache")], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
     let path = if uri.path() == "/" { "/index.html" } else { uri.path() };
     // Los nombres de `assets` cambian con cada versión; lo demás se comprueba siempre.
@@ -66,7 +75,7 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
 }
 
 pub async fn serve(app: AppHandle) {
-    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).fallback(asset).with_state(app);
+    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/camara/K-Camara.apk", get(camera_app)).fallback(asset).with_state(app);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await {
         Ok(l) => axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).await,
         Err(e) => Err(e),

@@ -117,7 +117,7 @@ class Servicio : LifecycleService() {
     /** Lo que se contesta a quien busca cámaras. El identificador es siempre el mismo, aunque cambie la dirección. */
     private fun soy(): JSONObject {
         val id = ajustes.getString("id", null) ?: UUID.randomUUID().toString().also { ajustes.edit(commit = true) { putString("id", it) } }
-        return JSONObject().put("soy", "K-Camara").put("id", id).put("modelo", Build.MODEL).put("carga", ventana.carga).put("grados", ventana.grados)
+        return JSONObject().put("soy", "K-Camara").put("id", id).put("modelo", Build.MODEL).put("carga", ventana.carga).put("grados", ventana.grados).put("version", BuildConfig.VERSION_CODE)
     }
 
     private fun fps() = maxOf(ventana.fps() ?: 0, if (envio.alguien() || ventana.mirando > 0 || pantalla != null) envio.fps() else 0).let { if (it == 0) 30 else it }

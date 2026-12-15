@@ -1,7 +1,7 @@
 // `npm run tauri …` desde la raíz: lanza la CLI de Tauri y, tras un `build`, deja el ejecutable en `bin`.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,13 @@ if (status !== 0) process.exit(status ?? 1);
 if (args[0] === "build") {
   const profile = args.includes("--debug") ? "debug" : "release";
   mkdirSync(join(root, "bin"), { recursive: true });
+  // La app de los móviles, si está compilada (`gradlew assembleRelease` en `camara`): K-Fitness la ofrece en Ajustes → Cámaras.
+  const apk = join(root, "camara", "app", "build", "outputs", "apk", "release");
+  if (existsSync(join(apk, "output-metadata.json"))) {
+    const { versionCode, versionName, outputFile } = JSON.parse(readFileSync(join(apk, "output-metadata.json"), "utf8")).elements[0];
+    copyFileSync(join(apk, outputFile), join(root, "bin", "K-Camara.apk"));
+    writeFileSync(join(root, "bin", "K-Camara.json"), JSON.stringify({ versionCode, versionName }));
+  }
   copyFileSync(join(root, "target", profile, "K-Fitness.exe"), join(root, "bin", "K-Fitness.exe"));
   console.log("Copiado a bin/K-Fitness.exe");
 }

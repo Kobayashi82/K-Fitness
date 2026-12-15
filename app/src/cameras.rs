@@ -62,6 +62,7 @@ struct Found {
     model: String,
     addr: Ipv4Addr,
     battery: i64,
+    version: i64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
@@ -112,6 +113,8 @@ pub struct Cameras {
     found: Mutex<Vec<Found>>,
     searching: AtomicBool,
     finder: OnceLock<Option<Finder>>,
+    /// La versión de la app de cada móvil, de la última vez que se supo de él.
+    versions: Mutex<HashMap<String, i64>>,
 }
 
 impl Cameras {
@@ -140,8 +143,32 @@ fn change(app: &App, f: impl FnOnce(&mut Vec<Camera>)) -> Cmd<()> {
     settings::set_text(&app.db.lock().unwrap(), "cameras", &text).map_err(err)
 }
 
+/// La app de los móviles, junto al ejecutable: la deja ahí `scripts/tauri.mjs`. Versión y archivo.
+pub fn package() -> Option<(i64, String, std::path::PathBuf)> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let v: Value = serde_json::from_slice(&std::fs::read(dir.join("K-Camara.json")).ok()?).ok()?;
+    let apk = dir.join("K-Camara.apk");
+    apk.exists().then(|| Some((v["versionCode"].as_i64()?, v["versionName"].as_str()?.to_string(), apk)))?
+}
+
+/// De dónde se baja la app, en la red de casa, y su código QR.
+pub fn install() -> Cmd<Value> {
+    let (_, name, _) = package().ok_or("La app no está junto a K-Fitness.exe.")?;
+    let url = format!("http://{}:{}/camara/K-Camara.apk", home_ip().map_err(err)?, crate::web::PORT);
+    let qr = qrcode::QrCode::new(&url).map_err(err)?.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).build();
+    Ok(json!({ "url": url, "version": name, "qr": BASE64_STANDARD.encode(qr) }))
+}
+
+/// Le dice al móvil que se baje la versión nueva de este PC.
+pub fn update(app: &App, id: &str) -> Cmd<()> {
+    package().ok_or("La app no está junto a K-Fitness.exe.")?;
+    post(app, id, "/actualiza")
+}
+
 pub fn info(app: &App) -> Value {
     let c = &app.cameras;
+    let latest = package().map(|p| p.0);
+    let versions = c.versions.lock().unwrap().clone();
     let list = c.list.lock().unwrap().clone();
     let live = c.live.lock().unwrap();
     let cameras: Vec<Value> = list
@@ -149,6 +176,9 @@ pub fn info(app: &App) -> Value {
         .map(|x| {
             let mut v = json!(x);
             let l = live.get(&x.id).map(|l| l.view.lock().unwrap());
+            // Hasta la 4 no saben actualizarse solas.
+            let old = versions.get(&x.id).is_some_and(|v| latest.is_some_and(|l| *v < l));
+            v["update"] = json!(if !old { "no" } else if versions[&x.id] >= 4 { "yes" } else { "hand" });
             v["stage"] = json!(l.as_ref().map(|l| l.stage).unwrap_or_default());
             v["battery"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.battery));
             v["heat"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.heat));
@@ -180,11 +210,23 @@ pub fn find(handle: &AppHandle, app: &App, addr: Option<String>) -> Cmd<()> {
     Ok(())
 }
 
-/// El router puede haberles cambiado la dirección.
+/// Pone al día la dirección, que el router puede haberles cambiado, y la versión.
 fn moved(app: &App, found: &[Found]) {
+    app.cameras.versions.lock().unwrap().extend(found.iter().map(|f| (f.id.clone(), f.version)));
     let news = |c: &Camera| found.iter().find(|f| f.id == c.id && f.addr != c.addr).map(|f| f.addr);
     if app.cameras.list.lock().unwrap().iter().any(|c| news(c).is_some()) {
         let _ = change(app, |l| l.iter_mut().for_each(|c| c.addr = news(c).unwrap_or(c.addr)));
+    }
+}
+
+/// La dirección de este PC en la red de casa.
+fn home_ip() -> Result<Ipv4Addr> {
+    // No manda nada: solo dice por qué tarjeta saldría.
+    let probe = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+    probe.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
+    match probe.local_addr()?.ip() {
+        IpAddr::V4(me) if me.is_private() => Ok(me),
+        _ => bail!("el PC no está en una red de casa"),
     }
 }
 
@@ -195,14 +237,7 @@ fn search(only: Option<Ipv4Addr>) -> Result<Vec<Found>> {
     let to: Vec<Ipv4Addr> = match only {
         Some(a) => vec![a],
         None => {
-            // No manda nada: solo dice por qué tarjeta saldría.
-            let probe = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-            probe.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
-            let IpAddr::V4(me) = probe.local_addr()?.ip() else { bail!("sin red") };
-            if !me.is_private() {
-                bail!("el PC no está en una red de casa");
-            }
-            let [a, b, c, d] = me.octets();
+            let [a, b, c, d] = home_ip()?.octets();
             (1..255).filter(|x| *x != d).map(|x| Ipv4Addr::new(a, b, c, x)).collect()
         }
     };
@@ -221,7 +256,7 @@ fn search(only: Option<Ipv4Addr>) -> Result<Vec<Found>> {
         let Ok(v) = serde_json::from_slice::<Value>(&buf[..n]) else { continue };
         let Some(id) = v["id"].as_str().filter(|i| v["soy"] == "K-Camara" && (8..=64).contains(&i.len())) else { continue };
         if !found.iter().any(|f| f.id == id) {
-            found.push(Found { id: id.into(), model: v["modelo"].as_str().unwrap_or("Móvil").chars().take(40).collect(), addr: *from.ip(), battery: v["carga"].as_i64().unwrap_or(0) });
+            found.push(Found { id: id.into(), model: v["modelo"].as_str().unwrap_or("Móvil").chars().take(40).collect(), addr: *from.ip(), battery: v["carga"].as_i64().unwrap_or(0), version: v["version"].as_i64().unwrap_or(0) });
         }
         if only.is_some() {
             break;
@@ -333,11 +368,16 @@ fn clock() -> f64 {
 
 /// Cambia entre la trasera y la delantera.
 pub fn flip(app: &App, id: &str) -> Cmd<()> {
+    post(app, id, "/lado")
+}
+
+/// Una orden para el móvil.
+fn post(app: &App, id: &str, path: &str) -> Cmd<()> {
     let c = app.cameras.get(id).ok_or("esa cámara no existe")?;
     let send = || -> Result<()> {
         let mut s = TcpStream::connect_timeout(&(c.addr, PORT).into(), Duration::from_secs(2))?;
         s.set_read_timeout(Some(Duration::from_secs(2)))?;
-        write!(s, "POST /lado HTTP/1.1\r\nHost: {}:{PORT}\r\nX-Camara: 1\r\n\r\n", c.addr)?;
+        write!(s, "POST {path} HTTP/1.1\r\nHost: {}:{PORT}\r\nX-Camara: 1\r\n\r\n", c.addr)?;
         let mut b = [0; 12];
         s.read_exact(&mut b)?;
         if &b[9..12] == b"204" { Ok(()) } else { bail!("no ha querido") }

@@ -14,6 +14,7 @@ kfitness-core = { path = "../core" }
 kfitness-devices = { path = "../devices" }
 kfitness-pose = { path = "../pose" }
 base64 = "0.22"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"

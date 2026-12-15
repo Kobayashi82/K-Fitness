@@ -126,6 +126,10 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
                 }
                 try { video(c) } finally { crudos.remove(c) }
             }
+            metodo == "POST" && ruta == "/actualiza" && "x-camara: 1" in cabeceras -> {
+                c.inetAddress.hostAddress?.let { Actualiza.desde(contexto.applicationContext, it) }
+                responde("204 No Content", "text/plain", ByteArray(0))
+            }
             metodo == "POST" && (ruta == "/lado" || ruta == "/motor") && "x-camara: 1" in cabeceras -> {
                 ordena(ruta.drop(1))
                 responde("204 No Content", "text/plain", ByteArray(0))
@@ -149,7 +153,7 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
             val foto = ByteArrayOutputStream().also { p.imagen?.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
             val puntos = JSONArray()
             for (x in p.puntos) puntos.put(JSONArray().put(x.x().toDouble()).put(x.y().toDouble()).put(x.visibility().orElse(1f).toDouble()))
-            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).put("captura", p.captura).put("salida", SystemClock.elapsedRealtimeNanos()).put("mA", gasto.first).put("mV", gasto.second).put("carga", carga).put("grados", grados).toString().toByteArray()
+            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).put("captura", p.captura).put("salida", SystemClock.elapsedRealtimeNanos()).put("mA", gasto.first).put("mV", gasto.second).put("carga", carga).put("grados", grados).put("version", BuildConfig.VERSION_CODE).toString().toByteArray()
             s.writeInt(datos.size)
             s.write(datos)
             s.writeInt(foto.size)
