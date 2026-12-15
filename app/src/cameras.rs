@@ -96,8 +96,9 @@ struct View {
     delay: f32,
     battery: i64,
     heat: f64,
-    /// En el escritorio: si hay alguien en la silla, en las últimas miradas.
-    chair: Vec<bool>,
+    /// En el escritorio: si hay alguien en la silla, ahora y en las miradas que aún no se han tenido en cuenta.
+    chair: Option<bool>,
+    looks: Vec<bool>,
     /// ¿Se ve a alguien andando? `None`, aún no se sabe.
     walking: Option<bool>,
 }
@@ -108,6 +109,8 @@ struct Live {
     count: Mutex<Count>,
     /// Hasta cuándo se quiere encendida. Con `None`, no hay nadie ocupándose de ella.
     until: Mutex<Option<Instant>>,
+    /// Última vez que alguien la miraba en una pantalla.
+    shown: Mutex<Option<Instant>>,
 }
 
 impl Live {
@@ -149,88 +152,108 @@ impl Cameras {
     }
 }
 
-/// Miradas que hacen falta para decidir si hay alguien en la silla.
-const LOOKS: usize = 4;
-/// Cada cuántos segundos se mira la silla, y cuánto se espera a que la cámara conteste.
+/// Miradas seguidas sin ver a nadie para dar la silla por vacía: a una por segundo, reacciona enseguida.
+const LOOKS: u32 = 4;
+/// Sin tocar el PC estos segundos, puede estar levantándose: se enciende la cámara de la silla y se queda mirando.
+const RESTLESS: i64 = 4;
+/// Tocándolo sin parar, basta con mirar cada tanto: puede ser desde la cama.
 const EVERY: i64 = 30;
-const RECHECK: i64 = 10;
-const WAIT: i64 = 25;
+/// Con la silla vacía, cuánto se sigue mirando por si vuelve. Después, hasta que se toque algo.
+const PATIENT: i64 = 600;
+/// Sin noticias de la cámara este tiempo, como si no la hubiera.
+const SILENT: i64 = 90;
 
-/// La silla se mira un momento cada poco: la cámara no está encendida todo el día.
+/// La silla: cuándo hay que mirarla y qué se ha visto.
 #[derive(Default)]
 struct Watch {
-    /// Mirando desde entonces.
-    looking: Option<i64>,
-    next: i64,
-    /// Última vez que se vio a alguien, y desde cuándo no se ve a nadie.
+    /// Última vez que se vio a alguien, y última que contestó la cámara.
     taken: Option<i64>,
-    empty: Option<i64>,
-    /// Veces seguidas que no se ha visto a nadie, y cuándo contestó la cámara por última vez.
+    heard: Option<i64>,
     misses: u32,
-    heard: i64,
+    /// Desde cuándo está vacía.
+    empty: Option<i64>,
 }
 
 impl Watch {
-    /// Una mirada terminada.
     fn saw(&mut self, now: i64, someone: bool) {
-        (self.looking, self.heard) = (None, now);
+        self.heard = Some(now);
         if someone {
-            (self.taken, self.empty, self.misses, self.next) = (Some(now), None, 0, now + EVERY);
-        } else {
-            self.misses += 1;
+            (self.taken, self.empty, self.misses) = (Some(now), None, 0);
+            return;
+        }
+        self.misses += 1;
+        if self.misses >= LOOKS {
             // Se fue en algún momento desde la última vez que se le vio.
-            self.empty.get_or_insert(self.taken.filter(|t| now - t < 3 * EVERY).unwrap_or(now));
-            self.next = now + RECHECK;
+            self.empty.get_or_insert(self.taken.filter(|t| now - t < SILENT).unwrap_or(now));
+        }
+    }
+
+    /// ¿Hace falta mirar ahora? `idle`, segundos sin tocar el PC.
+    fn wants(&self, now: i64, idle: i64) -> bool {
+        match self.empty {
+            Some(t) => now - t < PATIENT || idle < RESTLESS,
+            None => (idle >= RESTLESS && idle < PATIENT) || self.taken.is_some_and(|t| idle >= PATIENT && now - t < SILENT) || self.heard.is_none_or(|t| now - t >= EVERY),
         }
     }
 
     fn says(&self, now: i64) -> sitting::Chair {
-        // Si lleva rato sin contestar, como si no hubiera cámara.
-        if now - self.heard > 5 * EVERY {
-            return sitting::Chair::Unknown;
+        // Vacía y sin que nadie toque nada, ya no se mira: sigue vacía.
+        if let Some(t) = self.empty {
+            return sitting::Chair::Empty(now - t);
         }
-        match (self.empty, self.taken) {
-            // Una sola vez puede ser que se haya agachado.
-            (Some(t), _) if self.misses >= 2 => sitting::Chair::Empty(now - t),
-            (_, Some(_)) => sitting::Chair::Taken,
+        match self.taken {
+            Some(_) if self.heard.is_some_and(|t| now - t <= SILENT) => sitting::Chair::Taken,
             _ => sitting::Chair::Unknown,
         }
     }
 }
 
+/// Lo que se sabe de la silla. Sin cámara en el escritorio, nada.
+pub fn chair(app: &App) -> sitting::Chair {
+    app.cameras.watch.lock().unwrap().says(crate::now())
+}
+
 /// Segundos que lleva la silla vacía, si es que lo está.
 pub fn chair_empty(app: &App) -> Option<i64> {
-    match app.cameras.watch.lock().unwrap().says(crate::now()) {
+    match chair(app) {
         sitting::Chair::Empty(t) => Some(t),
         _ => None,
     }
 }
 
-/// ¿Hay alguien en la silla? Se llama cada pocos segundos. `idle`, segundos sin tocar el PC.
-pub fn chair(handle: &AppHandle, app: &App, now: i64, idle: i64) -> sitting::Chair {
-    let Some(c) = app.cameras.list.lock().unwrap().iter().find(|c| c.covers("escritorio")).cloned() else { return sitting::Chair::Unknown };
-    let mut w = app.cameras.watch.lock().unwrap();
-    // Con la silla vacía y sin tocar nada, no hay nada que mirar hasta que se vuelva a tocar.
-    let away = w.misses >= 8 && idle > 60;
-    if w.looking.is_none() && now >= w.next && !away {
-        w.looking = Some(now);
-        if let Some(l) = app.cameras.live.lock().unwrap().get(&c.id) {
-            l.view.lock().unwrap().chair.clear();
+/// Mira la silla mientras haga falta, y deja dormir la cámara cuando no.
+pub fn watch_chair(handle: AppHandle) {
+    // Cuándo se pidió sin que haya contestado.
+    let mut asked = None::<i64>;
+    loop {
+        std::thread::sleep(Duration::from_millis(700));
+        let app = handle.state::<App>();
+        let Some(c) = app.cameras.list.lock().unwrap().iter().find(|c| c.covers("escritorio")).cloned() else {
+            *app.cameras.watch.lock().unwrap() = Watch::default();
+            continue;
+        };
+        let (now, (idle, _)) = (crate::now(), crate::pc::seen());
+        // Si está encendida por otra cosa (alguien la está viendo), se aprovecha.
+        let live = app.cameras.live.lock().unwrap().get(&c.id).cloned();
+        let looks = live.map(|l| std::mem::take(&mut l.view.lock().unwrap().looks)).unwrap_or_default();
+        let wants = {
+            let mut w = app.cameras.watch.lock().unwrap();
+            if !looks.is_empty() {
+                asked = None;
+                looks.into_iter().for_each(|x| w.saw(now, x));
+            } else if asked.is_some_and(|t| now - t > SILENT) {
+                // Si el móvil no está, se olvida lo que se sabía: manda el teclado.
+                *w = Watch { heard: Some(now), ..Watch::default() };
+            }
+            w.wants(now, idle)
+        };
+        if wants {
+            asked.get_or_insert(now);
+            let _ = want(&handle, &app, &c.id);
+        } else {
+            asked = None;
         }
     }
-    if away {
-        w.heard = now;
-    }
-    if let Some(from) = w.looking {
-        let looks = want(handle, app, &c.id).map(|l| l.view.lock().unwrap().chair.clone()).unwrap_or_default();
-        if looks.len() >= LOOKS {
-            // Basta con que se le vea una vez: lo que no pasa es ver a alguien donde no hay nadie.
-            w.saw(now, looks.iter().any(|x| *x));
-        } else if now - from > WAIT {
-            (w.looking, w.next) = (None, now + EVERY);
-        }
-    }
-    w.says(now)
 }
 
 /// Cambia la lista y la guarda.
@@ -270,7 +293,7 @@ pub fn info(app: &App) -> Value {
     let latest = package().map(|p| p.0);
     let versions = c.versions.lock().unwrap().clone();
     let list = c.list.lock().unwrap().clone();
-    let chair = match c.watch.lock().unwrap().says(crate::now()) {
+    let chair = match chair(app) {
         sitting::Chair::Unknown => Value::Null,
         sitting::Chair::Taken => true.into(),
         sitting::Chair::Empty(_) => false.into(),
@@ -412,10 +435,11 @@ fn want(handle: &AppHandle, app: &App, id: &str) -> Cmd<Arc<Live>> {
 /// Lo último que ve, encendiéndola si hace falta. `local`: la imagen solo sale hacia la ventana y la red de casa.
 pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, local: bool) -> Cmd<Value> {
     let live = want(handle, app, id)?;
+    *live.shown.lock().unwrap() = Some(Instant::now());
     let v = live.view.lock().unwrap();
     let new = v.n != after && v.stage == Stage::On;
     Ok(json!({
-        "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking, "chair": v.chair.last(),
+        "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking, "chair": v.chair,
         "pose": v.pose.filter(|_| new).map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
         "jpeg": (new && local).then(|| BASE64_STANDARD.encode(&*v.jpeg)),
     }))
@@ -518,7 +542,7 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
                 let mut v = live.view.lock().unwrap();
                 if v.stage != Stage::Lost { v.stage = Stage::Opening }
             }
-            if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f, app.cameras.people().filter(|_| c.covers("escritorio")))) {
+            if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f, app.cameras.people().filter(|_| c.covers("escritorio")), c.place == "escritorio")) {
                 eprintln!("cámara {}: {e:#}", c.name);
                 let mut v = live.view.lock().unwrap();
                 v.stage = Stage::Lost;
@@ -538,7 +562,8 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
             v.stage = Stage::Off;
             v.pose = None;
             v.walking = None;
-            v.chair.clear();
+            v.chair = None;
+            v.looks.clear();
             *live.count.lock().unwrap() = Count::default();
             v.jpeg = Arc::default();
             return;
@@ -567,7 +592,7 @@ fn read_shot(r: &mut impl Read) -> Result<Shot> {
 }
 
 /// Conectada: acaba bien cuando ya nadie la quiere, y con error si se corta.
-fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<People>) -> Result<()> {
+fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<People>, only: bool) -> Result<()> {
     let mut s = TcpStream::connect_timeout(&(addr, PORT).into(), Duration::from_secs(3))?;
     s.set_nodelay(true)?;
     // Encender la cámara del móvil tarda.
@@ -602,14 +627,14 @@ fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<Peopl
                 return;
             }
         });
-        let res = watch(live, &slot, &mut finder, people.as_ref());
+        let res = watch(live, &slot, &mut finder, people.as_ref(), only);
         // Cerrar así le dice al móvil que hemos terminado, y despierta al que lee.
         let _ = s.shutdown(Shutdown::Both);
         res
     })
 }
 
-fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar), finder: &mut Finder, people: Option<&People>) -> Result<()> {
+fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar), finder: &mut Finder, people: Option<&People>, only: bool) -> Result<()> {
     let mut looked = None::<Instant>;
     let (mut smooth, mut steps) = (Smooth::default(), Steps::default());
     let (mut last, mut seen, mut from, mut turn) = (0, 0, Instant::now(), 0u32);
@@ -629,7 +654,9 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
         // Sin nadie delante, buscar cuesta más que seguir: con mirar dos veces por segundo basta.
         let wide = img.w as f32 / img.h as f32;
         let empty = live.view.lock().unwrap().pose.is_none();
-        let found = if empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
+        // En la del escritorio el esqueleto solo se saca para enseñarlo.
+        let idle = only && live.shown.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_secs(3));
+        let found = if idle || empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
         turn += 1;
         let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
         last = taken;
@@ -639,9 +666,10 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
             looked = Some(Instant::now());
             let someone = p.anyone(&img)?;
             let mut v = live.view.lock().unwrap();
-            v.chair.push(someone);
-            if v.chair.len() > 2 * LOOKS {
-                v.chair.remove(0);
+            v.chair = Some(someone);
+            v.looks.push(someone);
+            if v.looks.len() > 10 {
+                v.looks.remove(0);
             }
         }
         let body = pose.map(|p| p.map(|p| [p.x, p.y, p.seen]));
@@ -688,18 +716,22 @@ mod tests {
     }
 
     #[test]
-    fn the_chair_is_empty_after_two_looks() {
+    fn the_chair_is_seen_in_seconds() {
         use sitting::Chair::*;
         let mut w = Watch::default();
-        assert_eq!(w.says(1000), Unknown, "aún no ha mirado");
+        assert!(w.says(1000) == Unknown && w.wants(1000, 0), "lo primero, mirar");
         w.saw(1000, true);
-        assert_eq!((w.says(1010), w.next), (Taken, 1000 + EVERY));
-        w.saw(1030, false);
-        assert_eq!(w.says(1031), Taken, "una vez puede ser casualidad");
-        w.saw(1045, false);
-        assert_eq!(w.says(1050), Empty(50), "desde la última vez que se le vio");
-        w.saw(1075, true);
-        assert_eq!(w.says(1076), Taken);
-        assert_eq!(w.says(1076 + 5 * EVERY), Unknown, "si la cámara se calla, no se inventa nada");
+        assert_eq!(w.says(1001), Taken);
+        assert!(!w.wants(1005, 0) && w.wants(1005, 5), "tocando el PC, descansa; si para, mira");
+        assert!(w.wants(1031, 0), "aunque lo toque, de vez en cuando");
+        (1006..1009).for_each(|t| w.saw(t, false));
+        assert_eq!(w.says(1009), Taken, "tres fallos seguidos pueden ser casualidad");
+        w.saw(1009, false);
+        assert_eq!(w.says(1010), Empty(10), "desde la última vez que se le vio");
+        assert!(w.wants(1200, 200) && !w.wants(2000, 1000) && w.wants(2000, 1), "espera a que vuelva, pero no toda la noche");
+        assert_eq!(w.says(9000), Empty(8000));
+        w.saw(9000, true);
+        assert_eq!(w.says(9001), Taken);
+        assert_eq!(w.says(9001 + SILENT), Unknown, "si la cámara se calla, no se inventa nada");
     }
 }

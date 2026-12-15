@@ -48,7 +48,7 @@ export default function Inicio(p: Props) {
   const { user, ver } = p;
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id }, 30000);
   const { data: a, pedir: pedirA } = usar<Agenda | null>("get_agenda", { userId: user.id }, 30000);
-  const { data: h, pedir } = usar<Hoy>("get_today", undefined, 5000);
+  const { data: h, pedir } = usar<Hoy>("get_today", undefined, 2000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
   const { data: menu } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
