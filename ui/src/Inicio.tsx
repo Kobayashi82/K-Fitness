@@ -56,6 +56,10 @@ export default function Inicio(p: Props) {
   const [visto, setVisto] = useState(() => localStorage.getItem("ayer-visto") ?? "");
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
+  // Todo en minutos completos y a partir del mismo dato: así cambian a la vez y «47 min» + «Aviso en 3 min» suman el límite.
+  const ahoraMins = Math.floor(h.seated / 60);
+  const total = (Math.floor((h.total - h.seated) / 60) + ahoraMins) * 60;
+  const largo = (h.longest > h.seated ? Math.floor(h.longest / 60) : ahoraMins) * 60;
   // Las comidas de hoy que quedan: se van quitando al hacerlas o apuntarlas.
   const quedan = COMIDAS.map(([id, nombre]) => ({ c: menu.meals.find((m) => m.day === menu.today && m.meal === id), nombre }))
     .filter((x) => x.c && !x.c.done && !x.c.skipped && !comido?.some((e) => e.meal === x.c!.meal));
@@ -74,10 +78,10 @@ export default function Inicio(p: Props) {
         )}
         <button className="b-silla" onClick={() => void invoke("answer_alert", { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
           <small>{h.present ? "Sentado" : "Sentado hoy"}</small>
-          <strong className="num">{h.present ? <>{Math.round(h.seated / 60)}<i> min</i></> : duracion(h.total).replace(/\smin$/, "")}{!h.present && h.total < 3600 && <i> min</i>}</strong>
-          <small className="aviso-silla">{!h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? "Toca levantarse. Pulsa si te levantas" : `Aviso en ${Math.ceil((h.limit - h.seated) / 60)} min. Pulsa si te levantas`}</small>
+          <strong className="num">{h.present ? <>{ahoraMins}<i> min</i></> : duracion(total).replace(/\smin$/, "")}{!h.present && total < 3600 && <i> min</i>}</strong>
+          <small className="aviso-silla">{!h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.seated >= h.limit ? "Toca levantarse. Pulsa si te levantas" : `Aviso en ${Math.round(h.limit / 60) - ahoraMins} min. Pulsa si te levantas`}</small>
           {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
-          <small className="resumen-silla">{h.present ? `Hoy: ${duracion(h.total)} sentado · ` : ""}{h.stands} {h.stands === 1 ? "vez" : "veces"} en pie{h.longest > 0 && <><br />El rato más largo sentado, {duracion(h.longest)}</>}</small>
+          <small className="resumen-silla">{h.present ? `Hoy: ${duracion(total)} sentado · ` : ""}{h.stands} {h.stands === 1 ? "vez" : "veces"} en pie{largo > 0 && <><br />El rato más largo sentado, {duracion(largo)}</>}</small>
           <Figura id={!h.present ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
         </button>
       </div>

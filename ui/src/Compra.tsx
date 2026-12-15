@@ -148,7 +148,7 @@ function Comprar({ menu }: { menu: () => void }) {
         <div>
           {pasillos.map((p) => <section key={p}><h2>{p}</h2>{falta.filter((l) => l.aisle === p).map(linea)}</section>)}
         </div>
-        {tengo.length > 0 && <section className="tengo"><h2>Ya lo tienes</h2>{tengo.map(linea)}</section>}
+        {tengo.length > 0 && <div><section className="tengo"><h2>Ya lo tienes</h2>{tengo.map(linea)}</section></div>}
       </div>
     </>
   );
@@ -206,6 +206,7 @@ function EnCasaVista() {
         </form>
       ) : <div className="fila"><button className="go" onClick={() => abrir()}>Añadir algo</button></div>}
       <div className="compra propia" ref={alto}>
+        <div>
         <section className="en-casa">
           {l.length === 0 && <p className="soft">No hay nada apuntado.</p>}
           {l.map((x) => (
@@ -214,6 +215,7 @@ function EnCasaVista() {
             </button>
           ))}
         </section>
+        </div>
       </div>
     </>
   );
