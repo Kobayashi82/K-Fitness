@@ -4,9 +4,9 @@ import Figura from "./Figura";
 
 const TEXTOS = [
   ["Toca medirse", "La tensión, y por la mañana también el peso. Te voy guiando."],
-  ["Llevas un buen rato sentado", "Levántate un par de minutos, despacio."],
-  ["Sigues en la silla", "Da una vuelta por casa o bebe un vaso de agua. Levántate despacio."],
-  ["Venga, arriba", "Camina 5 minutos. Apoya los pies, espera un momento y levántate despacio."],
+  ["Llevas un buen rato sentado", "Levántate despacio y muévete al menos 5 minutos."],
+  ["Sigues en la silla", "Levántate despacio y muévete al menos 5 minutos: una vuelta por casa, un vaso de agua."],
+  ["Venga, arriba", "Camina al menos 5 minutos. Apoya los pies, espera un momento y levántate despacio."],
 ];
 
 /** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio. */
