@@ -24,6 +24,11 @@ use tauri::{AppHandle, Manager};
 use crate::{App, Cmd, err};
 
 const PORT: u16 = 7120;
+/// La versión más vieja de K-Cámara que sirve sin echar nada en falta. Solo por debajo de esta se ofrece actualizar: en el
+/// móvil hay que aceptarlo a mano, y no se pide si no hace falta. Subirla solo cuando K-Fitness necesite algo nuevo.
+const ENOUGH: i64 = 6;
+/// Desde esta, la app sabe actualizarse sola en cualquier móvil.
+const ABLE: i64 = 6;
 /// Imágenes por segundo: para contar repeticiones y ver cómo se está sobran, y gastan la mitad que 30.
 const FPS: u32 = 15;
 /// Lo que sigue encendida desde la última vez que alguien la pidió.
@@ -180,8 +185,8 @@ pub fn info(app: &App) -> Value {
             let mut v = json!(x);
             let l = live.get(&x.id).map(|l| l.view.lock().unwrap());
             // Antes de la 6 no saben actualizarse en un Xiaomi.
-            let old = versions.get(&x.id).is_some_and(|v| latest.is_some_and(|l| *v < l));
-            v["update"] = json!(if !old { "no" } else if versions[&x.id] >= 6 { "yes" } else { "hand" });
+            let old = versions.get(&x.id).is_some_and(|v| *v < ENOUGH && latest.is_some_and(|l| *v < l));
+            v["update"] = json!(if !old { "no" } else if versions[&x.id] >= ABLE { "yes" } else { "hand" });
             v["stage"] = json!(l.as_ref().map(|l| l.stage).unwrap_or_default());
             v["battery"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.battery));
             v["heat"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.heat));
