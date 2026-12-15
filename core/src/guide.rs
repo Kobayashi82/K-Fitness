@@ -198,10 +198,10 @@ pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, gr
         while left > 0.01 {
             let slope = grade(meters).clamp(0.0, caps.route) * if gentle { 0.5 } else { 1.0 };
             let mut incline = slope.round();
-            // Un trozo muy corto no da tiempo ni a que suba el motor: sigue como estaba.
+            // Un trozo muy corto, por delante o por detrás, no da tiempo ni a que suba el motor: sigue como estaba.
             if let Some(l) = out.last()
                 && !first
-                && l.seconds < SHORT
+                && (l.seconds < SHORT || (if goal.km { left / (l.speed / 3.6) } else { left }) < SHORT - 0.01)
             {
                 incline = l.incline;
             }
@@ -519,6 +519,20 @@ mod tests {
         }
         assert!(build(&lv(0), Caps::default(), Goal { km: false, amount: 1.0 }, 0).is_err());
         assert_ne!(guide(0, false, 30.0).title, guide(1, false, 30.0).title);
+    }
+
+    #[test]
+    fn the_ground_leaves_no_scraps() {
+        // Un terreno que cambia sin parar.
+        let ground = |m: f64| 7.0 + 7.0 * (m / 40.0).sin();
+        for done in 0..5 {
+            for (km, amount) in [(false, 20.0), (false, 45.0), (false, 60.0), (true, 2.0), (true, 5.0)] {
+                let g = build_on(&lv(done), Caps::default(), Goal { km, amount }, 0, "La Alpujarra", ground).unwrap();
+                let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
+                assert!((total - amount * if km { 1000.0 } else { 60.0 }).abs() < 1.0, "{total}");
+                assert!(g.parts.iter().all(|p| p.seconds >= 35.0), "{done} {amount}: {:?}", g.parts.iter().map(|p| p.seconds).collect::<Vec<_>>());
+            }
+        }
     }
 
     #[test]
