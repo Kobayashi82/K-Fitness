@@ -213,6 +213,7 @@ K-Fitness/
 - Si ya te has levantado, la cuenta vuelve a cero y no avisa.
 - Tres niveles: primero una notificación pequeña; si se ignora, una tarjeta más grande; después, una ventana en el centro.
   Siempre se puede posponer, y queda apuntado cuántas veces.
+  Se ocultan solos al cabo de 1, 2 y 5 minutos, salvo con el ratón encima, y cuentan como ignorados.
 - Con un juego o un vídeo a pantalla completa, o en una llamada, no interrumpe de golpe: espera un poco, con un límite.
 - Horas de silencio y pausa de un día.
 - Lo que se hace en los descansos cuenta en el historial, junto a las horas sentado y el rato más largo sin levantarse.

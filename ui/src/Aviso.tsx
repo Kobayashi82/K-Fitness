@@ -9,8 +9,36 @@ const TEXTOS = [
   ["Venga, arriba", "Camina al menos 5 minutos. Apoya los pies, espera un momento y levántate despacio."],
 ];
 
+/** Segundos que dura en pantalla cada aviso de levantarse. El de medirse (0) no se oculta: solo sale una vez. */
+const DURA = [0, 60, 120, 300];
+
+/** Cierra el aviso a los `segundos` (0, nunca), sin contar los que pasa el ratón encima. Cuenta como ignorado. */
+function useOcultar(segundos: number) {
+  useEffect(() => {
+    if (!segundos) return;
+    const raiz = document.documentElement;
+    let quedan = segundos;
+    let encima = false;
+    const entra = () => void (encima = true);
+    const sale = () => void (encima = false);
+    raiz.addEventListener("mouseenter", entra);
+    raiz.addEventListener("mouseleave", sale);
+    const t = setInterval(() => {
+      if (encima || --quedan > 0) return;
+      clearInterval(t);
+      void invoke("open_measure", { go: false });
+    }, 1000);
+    return () => {
+      clearInterval(t);
+      raiz.removeEventListener("mouseenter", entra);
+      raiz.removeEventListener("mouseleave", sale);
+    };
+  }, [segundos]);
+}
+
 /** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio. */
 export default function Aviso({ nivel }: { nivel: number }) {
+  useOcultar(DURA[nivel] ?? 0);
   if (nivel === 4) return <AvisoRato />;
   const [titulo, texto] = TEXTOS[nivel];
   const medir = nivel === 0;
