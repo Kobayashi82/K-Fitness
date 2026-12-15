@@ -87,7 +87,6 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
         <button onClick={() => empezar([PESO])}><Figura id="peso" /><span><span>Peso</span><b className="num azul">{ultimo ? `${num(ultimo.weight)} kg` : "Sin datos"}</b><span className="soft">Pesarme ahora</span></span></button>
         <button onClick={() => empezar(guiaTension())}><Figura id="tension" /><span><span>Tensión</span><b className="num azul">{t.mean ? `${t.mean[0]}/${t.mean[1]}` : "Sin datos"}</b><span className="soft">{t.due > 0 ? "Toca ahora: tomármela" : "Tomármela ahora"}</span></span></button>
       </div>
-      <p className="soft nota">La evolución de cada uno está en sus pestañas, Peso y Tensión.</p>
     </>
   );
 }

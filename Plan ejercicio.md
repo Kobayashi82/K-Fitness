@@ -140,7 +140,9 @@ K-Fitness/
 
 ### 6. Bicicleta estática
 
-- No tiene Bluetooth: la resistencia y los metros se ponen a mano.
+- No tiene Bluetooth: la resistencia (del 1 al 8), los minutos y, si los marca, los kilómetros se ponen a mano, en
+  Ejercicio → Mi plan → Bici. Las calorías salen del peso y de la resistencia (MET del Compendio: 3,5 / 4,8 / 6,8 / 8,8).
+  No avanza en la ruta.
 - La cámara puede comprobar que se está pedaleando y contar las pedaladas y el tiempo.
 
 ### 7. Pulso: Amazfit Helio Strap (opcional, aparcado)
@@ -258,6 +260,10 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 - **Temas (hecho):** en Ajustes, y cada dispositivo recuerda el suyo. Piscina (azul oscuro y turquesa, por defecto), Claro
   y Pabellón (verde petróleo y amarillo). Cambian colores, formas y tamaños, no la disposición. Están en
   `ui/src/temas.ts` y `ui/src/temas.css`. La sesión va en grande en todos, porque se mira de lejos.
+- **Ejercicio → Mi plan (hecho, 2026-12-15):** lo de hoy en bloques llenos de color (Caminar y Tabla, que antes se
+  llamaban «Cinta» y «Fuerza»; los identificadores internos siguen siendo `cinta` y `fuerza`). Debajo, «Hacer otra cosa»:
+  Caminar, Correr, Bici y Tabla como iguales, cada una con la última vez y su panel (cinta guiada, apuntar a mano, sesiones).
+  La Ruta tiene globos en las paradas y pueblos (altura, lo que falta y lo que se sube) y un perfil del terreno.
 - **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el

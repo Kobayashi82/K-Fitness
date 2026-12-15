@@ -1,23 +1,24 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { Buscar, Elegir } from "./Combo";
 import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
 import { type AjustesEj, type Alimento, type Cinta, enVentana, type Hoy, hora, invoke, type NoGusta, num, type User, usar } from "./api";
 
-type Props = { user: User; alGuardar: () => void };
+type Props = { user: User; alGuardar: () => void; grupo?: string };
 
 const GRUPOS = [["avisos", "Avisos y horario"], ["ejercicio", "Ejercicio"], ["comida", "Comida"], ["cinta", "Cinta"], ["voz", "Voz"], ["despertador", "Despertador"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["perfil", "Perfil"]] as const;
-const RATOS = [["fuerza", "Fuerza"], ["fuerza2", "Fuerza, segunda parte"], ["cinta", "Cinta"]] as const;
+const RATOS = [["fuerza", "Tabla"], ["fuerza2", "Tabla, segunda parte"], ["cinta", "Caminar"]] as const;
 
-export default function Ajustes({ user, alGuardar }: Props) {
+export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
   const { data: h, pedir } = usar<Hoy>("get_today");
   const { data: cinta, pedir: leerCinta } = usar<Cinta>("get_treadmill", { userId: user.id }, 5000);
   const { data: ej, pedir: leerEj } = usar<AjustesEj>("get_exercise");
   const { data: horas, pedir: leerHoras } = usar<Record<string, number>>("get_hours");
   const [auto, setAuto] = useState<boolean>();
   const [color, setColor] = useState(tema);
-  const [grupo, setGrupo] = useState<(typeof GRUPOS)[number][0]>("avisos");
+  const [grupo, setGrupo] = useState<(typeof GRUPOS)[number][0]>(() => GRUPOS.find(([k]) => k === pedido)?.[0] ?? "avisos");
   const leer = () => invoke<boolean>("get_autostart").then(setAuto);
   useEffect(() => {
     if (enVentana) leer();
@@ -103,6 +104,7 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
   const [msg, setMsg] = useState("");
   const guardar = (e: FormEvent) => {
     e.preventDefault();
+    if (!v.sex) return setMsg("Elige el sexo: hace falta para calcular las calorías.");
     invoke("save_user", { user: { ...v, id: user?.id ?? null, heightCm: +v.heightCm.replace(",", "."), color: user?.color ?? "#a6daf5" } })
       .then(() => (setMsg("Guardado"), alGuardar()), (x) => setMsg(String(x)));
   };
@@ -111,9 +113,7 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
       <div className="campos">
         <label>Nombre<input required value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} /></label>
         <label>Sexo
-          <select required value={v.sex} onChange={(e) => set({ ...v, sex: e.target.value })}>
-            <option value="" disabled>Elige</option><option value="male">Hombre</option><option value="female">Mujer</option>
-          </select>
+          <Elegir etiqueta="Sexo" valor={v.sex} cambia={(x) => set({ ...v, sex: x })} opciones={[{ valor: "male", texto: "Hombre" }, { valor: "female", texto: "Mujer" }]} />
         </label>
         <label>Nacimiento<input required type="date" value={v.birthDate} onChange={(e) => set({ ...v, birthDate: e.target.value })} /></label>
         <label>Altura (cm)<input required inputMode="decimal" value={v.heightCm} onChange={(e) => set({ ...v, heightCm: e.target.value })} /></label>
@@ -146,8 +146,7 @@ function NoMeGusta({ user }: { user: User }) {
         <p className="soft">No saldrá ninguna receta que los lleve. Las que ya estaban en el menú se cambian.</p>
         {lista("ingredient", d.ingredients)}
         <form className="fila" onSubmit={añadir}>
-          <input list="ingredientes" value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Añadir uno" aria-label="Ingrediente que no te gusta" />
-          <datalist id="ingredientes">{compra.map((f) => <option key={f.id} value={f.name} />)}</datalist>
+          <Buscar valor={nuevo} cambia={setNuevo} placeholder="Añadir uno" etiqueta="Ingrediente que no te gusta" opciones={compra.map((f) => f.name)} />
           <button className="go b">Añadir</button>
         </form>
       </div>

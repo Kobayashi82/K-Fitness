@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Buscar } from "./Combo";
 import { type Alimento, caduca, diaDe, type EnCasa, type EnCesta, frase, invoke, isoDia, type Linea, usar } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
@@ -191,7 +192,7 @@ function EnCasaVista() {
         <form className="bloque" onSubmit={guardar}>
           <h2>{ed.key ? ed.name : "Añadir"}</h2>
           <div className="campos">
-            {!ed.key && <label className="ancho">Qué<input required autoFocus list="en-casa" maxLength={80} value={ed.name} onChange={(e) => setEd({ ...ed, name: e.target.value })} /><datalist id="en-casa">{foods.filter((x) => x.pack).map((x) => <option key={x.id} value={x.name} />)}</datalist></label>}
+            {!ed.key && <label className="ancho">Qué<Buscar required autoFocus maxLength={80} etiqueta="Qué" valor={ed.name} cambia={(v) => setEd({ ...ed, name: v })} opciones={foods.filter((x) => x.pack).map((x) => x.name)} /></label>}
             {f?.pack
               ? <label>Cuántos ({f.pack[2]})<input inputMode="decimal" required value={ed.packs} onChange={(e) => setEd({ ...ed, packs: e.target.value })} /></label>
               : <label>Cantidad<input maxLength={40} placeholder="1 paquete" value={ed.amount} onChange={(e) => setEd({ ...ed, amount: e.target.value })} /></label>}

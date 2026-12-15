@@ -1,0 +1,122 @@
+import { type FormEvent, type ReactNode, useState } from "react";
+import { type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type SesionHecha, type User } from "./api";
+import { Elegir } from "./Combo";
+import { Paso } from "./Entrenar";
+import Figura from "./Figura";
+
+/** Lo último hecho, como lo da `get_activities`. */
+export type Hecha = { kind: string; ts: number; seconds: number; meters: number | null; sets: number[] };
+
+type Clase = "caminar" | "correr" | "bici" | "tabla";
+const CLASES: { id: Clase; nombre: string; figura: string; color: string; texto: string }[] = [
+  { id: "caminar", nombre: "Caminar", figura: "cinta", color: "es-cinta", texto: "En la cinta, guiado, o fuera de casa" },
+  { id: "correr", nombre: "Correr", figura: "correr", color: "es-correr", texto: "En la cinta a tu ritmo, o fuera" },
+  { id: "bici", nombre: "Bici", figura: "bici", color: "es-bici", texto: "Resistencia, tiempo y distancia" },
+  { id: "tabla", nombre: "Tabla", figura: "sentadilla", color: "es-fuerza", texto: "Tus sesiones o un ejercicio suelto" },
+];
+const esDe = (c: Clase, kind: string, de: Map<string, Ejercicio>) =>
+  c === "caminar" ? kind === "walk" : c === "correr" ? kind === "run" : c === "bici" ? kind === "bike" : de.has(kind);
+
+/** «hoy», «ayer», «el martes» o «el 3 dic». */
+export const cuandoFue = (ts: number) => {
+  const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts * 1000).setHours(0, 0, 0, 0)) / 86400000);
+  const f = new Date(ts * 1000);
+  return d === 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? `el ${f.toLocaleDateString("es", { weekday: "long" })}` : `el ${f.toLocaleDateString("es", { day: "numeric", month: "short" })}`;
+};
+const resumen = (a: Hecha) => (a.sets.length ? `${a.sets.length} ${a.sets.length === 1 ? "serie" : "series"}` : [a.meters && `${num(a.meters / 1000)} km`, rato(a.seconds)].filter(Boolean).join(", "));
+
+type Props = {
+  user: User; ultimas: Hecha[]; de: Map<string, Ejercicio>; sesiones: SesionHecha[]; ruta: string | undefined;
+  caminar: () => void; empezar: (i: Item[]) => void; editar: (s: SesionHecha) => void; crear: () => void; verEjercicios: () => void; hecho: () => void;
+};
+
+/** Caminar, correr, la bici y la tabla, como iguales: cada una con lo último que se hizo y cómo hacerla o apuntarla. */
+export default function Actividades(p: Props) {
+  const [abierta, abrir] = useState<Clase>();
+  const minutos = (items: Item[]) => Math.max(1, Math.round(items.reduce((t, i) => t + i.sets * (i.amount * (p.de.get(i.exercise)?.unit === "reps" ? 3.2 : 1) + i.rest), 0) / 60));
+  const panel: Record<Clase, ReactNode> = {
+    caminar: (
+      <div className="dos-lados">
+        <div><h3>En la cinta</h3><p className="soft">La app lleva la velocidad y la cuesta; tú la arrancas. Lo andado cuenta en la ruta{p.ruta ? ` ${p.ruta}` : ""}.</p><div className="fila"><button className="go" onClick={p.caminar}>Empezar en la cinta</button></div></div>
+        <div><h3>Fuera de casa</h3><Apuntar user={p.user} kind="walk" hecho={p.hecho} /></div>
+      </div>
+    ),
+    correr: (
+      <div className="dos-lados">
+        <div><h3>En la cinta</h3><p className="soft">Ponla tú a tu ritmo con sus botones. K-Fitness la lee y lo guarda solo: a partir de 7 km/h cuenta como correr, y también avanza en la ruta.</p></div>
+        <div><h3>Fuera de casa</h3><Apuntar user={p.user} kind="run" hecho={p.hecho} /></div>
+      </div>
+    ),
+    bici: <Apuntar user={p.user} kind="bike" hecho={p.hecho} />,
+    tabla: (
+      <>
+        {p.sesiones.length > 0 ? (
+          <div className="sesiones">
+            {p.sesiones.map((s) => (
+              <div key={s.id}>
+                <div className="tira">{s.items.slice(0, 5).map((i, k) => <Figura key={k} id={i.exercise} />)}</div>
+                <div><h3>{s.name}</h3><p className="soft">{s.items.length} {s.items.length === 1 ? "ejercicio" : "ejercicios"}, unos {minutos(s.items)} minutos</p></div>
+                <button className="go b" onClick={() => p.editar(s)}>Cambiar</button>
+                <button className="go" onClick={() => p.empezar(s.items)}>Empezar</button>
+              </div>
+            ))}
+          </div>
+        ) : <p className="soft">Junta los ejercicios que quieras en una sesión y repítela cuando te apetezca. O haz uno suelto desde la lista de ejercicios.</p>}
+        <div className="fila"><button className="go" onClick={p.crear}>Crear una sesión</button><button className="go b" onClick={p.verEjercicios}>Ver los ejercicios</button></div>
+      </>
+    ),
+  };
+  return (
+    <>
+      <h2 className="sep">Hacer otra cosa</h2>
+      <div className="actividades" role="tablist" aria-label="Actividades">
+        {CLASES.map((c) => {
+          const u = p.ultimas.find((a) => esDe(c.id, a.kind, p.de));
+          return (
+            <button key={c.id} role="tab" aria-selected={abierta === c.id} className={`actividad ${c.color}`} onClick={() => abrir(abierta === c.id ? undefined : c.id)}>
+              <b>{c.nombre}</b><small>{c.texto}</small>
+              <small className="ultima">{u ? `${cuandoFue(u.ts).replace(/^el /, "").replace(/^./, (c) => c.toUpperCase())}: ${resumen(u)}` : "Aún no la has hecho"}</small>
+              <Figura id={c.figura} />
+            </button>
+          );
+        })}
+      </div>
+      {abierta && <section className={`panel-actividad ${CLASES.find((c) => c.id === abierta)!.color}`} role="tabpanel"><h2>{CLASES.find((c) => c.id === abierta)!.nombre}</h2>{panel[abierta]}</section>}
+    </>
+  );
+}
+
+const CUANDO = [{ valor: "0", texto: "Hoy" }, { valor: "1", texto: "Ayer" }, { valor: "2", texto: "Anteayer" }];
+
+/** Apuntar a mano un paseo, una carrera o un rato de bici. La resistencia de la bici va del 1 al 8. */
+export function Apuntar({ user, kind, hecho }: { user: User; kind: "walk" | "run" | "bike"; hecho: () => void }) {
+  const bici = kind === "bike";
+  const vacio = { km: "", min: "", dias: "0" };
+  const [v, set] = useState(vacio);
+  const [res, setRes] = useState(() => +(localStorage.getItem("bici-resistencia") ?? 4) || 4);
+  const [msg, setMsg] = useState("");
+  const n = (s: string) => +s.replace(",", ".");
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    const activity = { kind, seconds: Math.round(n(v.min) * 60), km: v.km ? n(v.km) : null, resistance: bici ? res : null, daysAgo: +v.dias };
+    invoke("add_activity", { userId: user.id, activity }).then(() => {
+      if (bici) localStorage.setItem("bici-resistencia", String(res));
+      set(vacio);
+      setMsg(`Apuntado: ${OTROS[kind].toLowerCase()}, ${v.min} min${v.km ? `, ${v.km} km` : ""}.`);
+      dispatchEvent(new Event("apuntado"));
+      hecho();
+    }, (x) => setMsg(frase(String(x))));
+  };
+  return (
+    <form className="apuntar" onSubmit={guardar}>
+      <div className="campos estrechos">
+        {bici && <label>Resistencia<Paso nombre="resistencia, de 1 a 8" v={res} min={1} max={8} cambia={setRes} /></label>}
+        <label>Minutos<input inputMode="decimal" required value={v.min} onChange={(e) => set({ ...v, min: e.target.value })} /></label>
+        <label>Kilómetros<input inputMode="decimal" required={!bici} placeholder={bici ? "Si los marca" : undefined} value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
+        <label>Cuándo<Elegir etiqueta="Cuándo" valor={v.dias} cambia={(d) => set({ ...v, dias: d })} opciones={CUANDO} /></label>
+      </div>
+      <div className="fila"><button className="go">Apuntar</button><span role="status" className="soft">{msg}</span></div>
+      {bici && <p className="soft nota">La bici no avanza en la ruta: va a tu historial y a tu progreso como cardio, con sus calorías.</p>}
+    </form>
+  );
+}

@@ -1,7 +1,8 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type CSSProperties, type FormEvent, type PointerEvent as PE, useEffect, useState } from "react";
 import { type Amigo, fechaHora, frase, hace, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
 import Borrar from "./Borrar";
 import Cinta from "./Cinta";
+import { Apuntar } from "./Actividades";
 import Figura from "./Figura";
 
 type Punto = [number, number];
@@ -47,15 +48,39 @@ function plano(r: R) {
   return { W, H, tramos, hasta, paradas: [tramos[0][0], ...tramos.map((t) => t.at(-1)!)] };
 }
 
+/** Altura en un kilómetro, entre los dos puntos conocidos más cercanos. */
+const alturaEn = (h: [number, number][], km: number) => {
+  if (!h.length) return null;
+  const i = h.findIndex((p) => p[0] >= km);
+  if (i <= 0) return i === 0 ? h[0][1] : h.at(-1)![1];
+  const [a, b] = [h[i - 1], h[i]];
+  return a[1] + ((b[1] - a[1]) * (km - a[0])) / (b[0] - a[0] || 1);
+};
+/** Lo que se sube y se baja entre dos kilómetros. */
+const desnivel = (h: [number, number][], de: number, a: number) => {
+  const l = [[de, alturaEn(h, de) ?? 0], ...h.filter((p) => p[0] > de && p[0] < a), [a, alturaEn(h, a) ?? 0]];
+  let sube = 0, baja = 0;
+  for (let i = 1; i < l.length; i++) {
+    const d = l[i][1] - l[i - 1][1];
+    if (d > 0) sube += d; else baja -= d;
+  }
+  return { sube: Math.round(sube), baja: Math.round(baja) };
+};
+/** Que un texto centrado en un punto no se salga por los lados. */
+const borde = (f: number) => (f < 0.08 ? "0%" : f > 0.92 ? "-100%" : "-50%");
+const metros = (m: number) => `${Math.round(m).toLocaleString("es")} m`;
+type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean };
+
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
 const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
-type Datos = { current: R; places: [string, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean };
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
   const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
   const [quien, setQuien] = useState<string>();
+  const [sobre, setSobre] = useState<Sobre>();
   if (!d) return null;
   const r = d.current;
   const len = r.stops.at(-1)![1];
@@ -79,12 +104,16 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
     return libre;
   });
   const abierto = d.friends.find((f) => f.id === quien);
+  // Al pasar el ratón o al tocar un punto sale su globo.
+  const pasa = (x: Sobre) => ({ onPointerEnter: (e: PE) => e.pointerType === "mouse" && setSobre(x), onPointerLeave: (e: PE) => e.pointerType === "mouse" && setSobre(undefined), onClick: () => setSobre(x), style: { cursor: "pointer" } });
+  const sig = puntos.find((x) => x.k > km);
+  const subida = sig && desnivel(d.heights, km, sig.k);
   return (
     <>
       <Cinta user={user} cambia={pedir} anda={setAhora} />
       <div className="cab">
         <div><h1>{r.name}</h1>
-          <p className="soft baja">{km >= len ? "Ruta terminada. Elige otra cuando quieras." : i > 0 ? `Hacia ${puntos[i].n}: ${num(km - puntos[i - 1].k, 2)} de ${num(puntos[i].k - puntos[i - 1].k, 2)} km. Ruta completa: ${num(km)} de ${num(len)} km.` : ""}{aqui.length > 0 && ` Entre todos, ${num(juntos)} km.`}</p></div>
+          <p className="soft baja">{km >= len ? "Ruta terminada. Elige otra cuando quieras." : i > 0 ? `Hacia ${puntos[i].n}: ${num(km - puntos[i - 1].k, 2)} de ${num(puntos[i].k - puntos[i - 1].k, 2)} km${subida && subida.sube > 20 ? `, con ${metros(subida.sube)} de subida` : ""}. Ruta completa: ${num(km)} de ${num(len)} km.` : ""}{aqui.length > 0 && ` Entre todos, ${num(juntos)} km.`}</p></div>
         <button className="go b" onClick={() => setElige(!elige)}>{elige ? "Cerrar" : "Cambiar de ruta"}</button>
       </div>
 
@@ -101,6 +130,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         </div>
       )}
 
+      <div className="mapa-caja" onPointerDown={(e) => !(e.target as Element).closest(".punto") && setSobre(undefined)}>
       <svg className="mapa" viewBox={`0 0 ${p.W} ${p.H}`} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           <path d={linea(p.tramos.flat())} stroke="var(--deep)" strokeWidth="22" />
@@ -110,22 +140,26 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         </g>
         {d.places.map(([n, k]) => {
           const [x, y] = p.hasta(k).at(-1)!;
-          return <g key={n} className="pueblo"><circle cx={x} cy={y} r="5" fill={km >= k ? "var(--cardio)" : "var(--paint)"} /><title>{`${n}, km ${num(k)}`}</title></g>;
+          return <g key={n} className="pueblo punto" {...pasa({ n, k, parada: false, x, y })}><circle cx={x} cy={y} r="18" fill="transparent" /><circle cx={x} cy={y} r="5" fill={km >= k ? "var(--cardio)" : "var(--paint)"} /></g>;
         })}
         {r.stops.map(([n, k], i) => {
           const [x, y] = p.paradas[i];
           const l = letras[i];
-          return <g key={n}><circle cx={x} cy={y} r="8" fill={km >= k ? "var(--cardio)" : "var(--floor)"} stroke="var(--paint)" strokeWidth="3" />{l ? <text x={x + l.dx} y={y + l.dy} textAnchor={(["start", "end", "middle"] as const)[l.a]}>{n}</text> : <title>{n}</title>}</g>;
+          return <g key={n} className="punto" {...pasa({ n, k, parada: true, x, y })}><circle cx={x} cy={y} r="20" fill="transparent" /><circle cx={x} cy={y} r="8" fill={km >= k ? "var(--cardio)" : "var(--floor)"} stroke="var(--paint)" strokeWidth="3" />{l && <text x={x + l.dx} y={y + l.dy} textAnchor={(["start", "end", "middle"] as const)[l.a]}>{n}</text>}</g>;
         })}
         {aqui.map((x, i) => {
           const [a, b] = p.hasta(x.km).at(-1)!;
           return <g key={x.f.id} transform={`translate(${a} ${b + 8 + i * 5})`}><circle r="13" fill={x.color} stroke="var(--deep)" strokeWidth="4" /><text className="yo" y="33" textAnchor="middle" style={{ fill: x.color }}>{x.f.name}</text></g>;
         })}
-        <g transform={`translate(${yo[0]} ${yo[1]})`}><circle r="15" fill="var(--cardio)" stroke="var(--deep)" strokeWidth="4" /><text className="yo" y="-24" textAnchor="middle" style={{ fill: "var(--cardio)" }}>Tú</text></g>
+        <g className="punto" transform={`translate(${yo[0]} ${yo[1]})`} {...pasa({ n: "Tú", k: km, parada: false, x: yo[0], y: yo[1], yo: true })}><circle r="15" fill="var(--cardio)" stroke="var(--deep)" strokeWidth="4" /><text className="yo" y="-24" textAnchor="middle" style={{ fill: "var(--cardio)" }}>Tú</text></g>
       </svg>
+      {sobre && <Globo s={sobre} km={km} h={d.heights} W={p.W} H={p.H} />}
+      </div>
       <p className="soft fuente">Trazado © OpenStreetMap. Alturas, Copernicus. Lugares, GeoNames</p>
 
-      <div className="pistas">
+      <Perfil h={d.heights} len={len} km={km} puntos={puntos} otros={aqui.map((x) => ({ nombre: x.f.name, km: x.km, color: x.color }))} />
+
+      {aqui.length > 0 && <div className="pistas">
         {[{ id: "yo", nombre: "Tú", km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, km: x.km, color: x.color, pasos: x.f.todaySteps }))].map((x) => (
           <div key={x.id} className="carril">
             <div className="andador" style={{ left: `${Math.min(100, (x.km / len) * 100)}%` }}><Figura id="andar" /></div>
@@ -133,12 +167,12 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
             <p><b>{x.nombre}</b> {num(x.km)} km{x.pasos > 0 && <span className="soft">, {x.pasos.toLocaleString("es")} pasos hoy</span>}</p>
           </div>
         ))}
-      </div>
+      </div>}
 
       <Andado key={r.id} user={user} ruta={r.id} km={km} cambia={pedir} />
 
       <div className="listas">
-        <Apuntar user={user} hecho={pedir} />
+        <div><h2>Apuntar un paseo de fuera</h2><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={pedir} /></div>
         <div>
           <h2>Tu gente</h2>
           {d.error ? <p className="ojo">{frase(d.error)}</p> : d.friends.length === 0 && (
@@ -217,28 +251,64 @@ function Dia({ a }: { a: Amigo }) {
   );
 }
 
-function Apuntar({ user, hecho }: { user: User; hecho: () => void }) {
-  const vacio = { kind: "walk", km: "", min: "", res: "", dias: "0" };
-  const [v, set] = useState(vacio);
-  const [msg, setMsg] = useState("");
-  const n = (s: string) => +s.replace(",", ".");
-  const guardar = (e: FormEvent) => {
-    e.preventDefault();
-    const activity = { kind: v.kind, seconds: Math.round(n(v.min) * 60), km: v.km ? n(v.km) : null, resistance: v.res ? Math.round(n(v.res)) : null, daysAgo: +v.dias };
-    invoke("add_activity", { userId: user.id, activity }).then(() => (set({ ...vacio, kind: v.kind }), setMsg("Apuntado."), hecho()), (x) => setMsg(frase(String(x))));
-  };
+/** El globo de un punto del mapa: dónde está, a qué altura, y cuánto falta o cuándo se pasó. */
+function Globo({ s, km, h, W, H }: { s: Sobre; km: number; h: [number, number][]; W: number; H: number }) {
+  const alt = alturaEn(h, s.k);
+  const falta = s.k - km;
+  const tramo = falta > 0.01 ? desnivel(h, km, s.k) : null;
   return (
-    <form onSubmit={guardar}>
-      <h2>Apuntar lo que has hecho</h2>
-      <div className="campos estrechos">
-        <label>Qué<select value={v.kind} onChange={(e) => set({ ...v, kind: e.target.value })}><option value="walk">Caminar o correr</option><option value="bike">Bicicleta</option></select></label>
-        <label>Cuándo<select value={v.dias} onChange={(e) => set({ ...v, dias: e.target.value })}><option value="0">Hoy</option><option value="1">Ayer</option><option value="2">Anteayer</option></select></label>
-        <label>Kilómetros<input inputMode="decimal" required={v.kind === "walk"} value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
-        <label>Minutos<input inputMode="decimal" required value={v.min} onChange={(e) => set({ ...v, min: e.target.value })} /></label>
-        {v.kind === "bike" && <label>Resistencia<input inputMode="numeric" value={v.res} onChange={(e) => set({ ...v, res: e.target.value })} /></label>}
+    <div className={`globo ${s.y / H < 0.3 ? "debajo" : ""}`} role="tooltip" style={{ left: `${(s.x / W) * 100}%`, top: `${(s.y / H) * 100}%`, "--tx": s.x / W < 0.2 ? "-12%" : s.x / W > 0.8 ? "-88%" : "-50%" } as CSSProperties}>
+      <b>{s.yo ? "Vas por aquí" : s.n}</b>
+      <small>{s.yo ? `Kilómetro ${num(km, 2)}` : `${s.parada ? "Parada" : "De paso"}, en el km ${num(s.k)}`}{alt !== null && ` · ${metros(alt)} de altura`}</small>
+      {!s.yo && <small>{falta <= 0.01 ? "Ya has pasado por aquí." : `Te faltan ${num(falta, falta < 10 ? 2 : 1)} km${tramo && (tramo.sube > 5 || tramo.baja > 5) ? `: subes ${metros(tramo.sube)} y bajas ${metros(tramo.baja)}` : ""}.`}</small>}
+    </div>
+  );
+}
+
+type Otro = { nombre: string; km: number; color: string };
+
+/** El perfil de la ruta: la altura en cada kilómetro, lo andado pintado y las paradas. Al pasar por encima, la altura. */
+function Perfil({ h, len, km, puntos, otros }: { h: [number, number][]; len: number; km: number; puntos: { n: string; k: number; parada: boolean }[]; otros: Otro[] }) {
+  const [x, setX] = useState<number>();
+  if (h.length < 2) return null;
+  const W = 1000, H = 190, arriba = 34, abajo = 22;
+  const alts = h.map((p) => p[1]);
+  const [lo, hi] = [Math.min(...alts), Math.max(...alts)];
+  const px = (k: number) => (k / len) * W;
+  const py = (m: number) => arriba + (1 - (m - lo) / (hi - lo || 1)) * (H - arriba - abajo);
+  const area = (hasta: number) => {
+    const l = h.filter((p) => p[0] <= hasta);
+    const fin = alturaEn(h, hasta) ?? lo;
+    return `M0 ${H - abajo}` + [...l, [hasta, fin]].map(([k, m]) => `L${px(k).toFixed(1)} ${py(m).toFixed(1)}`).join("") + `L${px(hasta).toFixed(1)} ${H - abajo}Z`;
+  };
+  const yoAlt = alturaEn(h, km) ?? lo;
+  const kx = x === undefined ? undefined : (x / W) * len;
+  const paradas = puntos.filter((p) => p.parada);
+  const mueve = (e: PE<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setX(Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W)));
+  };
+  const t = desnivel(h, 0, len);
+  return (
+    <section className="bloque perfil-ruta">
+      <div className="cab"><h2>El terreno</h2><p className="soft">De {metros(lo)} a {metros(hi)} · en total, {metros(t.sube)} de subida y {metros(t.baja)} de bajada</p></div>
+      <div className="perfil-caja">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={mueve} onPointerDown={mueve} onPointerLeave={(e) => e.pointerType === "mouse" && setX(undefined)} role="img" aria-label={`Perfil de la ruta: de ${metros(lo)} a ${metros(hi)}`}>
+          <path d={area(len)} fill="var(--alza)" />
+          <path d={area(Math.min(km, len))} fill="var(--cardio)" opacity=".85" />
+          {paradas.map((p) => <line key={p.n} x1={px(p.k)} x2={px(p.k)} y1={arriba - 6} y2={H - abajo} stroke="var(--paint)" strokeOpacity=".35" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />)}
+          {otros.map((o) => <circle key={o.nombre} cx={px(o.km)} cy={py(alturaEn(h, o.km) ?? lo)} r="7" fill={o.color} stroke="var(--deep)" strokeWidth="3" vectorEffect="non-scaling-stroke" />)}
+          <line x1={px(km)} x2={px(km)} y1={py(yoAlt)} y2={H - abajo} stroke="var(--paint)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          {x !== undefined && <line x1={x} x2={x} y1={arriba - 10} y2={H - abajo} stroke="var(--paint)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
+        </svg>
+        {/* Fuera del SVG, para que el texto no se estire con el dibujo. */}
+        <span className="perfil-yo" style={{ left: `${(px(km) / W) * 100}%`, top: `${(py(yoAlt) / H) * 100}%` }}><i />Tú</span>
+        {paradas.map((p, n) => <span key={p.n} className={`perfil-parada ${n % 2 ? "abajo" : ""}`} style={{ left: `${(px(p.k) / W) * 100}%`, "--tx": borde(px(p.k) / W) } as CSSProperties}>{p.n}</span>)}
+        {kx !== undefined && (
+          <span className="perfil-dato" style={{ left: `${(x! / W) * 100}%`, "--tx": borde(x! / W) } as CSSProperties}>km {num(kx)} · {metros(alturaEn(h, kx) ?? 0)}{(() => { const c = puntos.reduce((a, b) => (Math.abs(b.k - kx) < Math.abs(a.k - kx) ? b : a)); return Math.abs(c.k - kx) < len / 60 ? ` · ${c.n}` : ""; })()}</span>
+        )}
       </div>
-      <div className="fila"><button className="go">Apuntar</button><span role="status">{msg}</span></div>
-      {v.kind === "bike" && <p className="soft nota">La bici queda en tu historial, pero no avanza en la ruta.</p>}
-    </form>
+      <p className="soft">{km >= len ? "Ruta terminada." : `Estás a ${metros(yoAlt)}.`} Pasa el dedo o el ratón por el perfil para ver la altura de cada sitio.</p>
+    </section>
   );
 }

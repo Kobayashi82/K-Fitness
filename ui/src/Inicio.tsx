@@ -28,7 +28,7 @@ const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 function racha(a: Agenda) {
   const quedan = a.slots.filter((r) => !r.done && !r.skip);
   const hoyHecho = a.slots.length > 0 && a.slots.every((r) => r.done);
-  const que = [...new Set(quedan.map((r) => (r.id === "cinta" ? "la cinta" : "la fuerza")))].join(" y ");
+  const que = [...new Set(quedan.map((r) => (r.id === "cinta" ? "caminar" : "la tabla")))].join(" y ");
   const hoy = a.ill
     ? a.ill_left > 0 ? "Hoy no te encuentras bien: ni suma ni rompe." : "Hoy cuenta como día sin hacer: ya habías usado los 2 días de estas dos semanas."
     : a.slots.length === 0 ? "Hoy toca descanso: ni suma ni rompe."
@@ -125,7 +125,7 @@ export default function Inicio(p: Props) {
 
 /** Lo que quedó sin hacer ayer y qué ha pasado con la racha. Sale una vez: al cerrarlo no vuelve. */
 function AvisoAyer({ y, cerrar }: { y: Ayer; cerrar: () => void }) {
-  const que = y.what.map((w) => (w === "fuerza" ? "la fuerza" : "la cinta")).join(" y ") || "lo que tocaba";
+  const que = y.what.map((w) => (w === "fuerza" ? "la tabla" : "caminar")).join(" y ") || "lo que tocaba";
   const efecto = y.effect === "joker"
     ? `Lo ha pagado el comodín de la semana: la racha sigue en ${y.streak} ${y.streak === 1 ? "día" : "días"}.`
     : y.effect === "broken" ? `Se ha roto la racha de ${y.streak} ${y.streak === 1 ? "día" : "días"}. Hoy empieza otra.` : "No había racha que perder: hoy puedes empezar una.";
@@ -149,9 +149,9 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
   return (
     <div className={`b-rato ${cinta ? "es-cinta" : "es-fuerza"} ${r.done ? "hecho" : ""} ${r.skip ? "saltado" : ""}`}>
       <small>{r.name} · {cuando}</small>
-      <strong>{cinta ? (empezado ? `Quedan ${quedan} min` : `${r.minutes} min de cinta`) : empezado ? `Quedan ${quedan} de ${r.items.length}` : `${r.names.length} ejercicios`}</strong>
+      <strong>{cinta ? (empezado ? `Quedan ${quedan} min` : `${r.minutes} min andando`) : empezado ? `Quedan ${quedan} de ${r.items.length}` : `${r.names.length} ejercicios`}</strong>
       <small>{cinta
-        ? (r.done ? `${r.walked} min andados hoy.` : empezado ? `Llevas ${r.walked} de ${r.minutes} min andados.` : "La app lleva la velocidad y la cuesta.")
+        ? (r.done ? `${r.walked} min andados hoy.` : empezado ? `Llevas ${r.walked} de ${r.minutes} min andados.` : "En la cinta, la app lleva la velocidad y la cuesta.")
         : `${nombres.slice(0, 3).join(", ")}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ""}.${empezado ? "" : ` Unos ${r.minutes} min.`}`}</small>
       {(empezado || (cinta && r.done)) && <span className="avance" style={{ "--p": `${Math.min(100, cinta ? (r.walked / r.minutes) * 100 : (hechos / r.items.length) * 100)}%` } as CSSProperties} />}
       {!r.done && (r.skip ? (

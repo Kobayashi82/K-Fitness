@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Buscar, Elegir } from "./Combo";
 import { useAtras } from "./atras";
 import {
   type Alimento, type Bocado, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
@@ -272,7 +273,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
       {hoy && (otro ? (
         <OtraCosa otro={otro} setOtro={setOtro} apunta={apunta} sobras={sobrasAyer} foods={foods ?? []} />
       ) : <button className="enlace" onClick={() => setOtro({ meal: ahoraToca(), name: "", kcal: "", hace: "0" })}>He comido algo que no está en el menú</button>)}
-      {hoy && <p className="soft nota">Lo que comas, y cuándo, sirve para proponer la hora de los ejercicios: la fuerza, mejor un par de horas después de comer.</p>}
+      {hoy && <p className="soft nota">Lo que comas, y cuándo, sirve para proponer la hora de los ejercicios: la tabla, mejor un par de horas después de comer.</p>}
     </>
   );
 }
@@ -320,9 +321,8 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
   };
   const pon = (b: Bocado[]) => (setBocados(b), setOtro({ ...otro, kcal: b.length ? String(suma(b)) : "" }));
   const cambia = (i: number, g: string) => pon(bocados.map((x, j) => (j === i ? { ...x, grams: Math.max(0, +g.replace(/\D/g, "")) } : x)));
-  const elegir = (e?: FormEvent) => {
-    e?.preventDefault();
-    const f = foods.find((x) => x.name.toLowerCase() === busca.trim().toLowerCase());
+  const elegir = (nombre: string) => {
+    const f = foods.find((x) => x.name.toLowerCase() === nombre.trim().toLowerCase());
     if (!f) return setAviso("Elige uno de la lista.");
     setAviso("");
     setBusca("");
@@ -343,7 +343,7 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
         ))}</div>
       )}
       <div className="campos">
-        <label>Qué comida<select value={otro.meal} onChange={(e) => setOtro({ ...otro, meal: e.target.value })}>{Object.keys(NOMBRES).map((k) => <option key={k} value={k}>{NOMBRES[k]}</option>)}</select></label>
+        <label>Qué comida<Elegir etiqueta="Qué comida" valor={otro.meal} cambia={(v) => setOtro({ ...otro, meal: v })} opciones={Object.keys(NOMBRES).map((k) => ({ valor: k, texto: NOMBRES[k] }))} /></label>
         <label className="ancho">Qué has comido, escrito<textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={otro.name} onChange={(e) => (setOtro({ ...otro, name: e.target.value }), setCalc(undefined))} /></label>
       </div>
       <div className="fila">
@@ -353,9 +353,8 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
       </div>
       {calc?.state === "done" && calc.items.length === 0 && <p className="soft">No ha sacado ningún alimento: escríbelo de otra forma, elígelo de la lista o pon las calorías a mano.</p>}
       <div className="fila elegir">
-        <input list="alimentos" value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === "Enter" && elegir(e)} placeholder="O elige de la lista" aria-label="Alimento de la lista" />
-        <datalist id="alimentos">{[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => <option key={f.id} value={f.name} />)}</datalist>
-        <button type="button" className="go b" onClick={() => elegir()}>Añadir</button>
+        <Buscar className="ancho" valor={busca} cambia={setBusca} alElegir={(v) => elegir(v)} placeholder="O elige de la lista" etiqueta="Alimento de la lista" opciones={[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.name)} />
+        <button type="button" className="go b" onClick={() => elegir(busca)}>Añadir</button>
       </div>
       {aviso && <p className="error" role="alert">{aviso}</p>}
       {bocados.length > 0 && (
@@ -373,7 +372,7 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
       )}
       <div className="campos">
         <label>Calorías<input inputMode="numeric" value={otro.kcal} onChange={(e) => setOtro({ ...otro, kcal: e.target.value })} /></label>
-        <label>Cuándo<select value={otro.hace} onChange={(e) => setOtro({ ...otro, hace: e.target.value })}>{[["0", "Ahora"], ["30", "Hace media hora"], ["60", "Hace una hora"], ["120", "Hace dos horas"], ["240", "Hace cuatro horas"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+        <label>Cuándo<Elegir etiqueta="Cuándo" valor={otro.hace} cambia={(v) => setOtro({ ...otro, hace: v })} opciones={[["0", "Ahora"], ["30", "Hace media hora"], ["60", "Hace una hora"], ["120", "Hace dos horas"], ["240", "Hace cuatro horas"]].map(([valor, texto]) => ({ valor, texto }))} /></label>
       </div>
       <div className="fila"><button className="go">Apuntar</button><button type="button" className="enlace dentro" onClick={() => setOtro(undefined)}>Cancelar</button></div>
     </form>

@@ -73,14 +73,15 @@ function Estadisticas({ user }: { user: User }) {
           </div>
           {d.kinds.length > 6 && <button className="enlace" onClick={() => setTodos(!todos)}>{todos ? "Ver menos" : `Ver los ${d.kinds.length}`}</button>}
 
-          <h2 className="sep">Reparto por zonas</h2>
+          <h2 className="sep">La tabla, por zonas</h2>
+          {d.zones.every((z) => z.sets === 0) ? <p className="bloque">En este tiempo aún no has hecho ningún ejercicio de la tabla: {d.zones.map((z) => z.name.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " y $1")}, sin trabajar. Cardio: {rato(d.cardio)}.</p> : <>
           <div className="ranking">
             {d.zones.map((z) => (
               <div key={z.name}><b>{z.name}</b><span>{series(z.sets)}</span><i className="f" style={{ width: `${(z.sets / maxZona) * 100}%` }} />
                 <span className="soft">{z.ago === null ? "Aún sin trabajar" : z.ago === 0 ? "La última, hoy" : z.ago === 1 ? "La última, ayer" : `La última, hace ${z.ago} días`}</span></div>
             ))}
           </div>
-          <p className="soft nota">Cardio aparte: {rato(d.cardio)}.{olvidada.length > 0 && olvidada.length < d.zones.length && ` Lo que más falta te hace: ${olvidada.map((z) => z.name.toLowerCase()).join(" y ")}.`}</p>
+          <p className="soft nota">Cardio aparte: {rato(d.cardio)}.{olvidada.length > 0 && olvidada.length < d.zones.length && ` Lo que más falta te hace: ${olvidada.map((z) => z.name.toLowerCase()).join(" y ")}.`}</p></>}
         </>
       )}
 

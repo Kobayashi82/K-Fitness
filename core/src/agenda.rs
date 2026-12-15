@@ -254,13 +254,13 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     };
     let two = halves.len() == 2;
     let mut slots: Vec<Slot> = vec![];
-    for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Fuerza, primera", "Fuerza, segunda"] } else { ["Fuerza"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
+    for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Tabla, primera parte", "Tabla, segunda parte"] } else { ["Tabla"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
         let items: Vec<Item> = tasks.iter().filter_map(|t| t.item.clone()).collect();
         let left: Vec<Item> = tasks.iter().filter(|t| !t.done).filter_map(|t| t.item.clone()).collect();
         slots.push(Slot { id, name, at: hours[id], minutes: minutes(&items), walked: 0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
     }
     for t in &walks {
-        slots.push(Slot { id: "cinta", name: "Cinta", at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
+        slots.push(Slot { id: "cinta", name: "Caminar", at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
     }
     let ate = eaten(db, user, today)?;
     let mut before: Option<(i64, i64)> = None;

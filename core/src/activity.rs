@@ -88,13 +88,27 @@ pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<
 #[derive(Debug, Clone, Serialize)]
 pub struct Saved {
     pub id: i64,
-    /// De andar y correr, con lo que se pesaba ese día. De lo demás no hay con qué calcularlas.
+    /// De andar, correr y la bici, con lo que se pesaba ese día. De lo demás no hay con qué calcularlas.
     pub kcal: Option<f64>,
     #[serde(flatten)]
     pub activity: Activity,
 }
 
+/// Bici estática: MET del Compendio de actividades físicas (2011) según el esfuerzo. La resistencia de la bici va del 1
+/// al 8: de muy suave (30-50 W) a fuerte (101-160 W). Sin apuntarla, la de en medio.
+fn bike_met(resistance: Option<i32>) -> f64 {
+    match resistance.unwrap_or(4) {
+        ..=2 => 3.5,
+        3..=4 => 4.8,
+        5..=6 => 6.8,
+        _ => 8.8,
+    }
+}
+
 fn kcal(db: &Connection, user_id: i64, a: &Activity) -> Result<Option<f64>> {
+    if a.kind == "bike" && a.seconds > 0 {
+        return Ok(db::weight_at(db, user_id, a.ts)?.map(|w| bike_met(a.resistance) * w * a.seconds as f64 / 3600.0));
+    }
     let Some(m) = a.meters.filter(|_| walk::is_walk(a) && a.seconds > 0) else { return Ok(None) };
     let speed = m / a.seconds as f64 * 3.6;
     Ok(db::weight_at(db, user_id, a.ts)?.map(|w| treadmill::burn(w, speed, a.incline.unwrap_or(0.0), a.seconds as f64)))
@@ -161,7 +175,10 @@ mod tests {
         let m = db::add_measurement(&c, chrono::Local::now().timestamp(), 70.0, 0, 0, "manual").unwrap().unwrap();
         db::assign(&c, m.id, Some(u.id)).unwrap();
         assert_eq!(seen(&c).unwrap().round(), 107.0);
-        assert!(history(&c, u.id).unwrap().iter().all(|s| s.id == w || s.kcal.is_none()));
+        let h = history(&c, u.id).unwrap();
+        assert!(h.iter().all(|s| s.id == w || s.activity.kind == "bike" || s.kcal.is_none()));
+        let b = h.iter().find(|s| s.activity.kind == "bike").unwrap();
+        assert_eq!(b.kcal.unwrap().round(), 79.0, "10 min de bici a resistencia 6, con 70 kg");
         assert!(fix_walk(&c, u.id, w, 60, 5000.0).is_err());
         assert!(fix_walk(&c, u.id + 1, w, 1800, 2000.0).is_err(), "lo de otra persona");
         delete(&c, u.id, w).unwrap();

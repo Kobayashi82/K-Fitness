@@ -17,6 +17,11 @@ static RELIEF: LazyLock<BTreeMap<String, Relief>> = LazyLock::new(|| serde_json:
 /// Se mide la cuesta en este trecho, en kilómetros: con menos, el error del mapa se nota más que el terreno.
 const SPAN: f64 = 0.4;
 
+/// La altura a lo largo de la ruta: (kilómetro, metros).
+pub fn heights(route: &str) -> &'static [(f64, f64)] {
+    RELIEF.get(route).map_or(&[], |r| &r.heights)
+}
+
 /// Pueblos entre las paradas: nombre y kilómetro.
 pub fn places(route: &str) -> &'static [(String, f64)] {
     RELIEF.get(route).map_or(&[], |r| &r.places)

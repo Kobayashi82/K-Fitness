@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type CSSProperties, type FormEvent, useState } from "react";
 import { type Agenda, ahoraMin, diaDe, frase, hora, invoke, type Item, type Plan, type Rato, type Tarea } from "./api";
 import Figura from "./Figura";
 
@@ -23,8 +23,8 @@ export function Primero({ empezar }: { empezar: () => void }) {
 export function Hoy({ user, plan, agenda, empezar, caminar, cambiado }: { user: number; plan: Plan; agenda: Agenda | null | undefined; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
   const d = plan.days.find((x) => x.date === plan.today);
   if (!d)
-    return <section className="toca"><h2>Empiezas el {diaDe(plan.days[0].date).toLowerCase()}</h2><p className="soft">Hoy, descanso. Si te apetece, un paseo tranquilo.</p></section>;
-  if (!d.tasks.length) return <section className="toca"><h2>Hoy, descanso</h2><p className="soft">El cuerpo también mejora descansando. Si te apetece, un paseo tranquilo.</p></section>;
+    return <section className="b-plan descanso"><div className="b-plan-cab"><div><small>Hoy</small><strong>Empiezas el {diaDe(plan.days[0].date).toLowerCase()}</strong><small>Hoy, descanso. Si te apetece, un paseo tranquilo.</small></div><Figura id="andar" /></div></section>;
+  if (!d.tasks.length) return <section className="b-plan descanso"><div className="b-plan-cab"><div><small>Hoy</small><strong>Descanso</strong><small>El cuerpo también mejora descansando. Si te apetece, un paseo tranquilo o un rato de bici suave.</small></div><Figura id="andar" /></div></section>;
   const ratos = agenda?.slots ?? [];
   return (
     <>
@@ -43,28 +43,40 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: numbe
     const [h, m] = at!.split(":").map(Number);
     invoke("agenda_do", { userId: user, what: "later", id: r.id, at: h * 60 + m }).then(() => (setAt(undefined), setMsg(""), cambiado()), (x) => setMsg(frase(String(x))));
   };
+  const hechos = r.items.length - r.left.length;
+  const parte = cinta ? Math.min(1, r.walked / Math.max(1, r.minutes)) : hechos / Math.max(1, r.items.length);
+  const empezado = !r.done && parte > 0;
   return (
-    <section className={`toca rato-plan ${cinta ? "es-cinta" : "es-fuerza"}`}>
-      <div className="cab">
+    <section className={`b-plan ${cinta ? "es-cinta" : "es-fuerza"} ${r.done ? "hecho" : ""} ${r.skip ? "saltado" : ""}`}>
+      <div className="b-plan-cab">
         <div>
-          <h2>{r.name}{r.done ? ", hecho" : r.skip ? ", hoy no" : ""}</h2>
-          <p className="soft">
-            {r.done ? "Muy bien." : `A las ${hora(r.at)}. ${cinta ? `${r.minutes} minutos.` : `Unos ${r.minutes} minutos, alternando los ejercicios: primero los de pie, luego los de suelo.`}`}{" "}
-            {!r.done && (at === undefined ? <button className="enlace dentro" onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))}>Otra hora</button> : null)}
-          </p>
-          {at !== undefined && <form className="fila" onSubmit={cambia}><input type="time" aria-label="Nueva hora" value={at} onChange={(e) => setAt(e.target.value)} /><button className="go b">Cambiar</button><button type="button" className="enlace dentro" onClick={() => setAt(undefined)}>Cancelar</button></form>}
+          <small>{r.name} · {r.done ? "Hecho" : r.skip ? "Hoy no" : `A las ${hora(r.at)}`}</small>
+          <strong>{cinta ? `${r.minutes} min andando` : `${suyas.length} ejercicios, unos ${r.minutes} min`}</strong>
+          <small>{r.done ? "Muy bien: hoy ya está." : cinta
+            ? (empezado ? `Llevas ${r.walked} de ${r.minutes} min. Se puede repartir en ratos.` : "En la cinta, la app lleva la velocidad y la cuesta. Se puede repartir en ratos.")
+            : (empezado ? `Llevas ${hechos} de ${r.items.length}. ` : "") + "Primero los de pie, luego los de suelo. Pulsa uno para hacer solo ese."}</small>
+          {(empezado || r.done) && <span className="avance" style={{ "--p": `${parte * 100}%` } as CSSProperties} />}
+          {at !== undefined ? (
+            <form className="fila" onSubmit={cambia}><input type="time" aria-label="Nueva hora" value={at} onChange={(e) => setAt(e.target.value)} /><button className="go">Cambiar</button><button type="button" className="go b" onClick={() => setAt(undefined)}>Cancelar</button></form>
+          ) : !r.done && (
+            <span className="fila">
+              {cinta ? <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button> : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
+              <button className="go b" onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))}>Otra hora</button>
+            </span>
+          )}
           {msg && <p className="error">{msg}</p>}
         </div>
-        {!r.done && (cinta ? <button className="go" onClick={caminar}>Empezar la cinta</button> : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{r.left.length < r.items.length ? "Seguir" : "Empezar la sesión"}</button>)}
+        {cinta && <Figura id="cinta" />}
       </div>
-      <div className="fichas">
-        {suyas.map((t) => (
-          <button key={t.kind} className={t.done ? "lista" : ""} onClick={() => (t.item ? empezar([t.item]) : caminar())} title={t.item ? "Hacer solo este" : undefined}>
-            <Figura id={t.item ? t.kind : "cinta"} /><b>{t.name}</b><span className="soft">{t.done ? "Hecho" : detalle(t)}</span>
-          </button>
-        ))}
-      </div>
-      {!cinta && <p className="soft nota">Pulsa un ejercicio para hacer solo ese.</p>}
+      {!cinta && (
+        <div className="b-plan-ejercicios">
+          {suyas.map((t) => (
+            <button key={t.kind} className={t.done ? "lista" : ""} onClick={() => empezar([t.item!])} title="Hacer solo este">
+              <Figura id={t.kind} /><b>{t.name}</b><span>{t.done ? "Hecho ✓" : detalle(t)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -84,6 +96,7 @@ export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void 
             <div className="tramos">
               {d.tasks.length === 0 && <span className="soft">{d.date < plan.fitness.date ? "Antes de empezar" : "Descanso"}</span>}
               {d.tasks.map((t) => <span key={t.kind} className={`tramo ${tipo(t)} ${t.done ? "" : "pend"}`}>{t.name}, {detalle(t)}</span>)}
+              {d.tasks.length > 0 && <span className="resumen-dia">{[d.tasks.find((t) => !t.item) && `Caminar ${d.tasks.find((t) => !t.item)!.minutes} min`, d.tasks.some((t) => t.item) && `tabla de ${d.tasks.filter((t) => t.item).length} ejercicios`].filter(Boolean).join(" y ")}{d.tasks.every((t) => t.done) ? " ✓" : ""}</span>}
             </div>
           </div>
         ))}

@@ -226,7 +226,7 @@ fn tasks(f: &Fitness, day: usize, level: i64, week: i64, easy: bool) -> (&'stati
     }
     items.sort_by_key(|i| train::exercise(&i.exercise).is_some_and(|e| e.floor));
     out.extend(items.into_iter().filter_map(exercise_task));
-    ("Fuerza y paseo corto", out)
+    ("Tabla y paseo corto", out)
 }
 
 /// Marca lo hecho ese día. Caminar suma los ratos y vale con el 80 %. Un ejercicio vale si se hizo otro de su zona.

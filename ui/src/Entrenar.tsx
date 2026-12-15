@@ -1,7 +1,8 @@
 import { type FormEvent, useRef, useState } from "react";
-import { type Agenda, type Ejercicio, frase, invoke, type Item, type Plan, type SesionHecha, type User, usar } from "./api";
+import { type Agenda, type Ejercicio, frase, invoke, type Item, OTROS, type Plan, type SesionHecha, type User, usar } from "./api";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
+import Actividades from "./Actividades";
 import { Hoy, Primero, Semana } from "./Plan";
 import Sesion from "./Sesion";
 
@@ -48,29 +49,19 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
     <>
       <h1>Mi plan</h1>
 
-      {plan ? <><Hoy user={user.id} plan={plan} agenda={agenda} empezar={setCorre} caminar={caminar} cambiado={pedirAg} /><Semana plan={plan} asistente={asistente} /></> : <Primero empezar={asistente} />}
+      {plan ? <Hoy user={user.id} plan={plan} agenda={agenda} empezar={setCorre} caminar={caminar} cambiado={pedirAg} /> : <Primero empezar={asistente} />}
 
-      <div className="cab sep"><h2>Tus sesiones</h2>{crear}</div>
-      {sesiones.length === 0 && <p className="soft">Junta los ejercicios que quieras y repítelos cuando te apetezca. <button className="enlace dentro" onClick={verEjercicios}>Ver todos los ejercicios</button></p>}
-      {sesiones.length > 0 && (
-        <div className="sesiones">
-          {sesiones.map((s) => (
-            <div key={s.id}>
-              <div className="tira">{s.items.slice(0, 5).map((i, k) => <Figura key={k} id={i.exercise} />)}</div>
-              <div><h2>{s.name}</h2><p className="soft">{s.items.length} {s.items.length === 1 ? "ejercicio" : "ejercicios"}, unos {minutos(s.items, de)} minutos</p></div>
-              <button className="go b" onClick={() => setEdita(s)}>Cambiar</button>
-              <button className="go" onClick={() => setCorre(s.items)}>Empezar</button>
-            </div>
-          ))}
-        </div>
-      )}
+      <Actividades user={user} ultimas={h.last} de={de} sesiones={sesiones} ruta={undefined} caminar={caminar} empezar={setCorre} editar={setEdita}
+        crear={() => setEdita({ id: null, name: "", items: [] })} verEjercicios={verEjercicios} hecho={() => (pedirH(), pedirPlan(), pedirAg())} />
+
+      {plan && <Semana plan={plan} asistente={asistente} />}
 
       <div className="listas">
         <div>
           <div className="cab"><h2>Lo último</h2>{h.last.length > 0 && <button className="enlace" onClick={verHistorial}>Ver todo</button>}</div>
           {h.last.length === 0 && <p className="soft">Aquí irá saliendo lo que hagas.</p>}
           {h.last.slice(0, 10).map((a, k) => (
-            <p key={k} className="linea ancha"><span>{de.get(a.kind)?.name ?? { walk: "Caminar", run: "Correr", bike: "Bicicleta" }[a.kind] ?? a.kind}</span>
+            <p key={k} className="linea ancha"><span>{de.get(a.kind)?.name ?? OTROS[a.kind] ?? a.kind}</span>
               <span className="soft">{a.sets.length ? a.sets.join(", ") : `${a.meters ? `${(a.meters / 1000).toFixed(1).replace(".", ",")} km, ` : ""}${Math.round(a.seconds / 60)} min`}</span>
               <span className="soft">{new Date(a.ts * 1000).toLocaleDateString("es", { day: "numeric", month: "short" })}</span></p>
           ))}
@@ -111,12 +102,12 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   );
 }
 
-function Paso({ nombre, v, cambia, min = 1, max, de = 1, texto }: { nombre: string; v: number; cambia: (n: number) => void; min?: number; max: number; de?: number; texto?: string }) {
+export function Paso({ nombre, v, cambia, min = 1, max, de = 1, texto }: { nombre: string; v: number; cambia: (n: number) => void; min?: number; max: number; de?: number; texto?: string }) {
   return (
     <span className="paso chico" role="group" aria-label={nombre}>
-      <button aria-label={`Menos: ${nombre}`} disabled={v <= min} onClick={() => cambia(Math.max(min, v - de))}>−</button>
+      <button type="button" aria-label={`Menos: ${nombre}`} disabled={v <= min} onClick={() => cambia(Math.max(min, v - de))}>−</button>
       <span><b className="num">{texto ?? v}</b><small>{nombre}</small></span>
-      <button aria-label={`Más: ${nombre}`} disabled={v >= max} onClick={() => cambia(Math.min(max, v + de))}>+</button>
+      <button type="button" aria-label={`Más: ${nombre}`} disabled={v >= max} onClick={() => cambia(Math.min(max, v + de))}>+</button>
     </span>
   );
 }

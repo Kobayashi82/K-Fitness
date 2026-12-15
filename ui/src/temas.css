@@ -10,7 +10,7 @@
   & .go.chico{font-size:15px;padding:5px 12px}
   & .paso button{width:38px;height:38px}& .paso.chico button{width:34px;height:34px}& .paso b{min-width:96px}
   & .dias button{width:40px;height:40px}
-  & :is(input,select,textarea){height:44px;width:190px;font-size:17px;padding:6px 12px}
+  & :is(input,select,textarea,.combo-boton){height:44px;width:190px;font-size:17px;padding:6px 12px}
   & input.mini{width:64px}& input.ancho{width:min(440px,78vw)}& input[type=range]{height:30px}& .marca input{width:20px;height:20px}
   & .texto .campos input{width:104px;height:60px;font-size:30px}& .texto form.fila .go{height:44px}
   & .ajustes>div{min-height:64px;padding:12px 0}
@@ -28,7 +28,7 @@
 :root[data-tema=pabellon]{--raya:#f5f1e466;--line:#f5f1e42e;
   & .go{background:var(--cardio)}& .go:hover{background:var(--paint)}
   & .go.b{background:none;--raya:#f5f1e499}& .go.b:hover{background:var(--zone)}
-  & .go,& :is(input,select,textarea),& :is(.paso,.dias,.dos,.opciones) button,& .engrane{border-radius:10px}& .casilla{border-radius:6px}& :is(.ranking i,.avanza,.avanza i,.avance i){border-radius:9px}
+  & .go,& :is(input,select,textarea,.combo-boton),& :is(.paso,.dias,.dos,.opciones) button,& .engrane{border-radius:10px}& .casilla{border-radius:6px}& :is(.ranking i,.avanza,.avanza i,.avance i){border-radius:9px}
   & nav button svg{border-radius:10px}
   & .escena,& .mapa{border-radius:22px;border-color:transparent}
 }
@@ -41,7 +41,7 @@
   & .go.b{background:#fff;color:var(--paint)}& .go.b:hover{background:var(--zone)}
   & :is(.escena,.primero,.receta,.mapa,.nuevo,.ojo,.sm .esc){border-radius:18px}
   & :is(.escena,.primero,.mapa){border-color:transparent}& .sm .esc{border-radius:0}
-  & :is(input,select,textarea){border-radius:12px}& :is(.paso button,.dias button){border-radius:10px}& .casilla{border-radius:6px}
+  & :is(input,select,textarea,.combo-boton){border-radius:12px}& :is(.paso button,.dias button){border-radius:10px}& .casilla{border-radius:6px}
   & :is(.dos,.opciones) button{border-radius:12px}
   & :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]),& .dias [aria-checked=true],& .ajustes [role=switch][aria-checked=true]{background:#17666b;color:#fff}
   & .tramo{border-radius:9px;color:#fff}& .tramo.pend{color:var(--paint)}
@@ -61,7 +61,7 @@
   & .go.b{background:var(--zone);color:var(--paint);box-shadow:none}& .go.b:hover{background:#22407a}
   & :is(.escena,.primero,.receta,.mapa,.nuevo,.ojo){border-radius:24px;border-color:transparent}
   & .ojo{border-left:0}& .nuevo{background:var(--zone)}
-  & :is(input,select,textarea){border-radius:14px;border-color:transparent;background:var(--zone)}
+  & :is(input,select,textarea,.combo-boton){border-radius:14px;border-color:transparent;background:var(--zone)}
   & :is(.paso button,.dias button){border-radius:50%;box-shadow:none;background:var(--zone)}& .dias [aria-checked=true]{background:var(--cardio)}& .casilla{border-radius:50%}
   & :is(.dos,.opciones) button{border-radius:99px;box-shadow:none;background:var(--zone)}& :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]){background:var(--cardio)}
   & .tramo{border-radius:99px}& :is(.avance i,.avanza,.avanza i,.ranking i,.cel i){border-radius:99px}

@@ -307,6 +307,9 @@ fn add_activity(app: &App, user_id: i64, n: NewActivity) -> Cmd<()> {
         return Err("revisa el ejercicio y el tiempo".into());
     }
     let speed = n.km.map_or(0.0, |k| k / (n.seconds as f64 / 3600.0));
+    if n.resistance.is_some_and(|r| !(1..=8).contains(&r)) {
+        return Err("la resistencia de la bici va del 1 al 8".into());
+    }
     if n.km.is_some_and(|k| !(0.0..=200.0).contains(&k)) || (n.kind != "bike" && speed > 25.0) {
         return Err("esos kilómetros no cuadran con el tiempo".into());
     }
@@ -359,6 +362,7 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
     v["share"] = Value::Null;
     v["current"] = out(current)?;
     v["places"] = out(relief::places(&current.id))?;
+    v["heights"] = out(relief::heights(&current.id))?;
     v["routes"] = list.into();
     Ok(v)
 }

@@ -24,10 +24,13 @@ export default function App() {
   const [vista, setVista] = useState<Vista>(deLaRuta);
   const [asiste, setAsiste] = useState(false);
   const [empieza, setEmpieza] = useState<Item[]>();
+  // El apartado de Ajustes que se abre, cuando se llega desde otra pantalla.
+  const [grupo, setGrupo] = useState<string>();
   // Cada pantalla es un paso del historial, para que «atrás» vuelva a la anterior, también dentro de KobaNet.
-  const ver = (v: Vista, items?: Item[]) => {
+  const ver = (v: Vista, items?: Item[], apartado?: string) => {
     if (v !== deLaRuta()) history.pushState(null, "", `#${v}`);
     setEmpieza(items);
+    setGrupo(apartado);
     setAsiste(false);
     setVista(v);
     scrollTo(0, 0);
@@ -96,7 +99,7 @@ export default function App() {
         {vista === "cinta" && <SesionCinta key={user.id} user={user} ver={ver} />}
         {vista === "entrenar" && <Entrenar key={user.id} {...entreno} primero={empieza} />}
         {vista === "ejercicios" && <Entrenar key={`e${user.id}`} {...entreno} catalogo />}
-        {vista === "ruta" && <Ruta key={user.id} user={user} ajustes={() => ver("ajustes")} />}
+        {vista === "ruta" && <Ruta key={user.id} user={user} ajustes={() => ver("ajustes", undefined, "compartir")} />}
         {vista === "comer" && <ComerDia key={`h${user.id}`} user={user} cual={0} comprar={() => ver("compra")} />}
         {vista === "manana" && <ComerDia key={`m${user.id}`} user={user} cual={1} comprar={() => ver("compra")} />}
         {vista === "semana" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}
@@ -106,7 +109,7 @@ export default function App() {
         {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} ver={ver} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "ajustes" && (
-          <Ajustes user={user} alGuardar={users.pedir} />
+          <Ajustes key={grupo} user={user} alGuardar={users.pedir} grupo={grupo} />
         )}
         </>}
       </main>
