@@ -71,7 +71,7 @@ function Instalar() {
     <section className="bloque instalar">
       <div ref={(x) => { if (x) x.innerHTML = atob(a.qr); }} role="img" aria-label="Código QR para bajar K-Cámara" />
       <div><h2>K-Cámara {a.version}</h2>
-        <ol><li>Con el móvil en la wifi de casa, escanea el código o abre <a href={a.url}>{a.url}</a>.</li><li>Instálala, ábrela y dale permiso para la cámara.</li><li>Pulsa «Quitar el ahorro de batería» en la app. En un Xiaomi, activa también su inicio automático.</li><li>Vuelve aquí y pulsa «Buscar cámaras».</li></ol>
+        <ol><li><span>Con el móvil en la wifi de casa, escanea el código o abre <a href={a.url}>{a.url}</a></span></li><li>Instálala, ábrela y dale permiso para la cámara.</li><li>Pulsa «Quitar el ahorro de batería» en la app. En un Xiaomi, activa también su inicio automático.</li><li>Vuelve aquí y pulsa «Buscar cámaras».</li></ol>
         <button className="enlace" onClick={() => setA(undefined)}>Cerrar</button></div>
     </section>
   );
