@@ -5,9 +5,9 @@ type Datos = { current: Ruta; places: [string, number][]; routes: { id: string; 
 
 /**
  * Por dónde va la ruta: el tramo actual, de un pueblo al siguiente, y debajo la ruta entera.
- * `metros`, lo que se está andando y aún no se ha guardado; `quedan`, lo que falta de la sesión, para señalar dónde acabará.
+ * `metros`, lo que se está andando y aún no se ha guardado; `quedan`, lo que falta de la sesión, para señalar dónde acabará. `hoy`: decir también cuánto es.
  */
-export default function Etapa({ user, metros, quedan }: { user: User; metros: number; quedan: number }) {
+export default function Etapa({ user, metros, quedan, hoy }: { user: User; metros: number; quedan: number; hoy?: boolean }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 10000);
   // Al guardarse el paseo, lo andado pasa de la cinta a la ruta.
   useEffect(() => void pedir(), [metros > 0]);
@@ -27,7 +27,7 @@ export default function Etapa({ user, metros, quedan }: { user: User; metros: nu
   const acaba = quedan < 20 ? "" : meta >= fin ? "Hoy terminas la ruta" : meta < al.k ? `Al acabar te faltarán ${num(al.k - meta, 2)} km` : `La sesión pasa de ${al.n}${pasado !== al ? `, llega a ${pasado.n}` : ""} y sigue ${num(meta - pasado.k, 2)} km más`;
   return (
     <div className="etapa">
-      <p><b>Hacia {al.n}</b> Llevas <span className="num">{num(km - de.k, 2)}</span> de <span className="num">{num(largo, 2)} km</span> {acaba && <span className="soft">{acaba}</span>}</p>
+      <p><b>Hacia {al.n}</b> Llevas <span className="num">{num(km - de.k, 2)}</span> de <span className="num">{num(largo, 2)} km</span> {hoy && quedan >= 20 && <span className="soft">Hoy te quedan <span className="num">{num(quedan / 1000, 2)} km</span></span>} {acaba && <span className="soft">{acaba}</span>}</p>
       <div className="camino"><span>{de.n}</span><i><b style={{ width: donde(km) }} />{quedan >= 20 && <u style={{ left: donde(meta) }} />}</i><span>{al.n}</span></div>
       <div className="camino entera"><span>{d.current.name}</span><i><b style={{ width: entera(km) }} />{puntos.filter((p) => p.parada).map((p) => <s key={p.n} title={p.n} style={{ left: entera(p.k) }} />)}</i><span>{num(km)} de {num(fin)} km</span></div>
     </div>

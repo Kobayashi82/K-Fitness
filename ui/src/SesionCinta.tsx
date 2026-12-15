@@ -183,7 +183,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
         {g.state === "parked" && <button className="go" onClick={() => haz("resume")}>Seguir</button>}
       </div>
       <Perfil parts={g.parts} part={g.part} within={g.within} />
-      {ajustes?.route ? <Etapa user={user} metros={w?.meters ?? 0} quedan={faltan} /> : <div />}
+      {ajustes?.route ? <Etapa user={user} metros={w?.meters ?? 0} quedan={faltan} hoy /> : <div />}
       <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} t={quieta || !d.connected ? () => 0 : undefined} /><p role="status">{msg || texto}</p>
         {quieta ? <button className="go b" onClick={() => invoke("belt_do", { what: "later" }).then(salir, (e) => setMsg(frase(String(e))))}>Seguir luego</button> : <button className="go b" onClick={salir}>Ocultar</button>}
         {g.state !== "ending" && <button className={`go b ${seguro ? "seguro" : ""}`} onClick={() => (seguro ? haz("end") : setSeguro(true))}>{seguro ? "¿Seguro?" : "Terminar"}</button>}
