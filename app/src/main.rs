@@ -428,7 +428,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "find_cameras" => out(cameras::find(handle, app, arg(v, "addr")?)?),
         "save_camera" => out(cameras::save(app, arg(v, "id")?, arg(v, "name")?, arg(v, "place")?, arg(v, "view")?)?),
         "remove_camera" => out(cameras::remove(app, &arg::<String>(v, "id")?)?),
-        "look_camera" => cameras::look(handle, app, &arg::<String>(v, "id")?, arg(v, "after")?, v["outside"] != true),
+        "look_camera" => cameras::look(handle, app, &arg::<String>(v, "id")?, arg(v, "after")?, v["photo"] != false),
         "count_reps" => cameras::count(handle, app, &arg::<String>(v, "exercise")?, &arg::<String>(v, "key")?, arg(v, "run")?),
         "camera_app" => cameras::install(),
         "update_camera" => out(cameras::update(app, &arg::<String>(v, "id")?)?),

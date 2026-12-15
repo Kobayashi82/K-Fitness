@@ -4,12 +4,12 @@
 //! el VPS, con WireGuard y Authelia delante. Authelia es la única protección (decisión del usuario): si se quita, la web
 //! queda abierta.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::Ipv4Addr;
 
 use axum::{
     Json, Router,
     body::Body,
-    extract::{ConnectInfo, Path, State},
+    extract::{Path, State},
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -20,16 +20,8 @@ use tauri::AppHandle;
 pub const PORT: u16 = 7110;
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'";
 
-/// ¿Desde este PC o desde la red de casa? Por WireGuard (10.x) se entra desde fuera: ahí no salen las imágenes de las cámaras.
-fn at_home(ip: IpAddr) -> bool {
-    matches!(ip, IpAddr::V4(a) if a.is_loopback() || (a.is_private() && a.octets()[0] != 10))
-}
-
 /// Las órdenes van siempre por POST y en JSON: otra página no puede enviarlas sin permiso del navegador.
-async fn api(State(app): State<AppHandle>, Path(cmd): Path<String>, ConnectInfo(from): ConnectInfo<SocketAddr>, head: HeaderMap, Json(mut args): Json<Value>) -> Response {
-    if let Some(a) = args.as_object_mut() {
-        a.insert("outside".into(), (head.contains_key("x-forwarded-for") || !at_home(from.ip())).into());
-    }
+async fn api(State(app): State<AppHandle>, Path(cmd): Path<String>, Json(args): Json<Value>) -> Response {
     let res = tokio::task::spawn_blocking(move || crate::run(&app, &cmd, &args)).await;
     match res {
         Ok(Ok(v)) => ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response(),
@@ -84,7 +76,7 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
 pub async fn serve(app: AppHandle) {
     let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).fallback(asset).with_state(app);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await {
-        Ok(l) => axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).await,
+        Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),
     };
     if let Err(e) = res {
@@ -100,11 +92,5 @@ mod tests {
     fn old_phones_get_the_light_app() {
         assert!(old_android("Mozilla/5.0 (Linux; Android 6.0.1; Nexus 7 Build/MOB30X) AppleWebKit/537.36"));
         assert!(!old_android("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36") && !old_android("Mozilla/5.0 (Windows NT 10.0)"));
-    }
-
-    #[test]
-    fn home_is_not_the_vpn() {
-        assert!(at_home("127.0.0.1".parse().unwrap()) && at_home("192.168.1.72".parse().unwrap()));
-        assert!(!at_home("10.0.0.1".parse().unwrap()) && !at_home("8.8.8.8".parse().unwrap()));
     }
 }

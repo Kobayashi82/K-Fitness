@@ -432,16 +432,16 @@ fn want(handle: &AppHandle, app: &App, id: &str) -> Cmd<Arc<Live>> {
     Ok(live)
 }
 
-/// Lo último que ve, encendiéndola si hace falta. `local`: la imagen solo sale hacia la ventana y la red de casa.
-pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, local: bool) -> Cmd<Value> {
+/// Lo último que ve, encendiéndola si hace falta. Sin `photo`, solo el esqueleto: gasta muchos menos datos.
+pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, photo: bool) -> Cmd<Value> {
     let live = want(handle, app, id)?;
     *live.shown.lock().unwrap() = Some(Instant::now());
     let v = live.view.lock().unwrap();
     let new = v.n != after && v.stage == Stage::On;
     Ok(json!({
-        "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking, "chair": v.chair,
+        "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "walking": v.walking, "chair": v.chair,
         "pose": v.pose.filter(|_| new).map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
-        "jpeg": (new && local).then(|| BASE64_STANDARD.encode(&*v.jpeg)),
+        "jpeg": (new && photo).then(|| BASE64_STANDARD.encode(&*v.jpeg)),
     }))
 }
 

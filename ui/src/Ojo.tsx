@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Camaras, frase, invoke, usar } from "./api";
 
-export type Mirada = { stage: "off" | "opening" | "on" | "lost"; n: number; mirror: boolean; turned: boolean; fps: number; delay: number; battery: number; heat: number; local: boolean; walking: boolean | null; /** En el escritorio: si hay alguien. */ chair: boolean | null; pose: [number, number, number][] | null; jpeg: string | null };
+export type Mirada = { stage: "off" | "opening" | "on" | "lost"; n: number; mirror: boolean; turned: boolean; fps: number; delay: number; battery: number; heat: number; walking: boolean | null; /** En el escritorio: si hay alguien. */ chair: boolean | null; pose: [number, number, number][] | null; jpeg: string | null };
 const HUESOS = [[11, 12], [23, 24], [11, 23], [12, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 const ARTICULACIONES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
 
@@ -56,7 +56,7 @@ export function useMirada(id: string | undefined, solo: boolean, alFallar: (e: s
     void (async () => {
       while (vivo) {
         try {
-          const d = await invoke<Mirada>("look_camera", { id, after: n });
+          const d = await invoke<Mirada>("look_camera", { id, after: n, photo: !sinFoto.current });
           if (!vivo) return;
           if (d.stage === "on" && d.n !== n) await pinta(d);
           n = d.n;

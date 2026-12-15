@@ -223,7 +223,8 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 
 ### 10. Cámaras y detección de ejercicios
 
-Hecho el 2026-12-15. El vídeo se analiza al momento y no se guarda; fuera de casa sale el esqueleto, nunca la imagen.
+Hecho el 2026-12-15. El vídeo se analiza al momento y no se guarda. La imagen se ve también
+fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 
 - **La postura la calcula el PC,** en la CPU y dentro del ejecutable (carpeta `pose`, con `tract`): YOLOX tiny encuentra a
   la persona y MediaPipe Pose saca los 33 puntos. Unos 16 ms por imagen en un hilo siguiendo a alguien. Acierta también

@@ -108,10 +108,9 @@ function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }
         <span>{num(m.fps, 0)} imágenes por segundo</span><span>Retraso: {num(m.delay, 0)} ms</span><span>Batería: {m.battery} %, {num(m.heat)} °C</span>
         {m.walking && <span>Andando</span>}
         {m.chair != null && <span>{m.chair ? "Hay alguien en la silla" : "Silla vacía"}</span>}
-        {!m.local && <span>Fuera de casa solo se ve el esqueleto.</span>}
       </p>}
       <div className="fila">
-        {m?.local !== false && <button className="go b" aria-pressed={solo} onClick={() => setSolo(!solo)}>Solo el esqueleto</button>}
+        <button className="go b" aria-pressed={solo} onClick={() => setSolo(!solo)}>Solo el esqueleto</button>
         <span className="dos" role="group" aria-label="Cámara">{[false, true].map((delante) => <button key={`${delante}`} className="go b" aria-pressed={m?.stage === "on" && m.mirror === delante} disabled={m?.stage !== "on"} onClick={() => m?.mirror !== delante && orden("flip_camera")}>{delante ? "Delantera" : "Trasera"}</button>)}</span>
         <button className="go b" onClick={() => orden("turn_camera", { how: "once" })}>Girar</button>
         <button className="go b" aria-pressed={m?.stage === "on" && !m.turned} disabled={m?.stage !== "on"} onClick={() => orden("turn_camera", { how: m?.turned ? "auto" : "keep" })}>Giro automático</button>
