@@ -122,6 +122,14 @@ const STEP_MAX: f64 = 2.5;
 const STEPS: usize = 4;
 /// Tiempo mirando antes de decir que no anda.
 const SURE: f64 = 4.0;
+/// Para los pasos vale un pie que se ve a medias: de lado, el de detrás casi nunca pasa de SEEN (medido en la cinta).
+const FEET_SEEN: f32 = 0.3;
+/// Las piernas se cuentan alrededor de dónde suelen estar estos últimos segundos, no del centro: despacio, un pie apenas
+/// pasa del otro hacia un lado (andando a 1 km/h, 0,17 troncos hacia delante y 0,35 hacia atrás).
+const CENTER: f64 = 2.0;
+/// Lo que se aparta del medio para contar como cambio de pierna, en troncos: de lado y, de frente, a lo alto. En los
+/// laterales de la cinta, quieto, los pies se mueven menos de esto.
+const SWING: [f32; 2] = [0.10, 0.05];
 
 /// Andar o correr: las piernas se cruzan una y otra vez. No mira lo que marca la cinta, que se mueve igual sin nadie.
 #[derive(Debug, Default)]
@@ -131,6 +139,8 @@ pub struct Steps {
     /// Qué pierna iba delante (o arriba, visto de frente), y cuándo cambió las últimas veces.
     lead: [i8; 2],
     turns: [Vec<f64>; 2],
+    /// Lo que se han separado estos últimos segundos, para saber dónde está el medio.
+    seen: [std::collections::VecDeque<(f64, f32)>; 2],
 }
 
 impl Steps {
@@ -148,11 +158,20 @@ impl Steps {
             return;
         }
         // La parte baja de la cinta puede tapar los tobillos: entonces, las rodillas, que se separan menos.
-        let pair = |j: [usize; 2]| Some((at(b, j[0], wide)?, at(b, j[1], wide)?));
-        let Some((l, r, far)) = pair(ANKLES).map(|(l, r)| (l, r, 0.22)).or_else(|| pair(KNEES).map(|(l, r)| (l, r, 0.14))) else { return };
+        let foot = |i: usize| (b[i][2] > FEET_SEEN).then_some((b[i][0] * wide, b[i][1]));
+        let pair = |j: [usize; 2]| Some((foot(j[0])?, foot(j[1])?));
+        let Some((l, r)) = pair(ANKLES).or_else(|| pair(KNEES)) else { return };
         // De lado se separan a lo ancho; de frente, una sube mientras la otra apoya.
-        for (i, (d, far)) in [((l.0 - r.0) / trunk, far), ((r.1 - l.1) / trunk, far * 0.5)].into_iter().enumerate() {
-            let lead = if d > far { 1 } else if d < -far { -1 } else { continue };
+        for (i, d) in [(l.0 - r.0) / trunk, (r.1 - l.1) / trunk].into_iter().enumerate() {
+            let seen = &mut self.seen[i];
+            seen.push_back((t, d));
+            while seen.front().is_some_and(|x| t - x.0 > CENTER) {
+                seen.pop_front();
+            }
+            let mut all: Vec<f32> = seen.iter().map(|x| x.1).collect();
+            all.sort_by(f32::total_cmp);
+            let d = d - all[all.len() / 2];
+            let lead = if d > SWING[i] { 1 } else if d < -SWING[i] { -1 } else { continue };
             if lead != self.lead[i] {
                 if self.lead[i] != 0 {
                     self.turns[i].push(t);
