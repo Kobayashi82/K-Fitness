@@ -246,8 +246,13 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   el cálculo, 9-18 ms con la GPU y 17-19 ms con la CPU. Compilar: `gradlew assembleRelease` en `camara/`.
 - **Envío de puntos (hecho, 2026-12-15):** por UDP, sin vídeo, a quien los pida (`Envio.kt`); `camara/medir.py` los recibe
   y mide el retraso. Con alguien delante, dentro del móvil: 74 ms a 30 por segundo, 58 a 60, y 48 a 60 sin retoques de
-  cámara ni imagen en el móvil (`--ei fps 60 --ez crudo true --ez pantalla false`). La wifi añade 2 ms, pero 60-90 si una
+  cámara ni imagen en el móvil (quitar los retoques no aportaba nada y ya no está). La wifi añade 2 ms, pero 60-90 si una
   descarga llena el enlace del PC.
+- **Pantalla apagada (hecho, 2026-12-15):** la app es un servicio (`Servicio.kt`) que espera con la cámara apagada, la
+  enciende al pedirle los puntos o abrir la página (unos 3 s) y la apaga a los pocos segundos de no pedirlos nadie.
+  Probado en el POCO (Android 12), bloqueado y sin pantalla: 30 por segundo con 130 ms, o 40 con 97 ms si se le piden 60,
+  porque con la pantalla apagada el móvil calcula más despacio. Al reiniciar, con Android 10 debería volver solo (sin
+  probar); desde Android 11 hay que abrir la app una vez.
 - **Falta:** medir en un Redmi 9 y con el móvil caliente, recibir los puntos en K-Fitness, encenderla desde el PC y el QR.
 - Para añadir una cámara: código QR en el programa del PC y escanearlo con el móvil.
 - Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que

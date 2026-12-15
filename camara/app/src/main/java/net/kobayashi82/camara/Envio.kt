@@ -15,10 +15,11 @@ fun deCasa(a: InetAddress) = a.isLoopbackAddress || a.isSiteLocalAddress
 
 /**
  * Manda los puntos del cuerpo por UDP, sin vídeo, a quien los pida desde la red local. Para recibirlos, el PC manda
- * `{"hola":<su hora>}` al puerto 7120 cada par de segundos; se le contesta con la hora del móvil, para cuadrar relojes.
+ * `{"hola":<su hora>}` al puerto 7120 cada par de segundos (con `"fps":60` si necesita menos retraso); se le contesta
+ * con la hora del móvil, para cuadrar relojes. Pedirlos enciende la cámara.
  */
 class Envio {
-    private val quien = ConcurrentHashMap<SocketAddress, Long>()
+    private val quien = ConcurrentHashMap<SocketAddress, Pair<Long, Int>>()
     private var puerta: DatagramSocket? = null
     private var n = 0L
 
@@ -32,8 +33,10 @@ class Envio {
                     s.receive(p)
                     val yo = SystemClock.elapsedRealtimeNanos()
                     if (!deCasa(p.address)) continue
-                    val hola = try { JSONObject(String(p.data, 0, p.length)).getLong("hola") } catch (_: Exception) { continue }
-                    quien[p.socketAddress] = yo + 6_000_000_000
+                    val pide = try { JSONObject(String(p.data, 0, p.length)) } catch (_: Exception) { continue }
+                    if (!pide.has("hola")) continue
+                    val hola = pide.optLong("hola")
+                    quien[p.socketAddress] = yo + 6_000_000_000 to if (pide.optInt("fps", 30) > 30) 60 else 30
                     manda("""{"hola":$hola,"yo":$yo}""", p.socketAddress)
                 }
             } catch (e: Exception) {
@@ -42,11 +45,19 @@ class Envio {
         }
     }
 
+    fun alguien(): Boolean {
+        val ahora = SystemClock.elapsedRealtimeNanos()
+        quien.values.removeAll { it.first < ahora }
+        return quien.isNotEmpty()
+    }
+
+    /** Las imágenes por segundo del que más pide. */
+    fun fps() = quien.values.maxOfOrNull { it.second } ?: 30
+
     /** `captura` y `salida`, en nanosegundos del reloj del móvil. */
     fun llega(p: Pose) {
         val ahora = SystemClock.elapsedRealtimeNanos()
-        quien.values.removeAll { it < ahora }
-        if (quien.isEmpty()) return
+        if (!alguien()) return
         val puntos = p.puntos.joinToString(",") { "[%.4f,%.4f,%.2f]".format(Locale.ROOT, it.x(), it.y(), it.visibility().orElse(1f)) }
         val t = """{"type":"pose","n":${n++},"captura":${p.captura},"salida":$ahora,"ancho":${p.ancho},"alto":${p.alto},"puntos":[$puntos]}"""
         for (a in quien.keys) manda(t, a)

@@ -13,8 +13,8 @@ android {
         applicationId = "net.kobayashi82.camara"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {
@@ -54,6 +54,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+    implementation("androidx.lifecycle:lifecycle-service:2.11.1")
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("com.google.mediapipe:tasks-vision:1.4.0")

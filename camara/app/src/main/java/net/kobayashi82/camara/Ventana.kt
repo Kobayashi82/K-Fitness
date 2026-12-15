@@ -24,6 +24,9 @@ private val POR_NUMERO = Regex("host: (localhost|[0-9.]+):$PUERTO")
  */
 class Ventana(private val contexto: Context, private val ordena: (String) -> Unit) {
     @Volatile var cifras = ""
+    /** Páginas abiertas ahora. */
+    @Volatile var mirando = 0
+        private set
     private var puerta: ServerSocket? = null
     private val quien = Executors.newFixedThreadPool(4)
     private val cerrojo = Object()
@@ -84,7 +87,10 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
         when {
             !casa -> responde("403 Forbidden", "text/plain", ByteArray(0))
             metodo == "GET" && ruta == "/" -> responde("200 OK", "text/html; charset=utf-8", contexto.assets.open("ventana.html").use { it.readBytes() })
-            metodo == "GET" && ruta == "/video" -> video(c)
+            metodo == "GET" && ruta == "/video" -> {
+                synchronized(cerrojo) { mirando++ }
+                try { video(c) } finally { synchronized(cerrojo) { mirando-- } }
+            }
             metodo == "POST" && (ruta == "/lado" || ruta == "/motor") && "x-camara: 1" in cabeceras -> {
                 ordena(ruta.drop(1))
                 responde("204 No Content", "text/plain", ByteArray(0))
