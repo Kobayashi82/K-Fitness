@@ -25,12 +25,13 @@ export function useMirada(id: string | undefined, solo: boolean, alFallar: (e: s
       const [w, h] = [c.width, c.height];
       x.setTransform(d.mirror ? -1 : 1, 0, 0, 1, d.mirror ? w : 0, 0);
       x.clearRect(0, 0, w, h);
-      if (foto && !sinFoto.current) x.drawImage(foto, 0, 0);
+      if (sinFoto.current || !foto) (x.fillStyle = "#000", x.fillRect(0, 0, w, h));
+      else x.drawImage(foto, 0, 0);
       foto?.close();
       const p = d.pose;
       if (!p) return;
-      const s = getComputedStyle(c);
-      const [izq, der, centro] = ["--comida", "--cardio", "--paint"].map((v) => s.getPropertyValue(v).trim() || "#fff");
+      // Los mismos en todos los temas: van sobre la foto o sobre negro.
+      const [izq, der, centro] = ["#a5dc78", "#f8cb4a", "#fff"];
       // En pequeño, más gruesas, para que se vean.
       const g = Math.max(1, (w / (c.clientWidth || w)) * 0.6);
       x.lineWidth = 5 * g;

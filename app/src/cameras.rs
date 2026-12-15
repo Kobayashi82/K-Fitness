@@ -375,12 +375,18 @@ pub fn flip(app: &App, id: &str) -> Cmd<()> {
     post(app, id, "/lado")
 }
 
-/// Gira la imagen un cuarto de vuelta y la deja así; con `auto`, vuelve a mandar el sensor del móvil.
-pub fn turn(app: &App, id: &str, auto: bool) -> Cmd<()> {
+/// `once`: un cuarto de vuelta, y se queda así. `auto`: manda el sensor del móvil. `keep`: deja de mandar, tal como está.
+pub fn turn(app: &App, id: &str, how: &str) -> Cmd<()> {
     if app.cameras.versions.lock().unwrap().get(id).is_some_and(|v| *v < 5) {
         return Err("Actualiza antes K-Cámara en ese móvil.".into());
     }
-    post(app, id, if auto { "/gira-solo" } else { "/gira" })
+    match how {
+        "once" => post(app, id, "/gira"),
+        "auto" => post(app, id, "/gira-solo"),
+        // El móvil no tiene orden para esto: una vuelta entera lo deja fijo donde estaba.
+        "keep" => (0..4).try_for_each(|_| post(app, id, "/gira")),
+        _ => Err("ese giro no existe".into()),
+    }
 }
 
 /// Una orden para el móvil.

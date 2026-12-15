@@ -28,7 +28,7 @@ export default function Camaras() {
             <Nombre valor={c.name} cambia={(name) => haz("save_camera", { ...c, name })} />
             <Elegir etiqueta={`Sitio de ${c.name}`} valor={c.place} opciones={SITIOS} cambia={(place) => haz("save_camera", { ...c, place })} />
             <Elegir etiqueta={`Vista de ${c.name}`} valor={c.view} opciones={VISTAS} cambia={(view) => haz("save_camera", { ...c, view })} />
-            <button className="go b" aria-expanded={viendo === c.id} onClick={() => ver(viendo === c.id ? "" : c.id)}>{viendo === c.id ? "Dejar de ver" : "Ver"}</button>
+            <button className="go b" aria-expanded={viendo === c.id} aria-pressed={viendo === c.id} onClick={() => ver(viendo === c.id ? "" : c.id)}>Ver</button>
             <Quitar alQuitar={() => (viendo === c.id && ver(""), void haz("remove_camera", { id: c.id }))} />
           </div>
           {c.update !== "no" && <Nueva id={c.id} aMano={c.update === "hand"} alFallar={setFallo} />}
@@ -97,6 +97,7 @@ function Quitar({ alQuitar }: { alQuitar: () => void }) {
 function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }) {
   const [solo, setSolo] = useState(false);
   const { lienzo, m } = useMirada(id, solo, alFallar);
+  const orden = (cmd: string, mas: Record<string, unknown> = {}) => invoke(cmd, { id, ...mas }).then(() => alFallar(""), (e) => alFallar(frase(String(e))));
   const texto = !m || m.stage === "off" || m.stage === "opening" ? "Encendiendo la cámara…" : m.stage === "lost" ? "No la encuentro. Comprueba que K-Cámara esté abierta y en la misma wifi." : "";
   return (
     <div className="directo">
@@ -109,9 +110,9 @@ function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }
       </p>}
       <div className="fila">
         {m?.local !== false && <button className="go b" aria-pressed={solo} onClick={() => setSolo(!solo)}>Solo el esqueleto</button>}
-        <button className="go b" onClick={() => invoke("turn_camera", { id, auto: false }).then(() => alFallar(""), (e) => alFallar(frase(String(e))))}>Girar</button>
-        {m?.turned && <button className="go b" onClick={() => invoke("turn_camera", { id, auto: true }).then(() => alFallar(""), (e) => alFallar(frase(String(e))))}>Giro automático</button>}
-        <button className="go b" onClick={() => invoke("flip_camera", { id }).then(() => alFallar(""), (e) => alFallar(frase(String(e))))}>Cambiar entre trasera y delantera</button>
+        <span className="dos" role="group" aria-label="Cámara">{[false, true].map((delante) => <button key={`${delante}`} className="go b" aria-pressed={m?.stage === "on" && m.mirror === delante} disabled={m?.stage !== "on"} onClick={() => m?.mirror !== delante && orden("flip_camera")}>{delante ? "Delantera" : "Trasera"}</button>)}</span>
+        <button className="go b" onClick={() => orden("turn_camera", { how: "once" })}>Girar</button>
+        <button className="go b" aria-pressed={m?.stage === "on" && !m.turned} disabled={m?.stage !== "on"} onClick={() => orden("turn_camera", { how: m?.turned ? "auto" : "keep" })}>Giro automático</button>
       </div>
     </div>
   );

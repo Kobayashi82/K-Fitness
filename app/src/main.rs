@@ -429,7 +429,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "count_reps" => cameras::count(handle, app, &arg::<String>(v, "exercise")?, &arg::<String>(v, "key")?, arg(v, "run")?),
         "camera_app" => cameras::install(),
         "update_camera" => out(cameras::update(app, &arg::<String>(v, "id")?)?),
-        "turn_camera" => out(cameras::turn(app, &arg::<String>(v, "id")?, arg(v, "auto")?)?),
+        "turn_camera" => out(cameras::turn(app, &arg::<String>(v, "id")?, &arg::<String>(v, "how")?)?),
         "flip_camera" => out(cameras::flip(app, &arg::<String>(v, "id")?)?),
         "set_treadmill" => out(belt::set_on(app, arg(v, "on")?)?),
         "belt_preview" => out(belt::preview(app, arg(v, "userId")?, arg(v, "goal")?)?),
