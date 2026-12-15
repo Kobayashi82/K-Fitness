@@ -62,6 +62,8 @@ pub enum Event {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Order {
+    /// Ponerla en marcha, o seguir tras una pausa. Siempre hace su cuenta atrás (unos 3 segundos) y sale a 0,8 km/h.
+    Start,
     Set { speed: f64, incline: f64 },
     Stop,
 }
@@ -76,6 +78,7 @@ fn frame(load: &[u8]) -> Vec<u8> {
 impl Order {
     fn bytes(self) -> Vec<u8> {
         match self {
+            Order::Start => frame(&[0x53, 0x09]),
             // Fuera de lo que da la cinta, nunca.
             Order::Set { speed, incline } => frame(&[0x53, 0x02, (speed.clamp(0.8, 12.0) * 10.0).round() as u8, incline.clamp(0.0, 15.0).round() as u8]),
             Order::Stop => frame(&[0x53, 0x03]),
@@ -207,6 +210,7 @@ mod tests {
     #[test]
     fn orders_that_were_tried_on_the_belt() {
         assert_eq!(Order::Set { speed: 2.0, incline: 15.0 }.bytes(), hex("025302140f4a03"));
+        assert_eq!(Order::Start.bytes(), hex("0253095a03"));
         assert_eq!(Order::Stop.bytes(), hex("0253035003"));
         assert_eq!(Order::Set { speed: 40.0, incline: 90.0 }.bytes(), Order::Set { speed: 12.0, incline: 15.0 }.bytes());
     }

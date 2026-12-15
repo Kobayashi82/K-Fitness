@@ -43,13 +43,14 @@ Cada orden puede llevar un `id` (cualquier valor), que vuelve en la respuesta.
 {"id":2,"cmd":"set","speed":5.5}
 {"id":3,"cmd":"set","incline":4}
 {"id":4,"cmd":"stop"}
+{"id":5,"cmd":"start"}
 ```
 
 Respuestas:
 
 ```json
 {"type":"ok","id":2,"result":{"speed":5.5,"incline":2.0}}
-{"type":"error","id":3,"error":"la cinta no está en marcha: la arranca quien está encima"}
+{"type":"error","id":3,"error":"la cinta no está en marcha"}
 ```
 
 - `status`: vuelve a mandar lo de `hello` en `result`.
@@ -57,8 +58,11 @@ Respuestas:
   La cinta tarda unos segundos en llegar: lo que manda es la velocidad que marca, no la pedida.
 - `stop`: siempre que esté conectada. Es la orden de seguridad (por ejemplo, si la cámara ve que no hay pasos).
 
-**Nunca se arranca la cinta desde aquí**: la arranca quien está encima, con su botón. Es la misma regla que en
-K-Fitness.
+- `start`: la pone en marcha, con su cuenta atrás (unos 3 segundos, no se puede quitar); sale a 0,8 km/h. Solo **parada o en pausa** (`idle`, `paused`), con la
+  llave de seguridad puesta y sin sesión guiada. El programa tiene que pedirlo solo por un gesto claro de quien está
+  encima (en BodyLink, mantener el stick adelante). El `ok` dice que la orden ha salido; que se mueve, lo dice `phase`.
+
+Las sesiones de K-Fitness siguen sin arrancar nunca la cinta: ahí la arranca quien está encima, con su botón.
 
 ## Lo que vendrá
 

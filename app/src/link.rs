@@ -4,8 +4,9 @@
 //! Solo en 127.0.0.1, nunca en la red de casa: desde aquí se puede mover la cinta. Una línea de JSON por mensaje, en
 //! los dos sentidos; el protocolo está en `docs/enlace.md`.
 //!
-//! Seguridad: la cinta no se arranca nunca desde aquí (la arranca quien está encima). Solo se cambia la velocidad o la
-//! inclinación con la cinta ya en marcha y sin una sesión guiada de K-Fitness en curso. Parar siempre se puede.
+//! Seguridad: se puede arrancar (decisión del usuario: quien lo pide es quien está encima, con su mando), pero solo parada
+//! o en pausa, con la llave puesta y sin una sesión guiada de K-Fitness. La velocidad y la inclinación, solo en marcha y
+//! sin sesión guiada. Parar siempre se puede. Las sesiones de K-Fitness siguen sin arrancarla nunca.
 //! Los límites los pone cada programa (decisión del usuario): aquí solo se recorta a lo que da la cinta.
 
 use std::net::Ipv4Addr;
@@ -87,6 +88,7 @@ fn hello(app: &App) -> Value {
 #[serde(tag = "cmd", rename_all = "lowercase")]
 enum Cmd {
     Status,
+    Start,
     Set { speed: Option<f64>, incline: Option<f64> },
     Stop,
 }
@@ -99,16 +101,33 @@ struct Request {
     cmd: Cmd,
 }
 
+/// ¿Se puede arrancar ahora?
+fn can_start(phase: Phase, guided: bool) -> Result<(), String> {
+    match phase {
+        _ if guided => Err("hay una sesión guiada de K-Fitness en marcha".into()),
+        Phase::Idle | Phase::Paused => Ok(()),
+        Phase::Fault => Err("falta la llave de seguridad, o la cinta tiene una avería".into()),
+        Phase::Stopping => Err("la cinta todavía está frenando".into()),
+        Phase::Countdown | Phase::Running => Err("la cinta ya está en marcha".into()),
+    }
+}
+
 /// Aplica una orden. `Err` con el motivo, para contestarlo.
 fn apply(app: &App, cmd: Cmd) -> Result<Value, String> {
     match cmd {
         Cmd::Status => Ok(hello(app)),
         Cmd::Stop => belt::order(app, Order::Stop).map(|()| json!({})),
+        Cmd::Start => {
+            let (connected, last, guided) = belt::link_state(app);
+            let d = last.filter(|_| connected).ok_or("la cinta no está conectada")?;
+            can_start(d.phase, guided)?;
+            belt::order(app, Order::Start).map(|()| json!({}))
+        }
         Cmd::Set { speed, incline } => {
             let (connected, last, guided) = belt::link_state(app);
             let d = last.filter(|_| connected).ok_or("la cinta no está conectada")?;
             if d.phase != Phase::Running {
-                return Err("la cinta no está en marcha: la arranca quien está encima".into());
+                return Err("la cinta no está en marcha".into());
             }
             if guided {
                 return Err("hay una sesión guiada de K-Fitness en marcha".into());
@@ -162,5 +181,21 @@ pub async fn serve(handle: AppHandle) {
     while let Ok((stream, _)) = listener.accept().await {
         let _ = stream.set_nodelay(true);
         tauri::async_runtime::spawn(client(handle.clone(), stream));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn start_only_when_still_and_free() {
+        assert!(can_start(Phase::Idle, false).is_ok() && can_start(Phase::Paused, false).is_ok());
+        for p in [Phase::Fault, Phase::Stopping, Phase::Countdown, Phase::Running] {
+            assert!(can_start(p, false).is_err(), "{p:?}");
+        }
+        assert!(can_start(Phase::Idle, true).is_err(), "con una sesión guiada, no");
+        let r: Request = serde_json::from_str(r#"{"id":5,"cmd":"start"}"#).unwrap();
+        assert!(matches!(r.cmd, Cmd::Start));
     }
 }

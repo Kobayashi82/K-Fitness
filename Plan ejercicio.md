@@ -106,6 +106,8 @@ K-Fitness/
   - **Órdenes: probadas, funcionan.** Por FTMS las rechaza (código 5); van por **FitShow** (escribir en 0xFFF2, respuesta en
     0xFFF1), tras el saludo de MERACH `aa 01 00 01 55`. Sacado de qdomyos-zwift. Trama: `02 <carga> <xor> 03`.
     Preparar `53 09`, arrancar `53 01` y ocho ceros, velocidad e inclinación juntas `53 02 <km/h × 10> <%>`, parar `53 03`.
+    Para arrancar basta `53 09` (o `53 01` sola). La cuenta atrás sale siempre, de cualquier forma: se mueve a los 3-4 s, a
+    0,8 km/h (probado el 15-12-2026 con `-- cuenta`).
   - Probado también con alguien encima (`-- llevar`): arranca con su botón, la app sube de 0,5 en 0,5 hasta 6 km/h y 5 %, y
     si se toca algo en la cinta se suelta el mando.
   - Límites comprobados en vacío: de 0,8 a 12 km/h y de 0 a 15 %. Prueba: `--example cinta_ordenes -- mover` (la mueve).
@@ -268,7 +270,7 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
   La Ruta tiene globos en las paradas y pueblos (altura, lo que falta y lo que se sube) y un perfil del terreno.
 - **Enlace con BodyLink (preparado, 2026-12-15):** K-Fitness guarda la única conexión con la cinta y reparte sus datos
   a otros programas del PC por `127.0.0.1:7111` (líneas de JSON). Aceptan velocidad e inclinación con la cinta en marcha,
-  y parar; arrancar, nunca. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y las cámaras por el mismo enlace.
+  arrancarla (solo quien está encima, con el mando; las sesiones de K-Fitness, nunca) y parar. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y las cámaras por el mismo enlace.
 - **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el

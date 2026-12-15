@@ -1,6 +1,7 @@
 //! Prueba de órdenes de la cinta (los datos por FTMS; las órdenes por FitShow, que por FTMS las rechaza): arrancar, velocidades hasta la máxima, inclinación máxima y parar.
 //! LA CINTA SE MUEVE: sin nadie encima, sin nada alrededor y con la llave de seguridad a mano.
 //! `cargo run -p kfitness-devices --example cinta_ordenes -- mover` 
+//! Con `cuenta` (LA CINTA SE MUEVE, a 1 km/h) prueba varias formas de arrancarla, para ver si alguna se salta la cuenta atrás.
 //! Con `llevar` hace un paseo suave con alguien encima, que la arranca con su botón; si toca algo, se suelta el mando.
 //! Sin nada no manda órdenes: espera hasta 10 minutos a que alguien ande y escucha hasta que pare.
 
@@ -161,6 +162,42 @@ impl<S: Stream<Item = ValueNotification> + Unpin> Cinta<S> {
         bail!("no ha arrancado")
     }
 
+    /// Arranca y para de varias formas, contando lo que tarda en moverse.
+    async fn cuenta(&mut self) -> Result<()> {
+        self.saludar().await?;
+        let empezar: &[u8] = &[0x53, 0x01, 0, 0, 0, 0, 0, 0, 0, 0];
+        let formas: [(&str, &[&[u8]]); 4] = [
+            ("preparar y arrancar", &[&[0x53, 0x09], empezar]),
+            ("solo arrancar", &[empezar]),
+            ("solo preparar", &[&[0x53, 0x09]]),
+            ("solo velocidad", &[&[0x53, 0x02, 10, 0]]),
+        ];
+        for (nombre, tramas) in formas {
+            println!("=== {nombre}");
+            (self.tope, self.andando) = (2.0, false);
+            let antes = Instant::now();
+            for t in tramas {
+                println!("--> {t:02x?}");
+                self.p.write(&self.ordenes, &trama(t), WriteType::WithResponse).await?;
+                self.escuchar(0).await?;
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            while self.velocidad == 0.0 && antes.elapsed().as_secs() < 10 {
+                self.escuchar(1).await?;
+            }
+            if self.velocidad > 0.0 {
+                println!("=== {nombre}: se mueve a los {:.0} s", antes.elapsed().as_secs_f32());
+                self.escuchar(3).await?;
+            } else {
+                println!("=== {nombre}: no arranca");
+            }
+            if !self.parar().await {
+                bail!("no confirma la parada");
+            }
+        }
+        Ok(())
+    }
+
     /// Insiste hasta comprobar que está quieta.
     async fn parar(&mut self) -> bool {
         (self.tope, self.andando) = (f64::INFINITY, false);
@@ -275,7 +312,8 @@ impl<S: Stream<Item = ValueNotification> + Unpin> Cinta<S> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let mover = std::env::args().any(|a| a == "mover");
+    let cuenta = std::env::args().any(|a| a == "cuenta");
+    let mover = cuenta || std::env::args().any(|a| a == "mover");
     let central = Manager::new().await?.adapters().await?.into_iter().next().context("no hay adaptador Bluetooth")?;
     central.start_scan(ScanFilter::default()).await?;
     let mut hallada = None;
@@ -305,7 +343,7 @@ async fn main() -> Result<()> {
             bail!("la cinta ya está en marcha: no la toco");
         }
         let resultado = tokio::select! {
-            r = c.prueba() => r,
+            r = async { if cuenta { c.cuenta().await } else { c.prueba().await } } => r,
             _ = tokio::signal::ctrl_c() => Err(anyhow::anyhow!("cancelada")),
         };
         println!("Prueba: {resultado:?}");
