@@ -16,6 +16,10 @@ const duracion = (seg: number) => {
 
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
 const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", curso: "◐", fuera: "○" };
+const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
+const COMODIN = (queda: boolean) => queda
+  ? "Comodín de la semana: lo tienes. Si un día no haces lo que toca, salva la racha."
+  : "Comodín de la semana: gastado. Vuelve el lunes.";
 /** Rachas redondas a las que apuntar. */
 const HITOS = [3, 7, 14, 21, 30, 45, 60, 90, 120, 180, 365];
 const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
@@ -52,8 +56,6 @@ export default function Inicio(p: Props) {
   const [visto, setVisto] = useState(() => localStorage.getItem("ayer-visto") ?? "");
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
-  const ultimo = pesos.at(-1);
-  const pesado = !!ultimo && new Date(ultimo.timestamp * 1000).toDateString() === new Date().toDateString();
   // Las comidas de hoy que quedan: se van quitando al hacerlas o apuntarlas.
   const quedan = COMIDAS.map(([id, nombre]) => ({ c: menu.meals.find((m) => m.day === menu.today && m.meal === id), nombre }))
     .filter((x) => x.c && !x.c.done && !x.c.skipped && !comido?.some((e) => e.meal === x.c!.meal));
@@ -101,15 +103,15 @@ export default function Inicio(p: Props) {
             <span>{a.week.map(([d, st0]) => {
               // Hoy, sin acabar: en curso. Antes de empezar a llevar la cuenta: no contaba.
               const st = st0 === "open" ? (d === a.today ? "curso" : d < a.today ? "fuera" : "open") : st0;
-              const titulo = { joker: "Lo pagó el comodín", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" }[st as string];
+              const titulo = TITULO[st];
               return <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={titulo}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>;
             })}</span>
-            <small>{racha(a).meta} {a.joker ? "Te queda el comodín de la semana." : "Comodín gastado esta semana."}</small>
-            <small className="leyenda-racha">✓ hecho · ◐ en curso · ★ comodín · ✕ sin hacer · ✚ no te encontrabas bien · – descanso · ○ aún no contaba</small>
+            <small>{racha(a).meta}</small>
+            <b className={`comodin ${a.joker ? "" : "gastado"}`} role="img" aria-label={COMODIN(a.joker)} title={COMODIN(a.joker)}>★</b>
           </button>
         )}
-        <button className="b-peso chico" onClick={() => ver("pesarme")}><small>Peso</small><strong className="num">{ultimo ? num(ultimo.weight) : "–"}<i> kg</i></strong><small>{pesado ? "De hoy" : "Hoy sin pesar"}</small></button>
-        <button className="b-tension chico" onClick={() => ver("tomarme")}><small>Tensión</small><strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong><small>{t.due > 0 ? "Pendiente" : "Media"}</small></button>
+        <BloquePeso pesos={pesos} ver={() => ver("pesarme")} />
+        <BloqueTension t={t} ver={() => ver("tomarme")} />
       </div>
     </>
   );
@@ -156,5 +158,59 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
       ))}
       <Figura id={cinta ? "cinta" : r.left[0]?.exercise ?? r.items[0]?.exercise ?? "sentadilla"} />
     </div>
+  );
+}
+
+const DIA = 86400;
+const mismoDia = (ts: number) => new Date(ts * 1000).toDateString() === new Date().toDateString();
+/** «hoy», «ayer» o el día de la semana. */
+const cuando = (ts: number) => {
+  const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts * 1000).setHours(0, 0, 0, 0)) / (DIA * 1000));
+  return d === 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? diaDe(isoDia(new Date(ts * 1000))).toLowerCase() : `hace ${d} días`;
+};
+
+/** Barritas de las últimas medidas, de la más baja a la más alta del tramo. */
+function Barras({ v, titulo }: { v: number[]; titulo: string }) {
+  if (v.length < 3) return null;
+  const lo = Math.min(...v), hi = Math.max(...v);
+  return <span className="barritas" role="img" aria-label={titulo} title={titulo}>{v.map((x, i) => <i key={i} style={{ height: `${hi > lo ? 25 + ((x - lo) / (hi - lo)) * 75 : 60}%` }} />)}</span>;
+}
+
+/** Último peso, cómo va respecto a hace una semana y las últimas pesadas (la última de cada día). */
+function BloquePeso({ pesos, ver }: { pesos: Peso[]; ver: () => void }) {
+  const ultimo = pesos.at(-1);
+  const porDia = [...new Map(pesos.map((p) => [isoDia(new Date(p.timestamp * 1000)), p])).values()].slice(-10);
+  // Hace una semana; si aún no hay tanto, la primera pesada de otro día.
+  const semana = ultimo && [...pesos].reverse().find((p) => p.timestamp <= ultimo.timestamp - 6 * DIA);
+  const antes = semana ?? (porDia.length > 1 ? porDia[0] : undefined);
+  const dif = ultimo && antes ? Math.round((ultimo.weight - antes.weight) * 10) / 10 : null;
+  const grasa = ultimo?.composition?.fat;
+  return (
+    <button className="b-peso chico" onClick={ver}>
+      <small>Peso</small>
+      <strong className="num">{ultimo ? num(ultimo.weight) : "–"}<i> kg</i></strong>
+      <small>{!ultimo ? "Aún no te has pesado" : mismoDia(ultimo.timestamp) ? "De hoy" : `Hoy sin pesar (último, ${cuando(ultimo.timestamp)})`}</small>
+      {dif !== null && <small>{dif === 0 ? (semana ? "Igual que hace una semana" : "Sin cambios") : `${dif > 0 ? "+" : "−"}${num(Math.abs(dif))} kg ${semana ? "en una semana" : `desde ${cuando(antes!.timestamp) === "ayer" ? "ayer" : `el ${cuando(antes!.timestamp)}`}`}`}</small>}
+      {!!grasa && <small>Grasa {num(Math.round(grasa * 10) / 10)} %</small>}
+      <Barras v={porDia.map((p) => p.weight)} titulo={`Últimas pesadas: ${porDia.map((p) => num(p.weight)).join(", ")} kg`} />
+    </button>
+  );
+}
+
+const NIVEL = { normal: "Normal", borderline: "Un poco alta", high: "Alta: consúltalo" };
+
+/** Media de la semana, la última toma y lo que toca. */
+function BloqueTension({ t, ver }: { t: Tension; ver: () => void }) {
+  const u = t.readings.at(-1);
+  const ult = t.readings.slice(-10);
+  return (
+    <button className="b-tension chico" onClick={ver}>
+      <small>Tensión{t.mean ? " · media" : ""}</small>
+      <strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong>
+      {t.level && <small className={`nivel-${t.level}`}>{NIVEL[t.level]}</small>}
+      <small>{u ? `Última: ${u.systolic}/${u.diastolic}${u.pulse ? `, pulso ${u.pulse}` : ""} (${cuando(u.ts)})` : "Aún no te la has tomado"}</small>
+      <small>{t.due > 0 ? `Ahora toca: ${t.due === 1 ? "1 toma" : `${t.due} tomas`}` : "Ahora no toca"}</small>
+      <Barras v={ult.map((r) => r.systolic)} titulo={`Últimas tomas: ${ult.map((r) => `${r.systolic}/${r.diastolic}`).join(", ")}`} />
+    </button>
   );
 }

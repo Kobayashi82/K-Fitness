@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Alimento, caduca, diaDe, type EnCasa, type EnCesta, frase, invoke, isoDia, type Linea, usar } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
@@ -8,6 +8,23 @@ const COLA = "compra-cola";
 const FILTRO = "compra-filtro";
 const COMIDAS: [string, string][] = [["desayuno", "Desayunos"], ["comida", "Comidas"], ["merienda", "Meriendas"], ["cena", "Cenas"]];
 type Filtro = { days: string[]; meals: string[] };
+
+/** En pantallas anchas, las listas llevan su propia barra y ocupan lo que queda de ventana: lo de arriba (filtros,
+ * pestañas) se queda siempre a la vista. En el móvil no: una lista que se desplaza dentro de otra confunde al dedo. */
+function useAlto() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ajusta = () => el.style.setProperty("--alto", `${Math.max(260, innerHeight - (el.getBoundingClientRect().top + scrollY) - 24)}px`);
+    ajusta();
+    const ro = new ResizeObserver(ajusta);
+    ro.observe(document.body);
+    addEventListener("resize", ajusta);
+    return () => (ro.disconnect(), removeEventListener("resize", ajusta));
+  });
+  return ref;
+}
 
 function leer<T>(clave: string, si: T): T {
   try {
@@ -37,6 +54,7 @@ function Comprar({ menu }: { menu: () => void }) {
   const actual = useRef(filtro);
   const [sin, setSin] = useState(false);
   const ocupado = useRef(false);
+  const alto = useAlto();
 
   const guardar = (l: Linea[]) => (setLista(l), localStorage.setItem(LISTA, JSON.stringify(l)));
 
@@ -126,7 +144,7 @@ function Comprar({ menu }: { menu: () => void }) {
           {sin && " Sin conexión con el PC: lo que marques se guardará aquí y se enviará después."}
         </p>
       )}
-      <div className="compra">
+      <div className="compra propia" ref={alto}>
         <div>
           {pasillos.map((p) => <section key={p}><h2>{p}</h2>{falta.filter((l) => l.aisle === p).map(linea)}</section>)}
         </div>
@@ -144,6 +162,7 @@ function EnCasaVista() {
   const { data: foods } = usar<Alimento[]>("get_foods");
   const [ed, setEd] = useState<Editar>();
   const [fallo, setFallo] = useState("");
+  const alto = useAlto();
   if (error && !l) return <p className="error">{frase(error)}</p>;
   if (!l || !foods) return null;
   const hoy = isoDia(new Date());
@@ -186,7 +205,7 @@ function EnCasaVista() {
           </div>
         </form>
       ) : <div className="fila"><button className="go" onClick={() => abrir()}>Añadir algo</button></div>}
-      <div className="compra">
+      <div className="compra propia" ref={alto}>
         <section className="en-casa">
           {l.length === 0 && <p className="soft">No hay nada apuntado.</p>}
           {l.map((x) => (
