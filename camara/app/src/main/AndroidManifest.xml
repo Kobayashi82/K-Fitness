@@ -14,12 +14,6 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application android:label="K-Cámara" android:theme="@style/Tema" android:allowBackup="false" android:usesCleartextTraffic="true">
-        <!-- Para detectar la postura con la gráfica del móvil. -->
-        <uses-native-library android:name="libOpenCL.so" android:required="false" />
-        <!-- MediaPipe manda estadísticas de uso a Google con estas piezas: sin ellas no sale nada. -->
-        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
-        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />
-        <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove" />
         <activity
             android:name=".Principal"
             android:exported="true"
