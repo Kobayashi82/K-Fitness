@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Elegir } from "./Combo";
 import { type Camaras as Datos, frase, invoke, num, usar } from "./api";
 
-const SITIOS = [{ valor: "ejercicio", texto: "Zona de ejercicio" }, { valor: "escritorio", texto: "Escritorio" }, { valor: "cinta", texto: "Cinta" }, { valor: "otro", texto: "Otro sitio" }];
+const SITIOS = [{ valor: "ejercicio", texto: "Zona de ejercicio" }, { valor: "cinta", texto: "Cinta" }, { valor: "ejercicio+cinta", texto: "Ejercicio y cinta" }, { valor: "escritorio", texto: "Escritorio" }, { valor: "otro", texto: "Otro sitio" }];
 const VISTAS = [{ valor: "lateral", texto: "Lateral" }, { valor: "frontal", texto: "Frontal" }, { valor: "otra", texto: "Otra" }];
 
 /** Los móviles que hacen de cámara: buscarlos, decir dónde está cada uno y ver cómo queda. */
@@ -63,7 +63,7 @@ function Quitar({ alQuitar }: { alQuitar: () => void }) {
   return <button className="enlace" onClick={() => (seguro ? alQuitar() : set(true))}>{seguro ? "¿Seguro?" : "Quitar"}</button>;
 }
 
-type Mirada = { stage: "off" | "opening" | "on" | "lost"; n: number; mirror: boolean; fps: number; delay: number; battery: number; heat: number; local: boolean; pose: [number, number, number][] | null; jpeg: string | null };
+type Mirada = { stage: "off" | "opening" | "on" | "lost"; n: number; mirror: boolean; fps: number; delay: number; battery: number; heat: number; local: boolean; walking: boolean | null; pose: [number, number, number][] | null; jpeg: string | null };
 const HUESOS = [[11, 12], [23, 24], [11, 23], [12, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 const ARTICULACIONES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
 
@@ -136,6 +136,7 @@ function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }
       {texto && <p role="status">{texto}</p>}
       {m?.stage === "on" && <p className="soft cifras">
         <span>{num(m.fps, 0)} imágenes por segundo</span><span>Retraso: {num(m.delay, 0)} ms</span><span>Batería: {m.battery} %, {num(m.heat)} °C</span>
+        {m.walking && <span>Andando</span>}
         {!m.local && <span>Fuera de casa solo se ve el esqueleto.</span>}
       </p>}
       <div className="fila">

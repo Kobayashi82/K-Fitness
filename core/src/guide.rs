@@ -324,6 +324,8 @@ impl Guide {
         }
         // También cuenta lo andado mientras no llegaban datos; si la cinta ha empezado otra vez, desde cero.
         let step = if s.seconds >= self.count { s.seconds - self.count } else { s.seconds };
+        // Si la cinta va sola, la sesión espera a que se vuelva a andar.
+        let step = if s.alone { 0 } else { step };
         self.count = s.seconds;
         let cur = (s.speed, s.incline);
         if cur != self.last || gap {

@@ -231,8 +231,13 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   ejercicio, escritorio, cinta, otro) y vista (lateral, frontal, otra). Se reconocen por un identificador suyo, no por la
   dirección. K-Fitness las enciende al pedirlas y las apaga al acabar (`app/src/cameras.rs`); si la conexión se queda
   colgada, el móvil apaga la cámara solo en unos 20 segundos. Desde fuera de casa sale el esqueleto, nunca la imagen.
-- **Falta:** abrir las de la zona de ejercicio al empezar la Tabla, contar repeticiones (cada ejercicio, con la vista que
-  prefiera), y repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
+- **La cinta solo cuenta si se anda (hecho, 2026-12-15):** con una cámara que vea la cinta, el tiempo, los metros y las
+  calorías suman solo mientras se ven pasos (`core/src/moves.rs`, `Steps`), y la sesión guiada espera. Probado andando y
+  con los pies en los laterales. Sin cámara, o si se pierde, cuenta lo que marca la cinta, como antes. No para la cinta.
+- **Contar repeticiones (hecho, sin probar con una persona):** la Tabla enciende las cámaras de su sitio y cuenta
+  sentadillas y levantarse de la silla por lo que baja la cadera (`Squats`). Los demás ejercicios, o si deja de verle más
+  de 6 segundos, por tiempo.
+- **Falta:** contar los demás ejercicios (cada uno, con la vista que prefiera), y repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
 - Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas.
 - Se empieza con pocos ejercicios y se van añadiendo:
   - Fáciles: sentadillas, flexiones, saltos de tijera, zancadas, elevaciones de rodillas y plancha (por tiempo).

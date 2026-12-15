@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, prelude::BASE64_STANDARD};
-use kfitness_core::settings;
+use kfitness_core::{moves::{self, Squats, Steps}, settings};
 use kfitness_pose::{Finder, Image, POINTS, Point, Smooth};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -28,7 +28,8 @@ const PORT: u16 = 7120;
 const FPS: u32 = 15;
 /// Lo que sigue encendida desde la última vez que alguien la pidió.
 const HOLD: Duration = Duration::from_secs(4);
-const PLACES: [&str; 4] = ["ejercicio", "escritorio", "cinta", "otro"];
+/// Con `+`, la misma cámara ve los dos sitios.
+const PLACES: [&str; 5] = ["ejercicio", "cinta", "ejercicio+cinta", "escritorio", "otro"];
 const VIEWS: [&str; 3] = ["lateral", "frontal", "otra"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39,6 +40,20 @@ pub struct Camera {
     pub place: String,
     pub view: String,
     pub addr: Ipv4Addr,
+}
+
+impl Camera {
+    fn covers(&self, place: &str) -> bool {
+        self.place.split('+').any(|p| p == place)
+    }
+}
+
+/// Las repeticiones de una serie. Cada serie tiene su clave: al cambiar, se empieza de cero.
+#[derive(Default)]
+struct Count {
+    key: String,
+    run: bool,
+    squats: Squats,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,11 +87,14 @@ struct View {
     delay: f32,
     battery: i64,
     heat: f64,
+    /// ¿Se ve a alguien andando? `None`, aún no se sabe.
+    walking: Option<bool>,
 }
 
 #[derive(Default)]
 struct Live {
     view: Mutex<View>,
+    count: Mutex<Count>,
     /// Hasta cuándo se quiere encendida. Con `None`, no hay nadie ocupándose de ella.
     until: Mutex<Option<Instant>>,
 }
@@ -254,10 +272,63 @@ pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, local: bool) ->
     let v = live.view.lock().unwrap();
     let new = v.n != after && v.stage == Stage::On;
     Ok(json!({
-        "stage": v.stage, "n": v.n, "mirror": v.mirror, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local,
+        "stage": v.stage, "n": v.n, "mirror": v.mirror, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking,
         "pose": v.pose.filter(|_| new).map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
         "jpeg": (new && local).then(|| BASE64_STANDARD.encode(&*v.jpeg)),
     }))
+}
+
+/// Enciende las de un sitio y devuelve las que ya están viendo.
+fn at(handle: &AppHandle, app: &App, place: &str) -> Vec<(Camera, Arc<Live>)> {
+    let l: Vec<Camera> = app.cameras.list.lock().unwrap().iter().filter(|c| c.covers(place)).cloned().collect();
+    l.into_iter().filter_map(|c| Some((want(handle, app, &c.id).ok()?, c))).map(|(l, c)| (c, l)).collect()
+}
+
+/// ¿Anda alguien en la cinta? Enciende su cámara. `None`: no hay cámara que la vea, o aún no lo sabe.
+pub fn walking(handle: &AppHandle, app: &App) -> Option<bool> {
+    let seen: Vec<bool> = at(handle, app, "cinta").iter().filter_map(|(_, l)| {
+        let v = l.view.lock().unwrap();
+        v.walking.filter(|_| v.stage == Stage::On)
+    }).collect();
+    // Con que una lo vea, basta.
+    (!seen.is_empty()).then(|| seen.contains(&true))
+}
+
+/// Las repeticiones que lleva la serie `key`. Hay que pedirlo a menudo: mantiene encendidas las cámaras. Sin `run`, solo
+/// mira cómo se está de pie. `state`: `none` sin cámara o con un ejercicio que no se sabe contar, `opening`, `unseen` o `on`.
+pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool) -> Cmd<Value> {
+    let mut l = at(handle, app, "ejercicio");
+    if l.is_empty() || !moves::countable(exercise) {
+        return Ok(json!({ "state": "none", "n": 0 }));
+    }
+    // De lado se ve mejor cuánto se baja.
+    l.sort_by_key(|(c, _)| c.view != "lateral");
+    let (mut best, mut on) = (None, false);
+    for (_, live) in &l {
+        let on_now = live.view.lock().unwrap().stage == Stage::On;
+        let mut c = live.count.lock().unwrap();
+        if c.key != key {
+            // Lo que ya se sabe de la persona vale para la serie siguiente.
+            c.key = key.into();
+            c.squats.n = 0;
+        }
+        c.run = run;
+        on |= on_now;
+        let seen = on_now && c.squats.seen.is_some_and(|t| clock() - t < 2.0);
+        if seen && best.is_none() {
+            best = Some((c.squats.n, c.squats.low()));
+        }
+    }
+    Ok(match best {
+        Some((n, low)) => json!({ "state": "on", "n": n, "low": low }),
+        None => json!({ "state": if on { "unseen" } else { "opening" }, "n": 0 }),
+    })
+}
+
+/// Segundos desde que se abrió el programa.
+fn clock() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64()
 }
 
 /// Cambia entre la trasera y la delantera.
@@ -289,6 +360,7 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
                 let mut v = live.view.lock().unwrap();
                 v.stage = Stage::Lost;
                 v.pose = None;
+                v.walking = None;
                 drop(v);
                 if live.wanted() && let Ok(l) = search(None) {
                     moved(&app, &l);
@@ -302,6 +374,8 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
             let mut v = live.view.lock().unwrap();
             v.stage = Stage::Off;
             v.pose = None;
+            v.walking = None;
+            *live.count.lock().unwrap() = Count::default();
             v.jpeg = Arc::default();
             return;
         }
@@ -372,7 +446,7 @@ fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder) -> Result<()> {
 }
 
 fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar), finder: &mut Finder) -> Result<()> {
-    let mut smooth = Smooth::default();
+    let (mut smooth, mut steps) = (Smooth::default(), Steps::default());
     let (mut last, mut seen, mut from, mut turn) = (0, 0, Instant::now(), 0u32);
     while live.wanted() {
         let shot = {
@@ -388,12 +462,20 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
         let img = Image::jpeg(&shot.jpeg).map_err(|e| anyhow!("imagen: {e:#}"))?;
         let (taken, sent) = (shot.data["captura"].as_i64().unwrap_or(0), shot.data["salida"].as_i64().unwrap_or(0));
         // Sin nadie delante, buscar cuesta más que seguir: con mirar una de cada cuatro basta.
+        let wide = img.w as f32 / img.h as f32;
         let empty = live.view.lock().unwrap().pose.is_none();
         let found = if empty && turn % 4 != 0 { None } else { finder.find(&img)? };
         turn += 1;
         let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
         last = taken;
         seen += 1;
+        let body = pose.map(|p| p.map(|p| [p.x, p.y, p.seen]));
+        steps.feed(taken as f64 / 1e9, body.as_ref(), wide);
+        {
+            let mut c = live.count.lock().unwrap();
+            let run = c.run;
+            c.squats.feed(clock(), body.as_ref(), wide, run);
+        }
         let mut v = live.view.lock().unwrap();
         if from.elapsed() >= Duration::from_secs(1) {
             v.fps = seen as f32 / from.elapsed().as_secs_f32();
@@ -402,6 +484,7 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
         v.n += 1;
         v.stage = Stage::On;
         v.pose = pose;
+        v.walking = steps.walking();
         v.jpeg = Arc::new(shot.jpeg);
         v.mirror = shot.data["espejo"] == true;
         v.delay = (sent - taken) as f32 / 1e6 + t.elapsed().as_secs_f32() * 1e3;

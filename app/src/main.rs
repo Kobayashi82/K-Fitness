@@ -426,6 +426,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "save_camera" => out(cameras::save(app, arg(v, "id")?, arg(v, "name")?, arg(v, "place")?, arg(v, "view")?)?),
         "remove_camera" => out(cameras::remove(app, &arg::<String>(v, "id")?)?),
         "look_camera" => cameras::look(handle, app, &arg::<String>(v, "id")?, arg(v, "after")?, v["outside"] != true),
+        "count_reps" => cameras::count(handle, app, &arg::<String>(v, "exercise")?, &arg::<String>(v, "key")?, arg(v, "run")?),
         "flip_camera" => out(cameras::flip(app, &arg::<String>(v, "id")?)?),
         "set_treadmill" => out(belt::set_on(app, arg(v, "on")?)?),
         "belt_preview" => out(belt::preview(app, arg(v, "userId")?, arg(v, "goal")?)?),

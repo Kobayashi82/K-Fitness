@@ -154,6 +154,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     : g.state === "parked" ? "Es de otro día. Pulsa «Seguir» y luego arranca la cinta."
     : g.state === "taking" ? "Enseguida la llevo yo."
     : g.state === "ending" ? "Parando. No te bajes hasta que se quede quieta."
+    : d.walking === false && (w?.speed ?? 0) > 0 ? "No te veo andar: la sesión espera y no cuenta."
     : dicho || (g.moreSpeed || g.moreIncline ? "Seguimos con tu ajuste." : sig ? "" : "Último tramo.");
 
   if (g.state === "done")

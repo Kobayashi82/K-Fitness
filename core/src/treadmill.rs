@@ -1,6 +1,7 @@
 //! De lo que va marcando la cinta, los paseos: cuándo empieza cada uno, cuándo acaba y qué se guarda.
 //!
-//! La cinta no sabe si hay alguien encima: se da por hecho que sí, y al terminar se puede decir que no.
+//! La cinta no sabe si hay alguien encima. Si una cámara la está viendo, cuenta solo lo que se anda de verdad; si no, se
+//! da por hecho que sí, y al terminar se puede decir que no.
 
 use anyhow::{Result, anyhow};
 use rusqlite::Connection;
@@ -39,6 +40,8 @@ pub struct Seen {
     pub weight: f64,
     /// Otro programa dice que se está jugando.
     pub playing: bool,
+    /// Una cámara ve que nadie anda: la cinta se mueve sola y no cuenta. Sin cámara, se da por hecho que sí.
+    pub alone: bool,
 }
 
 /// Calorías de andar o correr, contando las que se gastan en reposo: fórmulas del ACSM. La inclinación, en %.
@@ -114,6 +117,15 @@ impl Recorder {
         if s.seconds < before || (self.walk.is_none() && now - self.base.at > 3600) {
             restarted = self.finish();
             self.base = Base::default();
+        }
+        if s.alone {
+            // Lo que marque mientras va sola se da por contado, sin sumarlo a nadie.
+            let (seconds, meters) = self.walk.as_ref().map_or((0, 0.0), |w| (w.seconds, w.meters));
+            self.base = Base { seconds: s.seconds - seconds, meters: (s.meters - meters).max(0.0), at: now };
+            if let Some(w) = &mut self.walk {
+                (w.last, w.speed, w.incline, w.pulse) = (now, s.speed, s.incline, 0);
+            }
+            return ended.or(restarted);
         }
         let seconds = s.seconds - self.base.seconds;
         let w = self.walk.get_or_insert_with(|| Walk { start: now - seconds, moved: now, ..Walk::default() });
@@ -236,7 +248,7 @@ mod tests {
 
     /// Anda a 3,6 km/h (un metro por segundo) desde que la cinta marca `from` hasta `to`.
     fn go(r: &mut Recorder, t0: i64, from: i64, to: i64) -> Vec<Walk> {
-        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { phase: Phase::Moving, speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, pulse: 0, weight: 70.0, playing: false })).collect()
+        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { phase: Phase::Moving, speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, pulse: 0, weight: 70.0, ..Seen::default() })).collect()
     }
 
     fn stop(r: &mut Recorder, now: i64) -> Option<Walk> {
@@ -299,6 +311,24 @@ mod tests {
         go(&mut r, 0, 251, 300);
         let w = r.walk.unwrap();
         assert_eq!((w.meters, w.played), (300.0, 150.0));
+    }
+
+    #[test]
+    fn the_belt_alone_does_not_count() {
+        let mut r = Recorder::default();
+        let alone = |s: i64| Seen { phase: Phase::Moving, speed: 3.6, meters: s as f64, seconds: s, weight: 70.0, alone: true, ..Seen::default() };
+        (1..=100).for_each(|s| assert!(r.feed(s, alone(s)).is_none()));
+        assert!(r.walk.is_none(), "nadie se ha subido");
+        go(&mut r, 0, 101, 300);
+        (301..=400).for_each(|s| assert!(r.feed(s, alone(s)).is_none()));
+        go(&mut r, 0, 401, 500);
+        let w = stop(&mut r, 520).unwrap();
+        assert_eq!((w.start, w.seconds, w.meters), (100, 300, 300.0), "solo los dos ratos andados");
+        // Se baja y la deja andando: a los diez minutos, el paseo acaba, y no se suma nada después.
+        go(&mut r, 1000, 1, 100);
+        let ended: Vec<_> = (101..1000).filter_map(|s| r.feed(1000 + s, alone(s))).collect();
+        assert_eq!((ended.len(), ended[0].seconds), (1, 100));
+        assert!(stop(&mut r, 2100).is_none());
     }
 
     #[test]

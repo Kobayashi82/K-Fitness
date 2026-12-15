@@ -34,7 +34,7 @@ export default function Cinta({ user, cambia, anda, abrir }: { user: User; cambi
       )}
       {w && (
         <section className="en-cinta">
-          <div className="veloz"><p>{!d.connected ? "Sin señal de la cinta" : w.speed ? "En la cinta" : "En pausa"}</p><p className="num">{num(w.speed)}<i> km/h</i></p></div>
+          <div className="veloz"><p>{!d.connected ? "Sin señal de la cinta" : w.speed && d.walking === false ? "No te veo andar: no cuenta" : w.speed ? "En la cinta" : "En pausa"}</p><p className="num">{num(w.speed)}<i> km/h</i></p></div>
           <dl>
             {[["Distancia", `${km(w.meters)} km`], ["Tiempo", reloj(w.seconds)], ["Inclinación", `${num(w.incline, 0)} %`], ["Calorías", num(w.kcal, 0)], ...(w.pulse ? [["Pulso aproximado", `${w.pulse}`]] : [])].map(([n, v]) => <div key={n}><dt>{n}</dt><dd className="num">{v}</dd></div>)}
           </dl>

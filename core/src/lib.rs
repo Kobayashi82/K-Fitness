@@ -5,6 +5,7 @@ pub mod body;
 pub mod db;
 pub mod guide;
 pub mod menu;
+pub mod moves;
 pub mod plan;
 pub mod pressure;
 pub mod progress;

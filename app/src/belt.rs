@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{App, Cmd, active_user, err, now, show_main, window};
+use crate::{App, Cmd, cameras, active_user, err, now, show_main, window};
 
 /// Cada cuántos segundos se guarda lo que está en curso, por si el programa se cierra.
 const SAVE: i64 = 10;
@@ -41,6 +41,8 @@ struct State {
     away: bool,
     /// Lo último que ha marcado, para los programas del enlace.
     last: Option<device::Data>,
+    /// Lo que ve la cámara de la cinta, si la hay.
+    walking: Option<bool>,
     saved: i64,
 }
 
@@ -69,7 +71,7 @@ pub fn info(app: &App, user: i64) -> Value {
             "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "ground": g.ground, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
         })
     });
-    json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide })
+    json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide, "walking": s.walking })
 }
 
 /// Para el enlace: si está conectada, lo último que ha marcado y si hay una sesión guiada que la está llevando.
@@ -258,7 +260,11 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         // Sin ninguna pesada, uno corriente: mejor que nada.
         active_user(&db).ok().flatten().and_then(|u| db::last_weight(&db, u.id).ok().flatten()).unwrap_or(70.0)
     };
+    // Si una cámara ve la cinta, manda ella: la banda se mueve igual sin nadie encima.
+    let moving = matches!(&ev, Some(Event::Data(d)) if matches!(d.phase, device::Phase::Running | device::Phase::Stopping));
+    let seen_walking = moving.then(|| cameras::walking(handle, app)).flatten();
     let mut s = app.belt.state.lock().unwrap();
+    s.walking = seen_walking;
     let had = s.recorder.walk.is_some();
     let stage = s.guide.as_ref().map(|g| g.state);
     let ended = match ev {
@@ -270,7 +276,7 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
                 device::Phase::Running | device::Phase::Stopping => Phase::Moving,
                 device::Phase::Countdown | device::Phase::Paused | device::Phase::Fault => Phase::Held,
             };
-            let seen = Seen { phase, speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, pulse: d.pulse, weight, playing: app.link.playing() };
+            let seen = Seen { phase, speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, pulse: d.pulse, weight, playing: app.link.playing(), alone: seen_walking == Some(false) };
             // Mientras frena no se le manda nada: alguien la ha parado.
             let braking = d.phase == device::Phase::Stopping;
             let for_guide = if braking { Seen { phase: Phase::Held, ..seen } } else { seen };
