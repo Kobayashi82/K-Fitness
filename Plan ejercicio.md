@@ -235,8 +235,8 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   calorías suman solo mientras se ven pasos (`core/src/moves.rs`, `Steps`), y la sesión guiada espera. Probado andando y
   con los pies en los laterales. Sin cámara, o si se pierde, cuenta lo que marca la cinta, como antes. No para la cinta.
 - **Contar repeticiones (hecho, sin probar con una persona):** la Tabla enciende las cámaras de su sitio y cuenta
-  sentadillas y levantarse de la silla por lo que baja la cadera (`Squats`). Los demás ejercicios, o si deja de verle más
-  de 6 segundos, por tiempo.
+  sentadillas y levantarse de la silla por lo que baja la cadera (`Squats`). Con cámara
+  solo cuenta lo que ve: si no ve a nadie, espera. Por tiempo, los demás ejercicios, si se pide, o si se pierde el móvil.
 - **Falta:** contar los demás ejercicios (cada uno, con la vista que prefiera), y repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
 - Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas.
 - Se empieza con pocos ejercicios y se van añadiendo:
