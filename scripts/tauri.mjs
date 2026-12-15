@@ -9,13 +9,13 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = createRequire(join(root, "ui", "package.json")).resolve("@tauri-apps/cli/tauri.js");
 const args = process.argv.slice(2);
-// Los modelos de postura (17,5 MB, Apache 2.0) no están en el repo: se bajan la primera vez y van dentro del ejecutable.
-const modelos = { "persona.onnx": ["person_detection_mediapipe", "person_detection_mediapipe_2023mar", "47fd5599d6fa17608f03e0eb0ae230baa6e597d7e8a2c8199fe00abea55a701f"], "puntos.onnx": ["pose_estimation_mediapipe", "pose_estimation_mediapipe_2023mar", "9d89c599319a18fb7d2e28451a883476164543182bafca5f09eb2cf767ed2f3f"] };
-for (const [nombre, [repo, archivo, suma]] of Object.entries(modelos)) {
+// Los modelos que buscan personas y sacan los puntos (26 MB, Apache 2.0) no están en el repo: se bajan la primera vez y van dentro del ejecutable.
+const modelos = { "puntos.onnx": ["https://huggingface.co/opencv/pose_estimation_mediapipe/resolve/main/pose_estimation_mediapipe_2023mar.onnx", "9d89c599319a18fb7d2e28451a883476164543182bafca5f09eb2cf767ed2f3f"], "alguien.onnx": ["https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx", "427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7"] };
+for (const [nombre, [url, suma]] of Object.entries(modelos)) {
   const destino = join(root, "pose", "modelos", nombre);
   if (existsSync(destino)) continue;
   console.log(`Bajando ${nombre}…`);
-  const r = await fetch(`https://huggingface.co/opencv/${repo}/resolve/main/${archivo}.onnx`);
+  const r = await fetch(url);
   const datos = Buffer.from(await r.arrayBuffer());
   if (createHash("sha256").update(datos).digest("hex") !== suma) throw new Error(`${nombre} no es el que se esperaba (${r.status})`);
   mkdirSync(dirname(destino), { recursive: true });

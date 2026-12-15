@@ -14,8 +14,8 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, prelude::BASE64_STANDARD};
-use kfitness_core::{coach::{self, Coach}, moves::Steps, settings};
-use kfitness_pose::{Finder, Image, POINTS, Point, Smooth};
+use kfitness_core::{sitting, coach::{self, Coach}, moves::Steps, settings};
+use kfitness_pose::{Finder, Image, POINTS, People, Point, Smooth};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -31,8 +31,8 @@ const ENOUGH: i64 = 6;
 const ABLE: i64 = 6;
 /// Imágenes por segundo: para contar repeticiones y ver cómo se está sobran, y gastan la mitad que 30.
 const FPS: u32 = 15;
-/// Lo que sigue encendida desde la última vez que alguien la pidió.
-const HOLD: Duration = Duration::from_secs(4);
+/// Lo que sigue encendida desde la última vez que alguien la pidió. La silla se mira de 5 en 5 segundos.
+const HOLD: Duration = Duration::from_secs(7);
 /// Con `+`, la misma cámara ve los dos sitios.
 const PLACES: [&str; 5] = ["ejercicio", "cinta", "ejercicio+cinta", "escritorio", "otro"];
 const VIEWS: [&str; 3] = ["lateral", "frontal", "otra"];
@@ -96,6 +96,8 @@ struct View {
     delay: f32,
     battery: i64,
     heat: f64,
+    /// En el escritorio: si hay alguien en la silla, en las últimas miradas.
+    chair: Vec<bool>,
     /// ¿Se ve a alguien andando? `None`, aún no se sabe.
     walking: Option<bool>,
 }
@@ -121,6 +123,8 @@ pub struct Cameras {
     found: Mutex<Vec<Found>>,
     searching: AtomicBool,
     finder: OnceLock<Option<Finder>>,
+    people: OnceLock<Option<People>>,
+    watch: Mutex<Watch>,
     /// La versión de la app de cada móvil, de la última vez que se supo de él.
     versions: Mutex<HashMap<String, i64>>,
 }
@@ -135,10 +139,89 @@ impl Cameras {
         self.list.lock().unwrap().iter().find(|c| c.id == id).cloned()
     }
 
+    fn people(&self) -> Option<People> {
+        self.people.get_or_init(|| People::new().inspect_err(|e| eprintln!("personas: {e:#}")).ok()).clone()
+    }
+
     /// Los modelos se cargan la primera vez que hacen falta.
     fn finder(&self) -> Result<Finder> {
         self.finder.get_or_init(|| Finder::new().inspect_err(|e| eprintln!("postura: {e:#}")).ok()).as_ref().map(Finder::another).context("no se pudo cargar el detector")
     }
+}
+
+/// Miradas que hacen falta para decidir si hay alguien en la silla.
+const LOOKS: usize = 4;
+/// Cada cuántos segundos se mira la silla, y cuánto se espera a que la cámara conteste.
+const EVERY: i64 = 45;
+const RECHECK: i64 = 15;
+const WAIT: i64 = 25;
+
+/// La silla se mira un momento cada poco: la cámara no está encendida todo el día.
+#[derive(Default)]
+struct Watch {
+    /// Mirando desde entonces.
+    looking: Option<i64>,
+    next: i64,
+    /// Última vez que se vio a alguien, y desde cuándo no se ve a nadie.
+    taken: Option<i64>,
+    empty: Option<i64>,
+    /// Veces seguidas que no se ha visto a nadie, y cuándo contestó la cámara por última vez.
+    misses: u32,
+    heard: i64,
+}
+
+impl Watch {
+    /// Una mirada terminada.
+    fn saw(&mut self, now: i64, someone: bool) {
+        (self.looking, self.heard) = (None, now);
+        if someone {
+            (self.taken, self.empty, self.misses, self.next) = (Some(now), None, 0, now + EVERY);
+        } else {
+            self.misses += 1;
+            self.empty.get_or_insert(now);
+            self.next = now + RECHECK;
+        }
+    }
+
+    fn says(&self, now: i64) -> sitting::Chair {
+        // Si lleva rato sin contestar, como si no hubiera cámara.
+        if now - self.heard > 4 * EVERY {
+            return sitting::Chair::Unknown;
+        }
+        match (self.empty, self.taken) {
+            // Una sola vez puede ser que se haya agachado.
+            (Some(t), _) if self.misses >= 2 => sitting::Chair::Empty(now - t),
+            (_, Some(_)) => sitting::Chair::Taken,
+            _ => sitting::Chair::Unknown,
+        }
+    }
+}
+
+/// ¿Hay alguien en la silla? Se llama cada pocos segundos. `idle`, segundos sin tocar el PC.
+pub fn chair(handle: &AppHandle, app: &App, now: i64, idle: i64) -> sitting::Chair {
+    let Some(c) = app.cameras.list.lock().unwrap().iter().find(|c| c.covers("escritorio")).cloned() else { return sitting::Chair::Unknown };
+    let mut w = app.cameras.watch.lock().unwrap();
+    // Con la silla vacía y sin tocar nada, no hay nada que mirar hasta que se vuelva a tocar.
+    let away = w.misses >= 8 && idle > 60;
+    if w.looking.is_none() && now >= w.next && !away {
+        w.looking = Some(now);
+        if let Some(l) = app.cameras.live.lock().unwrap().get(&c.id) {
+            l.view.lock().unwrap().chair.clear();
+        }
+    }
+    if away {
+        w.heard = now;
+    }
+    if let Some(from) = w.looking {
+        let looks = want(handle, app, &c.id).map(|l| l.view.lock().unwrap().chair.clone()).unwrap_or_default();
+        if looks.len() >= LOOKS {
+            // Basta con que se le vea una vez: lo que no pasa es ver a alguien donde no hay nadie.
+            w.saw(now, looks.iter().any(|x| *x));
+        } else if now - from > WAIT {
+            (w.looking, w.next) = (None, now + EVERY);
+        }
+    }
+    w.says(now)
 }
 
 /// Cambia la lista y la guarda.
@@ -178,6 +261,11 @@ pub fn info(app: &App) -> Value {
     let latest = package().map(|p| p.0);
     let versions = c.versions.lock().unwrap().clone();
     let list = c.list.lock().unwrap().clone();
+    let chair = match c.watch.lock().unwrap().says(crate::now()) {
+        sitting::Chair::Unknown => Value::Null,
+        sitting::Chair::Taken => true.into(),
+        sitting::Chair::Empty(_) => false.into(),
+    };
     let live = c.live.lock().unwrap();
     let cameras: Vec<Value> = list
         .iter()
@@ -187,6 +275,9 @@ pub fn info(app: &App) -> Value {
             // Antes de la 6 no saben actualizarse en un Xiaomi.
             let old = versions.get(&x.id).is_some_and(|v| *v < ENOUGH && latest.is_some_and(|l| *v < l));
             v["update"] = json!(if !old { "no" } else if versions[&x.id] >= ABLE { "yes" } else { "hand" });
+            if x.covers("escritorio") {
+                v["chair"] = chair.clone();
+            }
             v["stage"] = json!(l.as_ref().map(|l| l.stage).unwrap_or_default());
             v["battery"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.battery));
             v["heat"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.heat));
@@ -315,7 +406,7 @@ pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, local: bool) ->
     let v = live.view.lock().unwrap();
     let new = v.n != after && v.stage == Stage::On;
     Ok(json!({
-        "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking,
+        "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local, "walking": v.walking, "chair": v.chair.last(),
         "pose": v.pose.filter(|_| new).map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
         "jpeg": (new && local).then(|| BASE64_STANDARD.encode(&*v.jpeg)),
     }))
@@ -418,7 +509,7 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
                 let mut v = live.view.lock().unwrap();
                 if v.stage != Stage::Lost { v.stage = Stage::Opening }
             }
-            if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f)) {
+            if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f, app.cameras.people().filter(|_| c.covers("escritorio")))) {
                 eprintln!("cámara {}: {e:#}", c.name);
                 let mut v = live.view.lock().unwrap();
                 v.stage = Stage::Lost;
@@ -438,6 +529,7 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
             v.stage = Stage::Off;
             v.pose = None;
             v.walking = None;
+            v.chair.clear();
             *live.count.lock().unwrap() = Count::default();
             v.jpeg = Arc::default();
             return;
@@ -466,7 +558,7 @@ fn read_shot(r: &mut impl Read) -> Result<Shot> {
 }
 
 /// Conectada: acaba bien cuando ya nadie la quiere, y con error si se corta.
-fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder) -> Result<()> {
+fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<People>) -> Result<()> {
     let mut s = TcpStream::connect_timeout(&(addr, PORT).into(), Duration::from_secs(3))?;
     s.set_nodelay(true)?;
     // Encender la cámara del móvil tarda.
@@ -501,14 +593,15 @@ fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder) -> Result<()> {
                 return;
             }
         });
-        let res = watch(live, &slot, &mut finder);
+        let res = watch(live, &slot, &mut finder, people.as_ref());
         // Cerrar así le dice al móvil que hemos terminado, y despierta al que lee.
         let _ = s.shutdown(Shutdown::Both);
         res
     })
 }
 
-fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar), finder: &mut Finder) -> Result<()> {
+fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar), finder: &mut Finder, people: Option<&People>) -> Result<()> {
+    let mut looked = None::<Instant>;
     let (mut smooth, mut steps) = (Smooth::default(), Steps::default());
     let (mut last, mut seen, mut from, mut turn) = (0, 0, Instant::now(), 0u32);
     while live.wanted() {
@@ -524,14 +617,24 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
         let t = Instant::now();
         let img = Image::jpeg(&shot.jpeg).map_err(|e| anyhow!("imagen: {e:#}"))?;
         let (taken, sent) = (shot.data["captura"].as_i64().unwrap_or(0), shot.data["salida"].as_i64().unwrap_or(0));
-        // Sin nadie delante, buscar cuesta más que seguir: con mirar una de cada cuatro basta.
+        // Sin nadie delante, buscar cuesta más que seguir: con mirar dos veces por segundo basta.
         let wide = img.w as f32 / img.h as f32;
         let empty = live.view.lock().unwrap().pose.is_none();
-        let found = if empty && !finder.unsure() && turn % 4 != 0 { None } else { finder.find(&img)? };
+        let found = if empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
         turn += 1;
         let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
         last = taken;
         seen += 1;
+        // En la silla no se ve el cuerpo entero: ahí se mira solo si hay alguien, y con una vez por segundo basta.
+        if let Some(p) = people.filter(|_| looked.is_none_or(|t| t.elapsed() >= Duration::from_secs(1))) {
+            looked = Some(Instant::now());
+            let someone = p.anyone(&img)?;
+            let mut v = live.view.lock().unwrap();
+            v.chair.push(someone);
+            if v.chair.len() > 2 * LOOKS {
+                v.chair.remove(0);
+            }
+        }
         let body = pose.map(|p| p.map(|p| [p.x, p.y, p.seen]));
         steps.feed(taken as f64 / 1e9, body.as_ref(), wide);
         {
@@ -573,5 +676,21 @@ mod tests {
         assert_eq!((s.data["captura"].as_i64(), s.jpeg), (Some(5), vec![7, 8]));
         assert!(read_shot(&mut &b[..10]).is_err(), "a medias");
         assert!(read_shot(&mut &[0xff; 8][..]).is_err(), "no reserva lo que le digan");
+    }
+
+    #[test]
+    fn the_chair_is_empty_after_two_looks() {
+        use sitting::Chair::*;
+        let mut w = Watch::default();
+        assert_eq!(w.says(1000), Unknown, "aún no ha mirado");
+        w.saw(1000, true);
+        assert_eq!((w.says(1010), w.next), (Taken, 1000 + EVERY));
+        w.saw(1045, false);
+        assert_eq!(w.says(1046), Taken, "una vez puede ser casualidad");
+        w.saw(1060, false);
+        assert_eq!(w.says(1070), Empty(25));
+        w.saw(1075, true);
+        assert_eq!(w.says(1076), Taken);
+        assert_eq!(w.says(1075 + 5 * EVERY), Unknown, "si la cámara se calla, no se inventa nada");
     }
 }

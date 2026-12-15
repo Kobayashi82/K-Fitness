@@ -22,7 +22,7 @@ for _ in range(40):
     time.sleep(0.02)
 
 T = mp.tasks
-modelo = "app/src/main/assets/pose.task"
+modelo = "app/src/completa/assets/pose.task"
 det = T.vision.PoseLandmarker.create_from_options(T.vision.PoseLandmarkerOptions(
     base_options=T.BaseOptions(model_asset_buffer=open(modelo, "rb").read()), running_mode=T.vision.RunningMode.VIDEO))
 s = socket.create_connection((donde, int(puerto)), 5)

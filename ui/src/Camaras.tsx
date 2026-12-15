@@ -31,6 +31,7 @@ export default function Camaras() {
             <button className="go b" aria-expanded={viendo === c.id} aria-pressed={viendo === c.id} onClick={() => ver(viendo === c.id ? "" : c.id)}>Ver</button>
             <Quitar alQuitar={() => (viendo === c.id && ver(""), void haz("remove_camera", { id: c.id }))} />
           </div>
+          {c.place === "escritorio" && <p className="soft">{c.chair == null ? "Mira la silla un momento cada poco, para saber si estás sentado." : c.chair ? "Te veo en la silla." : "La silla está vacía."}</p>}
           {c.update !== "no" && <Nueva id={c.id} aMano={c.update === "hand"} alFallar={setFallo} />}
           {viendo === c.id && <Directo id={c.id} alFallar={setFallo} />}
         </section>
@@ -106,6 +107,7 @@ function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }
       {m?.stage === "on" && <p className="soft cifras">
         <span>{num(m.fps, 0)} imágenes por segundo</span><span>Retraso: {num(m.delay, 0)} ms</span><span>Batería: {m.battery} %, {num(m.heat)} °C</span>
         {m.walking && <span>Andando</span>}
+        {m.chair != null && <span>{m.chair ? "Hay alguien en la silla" : "Silla vacía"}</span>}
         {!m.local && <span>Fuera de casa solo se ve el esqueleto.</span>}
       </p>}
       <div className="fila">

@@ -75,7 +75,7 @@ export type Logro = { id: string; title: string; icon: string; date: string };
 export type Meta = { id: string; group: string; title: string; icon: string; now: number; target: number; unit: string; date: string | null };
 /** Lo que no está en el catálogo de ejercicios. */
 export const OTROS: Record<string, string> = { walk: "Caminar", run: "Correr", bike: "Bicicleta" };
-export type Camara = { id: string; name: string; place: string; view: string; addr: string; stage: "off" | "opening" | "on" | "lost"; battery: number | null; heat: number | null; /** `hand`: es tan vieja que hay que instalarla a mano. */ update: "no" | "yes" | "hand" };
+export type Camara = { id: string; name: string; place: string; view: string; addr: string; stage: "off" | "opening" | "on" | "lost"; battery: number | null; heat: number | null; /** `hand`: es tan vieja que hay que instalarla a mano. */ update: "no" | "yes" | "hand"; /** En el escritorio: si hay alguien en la silla. */ chair?: boolean | null };
 export type Camaras = { cameras: Camara[]; found: { id: string; model: string; addr: string; battery: number }[]; searching: boolean };
 export type Bascula =
   | { type: "searching" | "disconnected" | "connected" }

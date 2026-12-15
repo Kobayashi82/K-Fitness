@@ -1,23 +1,23 @@
 //! Los puntos del cuerpo en una imagen, calculados en la CPU con los modelos de MediaPipe Pose (Apache 2.0).
 //!
-//! El primero busca a la persona en toda la imagen; el segundo saca los puntos de un recorte girado para que el cuerpo
-//! quede derecho. Mientras no se pierda, el recorte sale de los puntos de la imagen anterior y el primero no hace falta.
+//! Primero se busca a la persona en toda la imagen (`People`); luego salen los puntos de un recorte girado para que el
+//! cuerpo quede derecho. Mientras no se pierda, el recorte sale de los puntos de la imagen anterior y no hay que buscar.
 
+mod people;
 mod smooth;
 
 use anyhow::{Result, anyhow};
 use tract_onnx::prelude::*;
 use zune_jpeg::{JpegDecoder, zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions}};
 
+pub use people::People;
 pub use smooth::Smooth;
 
-static PERSON: &[u8] = include_bytes!("../modelos/persona.onnx");
 static MARKS: &[u8] = include_bytes!("../modelos/puntos.onnx");
 
 /// Los puntos que se dan, los de MediaPipe: 0 nariz, 11-12 hombros, 13-14 codos, 15-16 muñecas, 23-24 caderas,
 /// 25-26 rodillas, 27-28 tobillos, 29-30 talones y 31-32 puntas. Impares, lado izquierdo del cuerpo.
 pub const POINTS: usize = 33;
-const PERSON_SIDE: usize = 224;
 const MARKS_SIDE: usize = 256;
 const SURE: f32 = 0.5;
 /// Lo que mide como poco el tronco de una persona, sobre el alto de la imagen. Una botella encima de la consola de la cinta
@@ -27,8 +27,9 @@ const SMALL: f32 = 0.13;
 const PATIENCE: u32 = 10;
 /// Imágenes seguidas viéndolo bien para darlo por una persona.
 const CERTAIN: u32 = 4;
-/// Candidatos que se prueban en cada búsqueda.
-const TRIES: usize = 3;
+/// Lo segura que tiene que estar `People`, y el alto del recuadro sobre el de la imagen: tumbado es bajo.
+const THERE: f32 = 0.4;
+const LOW: f32 = 0.12;
 
 type Model = Arc<TypedRunnableModel>;
 
@@ -78,9 +79,8 @@ impl Crop {
         (self.x + u * c - v * s, self.y + u * s + v * c)
     }
 
-    /// El recorte, a `n`×`n`, con cada color pasado por `f`. Fuera de la imagen, negro. Con `planes`, primero todo el
-    /// rojo, luego el verde y luego el azul.
-    fn cut(&self, img: &Image, n: usize, planes: bool, f: impl Fn(f32) -> f32) -> Result<Tensor> {
+    /// El recorte, a `n`×`n`, con cada color pasado por `f`. Fuera de la imagen, negro.
+    fn cut(&self, img: &Image, n: usize, f: impl Fn(f32) -> f32) -> Result<Tensor> {
         let mut out = vec![f(0.0); n * n * 3];
         let (o, r, d) = (self.place(0.5 / n as f32, 0.5 / n as f32), self.place(1.5 / n as f32, 0.5 / n as f32), self.place(0.5 / n as f32, 1.5 / n as f32));
         let (rx, ry, dx, dy) = (r.0 - o.0, r.1 - o.1, d.0 - o.0, d.1 - o.1);
@@ -99,11 +99,11 @@ impl Crop {
                     let at = |i: usize| img.data[i + k] as f32;
                     let a = at(p) * (1.0 - fx) + at(p + 3) * fx;
                     let b = at(q) * (1.0 - fx) + at(q + 3) * fx;
-                    out[if planes { (k * n + j) * n + i } else { (j * n + i) * 3 + k }] = f(a * (1.0 - fy) + b * fy);
+                    out[(j * n + i) * 3 + k] = f(a * (1.0 - fy) + b * fy);
                 }
             }
         }
-        Ok(tract_ndarray::Array4::from_shape_vec(if planes { (1, 3, n, n) } else { (1, n, n, 3) }, out)?.into())
+        Ok(tract_ndarray::Array4::from_shape_vec((1, n, n, 3), out)?.into())
     }
 }
 
@@ -128,9 +128,8 @@ fn load(bytes: &[u8], shape: [usize; 4], outputs: usize) -> Result<Model> {
 }
 
 pub struct Finder {
-    person: Model,
+    people: People,
     marks: Model,
-    anchors: Vec<(f32, f32)>,
     crop: Option<Crop>,
     small: u32,
     /// Imágenes seguidas que lleva viéndolo bien; mientras no llegue a `CERTAIN`, cualquier duda lo descarta.
@@ -142,20 +141,12 @@ pub struct Finder {
 impl Finder {
     /// Tarda: conviene crearlo una vez y fuera de los hilos con prisa.
     pub fn new() -> Result<Self> {
-        let mut anchors = vec![];
-        for (cells, each) in [(28, 2), (14, 2), (7, 6)] {
-            for y in 0..cells {
-                for x in 0..cells {
-                    anchors.extend([((x as f32 + 0.5) / cells as f32, (y as f32 + 0.5) / cells as f32)].repeat(each));
-                }
-            }
-        }
-        Ok(Self { person: load(PERSON, [1, 3, PERSON_SIDE, PERSON_SIDE], 2)?, marks: load(MARKS, [1, MARKS_SIDE, MARKS_SIDE, 3], 2)?, anchors, crop: None, small: 0, good: 0, sure: (0.0, 0.0) })
+        Ok(Self { people: People::new()?, marks: load(MARKS, [1, MARKS_SIDE, MARKS_SIDE, 3], 2)?, crop: None, small: 0, good: 0, sure: (0.0, 0.0) })
     }
 
     /// Otro que sigue a otra persona, con los mismos modelos.
     pub fn another(&self) -> Self {
-        Self { person: self.person.clone(), marks: self.marks.clone(), anchors: self.anchors.clone(), crop: None, small: 0, good: 0, sure: (0.0, 0.0) }
+        Self { people: self.people.clone(), marks: self.marks.clone(), crop: None, small: 0, good: 0, sure: (0.0, 0.0) }
     }
 
     /// Cree que ha visto a alguien: en las imágenes siguientes lo sabrá.
@@ -180,48 +171,42 @@ impl Finder {
         }
         // Si se ha movido de golpe, puede seguir ahí: se busca en la misma imagen.
         (self.small, self.good) = (0, 0);
-        for crop in self.look(img)? {
-            if let Some(found) = self.read(img, crop)? && trunk(&found, img) >= SMALL {
-                self.good = 1;
-                return Ok(None);
-            }
+        if let Some(found) = self.look(img)? && trunk(&found, img) >= SMALL {
+            self.good = 1;
+            return Ok(None);
         }
         self.crop = None;
         Ok(None)
     }
 
-    /// Dónde puede haber alguien, de más a menos seguro.
-    fn look(&mut self, img: &Image) -> Result<Vec<Crop>> {
-        let side = img.w.max(img.h) as f32;
-        let all = Crop { x: img.w as f32 / 2.0, y: img.h as f32 / 2.0, side, angle: 0.0 };
-        let out = self.person.run(tvec!(all.cut(img, PERSON_SIDE, true, |v| v / 127.5 - 1.0)?.into()))?;
-        let (mut boxes, mut scores) = (&out[0], &out[1]);
-        if boxes.len() < scores.len() {
-            std::mem::swap(&mut boxes, &mut scores);
+    /// Busca a alguien y le saca los puntos. El recuadro no dice hacia dónde está la cabeza: si es ancho, puede estar
+    /// tumbado hacia cualquier lado, y se queda la postura más clara.
+    fn look(&mut self, img: &Image) -> Result<Option<[Point; POINTS]>> {
+        let (sure, [x, y, w, h]) = self.people.find(img, LOW)?;
+        self.sure.0 = sure;
+        if sure < THERE {
+            return Ok(None);
         }
-        let (boxes, scores) = (boxes.to_plain_array_view::<f32>()?, scores.to_plain_array_view::<f32>()?);
-        let (boxes, scores) = (boxes.as_slice().ok_or_else(|| anyhow!("salida rara"))?, scores.as_slice().ok_or_else(|| anyhow!("salida rara"))?);
-        let mut order: Vec<usize> = (0..scores.len()).filter(|&i| sigmoid(scores[i]) >= SURE).collect();
-        order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
-        self.sure.0 = order.first().map_or(0.0, |&i| sigmoid(scores[i]));
-        let mut out: Vec<Crop> = vec![];
-        for i in order {
-            let (ax, ay) = self.anchors[i];
-            let at = |k: usize| all.place(boxes[i * 12 + k] / PERSON_SIDE as f32 + ax, boxes[i * 12 + k + 1] / PERSON_SIDE as f32 + ay);
-            let c = Crop::body(at(4), at(6));
-            // Varios apuntan a la misma persona: con uno basta.
-            if out.iter().all(|o| (o.x - c.x).hypot(o.y - c.y) > 0.1 * side) {
-                out.push(c);
+        let turns: &[f32] = if w > 1.1 * h { &[0.0, 1.0, -1.0] } else { &[0.0] };
+        let mut best: Option<(f32, Crop, [Point; POINTS])> = None;
+        for t in turns {
+            self.crop = Some(Crop { x, y, side: 1.15 * w.max(h), angle: t * std::f32::consts::FRAC_PI_2 });
+            let mut found = None;
+            // El primer recorte es a bulto; los siguientes salen de los puntos, ya centrados y derechos.
+            for _ in 0..3 {
+                let Some(crop) = self.crop.take() else { break };
+                found = self.read(img, crop)?;
             }
-            if out.len() == TRIES {
-                break;
+            if let Some(p) = found && let Some(next) = self.crop && best.is_none_or(|b| self.sure.1 > b.0) {
+                best = Some((self.sure.1, next, p));
             }
         }
-        Ok(out)
+        self.crop = best.map(|b| b.1);
+        Ok(best.map(|b| b.2))
     }
 
     fn read(&mut self, img: &Image, crop: Crop) -> Result<Option<[Point; POINTS]>> {
-        let out = self.marks.run(tvec!(crop.cut(img, MARKS_SIDE, false, |v| v / 255.0)?.into()))?;
+        let out = self.marks.run(tvec!(crop.cut(img, MARKS_SIDE, |v| v / 255.0)?.into()))?;
         let (marks, sure) = (out[0].to_plain_array_view::<f32>()?, out[1].to_plain_array_view::<f32>()?);
         self.sure.1 = sure.iter().next().copied().unwrap_or(0.0);
         if self.sure.1 < SURE {

@@ -38,6 +38,17 @@ pub struct Seen {
     pub busy: bool,
     /// Horas de silencio o avisos en pausa: se cuenta el tiempo, pero no se avisa.
     pub quiet: bool,
+    /// Lo que dice la cámara que ve la silla; sin cámara, `Unknown`, y vale solo lo demás.
+    pub chair: Chair,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Chair {
+    #[default]
+    Unknown,
+    Taken,
+    /// Vacía desde hace tantos segundos. Aunque se toque el PC: puede ser desde la cama.
+    Empty(i64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +63,8 @@ pub enum Event {
 const GAP: i64 = 120;
 /// Lo que se tarda en irse después de decir que se levanta.
 const LEAVE: i64 = 120;
+/// Con la silla vacía este tiempo, se ha levantado. Con cámara no hay que esperar tanto como sin tocar nada.
+const OUT: i64 = 120;
 
 pub struct Tracker {
     pub config: Config,
@@ -124,12 +137,17 @@ impl Tracker {
             // Suspensión o cambio de hora: lo de en medio no cuenta.
             return self.end(last.min(now));
         }
-        if seen.idle >= self.config.away && !seen.busy {
+        if let Chair::Empty(since) = seen.chair {
+            // Un momento de pie no corta el rato, pero tampoco se avisa a quien ya se ha levantado.
+            return if since >= OUT { self.end(now - since) } else { None };
+        }
+        // Viendo a alguien en la silla, da igual que no toque nada.
+        if seen.chair != Chair::Taken && seen.idle >= self.config.away && !seen.busy {
             return self.end(now - seen.idle);
         }
         let Some(start) = self.start else {
             // Quien sigue sin tocar nada después de irse no ha vuelto.
-            if now >= self.resume && (seen.busy || seen.idle < GAP) {
+            if now >= self.resume && (seen.busy || seen.idle < GAP || seen.chair == Chair::Taken) {
                 self.start = Some(now);
                 self.level = 0;
                 self.next = now + self.config.limit;
@@ -227,7 +245,7 @@ mod tests {
     #[test]
     fn film_counts_and_delays_the_alert() {
         let mut t = Tracker::new(Config::default());
-        let ev = run(&mut t, 0, 70 * MIN, |s| Seen { idle: s, busy: true, quiet: false });
+        let ev = run(&mut t, 0, 70 * MIN, |s| Seen { idle: s, busy: true, ..Seen::default() });
         assert_eq!(ev, vec![(65, Event::Alert(1))]);
     }
 
@@ -273,6 +291,24 @@ mod tests {
         assert_eq!(t.restore(0, 40 * MIN, 60 * MIN), Some(Event::Ended { start: 0, end: 40 * MIN }));
         assert!(!t.present());
         assert_eq!(t.restore(50, 40, 60), None, "datos sin sentido, nada");
+    }
+
+    #[test]
+    fn the_camera_knows_better() {
+        // Una hora sin tocar nada, pero sentado.
+        let mut t = Tracker::new(Config::default());
+        let taken = |s: i64| Seen { idle: s, chair: Chair::Taken, ..Seen::default() };
+        assert_eq!(run(&mut t, 0, 55 * MIN, taken), vec![(50, Event::Alert(1))]);
+        // Se va y maneja el PC desde la cama: se ha levantado cuando dejó la silla.
+        let left = 55 * MIN;
+        let bed = |s: i64| Seen { idle: 0, chair: Chair::Empty(s - left), ..Seen::default() };
+        assert_eq!(run(&mut t, left, left + 90 * MIN, bed), vec![(57, Event::Ended { start: 0, end: left })]);
+        assert!(!t.present(), "desde la cama no cuenta");
+        // Vuelve, y se levanta un momento: es el mismo rato.
+        let back = left + 90 * MIN;
+        run(&mut t, back, back + 10 * MIN, |_| Seen { chair: Chair::Taken, ..Seen::default() });
+        assert!(run(&mut t, back + 10 * MIN, back + 11 * MIN, |s| Seen { chair: Chair::Empty(s - back - 10 * MIN), ..Seen::default() }).is_empty());
+        assert_eq!(t.start(), Some(back));
     }
 
     #[test]

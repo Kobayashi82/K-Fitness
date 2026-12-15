@@ -781,7 +781,8 @@ fn watch_sitting(app: AppHandle) {
         if measure && let Err(e) = show_alert(&app, 0) {
             eprintln!("no se pudo mostrar el aviso: {e:#}");
         }
-        let ev = st.tracker.lock().unwrap().tick(now(), Seen { idle, busy, quiet });
+        let chair = cameras::chair(&app, st.inner(), now(), idle);
+        let ev = st.tracker.lock().unwrap().tick(now(), Seen { idle, busy, quiet, chair });
         match ev {
             Some(sitting::Event::Alert(level)) => {
                 if let Err(e) = show_alert(&app, level) {

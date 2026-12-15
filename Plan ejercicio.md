@@ -224,7 +224,7 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 ### 10. Cámaras y detección de ejercicios
 
 - **La postura la calcula el PC (hecho, 2026-12-15)** con las imágenes del móvil, en la CPU y dentro del ejecutable:
-  carpeta `pose`, los modelos de MediaPipe Pose en ONNX con `tract`. Unos 15 ms por imagen en un hilo; acierta también con
+  carpeta `pose`, con `tract`: YOLOX encuentra a la persona y MediaPipe Pose saca los puntos. Unos 15 ms por imagen en un hilo; acierta también con
   gente tumbada (comparado con el original en cuatro fotos). Así valen móviles flojos. El móvil sabe calcularla también,
   por si BodyLink lo prefiere.
 - **Varias cámaras (hecho):** Ajustes → Cámaras las busca por la red local, y cada una tiene nombre, sitio (zona de
@@ -237,6 +237,10 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   firmada con la clave de pruebas de este PC: con otra clave habría que desinstalar y volver a instalar.
 - **Dos versiones de K-Cámara (2026-12-15):** la completa (Android 10, 64 bits) y la ligera (desde Android 6, también de
   32 bits, 4 MB), que no calcula nada y solo manda la imagen. K-Fitness da a cada aparato la suya.
+- **Saber si está en la silla (hecho, 2026-12-15):** la cámara con el sitio «Escritorio» se enciende un momento cada 45 s
+  y busca a una persona (YOLOX tiny, `pose/src/people.rs`), sin esqueleto: sentado, de perfil y a oscuras el otro detector
+  no ve a nadie, y aclarar la imagen no ayuda. Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde
+  la cama; viéndole ahí, sigue sentado aunque no toque nada (`Chair` en `core/src/sitting.rs`). Sin cámara, como antes.
 - **La cinta solo cuenta si se anda (hecho, 2026-12-15):** con una cámara que vea la cinta, el tiempo, los metros y las
   calorías suman solo mientras se ven pasos (`core/src/moves.rs`, `Steps`), y la sesión guiada espera. Probado andando y
   con los pies en los laterales. Sin cámara, o si se pierde, cuenta lo que marca la cinta, como antes. No para la cinta.
