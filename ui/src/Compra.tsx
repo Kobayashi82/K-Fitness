@@ -22,8 +22,8 @@ export default function Compra({ menu }: { menu: () => void }) {
   return (
     <>
       <div className="filtros" role="tablist">
-        <button role="tab" aria-pressed={vista === "comprar"} onClick={() => setVista("comprar")}>Lo que hay que comprar</button>
-        <button role="tab" aria-pressed={vista === "casa"} onClick={() => setVista("casa")}>Lo que hay en casa</button>
+        <button role="tab" aria-pressed={vista === "comprar"} onClick={() => setVista("comprar")}>La cesta</button>
+        <button role="tab" aria-pressed={vista === "casa"} onClick={() => setVista("casa")}>En casa</button>
       </div>
       {vista === "comprar" ? <Comprar menu={menu} /> : <EnCasaVista />}
     </>

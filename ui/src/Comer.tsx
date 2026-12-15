@@ -133,14 +133,14 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
                 </div>
                 {suyas.map((m) => {
                   const paso = comidaPasada(m.day, m.meal, s.today);
-                  const nota = m.done ? " · Hecha" : paso ? " · Ya pasó" : m.leftover_of ? " · Sobras" : m.portions > 1 ? " · El doble" : "";
+                  const nota = m.done ? " · Hecha" : m.skipped ? " · Saltada" : paso ? " · Ya pasó" : m.leftover_of ? " · Sobras" : m.portions > 1 ? " · El doble" : "";
                   return (
                     <div key={m.meal} className={`plato ${m.chosen && !paso ? "si" : ""} ${m.done ? "hecho" : ""} ${paso && !m.done ? "ya-paso" : ""} ${abierta === d + m.meal ? "ver" : ""}`}>
                       <button className="nombre" aria-expanded={abierta === d + m.meal} onClick={() => abrir(abierta === d + m.meal ? undefined : d + m.meal)}>
                         <span>{NOMBRES[m.meal]}{nota}</span>{m.name}
                         {m.missing && <em className={m.missing.length ? "falta" : "lo-hay"}>{m.missing.length ? `Falta${m.missing.length > 1 ? `n ${m.missing.length} cosas` : `: ${m.missing[0].toLowerCase()}`}` : "Lo tienes todo"}</em>}
                       </button>
-                      {!paso && !m.done && !m.leftover_of && (
+                      {!paso && !m.done && !m.leftover_of && !m.skipped && (
                         <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} onClick={() => orden("menu_choose", m, !m.chosen)} />
                       )}
                     </div>
@@ -196,6 +196,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
   const he = (c: Comida) => invoke("eat", { userId: user.id, meal: c.meal, name: c.name, kcal: c.kcal, planned: true, minutesAgo: 0 })
     .then(() => (c.done ? null : invoke("menu_cook", { userId: user.id, day: c.day, meal: c.meal, on: true })))
     .then(todo, err);
+  const saltar = (m: Comida, on: boolean) => invoke("menu_skip", { userId: user.id, day: m.day, meal: m.meal, on }).then(todo, err);
   const apunta = (meal: string, name: string, kcal: number | null, hace = 0) =>
     invoke("eat", { userId: user.id, meal, name, kcal, planned: false, minutesAgo: hace }).then(() => (setOtro(undefined), todo()), err);
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
@@ -237,17 +238,23 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
             const paso = comidaPasada(m.day, m.meal, s.today);
             const origen = m.leftover_of && s.meals.find((x) => `${x.day}|${x.meal}` === m.leftover_of);
             return (
-              <section key={m.meal} className={`bloque comida-dia ${ya.length ? "comida-hecha" : ""} ${paso && !ya.length ? "comida-pasada" : ""} ${m.chosen && !m.done && !paso && !m.leftover_of ? "en-cesta" : ""} ${hoy && m.meal === ahoraToca() && !ya.length && !paso ? "toca-ya" : ""}`}>
+              <section key={m.meal} className={`bloque comida-dia ${ya.length ? "comida-hecha" : ""} ${m.skipped && !ya.length ? "comida-saltada" : ""} ${paso && !ya.length && !m.skipped ? "comida-pasada" : ""} ${m.chosen && !m.done && !paso && !m.leftover_of ? "en-cesta" : ""} ${hoy && m.meal === ahoraToca() && !ya.length && !paso ? "toca-ya" : ""}`}>
                 <div className="cabeza">
                   <button className="nombre" aria-expanded={abierta === m.meal} onClick={() => abrir(abierta === m.meal ? undefined : m.meal)}>
-                    <small>{NOMBRES[m.meal]}{ya.length ? " · Comida" : paso ? " · Ya pasó" : origen ? ` · Sobras de ${cual(origen.day, origen.meal, s.today)}` : m.portions > 1 ? " · Haces el doble" : ""}</small>
+                    <small>{NOMBRES[m.meal]}{ya.length ? " · Comida" : m.skipped ? " · Te la saltas" : paso ? " · Ya pasó" : origen ? ` · Sobras de ${cual(origen.day, origen.meal, s.today)}` : m.portions > 1 ? " · Haces el doble" : ""}</small>
                     <b>{m.name}</b><span className="soft">{m.minutes} min, {m.kcal} kcal</span>
                     {m.missing && <span className={m.missing.length ? "falta" : "lo-hay"}>{falta(m.missing)}</span>}
                   </button>
-                  {!paso && !m.done && !m.leftover_of && <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} title="A la cesta" onClick={() => invoke("menu_choose", { userId: user.id, day: m.day, meal: m.meal, on: !m.chosen }).then(pedir, err)} />}
+                  {!paso && !m.done && !m.leftover_of && !m.skipped && <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} title="A la cesta" onClick={() => invoke("menu_choose", { userId: user.id, day: m.day, meal: m.meal, on: !m.chosen }).then(pedir, err)} />}
                 </div>
                 {ya.map((x) => <p key={x.id} className="soft comido">Comido a las {horaDe(x.ts)}{x.planned ? "" : `: ${x.name}${x.kcal ? `, ${x.kcal} kcal` : ""}`} <button className="enlace dentro" onClick={() => invoke("uneat", { userId: user.id, id: x.id }).then(pedirC, err)}>Quitar</button></p>)}
-                {hoy && !ya.length && <span className="fila"><button className="go" onClick={() => he(m)}>He comido esto</button><button className="go b" onClick={() => setOtro({ meal: m.meal, name: "", kcal: "", hace: "0" })}>Otra cosa</button></span>}
+                {!ya.length && !m.done && (m.skipped
+                  ? <span className="fila"><button className="go b" onClick={() => saltar(m, false)}>Deshacer</button></span>
+                  : <span className="fila">
+                    {hoy && <button className="go" onClick={() => he(m)}>He comido esto</button>}
+                    {hoy && <button className="go b" onClick={() => setOtro({ meal: m.meal, name: "", kcal: "", hace: "0" })}>Otra cosa</button>}
+                    {!paso && <button className="go b" onClick={() => saltar(m, true)} title="Ni se compra ni se cocina">Me la salto</button>}
+                  </span>)}
               </section>
             );
           })}

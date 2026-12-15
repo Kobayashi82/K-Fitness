@@ -37,7 +37,9 @@ pub(crate) const SCHEMA: &str = "
     );";
 
 /// Columnas añadidas después: (tabla, columna, definición).
-pub(crate) const LATER: [(&str, &str, &str); 4] = [
+pub(crate) const LATER: [(&str, &str, &str); 5] = [
+    // Se la salta: ni se compra ni se cocina.
+    ("menu", "skipped", "INTEGER NOT NULL DEFAULT 0"),
     ("menu", "portions", "INTEGER NOT NULL DEFAULT 1"),
     // «día|comida» de la que son las sobras.
     ("menu", "leftover_of", "TEXT"),
@@ -264,6 +266,8 @@ pub struct Meal {
     pub portions: i64,
     /// Si son las sobras de otra: «día|comida».
     pub leftover_of: Option<String>,
+    /// Se la salta.
+    pub skipped: bool,
     /// Ingredientes que se compran (no los básicos): (id, nombre).
     pub items: Vec<(String, String)>,
     /// Lo que falta en casa para hacerla, con lo que hay repartido entre las comidas de antes. `None` si no viene al
@@ -317,13 +321,13 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
     for (d, m) in gone {
         swap(db, user, &d, &m)?;
     }
-    let mut st = db.prepare("SELECT day, meal, recipe, chosen, done, portions, leftover_of FROM menu WHERE user_id=?1 AND day>=?2 AND day<?3")?;
+    let mut st = db.prepare("SELECT day, meal, recipe, chosen, done, portions, leftover_of, skipped FROM menu WHERE user_id=?1 AND day>=?2 AND day<?3")?;
     let rows = st.query_map(params![user, from, to], |r| {
-        Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+        Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (day, _, id, chosen, done, portions, leftover_of) = row?;
+        let (day, _, id, chosen, done, portions, leftover_of, skipped) = row?;
         // Una receta retirada del recetario no rompe el historial: simplemente no sale.
         if let Some(r) = recipe(&id) {
             let (k, p) = nutrition(r);
@@ -338,6 +342,7 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
                 needs: r.con.iter().map(|(i, g)| grams(i, *g * portions as f64)).collect(),
                 portions,
                 leftover_of,
+                skipped,
                 items,
                 missing: None,
             });
@@ -358,6 +363,16 @@ fn full_row(db: &Connection, user: i64, day: &str, meal: &str) -> Result<(String
     })
         .optional()?
         .ok_or_else(|| anyhow!("esa comida no está en el menú"))
+}
+
+/// «Me la salto», o deshacerlo.
+pub fn skip(db: &Connection, user: i64, day: &str, meal: &str, on: bool) -> Result<()> {
+    let (_, done) = row(db, user, day, meal)?;
+    if done && on {
+        return Err(anyhow!("esa comida ya está hecha"));
+    }
+    db.execute("UPDATE menu SET skipped=?4 WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, on])?;
+    Ok(())
 }
 
 pub fn choose(db: &Connection, user: i64, day: &str, meal: &str, chosen: bool) -> Result<()> {
@@ -502,7 +517,7 @@ pub fn missing(db: &Connection, now: NaiveDateTime) -> Result<BTreeMap<(String, 
     let mut have: BTreeMap<String, f64> =
         db.prepare("SELECT item, grams FROM pantry")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     let mut rows: Vec<(String, String, i64, String, bool, f64)> = db
-        .prepare("SELECT day, meal, user_id, recipe, chosen, portions FROM menu WHERE NOT done AND leftover_of IS NULL AND day>=?1")?
+        .prepare("SELECT day, meal, user_id, recipe, chosen, portions FROM menu WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND day>=?1")?
         .query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
         .collect::<rusqlite::Result<_>>()?;
     rows.retain(|(d, m, ..)| !passed(d, m, now));
@@ -545,7 +560,7 @@ pub fn passed(day: &str, meal: &str, now: NaiveDateTime) -> bool {
 /// Las comidas marcadas y aún sin hacer que no han pasado, de todos los perfiles.
 pub fn basket(db: &Connection, now: NaiveDateTime) -> Result<Vec<InBasket>> {
     let today = now.date();
-    let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE chosen AND NOT done AND leftover_of IS NULL AND day>=?1")?;
+    let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE chosen AND NOT done AND NOT skipped AND leftover_of IS NULL AND day>=?1")?;
     let rows = st.query_map([today.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
     let mut out: Vec<InBasket> = rows
         .collect::<rusqlite::Result<Vec<_>>>()?
@@ -561,7 +576,7 @@ pub fn basket(db: &Connection, now: NaiveDateTime) -> Result<Vec<InBasket>> {
 /// `meals` no vacíos, solo esos días o esas comidas.
 pub fn shopping(db: &Connection, now: NaiveDateTime, days: &[String], meals: &[String]) -> Result<Vec<Line>> {
     let mut need: BTreeMap<&str, f64> = BTreeMap::new();
-    let mut st = db.prepare("SELECT day, meal, recipe, portions FROM menu WHERE chosen AND NOT done AND leftover_of IS NULL AND day>=?1")?;
+    let mut st = db.prepare("SELECT day, meal, recipe, portions FROM menu WHERE chosen AND NOT done AND NOT skipped AND leftover_of IS NULL AND day>=?1")?;
     let rows: Vec<(String, String, String, f64)> = st.query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
     for (day, meal, id, portions) in rows {
         if passed(&day, &meal, now) || (!days.is_empty() && !days.contains(&day)) || (!meals.is_empty() && !meals.contains(&meal)) {
@@ -962,6 +977,13 @@ mod tests {
         let m = get(&c);
         assert!(m[&(d.clone(), "cena".into(), u)].is_empty());
         assert_eq!(m[&(d.clone(), "comida".into(), u)], ["Huevos"]);
+        // Saltada, no se queda nada.
+        skip(&c, u, &d, "cena", true).unwrap();
+        let m = get(&c);
+        assert!(!m.contains_key(&(d.clone(), "cena".into(), u)));
+        assert!(m[&(d.clone(), "comida".into(), u)].is_empty(), "el huevo vuelve a la comida");
+        assert!(basket(&c, at9(mon())).unwrap().iter().all(|b| b.meal != "cena"), "ni se compra");
+        skip(&c, u, &d, "cena", false).unwrap();
         // Lo hecho ya no cuenta.
         cook(&c, u, &d, "cena", true).unwrap();
         assert!(!get(&c).contains_key(&(d, "cena".into(), u)));

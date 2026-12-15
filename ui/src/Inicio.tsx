@@ -15,7 +15,7 @@ const duracion = (seg: number) => {
 };
 
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
-const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★" };
+const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", curso: "◐", fuera: "○" };
 /** Rachas redondas a las que apuntar. */
 const HITOS = [3, 7, 14, 21, 30, 45, 60, 90, 120, 180, 365];
 const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
@@ -56,7 +56,7 @@ export default function Inicio(p: Props) {
   const pesado = !!ultimo && new Date(ultimo.timestamp * 1000).toDateString() === new Date().toDateString();
   // Las comidas de hoy que quedan: se van quitando al hacerlas o apuntarlas.
   const quedan = COMIDAS.map(([id, nombre]) => ({ c: menu.meals.find((m) => m.day === menu.today && m.meal === id), nombre }))
-    .filter((x) => x.c && !x.c.done && !comido?.some((e) => e.meal === x.c!.meal));
+    .filter((x) => x.c && !x.c.done && !x.c.skipped && !comido?.some((e) => e.meal === x.c!.meal));
   const proximo = plan?.days.find((d) => d.date > plan.today && d.tasks.length);
   const haz = (what: string, id = "") => invoke("agenda_do", { userId: user.id, what, id }).then(pedirA);
   const ratos = a?.slots ?? [];
@@ -98,9 +98,14 @@ export default function Inicio(p: Props) {
             <small>Racha</small>
             <strong className="num">{a.streak}<em> {a.streak === 1 ? "día" : "días"}</em></strong>
             <small className="hoy-racha">{racha(a).hoy}</small>
-            <span>{a.week.map(([d, st]) => <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={st === "joker" ? "Lo pagó el comodín" : undefined}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>)}</span>
+            <span>{a.week.map(([d, st0]) => {
+              // Hoy, sin acabar: en curso. Antes de empezar a llevar la cuenta: no contaba.
+              const st = st0 === "open" ? (d === a.today ? "curso" : d < a.today ? "fuera" : "open") : st0;
+              const titulo = { joker: "Lo pagó el comodín", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" }[st as string];
+              return <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={titulo}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>;
+            })}</span>
             <small>{racha(a).meta} {a.joker ? "Te queda el comodín de la semana." : "Comodín gastado esta semana."}</small>
-            <small className="leyenda-racha">✓ hecho · ★ comodín · ✕ sin hacer · ✚ no te encontrabas bien · – descanso</small>
+            <small className="leyenda-racha">✓ hecho · ◐ en curso · ★ comodín · ✕ sin hacer · ✚ no te encontrabas bien · – descanso · ○ aún no contaba</small>
           </button>
         )}
         <button className="b-peso chico" onClick={() => ver("pesarme")}><small>Peso</small><strong className="num">{ultimo ? num(ultimo.weight) : "–"}<i> kg</i></strong><small>{pesado ? "De hoy" : "Hoy sin pesar"}</small></button>

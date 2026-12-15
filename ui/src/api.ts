@@ -18,7 +18,7 @@ export type Tension = {
 export type Comida = {
   day: string; id: string; name: string; meal: string; minutes: number; steps: string[];
   kcal: number; protein: number; chosen: boolean; done: boolean; needs: string[];
-  portions: number; leftover_of: string | null; items: [string, string][]; missing: string[] | null;
+  portions: number; leftover_of: string | null; skipped: boolean; items: [string, string][]; missing: string[] | null;
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
