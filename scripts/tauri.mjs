@@ -27,11 +27,13 @@ if (args[0] === "build") {
   const profile = args.includes("--debug") ? "debug" : "release";
   mkdirSync(join(root, "bin"), { recursive: true });
   // La app de los móviles, si está compilada (`gradlew assembleRelease` en `camara`): K-Fitness la ofrece en Ajustes → Cámaras.
-  const apk = join(root, "camara", "app", "build", "outputs", "apk", "release");
-  if (existsSync(join(apk, "output-metadata.json"))) {
+  // La ligera, para los viejos o de 32 bits, solo manda la imagen.
+  for (const [tipo, nombre] of [["completa", "K-Camara"], ["ligera", "K-Camara-ligera"]]) {
+    const apk = join(root, "camara", "app", "build", "outputs", "apk", tipo, "release");
+    if (!existsSync(join(apk, "output-metadata.json"))) continue;
     const { versionCode, versionName, outputFile } = JSON.parse(readFileSync(join(apk, "output-metadata.json"), "utf8")).elements[0];
-    copyFileSync(join(apk, outputFile), join(root, "bin", "K-Camara.apk"));
-    writeFileSync(join(root, "bin", "K-Camara.json"), JSON.stringify({ versionCode, versionName }));
+    copyFileSync(join(apk, outputFile), join(root, "bin", `${nombre}.apk`));
+    if (tipo === "completa") writeFileSync(join(root, "bin", "K-Camara.json"), JSON.stringify({ versionCode, versionName }));
   }
   copyFileSync(join(root, "target", profile, "K-Fitness.exe"), join(root, "bin", "K-Fitness.exe"));
   console.log("Copiado a bin/K-Fitness.exe");

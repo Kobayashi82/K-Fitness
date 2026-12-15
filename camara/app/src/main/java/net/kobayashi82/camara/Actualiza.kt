@@ -1,7 +1,5 @@
 package net.kobayashi82.camara
 
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -9,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
 import java.io.File
@@ -35,17 +34,18 @@ object Actualiza {
             val instala = c.packageManager.packageInstaller
             var sesion = -1
             try {
-                val con = URL("http://$pc:7110/camara/K-Camara.apk").openConnection() as HttpURLConnection
+                val con = URL("http://$pc:7110/camara/${if (BuildConfig.FLAVOR == "ligera") "K-Camara-ligera.apk" else "K-Camara.apk"}").openConnection() as HttpURLConnection
                 con.connectTimeout = 5000
                 con.readTimeout = 15000
                 check(con.responseCode == 200) { "K-Fitness no la tiene (${con.responseCode})" }
-                val total = con.contentLengthLong
+                val total = con.contentLength.toLong()
                 check(total in 1..MAXIMO) { "tamaño raro: $total" }
                 if (!porSesion) {
-                    val f = File(File(c.cacheDir, "nueva").apply { mkdirs() }, "K-Camara.apk")
+                    // Antes de Android 7, el instalador solo sabe leer de la memoria común.
+                    val f = File((if (desde(24)) File(c.cacheDir, "nueva") else c.externalCacheDir!!).apply { mkdirs() }, "K-Camara.apk")
                     con.inputStream.use { e -> f.outputStream().use { e.copyTo(it, 64 * 1024) } }
                     check(f.length() == total) { "se ha cortado la descarga" }
-                    val abre = Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(c, "${c.packageName}.nueva", f), "application/vnd.android.package-archive")
+                    val abre = Intent(Intent.ACTION_VIEW).setDataAndType(if (desde(24)) FileProvider.getUriForFile(c, "${c.packageName}.nueva", f) else Uri.fromFile(f), "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     ofrece(c, abre)
                     return@thread
@@ -78,8 +78,8 @@ object Actualiza {
 
     fun avisa(c: Context, titulo: String, texto: String, toca: Intent?) {
         val n = c.getSystemService(NotificationManager::class.java)
-        n.createNotificationChannel(NotificationChannel(CANAL, "Actualizar", NotificationManager.IMPORTANCE_HIGH))
-        n.notify(3, Notification.Builder(c, CANAL).setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true)
+        Servicio.canal(c, CANAL, "Actualizar", 4)
+        n.notify(3, Servicio.aviso(c, CANAL).setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true)
             .setContentTitle(titulo).setContentText(texto)
             .apply { if (toca != null) setContentIntent(PendingIntent.getActivity(c, 4, toca, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }
             .build())

@@ -27,9 +27,9 @@ class Esqueleto(c: Context) : View(c) {
         val k = min(width.toFloat() / p.ancho, height.toFloat() / p.alto)
         val (w, h) = p.ancho * k to p.alto * k
         val (x0, y0) = (width - w) / 2 to (height - h) / 2
-        fun x(i: Int) = x0 + w * p.puntos[i].x().let { if (espejo) 1 - it else it }
-        fun y(i: Int) = y0 + h * p.puntos[i].y()
-        fun ve(i: Int) = p.puntos[i].visibility().orElse(1f)
+        fun x(i: Int) = x0 + w * p.puntos[i].x.let { if (espejo) 1 - it else it }
+        fun y(i: Int) = y0 + h * p.puntos[i].y
+        fun ve(i: Int) = p.puntos[i].visto
         for ((a, b) in HUESOS) {
             linea.color = if (a % 2 != b % 2) Color.WHITE else if (a % 2 == 1) VERDE else AMARILLO
             linea.alpha = if (min(ve(a), ve(b)) > 0.5f) 255 else 70

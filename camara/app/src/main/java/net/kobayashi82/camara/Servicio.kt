@@ -32,6 +32,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.LifecycleService
 import org.json.JSONObject
@@ -49,6 +50,7 @@ class Servicio : LifecycleService() {
     private val envio = Envio(::soy)
     private val ventana = Ventana(this) { orden -> mano.post { cambia(orden) } }
     private val ajustes by lazy { getSharedPreferences("camara", MODE_PRIVATE) }
+    private val latido = Runnable { mira() }
     private lateinit var despierto: PowerManager.WakeLock
     private lateinit var wifi: List<WifiManager.WifiLock>
 
@@ -88,7 +90,7 @@ class Servicio : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         vivo = this
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CANAL, "Cámara", NotificationManager.IMPORTANCE_LOW))
+        canal(this, CANAL, "Cámara", 2)
         try {
             ServiceCompat.startForeground(this, 1, aviso("En espera"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         } catch (e: Exception) {
@@ -100,14 +102,14 @@ class Servicio : LifecycleService() {
         despierto = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG:espera").apply { acquire() }
         // El primero solo vale con la pantalla encendida; el otro, también apagada.
         @Suppress("DEPRECATION")
-        wifi = listOf(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, WifiManager.WIFI_MODE_FULL_HIGH_PERF).map { getSystemService(WifiManager::class.java).createWifiLock(it, "$TAG$it").apply { setReferenceCounted(false) } }
+        wifi = listOfNotNull(if (desde(29)) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else null, WifiManager.WIFI_MODE_FULL_HIGH_PERF).map { applicationContext.getSystemService(WifiManager::class.java).createWifiLock(it, "$TAG$it").apply { setReferenceCounted(false) } }
         if (fijo()) giro = ajustes.getInt("giro", 0)
         ventana.giroFijo = fijo()
         ventana.abre()
         envio.abre()
         ajustes.edit { putBoolean("encendido", true) }
         val futuro = ProcessCameraProvider.getInstance(this)
-        futuro.addListener({ camaras = futuro.get(); mira() }, mainExecutor)
+        futuro.addListener({ camaras = futuro.get(); mira() }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
@@ -150,8 +152,8 @@ class Servicio : LifecycleService() {
 
     /** Cada medio segundo: ¿hace falta la cámara? */
     private fun mira() {
-        mano.removeCallbacksAndMessages(LATIDO)
-        mano.postDelayed(::mira, LATIDO, 500)
+        mano.removeCallbacks(latido)
+        mano.postDelayed(latido, 500)
         val ahora = SystemClock.elapsedRealtime()
         ventana.vigila()
         val calcula = calcula()
@@ -238,7 +240,7 @@ class Servicio : LifecycleService() {
         val s = (ahora - desde) / 1e9f
         if (s >= 1) {
             val grados = (registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
-            val termico = getSystemService(PowerManager::class.java).currentThermalStatus
+            val termico = if (desde(29)) getSystemService(PowerManager::class.java).currentThermalStatus else 0
             val con = if (p.gpu) "GPU" else "CPU"
             ventana.cifras = "%.0f imágenes por segundo\nRetraso: %.0f ms\nCálculo: %.0f ms con la %s\nBatería: %.1f °C%s%s".format(
                 poses / s, retraso / poses, calculo / poses, con, grados,
@@ -254,12 +256,12 @@ class Servicio : LifecycleService() {
 
     private fun avisa(t: String) = getSystemService(NotificationManager::class.java).notify(1, aviso(t))
 
-    private fun aviso(t: String): Notification = Notification.Builder(this, CANAL)
+    private fun aviso(t: String): Notification = aviso(this, CANAL)
         .setSmallIcon(android.R.drawable.ic_menu_camera)
         .setContentTitle(t)
         .setOngoing(true)
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Principal::class.java), PendingIntent.FLAG_IMMUTABLE))
-        .addAction(Notification.Action.Builder(null, "Apagar", PendingIntent.getService(this, 1, Intent(this, Servicio::class.java).setAction(APAGAR), PendingIntent.FLAG_IMMUTABLE)).build())
+        .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Apagar", PendingIntent.getService(this, 1, Intent(this, Servicio::class.java).setAction(APAGAR), PendingIntent.FLAG_IMMUTABLE)).build())
         .build()
 
     override fun onDestroy() {
@@ -276,7 +278,6 @@ class Servicio : LifecycleService() {
 
     companion object {
         private const val CANAL = "camara"
-        private val LATIDO = Any()
         const val APAGAR = "apagar"
 
         // La pantalla de la app, mientras se ve. Todo en el hilo principal.
@@ -286,6 +287,14 @@ class Servicio : LifecycleService() {
         var alVer: ((Pose, Boolean, String) -> Unit)? = null
         var alApagar: (() -> Unit)? = null
 
-        fun arranca(c: Context) = c.startForegroundService(Intent(c, Servicio::class.java))
+        fun arranca(c: Context) = ContextCompat.startForegroundService(c, Intent(c, Servicio::class.java))
+
+        /** Desde Android 8, cada aviso va en un canal. `importa`, de 1 a 4. */
+        fun canal(c: Context, id: String, nombre: String, importa: Int) {
+            if (desde(26)) c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id, nombre, importa))
+        }
+
+        @Suppress("DEPRECATION")
+        fun aviso(c: Context, canal: String): Notification.Builder = if (desde(26)) Notification.Builder(c, canal) else Notification.Builder(c)
     }
 }

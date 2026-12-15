@@ -64,7 +64,7 @@ class Envio(private val soy: () -> JSONObject) {
     fun llega(p: Pose) {
         val ahora = SystemClock.elapsedRealtimeNanos()
         if (!alguien()) return
-        val puntos = p.puntos.joinToString(",") { "[%.4f,%.4f,%.2f]".format(Locale.ROOT, it.x(), it.y(), it.visibility().orElse(1f)) }
+        val puntos = p.puntos.joinToString(",") { "[%.4f,%.4f,%.2f]".format(Locale.ROOT, it.x, it.y, it.visto) }
         val t = """{"type":"pose","n":${n++},"captura":${p.captura},"salida":$ahora,"ancho":${p.ancho},"alto":${p.alto},"puntos":[$puntos]}"""
         for (a in quien.keys) manda(t, a)
     }

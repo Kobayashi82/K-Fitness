@@ -1,8 +1,6 @@
 package net.kobayashi82.camara
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.Notification
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,8 +20,8 @@ class Arranque : BroadcastReceiver() {
             return
         }
         val n = c.getSystemService(NotificationManager::class.java)
-        n.createNotificationChannel(NotificationChannel("abrir", "Volver a abrir", NotificationManager.IMPORTANCE_DEFAULT))
-        n.notify(2, Notification.Builder(c, "abrir").setSmallIcon(android.R.drawable.ic_menu_camera).setAutoCancel(true)
+        Servicio.canal(c, "abrir", "Volver a abrir", 3)
+        n.notify(2, Servicio.aviso(c, "abrir").setSmallIcon(android.R.drawable.ic_menu_camera).setAutoCancel(true)
             .setContentTitle("Toca para que la cámara vuelva a funcionar").setContentText("Android lo pide cada vez que se reinicia el móvil.")
             .setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, Principal::class.java), PendingIntent.FLAG_IMMUTABLE)).build())
     }

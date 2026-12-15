@@ -235,6 +235,8 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   QR y la dirección, y la ficha de cada cámara ofrece actualizar (desde la 0.4). Para sacar versión: subir `versionCode`,
   `gradlew assembleRelease` en `camara/` y `npm run tauri build`, que deja `K-Camara.apk` junto al ejecutable. Va
   firmada con la clave de pruebas de este PC: con otra clave habría que desinstalar y volver a instalar.
+- **Dos versiones de K-Cámara (2026-12-15):** la completa (Android 10, 64 bits) y la ligera (desde Android 6, también de
+  32 bits, 4 MB), que no calcula nada y solo manda la imagen. K-Fitness da a cada aparato la suya.
 - **La cinta solo cuenta si se anda (hecho, 2026-12-15):** con una cámara que vea la cinta, el tiempo, los metros y las
   calorías suman solo mientras se ven pasos (`core/src/moves.rs`, `Steps`), y la sesión guiada espera. Probado andando y
   con los pies en los laterales. Sin cámara, o si se pierde, cuenta lo que marca la cinta, como antes. No para la cinta.
