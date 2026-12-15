@@ -223,9 +223,8 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 
 ### 10. Cámaras y detección de ejercicios
 
-- Detección de postura en el PC, en la CPU, sin usar la gráfica: no compite con los modelos ni con los juegos.
-  - Candidato: RTMPose con ONNX Runtime. Su artículo da más de 90 FPS en un i7-11700, y hacen falta 10 o 15. Falta
-    probarlo desde Rust. Alternativa: MediaPipe dentro de la interfaz.
+- La postura la calcula el propio móvil (decidido el 2026-12-15) con MediaPipe, y al PC llegan solo los puntos del
+  cuerpo: no gasta CPU ni gráfica del PC, y la misma app sirve para BodyLink.
 - Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas.
 - Se empieza con pocos ejercicios y se van añadiendo:
   - Fáciles: sentadillas, flexiones, saltos de tijera, zancadas, elevaciones de rodillas y plancha (por tiempo).
@@ -240,7 +239,12 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 - App pequeña de Android, porque una página web no puede despertarse sola:
   - En reposo: pantalla y cámara apagadas, solo una conexión mínima con el PC.
   - El PC la enciende a distancia cuando toca y la apaga al terminar.
-  - Al enviar: 640×480 a 10 o 15 fotogramas por segundo, comprimido con el chip del propio móvil.
+  - El vídeo solo se manda cuando se abre la página para colocarla.
+- **Hecho (2026-12-15), app mínima en `camara/`** (Kotlin, CameraX, MediaPipe Pose *lite*): cámara con el esqueleto
+  encima, y `http://<móvil>:7120` para verla desde el PC, abierta a la red local sin contraseña. `camara/ver.ps1` la abre
+  por cable. Medido en un POCO F2 Pro a 640×480: 30 por segundo, unos 60-95 ms desde la captura hasta tener los puntos;
+  el cálculo, 9-18 ms con la GPU y 17-19 ms con la CPU. Compilar: `gradlew assembleRelease` en `camara/`.
+- **Falta:** medir en un Redmi 9 y con el móvil caliente, mandar los puntos a K-Fitness, encenderla desde el PC y el QR.
 - Para añadir una cámara: código QR en el programa del PC y escanearlo con el móvil.
 - Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que
   configurar el inicio automático y quitar el ahorro de batería.

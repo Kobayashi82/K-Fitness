@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>K-Cámara</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template-rows:1fr auto;background:#17494d;color:#f6f1e3;font:17px system-ui}
+main{min-height:0;overflow:hidden;padding:16px 16px 0}canvas{width:100%;height:100%;min-height:0;object-fit:contain}
+footer{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;padding:14px 20px}#cifras{display:flex;flex-wrap:wrap;gap:4px 24px;flex:1}
+button{font:inherit;color:inherit;background:none;border:1px solid #7fa9a8;border-radius:9px;padding:8px 16px;cursor:pointer}button:hover{background:#225e61}
+</style>
+<main><canvas width="640" height="480"></canvas></main>
+<footer><div id="cifras" role="status">Conectando…</div><label><input type="checkbox" id="solo"> Solo el esqueleto</label><button id="lado">Cambiar de cámara</button><button id="motor">GPU o CPU</button></footer>
+<script>
+const q=s=>document.querySelector(s),c=q("canvas"),x=c.getContext("2d"),cifras=q("#cifras");
+const HUESOS=[[11,12],[23,24],[11,23],[12,24],[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]],ART=[0,11,12,13,14,15,16,23,24,25,26,27,28,29,30,31,32];
+const di=t=>cifras.replaceChildren(...t.split("\n").map(l=>Object.assign(document.createElement("span"),{textContent:l})));
+for(const b of ["lado","motor"])q("#"+b).onclick=()=>fetch("/"+b,{method:"POST",headers:{"X-Camara":"1"}}).catch(()=>{});
+const espera=ms=>new Promise(r=>setTimeout(r,ms));
+async function pinta(d,foto){
+  const f=await createImageBitmap(new Blob([foto],{type:"image/jpeg"})),w=f.width,h=f.height;
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  x.setTransform(d.espejo?-1:1,0,0,1,d.espejo?w:0,0);
+  if(q("#solo").checked){x.fillStyle="#0d2f32";x.fillRect(0,0,w,h)}else x.drawImage(f,0,0);
+  f.close();
+  const P=d.puntos;x.lineWidth=5;x.lineCap="round";
+  if(P.length===33){
+    for(const[a,b]of HUESOS){x.globalAlpha=Math.min(P[a][2],P[b][2])>.5?1:.28;x.strokeStyle=a%2!==b%2?"#fff":a%2?"#a5dc78":"#f8cb4a";x.beginPath();x.moveTo(P[a][0]*w,P[a][1]*h);x.lineTo(P[b][0]*w,P[b][1]*h);x.stroke()}
+    x.fillStyle="#fff";for(const i of ART){x.globalAlpha=P[i][2]>.5?1:.28;x.beginPath();x.arc(P[i][0]*w,P[i][1]*h,5,0,7);x.fill()}
+    x.globalAlpha=1}
+  if(d.cifras)di(d.cifras);
+  window.vistas=(window.vistas||0)+1;
+}
+async function mira(){
+  const corte=new AbortController();let reloj;
+  const vivo=()=>{clearTimeout(reloj);reloj=setTimeout(()=>corte.abort(),9000)};
+  vivo();
+  try{
+    const l=(await fetch("/video",{signal:corte.signal})).body.getReader();let b=new Uint8Array(0),pintando=false;
+    for(;;){
+      const{done,value}=await l.read();if(done)return;vivo();
+      const n=new Uint8Array(b.length+value.length);n.set(b);n.set(value,b.length);b=n;
+      // Si han llegado varias juntas, solo interesa la última.
+      let ultima;
+      for(;;){
+        const v=new DataView(b.buffer,b.byteOffset,b.length);if(b.length<4)break;
+        const a=v.getUint32(0);if(b.length<8+a)break;
+        const t=v.getUint32(4+a);if(b.length<8+a+t)break;
+        ultima=[b.subarray(4,4+a),b.slice(8+a,8+a+t)];b=b.subarray(8+a+t);
+      }
+      if(ultima&&!pintando){pintando=true;pinta(JSON.parse(new TextDecoder().decode(ultima[0])),ultima[1]).catch(()=>{}).finally(()=>pintando=false)}
+    }
+  }finally{clearTimeout(reloj)}
+}
+(async()=>{for(;;){try{await mira();di("La cámara está parada. Abre K-Cámara en el móvil.")}catch{di("Sin conexión con el móvil. Comprueba que K-Cámara esté abierta y en la misma wifi.")}await espera(1000)}})();
+</script>
+</html>
