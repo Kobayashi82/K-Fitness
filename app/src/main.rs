@@ -766,13 +766,15 @@ fn watch_sitting(app: AppHandle) {
         }
         let st = app.state::<App>();
         let (idle, busy) = pc::seen();
+        // Jugando con BodyLink no se le pone nada encima del juego (su decisión): ya está andando.
+        let playing = st.link.playing();
         let (quiet, measure) = {
             let db = st.db.lock().unwrap();
             let quiet = paused(&db);
-            (quiet, !quiet && !busy && idle < 60 && measure_due(&db).unwrap_or(false))
+            (quiet, !quiet && !busy && !playing && idle < 60 && measure_due(&db).unwrap_or(false))
         };
-        // Lo que toca hacer y a qué hora. Si está ocupado a pantalla completa o no hay nadie, se espera.
-        let plan = (!quiet && !busy && idle < 300).then(|| {
+        // Lo que toca hacer y a qué hora. Si está ocupado a pantalla completa, jugando o no hay nadie, se espera.
+        let plan = (!quiet && !busy && !playing && idle < 300).then(|| {
             let db = st.db.lock().unwrap();
             active_user(&db).ok().flatten().and_then(|u| agenda::notice(&db, u.id, Local::now().naive_local()).ok().flatten())
         });
