@@ -24,22 +24,32 @@ pub fn countable(exercise: &str) -> bool {
     matches!(exercise, "sentadilla" | "sentarse")
 }
 
-/// Cuánto hay que bajar la cadera, respecto a tenerla de pie, y hasta dónde hay que volver a subirla.
-const DOWN: f32 = 0.78;
-const UP: f32 = 0.9;
-/// Más deprisa que esto, en segundos, no es una repetición.
-const QUICK: f64 = 0.6;
+/// Cuánto baja la cadera, en troncos (de hombro a cadera), para que cuente, y hasta dónde hay que volver a subir. Con el
+/// muslo horizontal baja unos 0,8; a media sentadilla, 0,35.
+const DOWN: f32 = 0.6;
+const UP: f32 = 0.16;
+/// Lo que no llega a contar pero se ha intentado.
+const TRY: f32 = 0.2;
+/// De pie y quieto este tiempo, en segundos, se sabe ya a qué altura está.
+const STILL: f64 = 0.6;
 
-/// Sentadillas, y sentarse y levantarse: la cadera baja hacia los tobillos y vuelve arriba. Vale de lado y de frente.
+/// Sentadillas, y sentarse y levantarse: la cadera baja y vuelve arriba en el mismo sitio. Le bastan los hombros y las
+/// caderas: los pies quedan a menudo fuera de la imagen o tapados. Vale de lado y de frente.
 #[derive(Debug, Default)]
 pub struct Squats {
     pub n: u32,
-    /// De la cadera al tobillo, de pie.
-    tall: f32,
-    /// Altura de ahora, suavizada, sobre la de pie.
-    now: f32,
-    /// Desde cuándo está abajo.
-    down: Option<f64>,
+    /// Intentos que se han quedado cortos.
+    pub short: u32,
+    /// De pie: dónde está, la altura de la cadera y la de los hombros, y cuánto mide el tronco.
+    stand: Option<(f32, f32, f32, f32)>,
+    /// Para encontrarlo: desde cuándo está quieto y dónde.
+    still: Option<(f64, f32, f32)>,
+    /// Alturas de ahora, suavizadas: la cadera y los hombros.
+    y: f32,
+    up: f32,
+    /// Lo más que ha bajado desde que estaba arriba, y desde cuándo.
+    low: f32,
+    since: Option<f64>,
     /// Última vez que se le vio bien.
     pub seen: Option<f64>,
 }
@@ -48,35 +58,62 @@ impl Squats {
     /// `t`, en segundos. Sin `count` solo aprende cómo es estar de pie.
     pub fn feed(&mut self, t: f64, b: Option<&Body>, wide: f32, count: bool) {
         let Some(b) = b else { return };
-        // El lado que mejor se ve.
-        let side = |k: usize| b[HIPS[k]][2].min(b[ANKLES[k]][2]);
-        let k = if side(0) >= side(1) { 0 } else { 1 };
-        let (Some(hip), Some(ankle), Some(shoulder)) = (at(b, HIPS[k], wide), at(b, ANKLES[k], wide), at(b, SHOULDERS[k], wide)) else { return };
-        let (height, trunk) = (ankle.1 - hip.1, dist(shoulder, hip));
-        // Tumbado o medio fuera no se puede saber.
-        if trunk < 0.04 || height < 0.02 {
+        let mid = |j: [usize; 2]| match (at(b, j[0], wide), at(b, j[1], wide)) {
+            (Some(l), Some(r)) => Some(((l.0 + r.0) / 2.0, (l.1 + r.1) / 2.0)),
+            (l, r) => l.or(r),
+        };
+        let (Some(hip), Some(shoulder)) = (mid(HIPS), mid(SHOULDERS)) else { return };
+        let trunk = dist(hip, shoulder);
+        if trunk < 0.04 {
             return;
         }
-        if self.seen.is_none_or(|s| t - s > 5.0) {
+        if self.seen.is_none_or(|s| t - s > 3.0) {
             // Se ha ido y ha vuelto: puede estar más cerca o más lejos.
-            (self.tall, self.now, self.down) = (0.0, 0.0, None);
+            self.lost();
         }
         self.seen = Some(t);
-        // Sentado también se ve alto si nunca se le ha visto de pie: de pie, la pierna mide al menos como el tronco.
-        self.tall = (self.tall * 0.9995).max(height).max(trunk * 1.25);
-        let h = height / self.tall;
-        self.now = if self.now == 0.0 { h } else { self.now + (h - self.now) * 0.6 };
-        if !count {
-            self.down = None;
-        } else if self.now < DOWN {
-            self.down.get_or_insert(t);
-        } else if self.now > UP && let Some(d) = self.down.take() && t - d >= QUICK / 2.0 {
-            self.n += 1;
+        self.y = if self.y == 0.0 { hip.1 } else { self.y + (hip.1 - self.y) * 0.6 };
+        self.up = if self.up == 0.0 { shoulder.1 } else { self.up + (shoulder.1 - self.up) * 0.6 };
+        let Some((x, top, head, size)) = self.stand else {
+            let (from, sx, sy) = *self.still.get_or_insert((t, hip.0, self.y));
+            if (hip.0 - sx).abs() > trunk * 0.25 || (self.y - sy).abs() > trunk * 0.12 {
+                self.still = Some((t, hip.0, self.y));
+            // Sentado o agachado no vale: el tronco, derecho.
+            } else if t - from >= STILL && shoulder.1 < hip.1 - trunk * 0.8 {
+                self.stand = Some((sx, self.y, self.up, trunk));
+            }
+            return;
+        };
+        if (hip.0 - x).abs() > size * 1.3 {
+            return self.lost();
         }
+        // Bajan los dos a la vez. Si solo se mueve la cadera, es un tropiezo del detector; si solo los hombros, se agacha.
+        let drop = (self.y - top).min(self.up - head) / size;
+        if drop > UP {
+            self.low = self.low.max(drop);
+            let from = *self.since.get_or_insert(t);
+            // Tanto rato abajo no es una repetición: se ha sentado, o se ha movido hacia otro sitio.
+            if t - from > 20.0 {
+                self.lost();
+            }
+            return;
+        }
+        if self.since.take().is_some_and(|f| t - f > 0.25) && count {
+            if self.low >= DOWN { self.n += 1 } else if self.low >= TRY { self.short += 1 }
+        }
+        self.low = 0.0;
+        // De pie se mueve uno un poco: lo sigue despacio. Si de pronto está más alto, aún no estaba de pie del todo.
+        let near = |old: f32, new: f32| old + (new - old) * if drop < -0.1 { 0.3 } else if drop.abs() < 0.08 { 0.02 } else { 0.0 };
+        self.stand = Some((x + (hip.0 - x) * 0.02, near(top, self.y), near(head, self.up), size + (trunk - size) * 0.02));
     }
 
-    pub fn low(&self) -> bool {
-        self.down.is_some()
+    fn lost(&mut self) {
+        *self = Self { n: self.n, short: self.short, seen: self.seen, ..Self::default() };
+    }
+
+    /// Ya sabe a qué altura está de pie: puede contar.
+    pub fn ready(&self) -> bool {
+        self.stand.is_some()
     }
 }
 
@@ -184,24 +221,48 @@ mod tests {
     #[test]
     fn counts_squats() {
         assert_eq!(squats(12, 3.0, 0.5).n, 12);
-        assert_eq!(squats(10, 1.6, 0.4).n, 10, "deprisa");
+        assert_eq!(squats(10, 1.6, 0.6).n, 10, "deprisa");
         assert_eq!(squats(10, 3.0, 0.1).n, 0, "doblar un poco las rodillas no vale");
-        assert_eq!(squats(1, 60.0, 0.5).n, 1, "quedarse abajo es una");
+        assert_eq!(squats(1, 12.0, 0.5).n, 1, "despacio es una");
     }
 
     #[test]
-    fn half_done_or_hidden_do_not_count() {
-        let mut s = squats(3, 3.0, 0.5);
-        for i in 0..20 {
-            s.feed(30.0 + i as f64 / FPS, Some(&body(0.5, 0.05, 0.0, 0.0)), 1.33, true);
+    fn short_hidden_or_moving() {
+        for depth in [0.18, 0.25, 0.36] {
+            let s = squats(5, 3.0, depth);
+            assert_eq!((s.n, s.short), (0, 5), "se quedan cortas: {depth}");
         }
-        assert_eq!((s.n, s.low()), (3, true), "al volver sentado, se nota por el tronco");
-        let mut hidden = body(0.5, 0.05, 0.0, 0.0);
-        hidden[27][2] = 0.1;
-        hidden[28][2] = 0.1;
-        let seen = s.seen;
-        s.feed(40.0, Some(&hidden), 1.33, true);
-        assert_eq!(s.seen, seen, "sin verle los pies no cuenta como visto");
+        // Sin verle las piernas, cuenta igual.
+        let mut s = Squats::default();
+        for i in 0..210 {
+            let t = i as f64 / FPS;
+            let mut b = body(if t < 2.0 { 0.0 } else { 0.5 * (1.0 - ((t - 2.0) as f32 / 3.0 * TAU).cos()) / 2.0 }, 0.05, 0.0, noise(i));
+            (25..33).for_each(|j| b[j][2] = 0.1);
+            s.feed(t, Some(&b), 1.33, t >= 2.0);
+        }
+        assert_eq!(s.n, 4);
+        // El detector tropieza y sube la cadera un instante, o se agacha a coger algo.
+        for bend in [false, true] {
+            let mut s = Squats::default();
+            for i in 0..150 {
+                let mut b = body(0.0, 0.05, 0.0, noise(i));
+                if (60..80).contains(&i) {
+                    let (who, to) = if bend { (SHOULDERS, 0.2) } else { (HIPS, -0.12) };
+                    who.iter().for_each(|&j| b[j][1] += to);
+                }
+                s.feed(i as f64 / FPS, Some(&b), 1.33, true);
+            }
+            assert_eq!((s.n, s.short), (0, 0), "{bend}");
+        }
+        // Ir de un sitio a otro, acercándose, no es una sentadilla.
+        let mut s = Squats::default();
+        for i in 0..150 {
+            let k = (i as f32 / 75.0 - 0.4).clamp(0.0, 1.0);
+            let mut b = body(0.4 * k, 0.05, 0.0, noise(i));
+            b.iter_mut().for_each(|p| p[0] -= 0.4 * k);
+            s.feed(i as f64 / FPS, Some(&b), 1.33, true);
+        }
+        assert_eq!((s.n, s.ready()), (0, true), "y en el sitio nuevo vuelve a saber cómo es estar de pie");
     }
 
     /// Anda `secs` segundos con un paso cada `step`, visto de lado o de frente.

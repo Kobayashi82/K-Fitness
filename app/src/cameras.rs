@@ -310,17 +310,17 @@ pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool
         if c.key != key {
             // Lo que ya se sabe de la persona vale para la serie siguiente.
             c.key = key.into();
-            c.squats.n = 0;
+            (c.squats.n, c.squats.short) = (0, 0);
         }
         c.run = run;
         on |= on_now;
         let seen = on_now && c.squats.seen.is_some_and(|t| clock() - t < 2.0);
         if seen && best.is_none() {
-            best = Some((c.squats.n, c.squats.low()));
+            best = Some((c.squats.n, c.squats.short, c.squats.ready()));
         }
     }
     Ok(match best {
-        Some((n, low)) => json!({ "state": "on", "n": n, "low": low }),
+        Some((n, short, ready)) => json!({ "state": "on", "n": n, "short": short, "ready": ready }),
         None => json!({ "state": if on { "unseen" } else { "opening" }, "n": 0 }),
     })
 }

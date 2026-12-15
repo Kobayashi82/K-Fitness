@@ -97,7 +97,7 @@ function dice(a: Guiada | undefined, g: Guiada): string | null {
   return Math.abs(sig.speed - este.speed) < 0.3 ? null : sig.speed > este.speed ? "cinta-rapido" : "cinta-suave";
 }
 
-const CLAVES = ["cinta-lista", "cinta-empieza", "cinta-rapido", "cinta-suave", "cinta-cuesta", "cinta-baja", "cinta-aflojar", "cinta-ajuste", "cinta-pausa", "fin"];
+const CLAVES = ["cinta-lista", "cinta-empieza", "cinta-rapido", "cinta-suave", "cinta-cuesta", "cinta-baja", "cinta-aflojar", "cinta-ajuste", "cinta-pausa", "cinta-no-andas", "fin"];
 
 function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiada; pedir: () => void; salir: () => void }) {
   const { data: voz } = usar<AjustesVoz>("get_voice");
@@ -122,6 +122,15 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     const t = c && locutor.current?.decir({ clave: c, prioridad: 3 });
     if (t) setDicho(t);
   }, [g, voz]);
+  // La cámara ve que la cinta va sola.
+  const sola = d.walking === false && (d.walk?.speed ?? 0) > 0 && g.state === "going";
+  useEffect(() => {
+    if (!sola) return;
+    const avisa = () => locutor.current?.decir({ clave: "cinta-no-andas", prioridad: 3 });
+    avisa();
+    const t = setInterval(avisa, 30000);
+    return () => clearInterval(t);
+  }, [sola]);
   useEffect(() => {
     if (!dicho) return;
     const t = setTimeout(() => setDicho(""), 6000);
