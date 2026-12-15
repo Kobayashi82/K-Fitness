@@ -28,7 +28,8 @@ K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca m
 - **Bicicleta estática**: resistencia y metros a mano.
 - **Ejercicios con cámara**: detección de postura en el propio PC, en la CPU, para contar repeticiones y comprobar que
   están bien hechas.
-- **Móviles como cámaras**: una app pequeña de Android que el PC enciende cuando toca y que en reposo casi no gasta.
+- **Móviles como cámaras**: una app pequeña de Android que el PC enciende cuando toca y que en reposo casi no gasta. Sirven
+  también los viejos, desde Android 6.
 - **Avisos**: para levantarte cuando llevas mucho rato sentado y para hacer el ejercicio del día.
 - **Material**: el plan usa solo lo que tienes, y al añadir material nuevo se amplían los ejercicios.
 - **Sesión guiada**: animación de cada ejercicio, series y tiempo que faltan, y una voz que indica y anima.
@@ -42,18 +43,21 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 
 ## Hoja de ruta
 
-- [ ] Pruebas previas: Bluetooth de la cinta y postura en la CPU
+- [x] Pruebas previas: Bluetooth de la cinta y postura en la CPU
 - [x] Avisos, perfiles, asistente, historial y báscula
 - [x] Cinta, y bicicleta a mano
-- [ ] Pruebas físicas y plan semanal
-- [ ] Dieta
-- [ ] Cámaras y detección de ejercicios
+- [x] Pruebas físicas y plan semanal
+- [x] Dieta
+- [x] Cámaras: la cinta solo cuenta si andas, y saber si estás en la silla
+- [ ] Detección de ejercicios: 18 de 28, por afinar
 - [ ] Extras: recorridos con Street View o en 3D
 
 ## Créditos
 
 Las rutas vienen de [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), con permiso de su autor. Trazado
 © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Valores de los alimentos: USDA FoodData Central.
+La detección de personas es de [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) y la de postura, de
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
 
 ## Compilar
 

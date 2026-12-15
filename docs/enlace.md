@@ -75,8 +75,8 @@ Las sesiones de K-Fitness siguen sin arrancar nunca la cinta: ahí la arranca qu
 Con la misma conexión, cuando existan:
 
 - `{"type":"bike", ...}`: cadencia (pedaladas por minuto) del ESP32 de la bici.
-- `{"type":"pose", ...}`: los puntos del cuerpo de cada cámara (la app de los móviles los manda a K-Fitness, y K-Fitness
-  los reparte), y `{"type":"steps", ...}` con los pasos detectados.
+- `{"type":"pose", ...}`: los puntos del cuerpo de cada cámara, con su nombre, su sitio (ejercicio, cinta, escritorio…) y
+  su vista (lateral, frontal…). K-Fitness ya tiene las cámaras y saca los puntos; falta repartirlos. Y `{"type":"steps", ...}` con los pasos detectados.
 
 Lo que no sepa un programa (un `type` nuevo), lo ignora: así se puede ampliar sin romper a nadie. Si algo cambia de forma
 incompatible, sube `version`.

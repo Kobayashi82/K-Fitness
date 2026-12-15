@@ -29,7 +29,8 @@ treadmill, weight and meals will share a single history.
 - **Exercise bike**: resistance and metres entered by hand.
 - **Camera exercises**: pose detection on the PC itself, on the CPU, to count repetitions and check they are done
   properly.
-- **Phones as cameras**: a small Android app that the PC turns on when needed and that uses almost nothing at rest.
+- **Phones as cameras**: a small Android app that the PC turns on when needed and that uses almost nothing at rest. Old ones work too, from
+  Android 6.
 - **Reminders**: to stand up after sitting for too long and to do the day's exercise.
 - **Equipment**: the plan only uses what you own, and adding new equipment unlocks more exercises.
 - **Guided session**: an animation of each exercise, sets and time left, and a voice that guides and encourages.
@@ -43,18 +44,21 @@ Tauri 2 (Rust and React) with a built-in web server, so the same interface works
 
 ## Roadmap
 
-- [ ] Early tests: treadmill Bluetooth and pose detection on the CPU
+- [x] Early tests: treadmill Bluetooth and pose detection on the CPU
 - [x] Reminders, profiles, assistant, history and scale
 - [x] Treadmill, and bike by hand
-- [ ] Fitness tests and weekly plan
-- [ ] Diet
-- [ ] Cameras and exercise detection
+- [x] Fitness tests and weekly plan
+- [x] Diet
+- [x] Cameras: the treadmill only counts while you walk, and knowing whether you are in the chair
+- [ ] Exercise detection: 18 of 28, still to be tuned
 - [ ] Extras: Street View or 3D routes
 
 ## Credits
 
 Routes from [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), with its author's permission. Paths ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Food values: USDA FoodData Central.
+Person detection is by [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) and pose detection by
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
 
 ## Building
 

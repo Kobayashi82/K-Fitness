@@ -207,7 +207,7 @@ K-Fitness/
 
 ### 9. Avisos y descansos
 
-- **Levantarse:** cuenta el tiempo seguido usando el PC por la actividad de teclado, ratón y mando. A los 50 minutos
+- **Levantarse:** cuenta el tiempo seguido usando el PC por la actividad de teclado y ratón, y por la cámara del escritorio si la hay (§10). A los 50 minutos
   (ajustable) avisa y propone algo de 2 a 5 minutos: andar, estirar o unas pocas sentadillas.
 - **Ejercicio del día:** avisa a las horas elegidas de lo que toca, y otra vez si se deja para luego.
 - Si ya te has levantado, la cuenta vuelve a cero y no avisa.
@@ -223,70 +223,51 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 
 ### 10. Cámaras y detección de ejercicios
 
-- **La postura la calcula el PC (hecho, 2026-12-15)** con las imágenes del móvil, en la CPU y dentro del ejecutable:
-  carpeta `pose`, con `tract`: YOLOX encuentra a la persona y MediaPipe Pose saca los puntos. Unos 15 ms por imagen en un hilo; acierta también con
-  gente tumbada (comparado con el original en cuatro fotos). Así valen móviles flojos. El móvil sabe calcularla también,
-  por si BodyLink lo prefiere.
-- **Varias cámaras (hecho):** Ajustes → Cámaras las busca por la red local, y cada una tiene nombre, sitio (zona de
-  ejercicio, escritorio, cinta, otro) y vista (lateral, frontal, otra). Se reconocen por un identificador suyo, no por la
-  dirección. K-Fitness las enciende al pedirlas y las apaga al acabar (`app/src/cameras.rs`); si la conexión se queda
-  colgada, el móvil apaga la cámara solo en unos 20 segundos. Desde fuera de casa sale el esqueleto, nunca la imagen.
-- **Instalar y actualizar desde K-Fitness (hecho, 2026-12-15):** Ajustes → Cámaras → «Instalar en un móvil» da un código
-  QR y la dirección, y la ficha de cada cámara ofrece actualizar (desde la 0.4). Para sacar versión: subir `versionCode`,
-  `gradlew assembleRelease` en `camara/` y `npm run tauri build`, que deja `K-Camara.apk` junto al ejecutable. Va
-  firmada con la clave de pruebas de este PC: con otra clave habría que desinstalar y volver a instalar.
-- **Dos versiones de K-Cámara (2026-12-15):** la completa (Android 10, 64 bits) y la ligera (desde Android 6, también de
-  32 bits, 4 MB), que no calcula nada y solo manda la imagen. K-Fitness da a cada aparato la suya.
-- **Saber si está en la silla (hecho, 2026-12-15):** la cámara con el sitio «Escritorio» se enciende al dejar de tocar el PC
-  y busca a una persona (YOLOX tiny, `pose/src/people.rs`), sin esqueleto: sentado, de perfil y a oscuras el otro detector
-  no ve a nadie, y aclarar la imagen no ayuda. Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde
-  la cama; viéndole ahí, sigue sentado aunque no toque nada (`Chair` en `core/src/sitting.rs`). Sin cámara, como antes.
-- **La cinta solo cuenta si se anda (hecho, 2026-12-15):** con una cámara que vea la cinta, el tiempo, los metros y las
-  calorías suman solo mientras se ven pasos (`core/src/moves.rs`, `Steps`), y la sesión guiada espera. Probado andando y
-  con los pies en los laterales. Sin cámara, o si se pierde, cuenta lo que marca la cinta, como antes. No para la cinta.
-- **Mirar los ejercicios (18 de 28, `core/src/coach.rs`):** la Tabla enciende las cámaras de su sitio. Cuenta las
-  repeticiones bien hechas (sentadillas, levantarse de la silla, zancadas, paso atrás, flexiones, fondos, puente y
-  elevación de piernas) o para el reloj si se deja la postura (planchas, pared, rodillas arriba, escalador, boxeo), y
-  dice los fallos en voz alta. Si no ve a nadie, espera; por tiempo, si se pide o si se pierde el móvil. Solo las
-  sentadillas están probadas con una persona: el resto, con movimientos simulados. Para afinarlos, grabar los puntos y
-  pasarlos con `cargo run -p kfitness-core --example repeticiones`.
-- **Falta:** afinar cada ejercicio con grabaciones de verdad, los 10 que van por tiempo, y repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
-- Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas.
-- Se empieza con pocos ejercicios y se van añadiendo:
-  - Fáciles: sentadillas, flexiones, saltos de tijera, zancadas, elevaciones de rodillas y plancha (por tiempo).
-  - Más difíciles: abdominales en el suelo y ejercicios con material que tape el cuerpo.
-- Lo que la cámara no sepa detectar se marca a mano.
-- Se pueden añadir varias cámaras. En pantalla se ve la imagen con el esqueleto encima.
-- El vídeo se analiza al momento y no se guarda.
+Hecho el 2026-12-15. El vídeo se analiza al momento y no se guarda; fuera de casa sale el esqueleto, nunca la imagen.
 
-### 11. Móviles como cámaras
+- **La postura la calcula el PC,** en la CPU y dentro del ejecutable (carpeta `pose`, con `tract`): YOLOX tiny encuentra a
+  la persona y MediaPipe Pose saca los 33 puntos. Unos 16 ms por imagen en un hilo siguiendo a alguien. Acierta también
+  con gente tumbada. Así valen móviles flojos y viejos.
+- **Varias cámaras:** Ajustes → Cámaras las busca por la red local. Cada una tiene nombre, sitio (ejercicio, cinta, los dos,
+  escritorio, otro) y vista (lateral, frontal, otra), y se reconoce por un identificador suyo, no por la dirección. Se
+  encienden solo las del sitio que hace falta (`app/src/cameras.rs`).
+- **La cinta solo cuenta si se anda:** tiempo, metros y calorías suman mientras se ven pasos (`Steps` en
+  `core/src/moves.rs`), y la sesión guiada espera. Sin cámara, o si se pierde, cuenta lo que marca la cinta. No la para.
+- **La silla:** la cámara del escritorio se enciende al dejar de tocar el PC 4 segundos y mira una vez por segundo si hay
+  alguien, sin esqueleto (también a oscuras). Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde la
+  cama; viéndole ahí, sigue sentado aunque no toque nada (`Chair` en `core/src/sitting.rs`).
+- **Los ejercicios (18 de 28, `core/src/coach.rs`):** cuenta las repeticiones bien hechas (sentadillas, levantarse de la
+  silla, zancadas, paso atrás, flexiones, fondos, puente y elevación de piernas) o para el reloj si se deja la postura
+  (planchas, pared, rodillas arriba, escalador, boxeo), y dice los fallos en voz alta. Con cámara solo cuenta lo que ve: si
+  no ve a nadie, espera. Por tiempo, los demás, si se pide, o si se pierde el móvil.
+- **En la sesión** sale en pequeño lo que ve la cámara, con el esqueleto, y se puede ocultar.
 
-- Móviles dedicados solo a esto (vale uno viejo), siempre enchufados. Si lo permiten, con la carga limitada al 80 %.
-- App pequeña de Android, porque una página web no puede despertarse sola:
-  - En reposo: pantalla y cámara apagadas, solo una conexión mínima con el PC.
-  - El PC la enciende a distancia cuando toca y la apaga al terminar.
-  - El vídeo solo se manda cuando se abre la página para colocarla.
-- **Hecho (2026-12-15), app mínima en `camara/`** (Kotlin, CameraX, MediaPipe Pose *lite*): cámara con el esqueleto
-  encima, y `http://<móvil>:7120` para verla desde el PC, abierta a la red local sin contraseña. `camara/ver.ps1` la abre
-  por cable. Medido en un POCO F2 Pro a 640×480: 30 por segundo, unos 60-95 ms desde la captura hasta tener los puntos;
-  el cálculo, 9-18 ms con la GPU y 17-19 ms con la CPU. Compilar: `gradlew assembleRelease` en `camara/`.
-- **Envío de puntos (hecho, 2026-12-15):** por UDP, sin vídeo, a quien los pida (`Envio.kt`); `camara/medir.py` los recibe
-  y mide el retraso. Con alguien delante, dentro del móvil: 74 ms a 30 por segundo, 58 a 60, y 48 a 60 sin retoques de
-  cámara ni imagen en el móvil (quitar los retoques no aportaba nada y ya no está). La wifi añade 2 ms, pero 60-90 si una
-  descarga llena el enlace del PC.
-- **Pantalla apagada (hecho, 2026-12-15):** la app es un servicio (`Servicio.kt`) que espera con la cámara apagada, la
-  enciende al pedirle los puntos o abrir la página (unos 3 s) y la apaga a los pocos segundos de no pedirlos nadie.
-  Probado en el POCO (Android 12), bloqueado y sin pantalla: 30 por segundo con 130 ms, o 40 con 97 ms si se le piden 60,
-  porque con la pantalla apagada el móvil calcula más despacio. Al reiniciar, con Android 10 vuelve solo (probado en
-  un Redmi Note 8 Pro, a los 44 s); desde Android 11 hay que abrir la app una vez.
-- **Calcular en el PC (probado, 2026-12-15):** con `/crudo` el móvil manda solo la imagen (0,8 MB/s) y calcula el PC
-  (`camara/pc.py`). POCO bloqueado, a 30 por segundo: 108 ms por cable, 115 por wifi y 122 calculando el móvil. Al PC le
-  cuesta menos de medio hilo. Corriente de la batería (`camara/gasto.py`): en espera 99 mA, calculando el PC 563 y
-  calculando el móvil 722.
-- **Falta:** medir en un Redmi 9 y con el móvil caliente, y la batería de un móvil siempre enchufado. `camara/aligerar.ps1` deja un Xiaomi solo para hacer de cámara.
-- Para añadir una cámara: código QR en el programa del PC y escanearlo con el móvil.
-- Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que
-  configurar el inicio automático y quitar el ahorro de batería.
+Falta:
+- Afinar cada ejercicio con grabaciones de verdad. Solo las sentadillas se han probado con una persona; el resto, con
+  movimientos simulados. Se graban los puntos y se pasan con `cargo run -p kfitness-core --example repeticiones`.
+- Los 10 que van por tiempo: elevación de talones, escalón, pierna atrás, patada, abdominales, superman, brazo y pierna
+  (los dos), bicicleta en el suelo y puente con una pierna.
+- Repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
+
+### 11. Móviles como cámaras: K-Cámara
+
+App de Android en `camara/` (Kotlin, CameraX), porque una página web no puede despertarse sola.
+
+- **En reposo,** pantalla y cámara apagadas, a la escucha. El PC la enciende (1-3 s) y la apaga al terminar; si la conexión
+  se queda colgada, la apaga ella en unos 20 segundos. Funciona con el móvil bloqueado.
+- **Dos versiones:** la completa (Android 10, 64 bits), que también sabe calcular la postura y mandar solo los puntos por UDP
+  (para BodyLink), y la ligera (desde Android 6, también de 32 bits, 4 MB), que solo manda la imagen.
+- **Instalar:** Ajustes → Cámaras → «Instalar en un móvil» da un código QR, y K-Fitness da a cada aparato la suya. Ofrece
+  actualizar solo cuando hace falta (`ENOUGH` en `cameras.rs`), porque hay que aceptarlo en el móvil. En un Xiaomi hay que
+  activar el inicio automático; `camara/aligerar.ps1` lo deja solo para hacer de cámara.
+- **Al reiniciar el móvil,** vuelve sola hasta Android 10; desde el 11 hay que abrirla una vez.
+- **Sacar versión:** subir `versionCode`, `gradlew assembleRelease` en `camara/` y `npm run tauri build`, que deja las dos
+  junto al ejecutable. Van firmadas con la clave de pruebas de este PC: con otra habría que desinstalar y volver a instalar.
+- **Medido** a 640×480, del móvil al PC, bloqueado: POCO F2 Pro, 115 ms a 30 por segundo; Redmi Note 8 Pro, 126 ms a 30 y 184
+  a 15 (lo que usa K-Fitness). Calculando el POCO y con la pantalla encendida, 50 ms a 60, para jugar. La imagen son
+  0,8 MB/s. Corriente del POCO: 99 mA en espera, 563 mandando la imagen y 722 calculando él.
+- **Para medir:** `camara/medir.py` (puntos), `camara/pc.py` (imagen) y `camara/gasto.py` (batería).
+- **Riesgo:** la batería de un móvil siempre enchufado. Mejor no tenerla todo el día al 100 %, y mirar que no se hinche.
 
 ### 12. Voz durante el ejercicio: Libra TTS
 
@@ -314,7 +295,7 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
   La Ruta tiene globos en las paradas y pueblos (altura, lo que falta y lo que se sube) y un perfil del terreno.
 - **Enlace con BodyLink (preparado, 2026-12-15):** K-Fitness guarda la única conexión con la cinta y reparte sus datos
   a otros programas del PC por `127.0.0.1:7111` (líneas de JSON). Aceptan velocidad e inclinación con la cinta en marcha,
-  arrancarla (solo quien está encima, con el mando; las sesiones de K-Fitness, nunca) y parar. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y las cámaras por el mismo enlace.
+  arrancarla (solo quien está encima, con el mando; las sesiones de K-Fitness, nunca) y parar. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y los puntos de las cámaras por el mismo enlace.
 - **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el
