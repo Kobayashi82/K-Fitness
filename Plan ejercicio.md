@@ -271,13 +271,13 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 - **Pantalla apagada (hecho, 2026-12-15):** la app es un servicio (`Servicio.kt`) que espera con la cámara apagada, la
   enciende al pedirle los puntos o abrir la página (unos 3 s) y la apaga a los pocos segundos de no pedirlos nadie.
   Probado en el POCO (Android 12), bloqueado y sin pantalla: 30 por segundo con 130 ms, o 40 con 97 ms si se le piden 60,
-  porque con la pantalla apagada el móvil calcula más despacio. Al reiniciar, con Android 10 debería volver solo (sin
-  probar); desde Android 11 hay que abrir la app una vez.
+  porque con la pantalla apagada el móvil calcula más despacio. Al reiniciar, con Android 10 vuelve solo (probado en
+  un Redmi Note 8 Pro, a los 44 s); desde Android 11 hay que abrir la app una vez.
 - **Calcular en el PC (probado, 2026-12-15):** con `/crudo` el móvil manda solo la imagen (0,8 MB/s) y calcula el PC
   (`camara/pc.py`). POCO bloqueado, a 30 por segundo: 108 ms por cable, 115 por wifi y 122 calculando el móvil. Al PC le
   cuesta menos de medio hilo. Corriente de la batería (`camara/gasto.py`): en espera 99 mA, calculando el PC 563 y
   calculando el móvil 722.
-- **Falta:** medir en un Redmi 9 y con el móvil caliente, y probar que vuelve sola al reiniciar.
+- **Falta:** medir en un Redmi 9 y con el móvil caliente, y la batería de un móvil siempre enchufado. `camara/aligerar.ps1` deja un Xiaomi solo para hacer de cámara.
 - Para añadir una cámara: código QR en el programa del PC y escanearlo con el móvil.
 - Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que
   configurar el inicio automático y quitar el ahorro de batería.
