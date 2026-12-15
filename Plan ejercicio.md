@@ -237,7 +237,7 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   firmada con la clave de pruebas de este PC: con otra clave habría que desinstalar y volver a instalar.
 - **Dos versiones de K-Cámara (2026-12-15):** la completa (Android 10, 64 bits) y la ligera (desde Android 6, también de
   32 bits, 4 MB), que no calcula nada y solo manda la imagen. K-Fitness da a cada aparato la suya.
-- **Saber si está en la silla (hecho, 2026-12-15):** la cámara con el sitio «Escritorio» se enciende un momento cada 45 s
+- **Saber si está en la silla (hecho, 2026-12-15):** la cámara con el sitio «Escritorio» se enciende al dejar de tocar el PC
   y busca a una persona (YOLOX tiny, `pose/src/people.rs`), sin esqueleto: sentado, de perfil y a oscuras el otro detector
   no ve a nadie, y aclarar la imagen no ayuda. Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde
   la cama; viéndole ahí, sigue sentado aunque no toque nada (`Chair` en `core/src/sitting.rs`). Sin cámara, como antes.
