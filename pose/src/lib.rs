@@ -25,6 +25,8 @@ const SURE: f32 = 0.5;
 const SMALL: f32 = 0.13;
 /// Siguiendo a alguien, imágenes seguidas que puede parecer así de pequeño: al inclinarse hacia la cámara, se acorta.
 const PATIENCE: u32 = 10;
+/// Imágenes seguidas viéndolo bien para darlo por una persona.
+const CERTAIN: u32 = 4;
 /// Candidatos que se prueban en cada búsqueda.
 const TRIES: usize = 3;
 
@@ -131,6 +133,8 @@ pub struct Finder {
     anchors: Vec<(f32, f32)>,
     crop: Option<Crop>,
     small: u32,
+    /// Imágenes seguidas que lleva viéndolo bien; mientras no llegue a `CERTAIN`, cualquier duda lo descarta.
+    good: u32,
     /// Lo segura que estaba la última vez: de que hay alguien en la imagen, y de que los puntos son de una persona.
     pub sure: (f32, f32),
 }
@@ -146,30 +150,40 @@ impl Finder {
                 }
             }
         }
-        Ok(Self { person: load(PERSON, [1, 3, PERSON_SIDE, PERSON_SIDE], 2)?, marks: load(MARKS, [1, MARKS_SIDE, MARKS_SIDE, 3], 2)?, anchors, crop: None, small: 0, sure: (0.0, 0.0) })
+        Ok(Self { person: load(PERSON, [1, 3, PERSON_SIDE, PERSON_SIDE], 2)?, marks: load(MARKS, [1, MARKS_SIDE, MARKS_SIDE, 3], 2)?, anchors, crop: None, small: 0, good: 0, sure: (0.0, 0.0) })
     }
 
     /// Otro que sigue a otra persona, con los mismos modelos.
     pub fn another(&self) -> Self {
-        Self { person: self.person.clone(), marks: self.marks.clone(), anchors: self.anchors.clone(), crop: None, small: 0, sure: (0.0, 0.0) }
+        Self { person: self.person.clone(), marks: self.marks.clone(), anchors: self.anchors.clone(), crop: None, small: 0, good: 0, sure: (0.0, 0.0) }
     }
 
-    /// La persona más clara de la imagen, o `None` si no hay nadie.
+    /// Cree que ha visto a alguien: en las imágenes siguientes lo sabrá.
+    pub fn unsure(&self) -> bool {
+        self.crop.is_some() && self.good < CERTAIN
+    }
+
+    /// La persona de la imagen, o `None` si no hay nadie. La primera vez tarda unas imágenes en estar segura.
     pub fn find(&mut self, img: &Image) -> Result<Option<[Point; POINTS]>> {
         if img.w < 2 || img.h < 2 {
             return Ok(None);
         }
         if let Some(crop) = self.crop.take() && let Some(found) = self.read(img, crop)? {
-            self.small = if trunk(&found, img) < SMALL { self.small + 1 } else { 0 };
-            if self.small < PATIENCE {
-                return Ok(Some(found));
+            if trunk(&found, img) < SMALL {
+                self.small += 1;
+            } else {
+                (self.small, self.good) = (0, self.good + 1);
+            }
+            if self.small < if self.good < CERTAIN { 1 } else { PATIENCE } {
+                return Ok((self.good >= CERTAIN).then_some(found));
             }
         }
         // Si se ha movido de golpe, puede seguir ahí: se busca en la misma imagen.
-        self.small = 0;
+        (self.small, self.good) = (0, 0);
         for crop in self.look(img)? {
             if let Some(found) = self.read(img, crop)? && trunk(&found, img) >= SMALL {
-                return Ok(Some(found));
+                self.good = 1;
+                return Ok(None);
             }
         }
         self.crop = None;

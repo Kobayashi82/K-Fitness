@@ -516,7 +516,7 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
         // Sin nadie delante, buscar cuesta más que seguir: con mirar una de cada cuatro basta.
         let wide = img.w as f32 / img.h as f32;
         let empty = live.view.lock().unwrap().pose.is_none();
-        let found = if empty && turn % 4 != 0 { None } else { finder.find(&img)? };
+        let found = if empty && !finder.unsure() && turn % 4 != 0 { None } else { finder.find(&img)? };
         turn += 1;
         let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
         last = taken;
