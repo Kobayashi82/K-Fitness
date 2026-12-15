@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
+import androidx.core.content.FileProvider
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
@@ -17,12 +19,15 @@ import kotlin.concurrent.thread
 
 /**
  * Baja de K-Fitness la versión nueva y la instala. Android solo la acepta si lleva la misma firma que esta, así que nadie
- * de la red puede colar otra. La primera vez, y siempre hasta Android 11, hay que aceptarla en la pantalla.
+ * de la red puede colar otra. En un Xiaomi, y siempre hasta Android 11, hay que aceptarla en la pantalla.
  */
 object Actualiza {
     private const val MAXIMO = 300L shl 20
     private val bajando = AtomicBoolean()
     const val CANAL = "actualizar"
+
+    /** MIUI rechaza las instalaciones por sesión («Permission Denied»): ahí, el instalador de siempre. */
+    private val porSesion = Build.VERSION.SDK_INT >= 31 && !Build.MANUFACTURER.equals("Xiaomi", true)
 
     fun desde(c: Context, pc: String) {
         if (!bajando.compareAndSet(false, true)) return
@@ -36,6 +41,15 @@ object Actualiza {
                 check(con.responseCode == 200) { "K-Fitness no la tiene (${con.responseCode})" }
                 val total = con.contentLengthLong
                 check(total in 1..MAXIMO) { "tamaño raro: $total" }
+                if (!porSesion) {
+                    val f = File(File(c.cacheDir, "nueva").apply { mkdirs() }, "K-Camara.apk")
+                    con.inputStream.use { e -> f.outputStream().use { e.copyTo(it, 64 * 1024) } }
+                    check(f.length() == total) { "se ha cortado la descarga" }
+                    val abre = Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(c, "${c.packageName}.nueva", f), "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ofrece(c, abre)
+                    return@thread
+                }
                 val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(c.packageName)
                     if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
@@ -56,6 +70,12 @@ object Actualiza {
         }
     }
 
+    private fun ofrece(c: Context, abre: Intent) {
+        avisa(c, "Hay una versión nueva", "Toca para instalarla.", abre)
+        // Con la app a la vista, sale sola; si no, queda el aviso.
+        if (Servicio.pantalla != null) try { c.startActivity(abre) } catch (e: Exception) { Log.w(TAG, "instalar", e) }
+    }
+
     fun avisa(c: Context, titulo: String, texto: String, toca: Intent?) {
         val n = c.getSystemService(NotificationManager::class.java)
         n.createNotificationChannel(NotificationChannel(CANAL, "Actualizar", NotificationManager.IMPORTANCE_HIGH))
@@ -72,9 +92,7 @@ object Actualiza {
             if (que == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 @Suppress("DEPRECATION")
                 val pide = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
-                avisa(c, "Hay una versión nueva", "Toca para instalarla.", pide)
-                // Con la app a la vista, sale sola; si no, queda el aviso.
-                if (Servicio.pantalla != null) try { c.startActivity(pide) } catch (e: Exception) { Log.w(TAG, "instalar", e) }
+                ofrece(c, pide)
             } else if (que != PackageInstaller.STATUS_SUCCESS) {
                 avisa(c, "No se pudo actualizar", i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "", null)
             }

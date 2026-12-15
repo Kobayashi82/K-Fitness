@@ -179,9 +179,9 @@ pub fn info(app: &App) -> Value {
         .map(|x| {
             let mut v = json!(x);
             let l = live.get(&x.id).map(|l| l.view.lock().unwrap());
-            // Hasta la 4 no saben actualizarse solas.
+            // Antes de la 6 no saben actualizarse en un Xiaomi.
             let old = versions.get(&x.id).is_some_and(|v| latest.is_some_and(|l| *v < l));
-            v["update"] = json!(if !old { "no" } else if versions[&x.id] >= 4 { "yes" } else { "hand" });
+            v["update"] = json!(if !old { "no" } else if versions[&x.id] >= 6 { "yes" } else { "hand" });
             v["stage"] = json!(l.as_ref().map(|l| l.stage).unwrap_or_default());
             v["battery"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.battery));
             v["heat"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.heat));

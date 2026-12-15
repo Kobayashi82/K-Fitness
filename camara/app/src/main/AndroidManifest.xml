@@ -32,6 +32,9 @@
             </intent-filter>
         </activity>
         <service android:name=".Servicio" android:exported="false" android:foregroundServiceType="camera" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.nueva" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/compartido" />
+        </provider>
         <receiver android:name=".Actualiza$Respuesta" android:exported="false" />
         <receiver android:name=".Arranque" android:exported="true">
             <intent-filter>

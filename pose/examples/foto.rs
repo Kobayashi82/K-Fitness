@@ -17,7 +17,7 @@ fn main() -> anyhow::Result<()> {
         let first = t.elapsed();
         let t = Instant::now();
         for _ in 0..50 { one.find(&img)?; }
-        eprintln!("{p}: {}x{} jpeg {:.1} ms, buscar {:.1} ms, seguir {:.1} ms", img.w, img.h, jpeg.as_secs_f64() * 1e3, first.as_secs_f64() * 1e3, t.elapsed().as_secs_f64() * 20.0);
+        eprintln!("{p}: {}x{} jpeg {:.1} ms, buscar {:.1} ms, seguir {:.1} ms, segura {:.2} {:.2}", img.w, img.h, jpeg.as_secs_f64() * 1e3, first.as_secs_f64() * 1e3, t.elapsed().as_secs_f64() * 20.0, one.sure.0, one.sure.1);
         println!("{}", r.map_or("[]".into(), |r| format!("[{}]", r.map(|p| format!("[{:.4},{:.4},{:.2}]", p.x, p.y, p.seen)).join(","))));
     }
     f.find(&Image { w: 8, h: 8, data: vec![0; 192] })?;

@@ -20,6 +20,13 @@ pub const POINTS: usize = 33;
 const PERSON_SIDE: usize = 224;
 const MARKS_SIDE: usize = 256;
 const SURE: f32 = 0.5;
+/// Lo que mide como poco el tronco de una persona, sobre el alto de la imagen. Una botella encima de la consola de la cinta
+/// le parece una persona, con toda seguridad, pero de la mitad de tamaño.
+const SMALL: f32 = 0.13;
+/// Siguiendo a alguien, imágenes seguidas que puede parecer así de pequeño: al inclinarse hacia la cámara, se acorta.
+const PATIENCE: u32 = 10;
+/// Candidatos que se prueban en cada búsqueda.
+const TRIES: usize = 3;
 
 type Model = Arc<TypedRunnableModel>;
 
@@ -98,6 +105,14 @@ impl Crop {
     }
 }
 
+/// Del hombro a la cadera, sobre el alto de la imagen.
+fn trunk(p: &[Point; POINTS], img: &Image) -> f32 {
+    let wide = img.w as f32 / img.h as f32;
+    let mid = |a: usize, b: usize| ((p[a].x + p[b].x) / 2.0 * wide, (p[a].y + p[b].y) / 2.0);
+    let (s, h) = (mid(11, 12), mid(23, 24));
+    (s.0 - h.0).hypot(s.1 - h.1)
+}
+
 fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x.clamp(-80.0, 80.0)).exp())
 }
@@ -115,6 +130,9 @@ pub struct Finder {
     marks: Model,
     anchors: Vec<(f32, f32)>,
     crop: Option<Crop>,
+    small: u32,
+    /// Lo segura que estaba la última vez: de que hay alguien en la imagen, y de que los puntos son de una persona.
+    pub sure: (f32, f32),
 }
 
 impl Finder {
@@ -128,12 +146,12 @@ impl Finder {
                 }
             }
         }
-        Ok(Self { person: load(PERSON, [1, 3, PERSON_SIDE, PERSON_SIDE], 2)?, marks: load(MARKS, [1, MARKS_SIDE, MARKS_SIDE, 3], 2)?, anchors, crop: None })
+        Ok(Self { person: load(PERSON, [1, 3, PERSON_SIDE, PERSON_SIDE], 2)?, marks: load(MARKS, [1, MARKS_SIDE, MARKS_SIDE, 3], 2)?, anchors, crop: None, small: 0, sure: (0.0, 0.0) })
     }
 
     /// Otro que sigue a otra persona, con los mismos modelos.
     pub fn another(&self) -> Self {
-        Self { person: self.person.clone(), marks: self.marks.clone(), anchors: self.anchors.clone(), crop: None }
+        Self { person: self.person.clone(), marks: self.marks.clone(), anchors: self.anchors.clone(), crop: None, small: 0, sure: (0.0, 0.0) }
     }
 
     /// La persona más clara de la imagen, o `None` si no hay nadie.
@@ -141,17 +159,25 @@ impl Finder {
         if img.w < 2 || img.h < 2 {
             return Ok(None);
         }
-        let tracked = self.crop.is_some();
-        let Some(crop) = self.crop.take().map_or_else(|| self.look(img), |c| Ok(Some(c)))? else { return Ok(None) };
-        let found = self.read(img, crop)?;
-        // Si se ha movido de golpe, puede seguir ahí: se busca otra vez en la misma imagen.
-        if found.is_none() && tracked && let Some(crop) = self.look(img)? {
-            return self.read(img, crop);
+        if let Some(crop) = self.crop.take() && let Some(found) = self.read(img, crop)? {
+            self.small = if trunk(&found, img) < SMALL { self.small + 1 } else { 0 };
+            if self.small < PATIENCE {
+                return Ok(Some(found));
+            }
         }
-        Ok(found)
+        // Si se ha movido de golpe, puede seguir ahí: se busca en la misma imagen.
+        self.small = 0;
+        for crop in self.look(img)? {
+            if let Some(found) = self.read(img, crop)? && trunk(&found, img) >= SMALL {
+                return Ok(Some(found));
+            }
+        }
+        self.crop = None;
+        Ok(None)
     }
 
-    fn look(&self, img: &Image) -> Result<Option<Crop>> {
+    /// Dónde puede haber alguien, de más a menos seguro.
+    fn look(&mut self, img: &Image) -> Result<Vec<Crop>> {
         let side = img.w.max(img.h) as f32;
         let all = Crop { x: img.w as f32 / 2.0, y: img.h as f32 / 2.0, side, angle: 0.0 };
         let out = self.person.run(tvec!(all.cut(img, PERSON_SIDE, true, |v| v / 127.5 - 1.0)?.into()))?;
@@ -161,19 +187,30 @@ impl Finder {
         }
         let (boxes, scores) = (boxes.to_plain_array_view::<f32>()?, scores.to_plain_array_view::<f32>()?);
         let (boxes, scores) = (boxes.as_slice().ok_or_else(|| anyhow!("salida rara"))?, scores.as_slice().ok_or_else(|| anyhow!("salida rara"))?);
-        let Some((i, best)) = scores.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1)) else { return Ok(None) };
-        if sigmoid(best) < SURE {
-            return Ok(None);
+        let mut order: Vec<usize> = (0..scores.len()).filter(|&i| sigmoid(scores[i]) >= SURE).collect();
+        order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+        self.sure.0 = order.first().map_or(0.0, |&i| sigmoid(scores[i]));
+        let mut out: Vec<Crop> = vec![];
+        for i in order {
+            let (ax, ay) = self.anchors[i];
+            let at = |k: usize| all.place(boxes[i * 12 + k] / PERSON_SIDE as f32 + ax, boxes[i * 12 + k + 1] / PERSON_SIDE as f32 + ay);
+            let c = Crop::body(at(4), at(6));
+            // Varios apuntan a la misma persona: con uno basta.
+            if out.iter().all(|o| (o.x - c.x).hypot(o.y - c.y) > 0.1 * side) {
+                out.push(c);
+            }
+            if out.len() == TRIES {
+                break;
+            }
         }
-        let (ax, ay) = self.anchors[i];
-        let at = |k: usize| all.place(boxes[i * 12 + k] / PERSON_SIDE as f32 + ax, boxes[i * 12 + k + 1] / PERSON_SIDE as f32 + ay);
-        Ok(Some(Crop::body(at(4), at(6))))
+        Ok(out)
     }
 
     fn read(&mut self, img: &Image, crop: Crop) -> Result<Option<[Point; POINTS]>> {
         let out = self.marks.run(tvec!(crop.cut(img, MARKS_SIDE, false, |v| v / 255.0)?.into()))?;
         let (marks, sure) = (out[0].to_plain_array_view::<f32>()?, out[1].to_plain_array_view::<f32>()?);
-        if sure.iter().next().copied().unwrap_or(0.0) < SURE {
+        self.sure.1 = sure.iter().next().copied().unwrap_or(0.0);
+        if self.sure.1 < SURE {
             return Ok(None);
         }
         let m = marks.as_slice().ok_or_else(|| anyhow!("salida rara"))?;
