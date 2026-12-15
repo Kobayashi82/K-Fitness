@@ -1,6 +1,7 @@
 // `npm run tauri …` desde la raíz: lanza la CLI de Tauri y, tras un `build`, deja el ejecutable en `bin`.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,18 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = createRequire(join(root, "ui", "package.json")).resolve("@tauri-apps/cli/tauri.js");
 const args = process.argv.slice(2);
+// Los modelos de postura (17,5 MB, Apache 2.0) no están en el repo: se bajan la primera vez y van dentro del ejecutable.
+const modelos = { "persona.onnx": ["person_detection_mediapipe", "person_detection_mediapipe_2023mar", "47fd5599d6fa17608f03e0eb0ae230baa6e597d7e8a2c8199fe00abea55a701f"], "puntos.onnx": ["pose_estimation_mediapipe", "pose_estimation_mediapipe_2023mar", "9d89c599319a18fb7d2e28451a883476164543182bafca5f09eb2cf767ed2f3f"] };
+for (const [nombre, [repo, archivo, suma]] of Object.entries(modelos)) {
+  const destino = join(root, "pose", "modelos", nombre);
+  if (existsSync(destino)) continue;
+  console.log(`Bajando ${nombre}…`);
+  const r = await fetch(`https://huggingface.co/opencv/${repo}/resolve/main/${archivo}.onnx`);
+  const datos = Buffer.from(await r.arrayBuffer());
+  if (createHash("sha256").update(datos).digest("hex") !== suma) throw new Error(`${nombre} no es el que se esperaba (${r.status})`);
+  mkdirSync(dirname(destino), { recursive: true });
+  writeFileSync(destino, datos);
+}
 const { status } = spawnSync(process.execPath, [cli, ...args], { stdio: "inherit", cwd: join(root, "app") });
 if (status !== 0) process.exit(status ?? 1);
 if (args[0] === "build") {

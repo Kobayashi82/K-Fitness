@@ -223,8 +223,16 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 
 ### 10. Cámaras y detección de ejercicios
 
-- La postura la calcula el propio móvil (decidido el 2026-12-15) con MediaPipe, y al PC llegan solo los puntos del
-  cuerpo: no gasta CPU ni gráfica del PC, y la misma app sirve para BodyLink.
+- **La postura la calcula el PC (hecho, 2026-12-15)** con las imágenes del móvil, en la CPU y dentro del ejecutable:
+  carpeta `pose`, los modelos de MediaPipe Pose en ONNX con `tract`. Unos 15 ms por imagen en un hilo; acierta también con
+  gente tumbada (comparado con el original en cuatro fotos). Así valen móviles flojos. El móvil sabe calcularla también,
+  por si BodyLink lo prefiere.
+- **Varias cámaras (hecho):** Ajustes → Cámaras las busca por la red local, y cada una tiene nombre, sitio (zona de
+  ejercicio, escritorio, cinta, otro) y vista (lateral, frontal, otra). Se reconocen por un identificador suyo, no por la
+  dirección. K-Fitness las enciende al pedirlas y las apaga al acabar (`app/src/cameras.rs`); si la conexión se queda
+  colgada, el móvil apaga la cámara solo en unos 20 segundos. Desde fuera de casa sale el esqueleto, nunca la imagen.
+- **Falta:** abrir las de la zona de ejercicio al empezar la Tabla, contar repeticiones (cada ejercicio, con la vista que
+  prefiera), y repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
 - Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas.
 - Se empieza con pocos ejercicios y se van añadiendo:
   - Fáciles: sentadillas, flexiones, saltos de tijera, zancadas, elevaciones de rodillas y plancha (por tiempo).
@@ -257,7 +265,7 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
   (`camara/pc.py`). POCO bloqueado, a 30 por segundo: 108 ms por cable, 115 por wifi y 122 calculando el móvil. Al PC le
   cuesta menos de medio hilo. Corriente de la batería (`camara/gasto.py`): en espera 99 mA, calculando el PC 563 y
   calculando el móvil 722.
-- **Falta:** medir en un Redmi 9 y con el móvil caliente, recibir los puntos en K-Fitness, encenderla desde el PC y el QR.
+- **Falta:** medir en un Redmi 9 y con el móvil caliente, y probar que vuelve sola al reiniciar.
 - Para añadir una cámara: código QR en el programa del PC y escanearlo con el móvil.
 - Riesgo: Android limita encender la cámara en segundo plano. Hay que probarlo en el móvil concreto. En Xiaomi hay que
   configurar el inicio automático y quitar el ahorro de batería.

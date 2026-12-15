@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
+import Camaras from "./Camaras";
 import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import { eligeTema, TEMAS, tema } from "./temas";
@@ -8,7 +9,7 @@ import { type AjustesEj, type Alimento, type Cinta, enVentana, type Hoy, hora, i
 
 type Props = { user: User; alGuardar: () => void; grupo?: string };
 
-const GRUPOS = [["avisos", "Avisos y horario"], ["ejercicio", "Ejercicio"], ["comida", "Comida"], ["cinta", "Cinta"], ["voz", "Voz"], ["despertador", "Despertador"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["perfil", "Perfil"]] as const;
+const GRUPOS = [["avisos", "Avisos y horario"], ["ejercicio", "Ejercicio"], ["comida", "Comida"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["despertador", "Despertador"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["perfil", "Perfil"]] as const;
 const RATOS = [["fuerza", "Tabla"], ["fuerza2", "Tabla, segunda parte"], ["cinta", "Caminar"]] as const;
 
 export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
@@ -89,6 +90,7 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
           </div>
         ))}
       </div>}
+      {grupo === "camaras" && <Camaras />}
       {grupo === "voz" && <Voz />}
       {grupo === "despertador" && <Despertador />}
       {grupo === "compartir" && <Compartir key={`c${user.id}`} user={user} />}

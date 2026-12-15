@@ -4,13 +4,13 @@
 //! el VPS, con WireGuard y Authelia delante. Authelia es la única protección (decisión del usuario): si se quita, la web
 //! queda abierta.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use axum::{
     Json, Router,
     body::Body,
-    extract::{Path, State},
-    http::{StatusCode, Uri, header},
+    extract::{ConnectInfo, Path, State},
+    http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -20,8 +20,16 @@ use tauri::AppHandle;
 pub const PORT: u16 = 7110;
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'";
 
+/// ¿Desde este PC o desde la red de casa? Por WireGuard (10.x) se entra desde fuera: ahí no salen las imágenes de las cámaras.
+fn at_home(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(a) if a.is_loopback() || (a.is_private() && a.octets()[0] != 10))
+}
+
 /// Las órdenes van siempre por POST y en JSON: otra página no puede enviarlas sin permiso del navegador.
-async fn api(State(app): State<AppHandle>, Path(cmd): Path<String>, Json(args): Json<Value>) -> Response {
+async fn api(State(app): State<AppHandle>, Path(cmd): Path<String>, ConnectInfo(from): ConnectInfo<SocketAddr>, head: HeaderMap, Json(mut args): Json<Value>) -> Response {
+    if let Some(a) = args.as_object_mut() {
+        a.insert("outside".into(), (head.contains_key("x-forwarded-for") || !at_home(from.ip())).into());
+    }
     let res = tokio::task::spawn_blocking(move || crate::run(&app, &cmd, &args)).await;
     match res {
         Ok(Ok(v)) => ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response(),
@@ -60,7 +68,7 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
 pub async fn serve(app: AppHandle) {
     let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).fallback(asset).with_state(app);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await {
-        Ok(l) => axum::serve(l, router).await,
+        Ok(l) => axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).await,
         Err(e) => Err(e),
     };
     if let Err(e) = res {

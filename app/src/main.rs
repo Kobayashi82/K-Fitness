@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod belt;
+mod cameras;
 mod link;
 mod ia;
 mod pc;
@@ -62,6 +63,7 @@ struct App {
     ring: wake::Ringing,
     together: together::Together,
     belt: belt::Belt,
+    cameras: cameras::Cameras,
     /// Otros programas del PC (BodyLink) que reciben lo de la cinta.
     link: link::Link,
 }
@@ -419,6 +421,12 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         )?),
         "get_scale" => out(get_scale(app)),
         "get_treadmill" => Ok(belt::info(app, arg(v, "userId")?)),
+        "get_cameras" => Ok(cameras::info(app)),
+        "find_cameras" => out(cameras::find(handle, app, arg(v, "addr")?)?),
+        "save_camera" => out(cameras::save(app, arg(v, "id")?, arg(v, "name")?, arg(v, "place")?, arg(v, "view")?)?),
+        "remove_camera" => out(cameras::remove(app, &arg::<String>(v, "id")?)?),
+        "look_camera" => cameras::look(handle, app, &arg::<String>(v, "id")?, arg(v, "after")?, v["outside"] != true),
+        "flip_camera" => out(cameras::flip(app, &arg::<String>(v, "id")?)?),
         "set_treadmill" => out(belt::set_on(app, arg(v, "on")?)?),
         "belt_preview" => out(belt::preview(app, arg(v, "userId")?, arg(v, "goal")?)?),
         "belt_go" => out(belt::go(handle, app, arg(v, "userId")?, arg(v, "goal")?)?),
@@ -830,7 +838,8 @@ fn main() {
                 config.limit = limit;
             }
             let belt = belt::Belt::load(&conn);
-            app.manage(App { belt, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), link: Default::default() });
+            let cameras = cameras::Cameras::load(&conn);
+            app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), link: Default::default() });
 
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;

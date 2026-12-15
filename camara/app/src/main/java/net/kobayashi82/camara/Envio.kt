@@ -18,7 +18,7 @@ fun deCasa(a: InetAddress) = a.isLoopbackAddress || a.isSiteLocalAddress
  * `{"hola":<su hora>}` al puerto 7120 cada par de segundos (con `"fps":60` si necesita menos retraso); se le contesta
  * con la hora del móvil, para cuadrar relojes. Pedirlos enciende la cámara.
  */
-class Envio {
+class Envio(private val soy: () -> JSONObject) {
     private val quien = ConcurrentHashMap<SocketAddress, Pair<Long, Int>>()
     private var puerta: DatagramSocket? = null
     private var n = 0L
@@ -37,6 +37,8 @@ class Envio {
                     val yo = SystemClock.elapsedRealtimeNanos()
                     if (!deCasa(p.address)) continue
                     val pide = try { JSONObject(String(p.data, 0, p.length)) } catch (_: Exception) { continue }
+                    // Un programa del PC busca cámaras por la red.
+                    if (pide.has("busca")) { manda(soy().toString(), p.socketAddress); continue }
                     if (!pide.has("hola")) continue
                     val hola = pide.optLong("hola")
                     // Con "hora", solo quiere saber qué hora es aquí.

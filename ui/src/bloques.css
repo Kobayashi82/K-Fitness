@@ -112,6 +112,9 @@
 & .b-plan .combo.chico .combo-boton{height:38px;width:auto;min-width:120px;font-size:15px;font-weight:600}
 & .dos-lados{display:grid;grid-template-columns:1fr 1.4fr;gap:28px}& .apuntar .campos{margin:10px 0 14px;align-items:end}& .panel-actividad :is(input,.combo-boton){background:var(--alza);border-color:transparent}& .apuntar .paso{height:44px;align-items:center;gap:6px}& .apuntar .paso button{background:var(--alza);border:0}& .apuntar .paso b{min-width:44px;text-align:center}& .apuntar .paso small{display:none}
 }
+/* Cámaras. */
+& .camaras>.bloque{margin:14px 0}& .camaras .datos{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}& .camaras .datos>:first-child{flex:1 1 180px;min-width:0}& .camaras h2,& .camaras .datos :is(p,.enlace){margin:0}& .camaras .fila{margin:18px 0 0;flex-wrap:wrap}& .camaras form{display:flex;gap:10px;flex-wrap:wrap}& .camaras form input{width:190px}
+& .directo{margin-top:16px}& .directo canvas{display:block;max-width:100%;max-height:62vh;margin:0 auto;border-radius:12px;background:var(--deep)}& .directo canvas[hidden]{display:none}& .directo .cifras{display:flex;flex-wrap:wrap;gap:4px 22px;margin:12px 0 0}
 /* Ruta: globos de los puntos del mapa y el perfil del terreno. */
 :root[data-tema]{
 & .mapa-caja{position:relative}& .mapa .punto:hover circle:not([fill=transparent]){filter:brightness(1.25)}

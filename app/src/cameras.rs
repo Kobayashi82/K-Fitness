@@ -1,0 +1,428 @@
+//! Los móviles que hacen de cámara (carpeta `camara`): encontrarlos en la red, encenderlos cuando hacen falta y sacar de
+//! sus imágenes los puntos del cuerpo. El vídeo no se guarda nunca.
+//!
+//! Cada cámara tiene un sitio y una vista: para una tarea se encienden solo las de su sitio. El móvil enciende la cámara
+//! al conectarse K-Fitness y la apaga al irse, o a los 10 segundos si la conexión se pierde.
+
+use std::{
+    collections::HashMap,
+    io::{BufReader, Read, Write},
+    net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpStream, UdpSocket},
+    sync::{Arc, Condvar, Mutex, OnceLock, atomic::{AtomicBool, Ordering::Relaxed}},
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result, anyhow, bail};
+use base64::{Engine, prelude::BASE64_STANDARD};
+use kfitness_core::settings;
+use kfitness_pose::{Finder, Image, POINTS, Point, Smooth};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tauri::{AppHandle, Manager};
+
+use crate::{App, Cmd, err};
+
+const PORT: u16 = 7120;
+/// Imágenes por segundo: para contar repeticiones y ver cómo se está sobran, y gastan la mitad que 30.
+const FPS: u32 = 15;
+/// Lo que sigue encendida desde la última vez que alguien la pidió.
+const HOLD: Duration = Duration::from_secs(4);
+const PLACES: [&str; 4] = ["ejercicio", "escritorio", "cinta", "otro"];
+const VIEWS: [&str; 3] = ["lateral", "frontal", "otra"];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Camera {
+    /// El que se da a sí mismo el móvil: no cambia aunque cambie su dirección.
+    pub id: String,
+    pub name: String,
+    pub place: String,
+    pub view: String,
+    pub addr: Ipv4Addr,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct Found {
+    id: String,
+    model: String,
+    addr: Ipv4Addr,
+    battery: i64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Stage {
+    #[default]
+    Off,
+    Opening,
+    On,
+    Lost,
+}
+
+#[derive(Default)]
+struct View {
+    stage: Stage,
+    /// Cuenta las imágenes: con el mismo número, no hay nada nuevo.
+    n: u64,
+    jpeg: Arc<Vec<u8>>,
+    pose: Option<[Point; POINTS]>,
+    mirror: bool,
+    fps: f32,
+    /// Desde que el móvil capta la imagen hasta tener los puntos, sin contar la wifi, en milisegundos.
+    delay: f32,
+    battery: i64,
+    heat: f64,
+}
+
+#[derive(Default)]
+struct Live {
+    view: Mutex<View>,
+    /// Hasta cuándo se quiere encendida. Con `None`, no hay nadie ocupándose de ella.
+    until: Mutex<Option<Instant>>,
+}
+
+impl Live {
+    fn wanted(&self) -> bool {
+        self.until.lock().unwrap().is_some_and(|t| t > Instant::now())
+    }
+}
+
+#[derive(Default)]
+pub struct Cameras {
+    list: Mutex<Vec<Camera>>,
+    live: Mutex<HashMap<String, Arc<Live>>>,
+    found: Mutex<Vec<Found>>,
+    searching: AtomicBool,
+    finder: OnceLock<Option<Finder>>,
+}
+
+impl Cameras {
+    pub fn load(db: &Connection) -> Self {
+        let list = settings::text(db, "cameras").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        Self { list: Mutex::new(list), ..Self::default() }
+    }
+
+    fn get(&self, id: &str) -> Option<Camera> {
+        self.list.lock().unwrap().iter().find(|c| c.id == id).cloned()
+    }
+
+    /// Los modelos se cargan la primera vez que hacen falta.
+    fn finder(&self) -> Result<Finder> {
+        self.finder.get_or_init(|| Finder::new().inspect_err(|e| eprintln!("postura: {e:#}")).ok()).as_ref().map(Finder::another).context("no se pudo cargar el detector")
+    }
+}
+
+/// Cambia la lista y la guarda.
+fn change(app: &App, f: impl FnOnce(&mut Vec<Camera>)) -> Cmd<()> {
+    let text = {
+        let mut l = app.cameras.list.lock().unwrap();
+        f(&mut l);
+        serde_json::to_string(&*l).map_err(err)?
+    };
+    settings::set_text(&app.db.lock().unwrap(), "cameras", &text).map_err(err)
+}
+
+pub fn info(app: &App) -> Value {
+    let c = &app.cameras;
+    let list = c.list.lock().unwrap().clone();
+    let live = c.live.lock().unwrap();
+    let cameras: Vec<Value> = list
+        .iter()
+        .map(|x| {
+            let mut v = json!(x);
+            let l = live.get(&x.id).map(|l| l.view.lock().unwrap());
+            v["stage"] = json!(l.as_ref().map(|l| l.stage).unwrap_or_default());
+            v["battery"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.battery));
+            v["heat"] = json!(l.as_ref().filter(|l| l.n > 0).map(|l| l.heat));
+            v
+        })
+        .collect();
+    let found: Vec<Found> = c.found.lock().unwrap().iter().filter(|f| !list.iter().any(|x| x.id == f.id)).cloned().collect();
+    json!({ "cameras": cameras, "found": found, "searching": c.searching.load(Relaxed) })
+}
+
+/// Busca en segundo plano; lo encontrado sale en `info`. Con `addr`, solo en esa dirección.
+pub fn find(handle: &AppHandle, app: &App, addr: Option<String>) -> Cmd<()> {
+    let addr = addr.map(|a| a.trim().trim_start_matches("http://").split([':', '/']).next().unwrap_or("").parse::<Ipv4Addr>().map_err(|_| "Escribe la dirección que sale en el móvil, como 192.168.1.10.".to_string())).transpose()?;
+    if app.cameras.searching.swap(true, Relaxed) {
+        return Ok(());
+    }
+    let handle = handle.clone();
+    std::thread::spawn(move || {
+        let app = handle.state::<App>();
+        match search(addr) {
+            Ok(l) => {
+                moved(&app, &l);
+                *app.cameras.found.lock().unwrap() = l;
+            }
+            Err(e) => eprintln!("buscar cámaras: {e:#}"),
+        }
+        app.cameras.searching.store(false, Relaxed);
+    });
+    Ok(())
+}
+
+/// El router puede haberles cambiado la dirección.
+fn moved(app: &App, found: &[Found]) {
+    let news = |c: &Camera| found.iter().find(|f| f.id == c.id && f.addr != c.addr).map(|f| f.addr);
+    if app.cameras.list.lock().unwrap().iter().any(|c| news(c).is_some()) {
+        let _ = change(app, |l| l.iter_mut().for_each(|c| c.addr = news(c).unwrap_or(c.addr)));
+    }
+}
+
+/// Pregunta a todas las direcciones de la red de casa: el aviso general no siempre llega a un móvil con la pantalla apagada.
+fn search(only: Option<Ipv4Addr>) -> Result<Vec<Found>> {
+    let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+    s.set_read_timeout(Some(Duration::from_millis(50)))?;
+    let to: Vec<Ipv4Addr> = match only {
+        Some(a) => vec![a],
+        None => {
+            // No manda nada: solo dice por qué tarjeta saldría.
+            let probe = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+            probe.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
+            let IpAddr::V4(me) = probe.local_addr()?.ip() else { bail!("sin red") };
+            if !me.is_private() {
+                bail!("el PC no está en una red de casa");
+            }
+            let [a, b, c, d] = me.octets();
+            (1..255).filter(|x| *x != d).map(|x| Ipv4Addr::new(a, b, c, x)).collect()
+        }
+    };
+    let mut found: Vec<Found> = vec![];
+    let (start, mut asked) = (Instant::now(), 0);
+    let mut buf = [0; 1024];
+    while start.elapsed() < Duration::from_millis(2500) {
+        if asked < 4 && start.elapsed() >= Duration::from_millis(500) * asked {
+            asked += 1;
+            for a in &to {
+                let _ = s.send_to(br#"{"busca":1}"#, (*a, PORT));
+            }
+        }
+        // Windows da error aquí cuando alguien contesta que no tiene ese puerto: se sigue.
+        let Ok((n, SocketAddr::V4(from))) = s.recv_from(&mut buf) else { continue };
+        let Ok(v) = serde_json::from_slice::<Value>(&buf[..n]) else { continue };
+        let Some(id) = v["id"].as_str().filter(|i| v["soy"] == "K-Camara" && (8..=64).contains(&i.len())) else { continue };
+        if !found.iter().any(|f| f.id == id) {
+            found.push(Found { id: id.into(), model: v["modelo"].as_str().unwrap_or("Móvil").chars().take(40).collect(), addr: *from.ip(), battery: v["carga"].as_i64().unwrap_or(0) });
+        }
+        if only.is_some() {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+pub fn save(app: &App, id: String, name: String, place: String, view: String) -> Cmd<()> {
+    let name: String = name.trim().chars().take(30).collect();
+    if name.is_empty() {
+        return Err("Ponle un nombre.".into());
+    }
+    if !PLACES.contains(&place.as_str()) || !VIEWS.contains(&view.as_str()) {
+        return Err("ese sitio o esa vista no existen".into());
+    }
+    let addr = app.cameras.get(&id).map(|c| c.addr).or_else(|| app.cameras.found.lock().unwrap().iter().find(|f| f.id == id).map(|f| f.addr)).ok_or("Esa cámara ya no está: vuelve a buscarla.")?;
+    let new = Camera { id, name, place, view, addr };
+    change(app, |l| match l.iter_mut().find(|c| c.id == new.id) {
+        Some(c) => *c = new,
+        None => l.push(new),
+    })
+}
+
+pub fn remove(app: &App, id: &str) -> Cmd<()> {
+    if let Some(l) = app.cameras.live.lock().unwrap().remove(id) {
+        // Quien se ocupa de ella ve que ya no la quiere nadie y lo deja.
+        if let Some(t) = l.until.lock().unwrap().as_mut() { *t = Instant::now() }
+    }
+    change(app, |l| l.retain(|c| c.id != id))
+}
+
+/// La pide: si está apagada, la enciende. Hay que repetirlo, o se apaga sola.
+fn want(handle: &AppHandle, app: &App, id: &str) -> Cmd<Arc<Live>> {
+    app.cameras.get(id).ok_or("esa cámara no existe")?;
+    let live = app.cameras.live.lock().unwrap().entry(id.into()).or_default().clone();
+    let idle = live.until.lock().unwrap().replace(Instant::now() + HOLD).is_none();
+    if idle {
+        let (handle, live, id) = (handle.clone(), live.clone(), id.to_string());
+        std::thread::spawn(move || work(&handle, &live, &id));
+    }
+    Ok(live)
+}
+
+/// Lo último que ve, encendiéndola si hace falta. `local`: la imagen solo sale hacia la ventana y la red de casa.
+pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, local: bool) -> Cmd<Value> {
+    let live = want(handle, app, id)?;
+    let v = live.view.lock().unwrap();
+    let new = v.n != after && v.stage == Stage::On;
+    Ok(json!({
+        "stage": v.stage, "n": v.n, "mirror": v.mirror, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "local": local,
+        "pose": v.pose.filter(|_| new).map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
+        "jpeg": (new && local).then(|| BASE64_STANDARD.encode(&*v.jpeg)),
+    }))
+}
+
+/// Cambia entre la trasera y la delantera.
+pub fn flip(app: &App, id: &str) -> Cmd<()> {
+    let c = app.cameras.get(id).ok_or("esa cámara no existe")?;
+    let send = || -> Result<()> {
+        let mut s = TcpStream::connect_timeout(&(c.addr, PORT).into(), Duration::from_secs(2))?;
+        s.set_read_timeout(Some(Duration::from_secs(2)))?;
+        write!(s, "POST /lado HTTP/1.1\r\nHost: {}:{PORT}\r\nX-Camara: 1\r\n\r\n", c.addr)?;
+        let mut b = [0; 12];
+        s.read_exact(&mut b)?;
+        if &b[9..12] == b"204" { Ok(()) } else { bail!("no ha querido") }
+    };
+    send().map_err(|_| "El móvil no responde.".into())
+}
+
+/// Se ocupa de una cámara mientras alguien la quiera.
+fn work(handle: &AppHandle, live: &Live, id: &str) {
+    let app = handle.state::<App>();
+    loop {
+        while live.wanted() {
+            let Some(c) = app.cameras.get(id) else { break };
+            {
+                let mut v = live.view.lock().unwrap();
+                if v.stage != Stage::Lost { v.stage = Stage::Opening }
+            }
+            if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f)) {
+                eprintln!("cámara {}: {e:#}", c.name);
+                let mut v = live.view.lock().unwrap();
+                v.stage = Stage::Lost;
+                v.pose = None;
+                drop(v);
+                if live.wanted() && let Ok(l) = search(None) {
+                    moved(&app, &l);
+                }
+            }
+        }
+        // Puede haberla pedido alguien justo ahora: se mira y se suelta de una vez.
+        let mut u = live.until.lock().unwrap();
+        if u.is_none_or(|t| t <= Instant::now()) || app.cameras.get(id).is_none() {
+            *u = None;
+            let mut v = live.view.lock().unwrap();
+            v.stage = Stage::Off;
+            v.pose = None;
+            v.jpeg = Arc::default();
+            return;
+        }
+    }
+}
+
+struct Shot {
+    data: Value,
+    jpeg: Vec<u8>,
+}
+
+fn read_shot(r: &mut impl Read) -> Result<Shot> {
+    let mut part = |max: usize| -> Result<Vec<u8>> {
+        let mut n = [0; 4];
+        r.read_exact(&mut n)?;
+        let n = u32::from_be_bytes(n) as usize;
+        if n > max {
+            bail!("tamaño raro: {n}");
+        }
+        let mut b = vec![0; n];
+        r.read_exact(&mut b)?;
+        Ok(b)
+    };
+    Ok(Shot { data: serde_json::from_slice(&part(64 << 10)?)?, jpeg: part(4 << 20)? })
+}
+
+/// Conectada: acaba bien cuando ya nadie la quiere, y con error si se corta.
+fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder) -> Result<()> {
+    let mut s = TcpStream::connect_timeout(&(addr, PORT).into(), Duration::from_secs(3))?;
+    s.set_nodelay(true)?;
+    // Encender la cámara del móvil tarda.
+    s.set_read_timeout(Some(Duration::from_secs(9)))?;
+    write!(s, "GET /crudo?fps={FPS} HTTP/1.1\r\nHost: {addr}:{PORT}\r\n\r\n")?;
+    let mut r = BufReader::with_capacity(64 << 10, s.try_clone()?);
+    let mut head = vec![];
+    while !head.ends_with(b"\r\n\r\n") {
+        let mut b = [0];
+        r.read_exact(&mut b)?;
+        head.push(b[0]);
+        if head.len() > 4096 {
+            bail!("no es K-Cámara");
+        }
+    }
+    if !head.starts_with(b"HTTP/1.1 200") {
+        bail!("no deja verla");
+    }
+    // Uno lee sin parar y el otro calcula: si no da tiempo, se salta las viejas.
+    let slot = (Mutex::new((None::<Shot>, None::<anyhow::Error>)), Condvar::new());
+    std::thread::scope(|t| {
+        t.spawn(|| loop {
+            let got = read_shot(&mut r);
+            let mut x = slot.0.lock().unwrap();
+            let end = got.is_err();
+            match got {
+                Ok(v) => x.0 = Some(v),
+                Err(e) => x.1 = Some(e),
+            }
+            slot.1.notify_one();
+            if end {
+                return;
+            }
+        });
+        let res = watch(live, &slot, &mut finder);
+        // Cerrar así le dice al móvil que hemos terminado, y despierta al que lee.
+        let _ = s.shutdown(Shutdown::Both);
+        res
+    })
+}
+
+fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar), finder: &mut Finder) -> Result<()> {
+    let mut smooth = Smooth::default();
+    let (mut last, mut seen, mut from, mut turn) = (0, 0, Instant::now(), 0u32);
+    while live.wanted() {
+        let shot = {
+            let x = slot.0.lock().unwrap();
+            let (mut x, _) = slot.1.wait_timeout_while(x, Duration::from_millis(200), |x| x.0.is_none() && x.1.is_none()).unwrap();
+            match (x.0.take(), x.1.take()) {
+                (_, Some(e)) => return Err(e),
+                (Some(s), None) => s,
+                (None, None) => continue,
+            }
+        };
+        let t = Instant::now();
+        let img = Image::jpeg(&shot.jpeg).map_err(|e| anyhow!("imagen: {e:#}"))?;
+        let (taken, sent) = (shot.data["captura"].as_i64().unwrap_or(0), shot.data["salida"].as_i64().unwrap_or(0));
+        // Sin nadie delante, buscar cuesta más que seguir: con mirar una de cada cuatro basta.
+        let empty = live.view.lock().unwrap().pose.is_none();
+        let found = if empty && turn % 4 != 0 { None } else { finder.find(&img)? };
+        turn += 1;
+        let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
+        last = taken;
+        seen += 1;
+        let mut v = live.view.lock().unwrap();
+        if from.elapsed() >= Duration::from_secs(1) {
+            v.fps = seen as f32 / from.elapsed().as_secs_f32();
+            (seen, from) = (0, Instant::now());
+        }
+        v.n += 1;
+        v.stage = Stage::On;
+        v.pose = pose;
+        v.jpeg = Arc::new(shot.jpeg);
+        v.mirror = shot.data["espejo"] == true;
+        v.delay = (sent - taken) as f32 / 1e6 + t.elapsed().as_secs_f32() * 1e3;
+        v.battery = shot.data["carga"].as_i64().unwrap_or(0);
+        v.heat = shot.data["grados"].as_f64().unwrap_or(0.0);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_the_phone_sends() {
+        let mut b = vec![0, 0, 0, 13];
+        b.extend(br#"{"captura":5}"#);
+        b.extend([0, 0, 0, 2, 7, 8]);
+        let s = read_shot(&mut &b[..]).unwrap();
+        assert_eq!((s.data["captura"].as_i64(), s.jpeg), (Some(5), vec![7, 8]));
+        assert!(read_shot(&mut &b[..10]).is_err(), "a medias");
+        assert!(read_shot(&mut &[0xff; 8][..]).is_err(), "no reserva lo que le digan");
+    }
+}

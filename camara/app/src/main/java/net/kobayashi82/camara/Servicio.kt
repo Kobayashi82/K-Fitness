@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.hardware.camera2.CaptureRequest
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -33,7 +34,9 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.ServiceCompat
 import androidx.core.content.edit
 import androidx.lifecycle.LifecycleService
+import org.json.JSONObject
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
@@ -43,7 +46,7 @@ import java.util.concurrent.Executors
 class Servicio : LifecycleService() {
     private val mano = Handler(Looper.getMainLooper())
     private val hilo = Executors.newSingleThreadExecutor()
-    private val envio = Envio()
+    private val envio = Envio(::soy)
     private val ventana = Ventana(this) { orden -> mano.post { cambia(orden) } }
     private val ajustes by lazy { getSharedPreferences("camara", MODE_PRIVATE) }
     private lateinit var despierto: PowerManager.WakeLock
@@ -111,6 +114,14 @@ class Servicio : LifecycleService() {
         return START_NOT_STICKY
     }
 
+    /** Lo que se contesta a quien busca cámaras. El identificador es siempre el mismo, aunque cambie la dirección. */
+    private fun soy(): JSONObject {
+        val id = ajustes.getString("id", null) ?: UUID.randomUUID().toString().also { ajustes.edit(commit = true) { putString("id", it) } }
+        return JSONObject().put("soy", "K-Camara").put("id", id).put("modelo", Build.MODEL).put("carga", ventana.carga).put("grados", ventana.grados)
+    }
+
+    private fun fps() = maxOf(ventana.fps() ?: 0, if (envio.alguien() || ventana.mirando > 0 || pantalla != null) envio.fps() else 0).let { if (it == 0) 30 else it }
+
     private fun cambia(orden: String) {
         val clave = if (orden == "lado") "delantera" else "cpu"
         ajustes.edit { putBoolean(clave, !ajustes.getBoolean(clave, false)) }
@@ -125,22 +136,28 @@ class Servicio : LifecycleService() {
         mano.removeCallbacksAndMessages(LATIDO)
         mano.postDelayed(::mira, LATIDO, 500)
         val ahora = SystemClock.elapsedRealtime()
+        ventana.vigila()
         val calcula = calcula()
-        if (calcula || ventana.crudos > 0) pedido = ahora
+        if (calcula || ventana.crudos() > 0) pedido = ahora
+        else if (ventana.despedida) pedido = 0
+        ventana.despedida = false
         getSystemService(BatteryManager::class.java).let { b ->
-            val mv = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            val estado = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val mv = estado?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            ventana.carga = estado?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+            ventana.grados = (estado?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
             ventana.gasto = b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) / 1000 to mv
             envio.gasto = ventana.gasto
         }
-        val hace = pedido > 0 && ahora - pedido < 4000
+        val hace = pedido > 0 && ahora - pedido < 10_000
         if (!hace) { if (puesto != null) cierra() }
-        else if (puesto?.let { it.fps == envio.fps() && (it.calcula == calcula || !calcula && ventana.crudos == 0) && it.pantalla === pantalla } != true) abre()
+        else if (puesto?.let { (it.fps == fps() && it.calcula == calcula || !calcula && ventana.crudos() == 0) && it.pantalla === pantalla } != true) abre()
         else if (ahora - ultima > 12_000) { Log.w(TAG, "no llegan imágenes: vuelvo a abrir la cámara"); abre() }
     }
 
     private fun abre() {
         val c = camaras ?: return
-        val p = Puesto(ajustes.getBoolean("delantera", false), !ajustes.getBoolean("cpu", false), envio.fps(), calcula() || ventana.crudos == 0, pantalla)
+        val p = Puesto(ajustes.getBoolean("delantera", false), !ajustes.getBoolean("cpu", false), fps(), calcula() || ventana.crudos() == 0, pantalla)
         Log.i(TAG, "abro la cámara: ${p.fps} por segundo, ${if (!p.calcula) "sin calcular" else if (p.gpu) "GPU" else "CPU"}, ${if (p.pantalla != null) "con" else "sin"} pantalla")
         c.unbindAll()
         postura?.let { x -> hilo.execute { x.cierra() } }

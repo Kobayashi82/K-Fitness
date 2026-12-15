@@ -13,6 +13,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -25,11 +26,27 @@ private val POR_NUMERO = Regex("host: (localhost|[0-9.]+):$PUERTO")
  */
 class Ventana(private val contexto: Context, private val ordena: (String) -> Unit) {
     @Volatile var cifras = ""
-    /** Quien quiere solo la imagen, para calcular la postura en el PC. */
-    @Volatile var crudos = 0
-        private set
+    /** Quien quiere solo la imagen, para calcular la postura en el PC: cuántas por segundo pide cada uno. */
+    private val crudos = ConcurrentHashMap<Socket, Int>()
+    /** Cuándo se mandó algo por última vez a cada uno. */
+    private val ritmo = ConcurrentHashMap<Socket, Long>()
+    /** Se ha ido el último, y se ha ido bien: ya no hace falta la cámara. */
+    @Volatile var despedida = false
+
+    fun crudos() = crudos.size
+    fun fps() = crudos.values.maxOrNull()
+
+    /** Si la wifi se cae sin avisar, el envío se queda colgado: a los 10 segundos se da por perdido. */
+    fun vigila() {
+        val ahora = SystemClock.elapsedRealtime()
+        for ((c, t) in ritmo) if (ahora - t > 10_000) { Log.i(TAG, "conexión perdida"); ritmo.remove(c); try { c.close() } catch (_: IOException) {} }
+    }
     /** Lo que gasta la batería, en mA (en negativo si se descarga), y su voltaje. */
     @Volatile var gasto = 0 to 0
+
+    /** La batería: cuánta queda, en %, y a qué temperatura está. */
+    @Volatile var carga = 0
+    @Volatile var grados = 0.0
 
     /** Páginas abiertas ahora. */
     @Volatile var mirando = 0
@@ -98,9 +115,16 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
                 synchronized(cerrojo) { mirando++ }
                 try { video(c) } finally { synchronized(cerrojo) { mirando-- } }
             }
-            metodo == "GET" && ruta == "/crudo" -> {
-                synchronized(cerrojo) { crudos++ }
-                try { video(c) } finally { synchronized(cerrojo) { crudos-- } }
+            metodo == "GET" && ruta.substringBefore('?') == "/crudo" -> {
+                crudos[c] = ruta.substringAfter("fps=", "30").toIntOrNull()?.coerceIn(10, 60) ?: 30
+                // El PC no manda nada más: si cierra él, es que ha terminado.
+                thread(name = "despedida") {
+                    try {
+                        c.soTimeout = 0
+                        if (e.read() == -1) { crudos.remove(c); despedida = true; c.close() }
+                    } catch (_: IOException) {}
+                }
+                try { video(c) } finally { crudos.remove(c) }
             }
             metodo == "POST" && (ruta == "/lado" || ruta == "/motor") && "x-camara: 1" in cabeceras -> {
                 ordena(ruta.drop(1))
@@ -119,18 +143,19 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
         val s = DataOutputStream(c.getOutputStream().buffered(64 * 1024))
         s.write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray())
         s.flush()
-        while (true) {
+        try { while (true) {
+            ritmo[c] = SystemClock.elapsedRealtime()
             val (p, espejo) = siguiente() ?: return
             val foto = ByteArrayOutputStream().also { p.imagen?.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
             val puntos = JSONArray()
             for (x in p.puntos) puntos.put(JSONArray().put(x.x().toDouble()).put(x.y().toDouble()).put(x.visibility().orElse(1f).toDouble()))
-            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).put("captura", p.captura).put("salida", SystemClock.elapsedRealtimeNanos()).put("mA", gasto.first).put("mV", gasto.second).toString().toByteArray()
+            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).put("captura", p.captura).put("salida", SystemClock.elapsedRealtimeNanos()).put("mA", gasto.first).put("mV", gasto.second).put("carga", carga).put("grados", grados).toString().toByteArray()
             s.writeInt(datos.size)
             s.write(datos)
             s.writeInt(foto.size)
             s.write(foto)
             s.flush()
-        }
+        } } finally { ritmo.remove(c) }
     }
 
     /** Espera a la imagen siguiente; `null` si la cámara está parada. Cambiar de cámara o de motor tarda unos 3 s. */
