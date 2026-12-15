@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, prelude::BASE64_STANDARD};
-use kfitness_core::{moves::{self, Squats, Steps}, settings};
+use kfitness_core::{coach::{self, Coach}, moves::Steps, settings};
 use kfitness_pose::{Finder, Image, POINTS, Point, Smooth};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -48,12 +48,13 @@ impl Camera {
     }
 }
 
-/// Las repeticiones de una serie. Cada serie tiene su clave: al cambiar, se empieza de cero.
+/// Lo que se lleva de una serie. Cada serie tiene su clave: al cambiar, se empieza de cero.
 #[derive(Default)]
 struct Count {
     key: String,
+    exercise: String,
     run: bool,
-    squats: Squats,
+    coach: Option<Coach>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -329,11 +330,12 @@ pub fn walking(handle: &AppHandle, app: &App) -> Option<bool> {
     (!seen.is_empty()).then(|| seen.contains(&true))
 }
 
-/// Las repeticiones que lleva la serie `key`. Hay que pedirlo a menudo: mantiene encendidas las cámaras. Sin `run`, solo
-/// mira cómo se está de pie. `state`: `none` sin cámara o con un ejercicio que no se sabe contar, `opening`, `unseen` o `on`.
+/// Lo que lleva la serie `key`: repeticiones (`n`), si se aguanta la postura (`hold`) y el último fallo. Hay que pedirlo a
+/// menudo: mantiene encendidas las cámaras. Sin `run`, solo mira cómo se está colocado. `state`: `none` sin cámara o con un
+/// ejercicio que no se sabe mirar, `opening`, `unseen` o `on`.
 pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool) -> Cmd<Value> {
     let mut l = at(handle, app, "ejercicio");
-    if l.is_empty() || !moves::countable(exercise) {
+    if l.is_empty() || !coach::knows(exercise) {
         return Ok(json!({ "state": "none", "n": 0 }));
     }
     // De lado se ve mejor cuánto se baja.
@@ -343,21 +345,21 @@ pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool
         let on_now = live.view.lock().unwrap().stage == Stage::On;
         let mut c = live.count.lock().unwrap();
         if c.key != key {
-            // Lo que ya se sabe de la persona vale para la serie siguiente.
             c.key = key.into();
-            (c.squats.n, c.squats.short) = (0, 0);
+            // Lo que ya se sabe de la persona vale para otra serie del mismo.
+            if c.exercise == exercise && let Some(x) = &mut c.coach {
+                x.restart();
+            } else {
+                (c.exercise, c.coach) = (exercise.into(), Coach::new(exercise));
+            }
         }
         c.run = run;
         on |= on_now;
-        let seen = on_now && c.squats.seen.is_some_and(|t| clock() - t < 2.0);
-        if seen && best.is_none() {
-            best = Some((c.squats.n, c.squats.short, c.squats.ready()));
+        if on_now && best.is_none() && let Some(x) = c.coach.as_ref().filter(|x| x.seen.is_some_and(|t| clock() - t < 2.0)) {
+            best = Some(json!({ "state": "on", "n": x.n, "hold": x.hold, "ready": x.ready, "fault": x.fault, "faults": x.faults }));
         }
     }
-    Ok(match best {
-        Some((n, short, ready)) => json!({ "state": "on", "n": n, "short": short, "ready": ready }),
-        None => json!({ "state": if on { "unseen" } else { "opening" }, "n": 0 }),
-    })
+    Ok(best.unwrap_or_else(|| json!({ "state": if on { "unseen" } else { "opening" }, "n": 0 })))
 }
 
 /// Segundos desde que se abrió el programa.
@@ -514,7 +516,9 @@ fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Cond
         {
             let mut c = live.count.lock().unwrap();
             let run = c.run;
-            c.squats.feed(clock(), body.as_ref(), wide, run);
+            if let Some(x) = &mut c.coach {
+                x.feed(clock(), body.as_ref(), wide, run);
+            }
         }
         let mut v = live.view.lock().unwrap();
         if from.elapsed() >= Duration::from_secs(1) {

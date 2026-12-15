@@ -6,6 +6,7 @@ import { EX } from "./figura-dibujo";
 import { type AjustesVoz, Locutor } from "./locutor";
 import Ojo from "./Ojo";
 import { ordenar } from "./orden";
+import guion from "./voz-guion.json";
 import { type Dicho, type Momento, toca } from "./voz-logica";
 
 type Marcha = { k: number; fase: "pronto" | "haz" | "descanso"; t: number };
@@ -13,7 +14,9 @@ type Hecho = { exercise: string; seconds: number; sets: number[] };
 
 const PRONTO = 5;
 /** Lo que ve la cámara de la zona de ejercicio. */
-type Cuenta = { state: "none" | "opening" | "unseen" | "on"; n: number; /** Intentos que se han quedado cortos. */ short?: number; /** Ya sabe a qué altura estás de pie. */ ready?: boolean };
+type Cuenta = { state: "none" | "opening" | "unseen" | "on"; n: number; /** Aguanta la postura, o se mueve: si no, el reloj se para. */ hold?: boolean; /** Ya sabe cómo estás colocado. */ ready?: boolean; /** El último fallo, y cuántos van. */ fault?: string; faults?: number };
+/** Frases de los fallos que ve la cámara: van en el guion, para poder decirlas. */
+const fallo = (f: string) => (guion as Record<string, string[]>)[`camara-${f}`]?.[0] ?? "";
 /** Sin noticias del móvil durante estos segundos, la serie sigue por tiempo. */
 const PERDIDO = 8;
 const seg = () => performance.now() / 1000;
@@ -55,7 +58,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   const [, pinta] = useState(0);
   // Con cámara, la serie avanza solo con las repeticiones que ve: si no ve a nadie, espera. Por tiempo, si se pide o si
   // se pierde el móvil. `k`, el turno que está mirando; `hay`, cuándo contestó por última vez; `visto`, cuándo le vio.
-  const cam = useRef({ k: -1, n: 0, hay: -99, visto: -99, abriendo: false, porTiempo: -1, usada: false, listo: false, cortas: 0, corta: -99, aviso: -99 });
+  const cam = useRef({ k: -1, n: 0, hay: -99, visto: -99, abriendo: false, porTiempo: -1, usada: false, listo: false, aguanta: false, fallo: "", fallos: 0, cuando: -99, aviso: -99, serie: -1, desde: 0 });
   const intento = useRef(`${Date.now()}`);
   const locutor = useRef<Locutor>(undefined);
   const antes = useRef<Momento>(null);
@@ -63,7 +66,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   useEffect(() => {
     const l = new Locutor(voz);
     locutor.current = l;
-    l.prepara(["ya", "otra-serie", "ultima-serie", "mitad", "quedan-3", "ultima", "quedan-10", "serie-hecha", "descanso", "incorporarse", "descanso-acaba", "animo", "fin", "camara-baja", "camara-quieto", "camara-no-te-veo", ...items.map((i) => `ejercicio:${i.exercise}`)]);
+    l.prepara(["ya", "otra-serie", "ultima-serie", "mitad", "quedan-3", "ultima", "quedan-10", "serie-hecha", "descanso", "incorporarse", "descanso-acaba", "animo", "fin", ...Object.keys(guion).filter((k) => k.startsWith("camara-")), ...items.map((i) => `ejercicio:${i.exercise}`)]);
     // Al terminar, la última frase acaba de sonar.
     return () => void setTimeout(() => l.cierra(), 5000);
   }, []);
@@ -77,15 +80,17 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   const item = items[actual];
   const e = ejercicios.get(item.exercise)!;
   const reps = e.unit === "reps";
+  // Estos necesitan saber primero a qué altura se está de pie.
+  const dePie = ["sentadilla", "sentarse", "zancada", "paso_atras"].includes(e.id);
   const dura = reps ? item.amount * ritmo(e.id) : item.amount;
   // La repetición cuenta al volver arriba, un poco antes de que acabe el movimiento.
   const cuentaCam = () => m.current.fase === "haz" && cam.current.k === m.current.k && cam.current.porTiempo !== m.current.k;
-  const llevo = () => cuentaCam() ? Math.min(item.amount, cam.current.n) : Math.min(item.amount, Math.floor(m.current.t / (reps ? ritmo(e.id) : 1) + (reps ? 0.12 : 0)));
+  const llevo = () => reps && cuentaCam() ? Math.min(item.amount, cam.current.n) : Math.min(item.amount, Math.floor(m.current.t / (reps ? ritmo(e.id) : 1) + (reps ? 0.12 : 0)));
 
   /** Lo que queda de esta serie, sin la cámara. */
   const porTiempo = () => {
     cam.current.porTiempo = m.current.k;
-    m.current = { ...m.current, t: cam.current.n * ritmo(e.id) };
+    if (reps) m.current = { ...m.current, t: cam.current.n * ritmo(e.id) };
   };
   /** Acaba la serie con lo que se lleve hecho. */
   const cierra = () => {
@@ -107,10 +112,14 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   /** Lo que la cámara echa en falta: no se está mirando la pantalla, así que se dice. */
   const queja = (): string | null => {
     const y = cam.current;
-    if (!cuentaCam() || m.current.t < 2) return null;
-    if (y.corta > y.aviso) return "camara-baja";
+    if (!cuentaCam()) return null;
+    // Desde que empezó la serie, aunque el reloj esté parado.
+    if (y.serie !== m.current.k) Object.assign(y, { serie: m.current.k, desde: seg() });
+    const lleva = seg() - y.desde;
+    if (lleva < 2) return null;
+    if (y.cuando > y.aviso) return `camara-${y.fallo}`;
     if (seg() - y.aviso < 12) return null;
-    return seg() - y.visto > 4 ? "camara-no-te-veo" : !y.listo && m.current.t > 4 ? "camara-quieto" : null;
+    return seg() - Math.max(y.visto, y.desde) > 4 ? "camara-no-te-veo" : dePie && !y.listo && lleva > 4 ? "camara-quieto" : null;
   };
   const habla = (ahora: Momento) => {
     const q = queja();
@@ -137,11 +146,11 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
         const y = cam.current;
         y.abriendo = c?.state === "opening";
         if (c?.state === "on" || c?.state === "unseen") {
-          if (y.k !== k) Object.assign(y, { k, n: 0, cortas: 0 });
+          if (y.k !== k) Object.assign(y, { k, n: 0, fallos: 0, aguanta: false });
           y.hay = seg();
           if (c.state === "on") {
-            if ((c.short ?? 0) > y.cortas) y.corta = seg();
-            Object.assign(y, { n: Math.max(y.n, c.n), visto: seg(), listo: !!c.ready, cortas: c.short ?? 0 });
+            if ((c.faults ?? 0) > y.fallos) Object.assign(y, { fallo: c.fault ?? "", cuando: seg() });
+            Object.assign(y, { n: Math.max(y.n, c.n), visto: seg(), listo: !!c.ready, aguanta: !!c.hold, fallos: c.faults ?? 0 });
           }
           if (haz) y.usada = true;
         }
@@ -168,10 +177,11 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
         x.t -= dt;
         if (x.t <= 0) sigue();
       } else {
-        x.t += dt;
+        // Por tiempo y con cámara, el reloj solo corre mientras se aguanta la postura.
+        if (reps || !cuentaCam() || (cam.current.aguanta && seg() - cam.current.visto < 1.5)) x.t += dt;
         if (x.fase === "pronto" && x.t >= PRONTO && !(cam.current.abriendo && x.t < PRONTO + PERDIDO)) (!voz.voz && pitido(true), (m.current = { ...x, fase: "haz", t: 0 }));
         else if (x.fase === "haz" && cuentaCam()) {
-          if (cam.current.n >= item.amount) cierra();
+          if (reps ? cam.current.n >= item.amount : x.t >= dura) cierra();
           else if (seg() - cam.current.hay > PERDIDO) porTiempo();
         } else if (x.fase === "haz" && x.t >= dura) cierra();
       }
@@ -211,7 +221,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   const n = llevo();
   const pronto = x.fase === "pronto";
   const conCamara = cuentaCam();
-  const parte = conCamara ? n / item.amount : x.t / dura;
+  const parte = conCamara && reps ? n / item.amount : x.t / dura;
   const perdido = conCamara && seg() - cam.current.visto > 2;
   const incorpora = descanso && e.floor && despues && !despues.floor;
   const vuelta = alternar && items.length > 1 ? `Vuelta ${laSerie + 1} de ${Math.max(...items.map((y) => y.sets))}` : "";
@@ -223,10 +233,10 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
         <div className="esc">
           <Ojo sitio="ejercicio" />
           <Figura id={enseña.id} grande t={x.fase === "haz" ? () => (m.current.t + (tic.current && Math.min(1, (performance.now() - tic.current) / 1000))) / ritmo(e.id) : pronto || pausa ? () => 0 : undefined} />
-          <p className="voz" role="status">{dicho.current && dicho.current.hasta > total.current ? dicho.current.texto : incorpora ? "Siéntate un momento y levántate despacio, apoyándote en algo." : descanso ? "Respira. Bebe un poco de agua si quieres." : perdido ? "No te veo. Ponte donde te vea la cámara, al menos de los hombros a las rodillas." : conCamara && !cam.current.listo ? "Quédate de pie y quieto un momento." : conCamara && seg() - cam.current.corta < 3 ? "Esa no ha contado: baja un poco más." : e.tips[pronto ? 0 : Math.min(2, Math.floor(parte * 3))]}</p>
+          <p className="voz" role="status">{dicho.current && dicho.current.hasta > total.current ? dicho.current.texto : incorpora ? "Siéntate un momento y levántate despacio, apoyándote en algo." : descanso ? "Respira. Bebe un poco de agua si quieres." : perdido ? "No te veo. Ponte donde te vea la cámara, al menos de los hombros a las rodillas." : conCamara && seg() - cam.current.cuando < 3 ? fallo(cam.current.fallo) : conCamara && dePie && !cam.current.listo ? "Quédate de pie y quieto un momento." : conCamara && !reps && !cam.current.aguanta ? "El reloj espera a que estés en postura." : e.tips[pronto ? 0 : Math.min(2, Math.floor(parte * 3))]}</p>
         </div>
         <div className={`cont ${descanso ? "desc" : ""}`}>
-          <p>{descanso ? "Descanso" : pronto ? (x.t >= PRONTO ? "Encendiendo la cámara" : "Prepárate") : `Serie ${laSerie + 1} de ${item.sets}${conCamara ? ", te cuenta la cámara" : ""}`}</p>
+          <p>{descanso ? "Descanso" : pronto ? (x.t >= PRONTO ? "Encendiendo la cámara" : "Prepárate") : `Serie ${laSerie + 1} de ${item.sets}${!conCamara ? "" : reps ? ", te cuenta la cámara" : ", te mira la cámara"}`}</p>
           <p className="num">{Math.ceil(descanso ? x.t : pronto ? Math.max(0, PRONTO - x.t) : reps ? n : item.amount - x.t)}</p>
           <p>{descanso ? (despues ? `Luego, ${despues.name.toLowerCase()}${prox.i === actual ? `, serie ${prox.serie + 1}` : ""}` : "Última") : pronto ? `${item.sets} × ${cantidad(e, item.amount)}` : reps ? `de ${item.amount}. Faltan ${item.amount - n}` : "segundos para acabar"}</p>
           <button className="go" onClick={() => (descanso ? sigue() : pronto ? (m.current = { ...x, fase: "haz", t: 0 }) : cierra(), pinta((q) => q + 1))}>{descanso ? "Saltar descanso" : pronto ? "Ya" : "Serie terminada"}</button>

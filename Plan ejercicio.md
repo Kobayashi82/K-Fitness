@@ -238,10 +238,13 @@ permitidos y una salida de emergencia que quedase a la vista. Se retomará solo 
 - **La cinta solo cuenta si se anda (hecho, 2026-12-15):** con una cámara que vea la cinta, el tiempo, los metros y las
   calorías suman solo mientras se ven pasos (`core/src/moves.rs`, `Steps`), y la sesión guiada espera. Probado andando y
   con los pies en los laterales. Sin cámara, o si se pierde, cuenta lo que marca la cinta, como antes. No para la cinta.
-- **Contar repeticiones (hecho, sin probar con una persona):** la Tabla enciende las cámaras de su sitio y cuenta
-  sentadillas y levantarse de la silla por lo que baja la cadera (`Squats`). Con cámara
-  solo cuenta lo que ve: si no ve a nadie, espera. Por tiempo, los demás ejercicios, si se pide, o si se pierde el móvil.
-- **Falta:** contar los demás ejercicios (cada uno, con la vista que prefiera), y repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
+- **Mirar los ejercicios (18 de 28, `core/src/coach.rs`):** la Tabla enciende las cámaras de su sitio. Cuenta las
+  repeticiones bien hechas (sentadillas, levantarse de la silla, zancadas, paso atrás, flexiones, fondos, puente y
+  elevación de piernas) o para el reloj si se deja la postura (planchas, pared, rodillas arriba, escalador, boxeo), y
+  dice los fallos en voz alta. Si no ve a nadie, espera; por tiempo, si se pide o si se pierde el móvil. Solo las
+  sentadillas están probadas con una persona: el resto, con movimientos simulados. Para afinarlos, grabar los puntos y
+  pasarlos con `cargo run -p kfitness-core --example repeticiones`.
+- **Falta:** afinar cada ejercicio con grabaciones de verdad, los 10 que van por tiempo, y repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
 - Cuenta repeticiones por los ángulos de las articulaciones y puede comprobar que estén bien hechas.
 - Se empieza con pocos ejercicios y se van añadiendo:
   - Fáciles: sentadillas, flexiones, saltos de tijera, zancadas, elevaciones de rodillas y plancha (por tiempo).

@@ -6,27 +6,20 @@
 pub type Body = [[f32; 3]; 33];
 
 const SEEN: f32 = 0.5;
-const SHOULDERS: [usize; 2] = [11, 12];
-const HIPS: [usize; 2] = [23, 24];
-const KNEES: [usize; 2] = [25, 26];
-const ANKLES: [usize; 2] = [27, 28];
+pub(crate) const SHOULDERS: [usize; 2] = [11, 12];
+pub(crate) const HIPS: [usize; 2] = [23, 24];
+pub(crate) const KNEES: [usize; 2] = [25, 26];
+pub(crate) const ANKLES: [usize; 2] = [27, 28];
 
-fn at(b: &Body, i: usize, wide: f32) -> Option<(f32, f32)> {
+pub(crate) fn at(b: &Body, i: usize, wide: f32) -> Option<(f32, f32)> {
     (b[i][2] > SEEN).then_some((b[i][0] * wide, b[i][1]))
 }
 
-fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
+pub(crate) fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
     (a.0 - b.0).hypot(a.1 - b.1)
 }
 
-/// Ejercicios que se saben contar. Los demás, por tiempo, como sin cámara.
-pub fn countable(exercise: &str) -> bool {
-    matches!(exercise, "sentadilla" | "sentarse")
-}
-
-/// Cuánto baja la cadera, en troncos (de hombro a cadera), para que cuente, y hasta dónde hay que volver a subir. Con el
-/// muslo horizontal baja unos 0,8; a media sentadilla, 0,35.
-const DOWN: f32 = 0.6;
+/// Hasta dónde hay que volver a subir, en troncos (de hombro a cadera).
 const UP: f32 = 0.16;
 /// Lo que no llega a contar pero se ha intentado.
 const TRY: f32 = 0.2;
@@ -35,11 +28,13 @@ const STILL: f64 = 0.6;
 
 /// Sentadillas, y sentarse y levantarse: la cadera baja y vuelve arriba en el mismo sitio. Le bastan los hombros y las
 /// caderas: los pies quedan a menudo fuera de la imagen o tapados. Vale de lado y de frente.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Squats {
     pub n: u32,
     /// Intentos que se han quedado cortos.
     pub short: u32,
+    /// Cuánto hay que bajar, en troncos, para que cuente. Con el muslo horizontal se baja unos 0,8; a media sentadilla, 0,35.
+    down: f32,
     /// De pie: dónde está, la altura de la cadera y la de los hombros, y cuánto mide el tronco.
     stand: Option<(f32, f32, f32, f32)>,
     /// Para encontrarlo: desde cuándo está quieto y dónde.
@@ -55,6 +50,10 @@ pub struct Squats {
 }
 
 impl Squats {
+    pub fn to(down: f32) -> Self {
+        Self { down, n: 0, short: 0, stand: None, still: None, y: 0.0, up: 0.0, low: 0.0, since: None, seen: None }
+    }
+
     /// `t`, en segundos. Sin `count` solo aprende cómo es estar de pie.
     pub fn feed(&mut self, t: f64, b: Option<&Body>, wide: f32, count: bool) {
         let Some(b) = b else { return };
@@ -99,7 +98,7 @@ impl Squats {
             return;
         }
         if self.since.take().is_some_and(|f| t - f > 0.25) && count {
-            if self.low >= DOWN { self.n += 1 } else if self.low >= TRY { self.short += 1 }
+            if self.low >= self.down { self.n += 1 } else if self.low >= TRY { self.short += 1 }
         }
         self.low = 0.0;
         // De pie se mueve uno un poco: lo sigue despacio. Si de pronto está más alto, aún no estaba de pie del todo.
@@ -108,7 +107,7 @@ impl Squats {
     }
 
     fn lost(&mut self) {
-        *self = Self { n: self.n, short: self.short, seen: self.seen, ..Self::default() };
+        *self = Self { n: self.n, short: self.short, seen: self.seen, ..Self::to(self.down) };
     }
 
     /// Ya sabe a qué altura está de pie: puede contar.
@@ -207,7 +206,7 @@ mod tests {
     }
 
     fn squats(times: usize, each: f64, depth: f32) -> Squats {
-        let mut s = Squats::default();
+        let mut s = Squats::to(0.6);
         (0..30).for_each(|i| s.feed(i as f64 / FPS, Some(&body(0.0, 0.05, 0.0, noise(i))), 1.33, false));
         let total = (times as f64 * each * FPS) as usize;
         for i in 0..total + 15 {
@@ -233,7 +232,7 @@ mod tests {
             assert_eq!((s.n, s.short), (0, 5), "se quedan cortas: {depth}");
         }
         // Sin verle las piernas, cuenta igual.
-        let mut s = Squats::default();
+        let mut s = Squats::to(0.6);
         for i in 0..210 {
             let t = i as f64 / FPS;
             let mut b = body(if t < 2.0 { 0.0 } else { 0.5 * (1.0 - ((t - 2.0) as f32 / 3.0 * TAU).cos()) / 2.0 }, 0.05, 0.0, noise(i));
@@ -243,7 +242,7 @@ mod tests {
         assert_eq!(s.n, 4);
         // El detector tropieza y sube la cadera un instante, o se agacha a coger algo.
         for bend in [false, true] {
-            let mut s = Squats::default();
+            let mut s = Squats::to(0.6);
             for i in 0..150 {
                 let mut b = body(0.0, 0.05, 0.0, noise(i));
                 if (60..80).contains(&i) {
@@ -255,7 +254,7 @@ mod tests {
             assert_eq!((s.n, s.short), (0, 0), "{bend}");
         }
         // Ir de un sitio a otro, acercándose, no es una sentadilla.
-        let mut s = Squats::default();
+        let mut s = Squats::to(0.6);
         for i in 0..150 {
             let k = (i as f32 / 75.0 - 0.4).clamp(0.0, 1.0);
             let mut b = body(0.4 * k, 0.05, 0.0, noise(i));
