@@ -2,6 +2,7 @@ package net.kobayashi82.camara
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,6 +25,12 @@ private val POR_NUMERO = Regex("host: (localhost|[0-9.]+):$PUERTO")
  */
 class Ventana(private val contexto: Context, private val ordena: (String) -> Unit) {
     @Volatile var cifras = ""
+    /** Quien quiere solo la imagen, para calcular la postura en el PC. */
+    @Volatile var crudos = 0
+        private set
+    /** Lo que gasta la batería, en mA (en negativo si se descarga), y su voltaje. */
+    @Volatile var gasto = 0 to 0
+
     /** Páginas abiertas ahora. */
     @Volatile var mirando = 0
         private set
@@ -91,6 +98,10 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
                 synchronized(cerrojo) { mirando++ }
                 try { video(c) } finally { synchronized(cerrojo) { mirando-- } }
             }
+            metodo == "GET" && ruta == "/crudo" -> {
+                synchronized(cerrojo) { crudos++ }
+                try { video(c) } finally { synchronized(cerrojo) { crudos-- } }
+            }
             metodo == "POST" && (ruta == "/lado" || ruta == "/motor") && "x-camara: 1" in cabeceras -> {
                 ordena(ruta.drop(1))
                 responde("204 No Content", "text/plain", ByteArray(0))
@@ -110,10 +121,10 @@ class Ventana(private val contexto: Context, private val ordena: (String) -> Uni
         s.flush()
         while (true) {
             val (p, espejo) = siguiente() ?: return
+            val foto = ByteArrayOutputStream().also { p.imagen?.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
             val puntos = JSONArray()
             for (x in p.puntos) puntos.put(JSONArray().put(x.x().toDouble()).put(x.y().toDouble()).put(x.visibility().orElse(1f).toDouble()))
-            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).toString().toByteArray()
-            val foto = ByteArrayOutputStream().also { p.imagen?.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
+            val datos = JSONObject().put("puntos", puntos).put("espejo", espejo).put("gpu", p.gpu).put("cifras", cifras).put("captura", p.captura).put("salida", SystemClock.elapsedRealtimeNanos()).put("mA", gasto.first).put("mV", gasto.second).toString().toByteArray()
             s.writeInt(datos.size)
             s.write(datos)
             s.writeInt(foto.size)

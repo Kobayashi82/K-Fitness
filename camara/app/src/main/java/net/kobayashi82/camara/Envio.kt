@@ -23,6 +23,9 @@ class Envio {
     private var puerta: DatagramSocket? = null
     private var n = 0L
 
+    /** Lo que gasta la batería, en mA, y su voltaje. */
+    @Volatile var gasto = 0 to 0
+
     fun abre() {
         thread(name = "envio") {
             try {
@@ -36,8 +39,9 @@ class Envio {
                     val pide = try { JSONObject(String(p.data, 0, p.length)) } catch (_: Exception) { continue }
                     if (!pide.has("hola")) continue
                     val hola = pide.optLong("hola")
-                    quien[p.socketAddress] = yo + 6_000_000_000 to if (pide.optInt("fps", 30) > 30) 60 else 30
-                    manda("""{"hola":$hola,"yo":$yo}""", p.socketAddress)
+                    // Con "hora", solo quiere saber qué hora es aquí.
+                    if (!pide.has("hora")) quien[p.socketAddress] = yo + 6_000_000_000 to if (pide.optInt("fps", 30) > 30) 60 else 30
+                    manda("""{"hola":$hola,"yo":$yo,"mA":${gasto.first},"mV":${gasto.second}}""", p.socketAddress)
                 }
             } catch (e: Exception) {
                 Log.i(TAG, "envío cerrado: ${e.message}")

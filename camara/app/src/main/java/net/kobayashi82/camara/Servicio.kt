@@ -58,7 +58,7 @@ class Servicio : LifecycleService() {
     private var ultima = 0L
 
     /** Cómo está puesta la cámara: si cambia algo, se vuelve a abrir. */
-    private data class Puesto(val delantera: Boolean, val gpu: Boolean, val fps: Int, val pantalla: Preview.SurfaceProvider?)
+    private data class Puesto(val delantera: Boolean, val gpu: Boolean, val fps: Int, val calcula: Boolean, val pantalla: Preview.SurfaceProvider?)
 
     // Lo que ha pasado desde la última vez que se sacaron las cifras.
     private var poses = 0
@@ -117,22 +117,31 @@ class Servicio : LifecycleService() {
         if (puesto != null) abre()
     }
 
+    /** La postura se calcula aquí si alguien quiere los puntos; para quien solo quiere la imagen, no. */
+    private fun calcula() = pantalla != null || ventana.mirando > 0 || envio.alguien()
+
     /** Cada medio segundo: ¿hace falta la cámara? */
     private fun mira() {
         mano.removeCallbacksAndMessages(LATIDO)
         mano.postDelayed(::mira, LATIDO, 500)
         val ahora = SystemClock.elapsedRealtime()
-        if (pantalla != null || ventana.mirando > 0 || envio.alguien()) pedido = ahora
+        val calcula = calcula()
+        if (calcula || ventana.crudos > 0) pedido = ahora
+        getSystemService(BatteryManager::class.java).let { b ->
+            val mv = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            ventana.gasto = b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) / 1000 to mv
+            envio.gasto = ventana.gasto
+        }
         val hace = pedido > 0 && ahora - pedido < 4000
         if (!hace) { if (puesto != null) cierra() }
-        else if (puesto?.let { it.fps == envio.fps() && it.pantalla === pantalla } != true) abre()
+        else if (puesto?.let { it.fps == envio.fps() && (it.calcula == calcula || !calcula && ventana.crudos == 0) && it.pantalla === pantalla } != true) abre()
         else if (ahora - ultima > 12_000) { Log.w(TAG, "no llegan imágenes: vuelvo a abrir la cámara"); abre() }
     }
 
     private fun abre() {
         val c = camaras ?: return
-        val p = Puesto(ajustes.getBoolean("delantera", false), !ajustes.getBoolean("cpu", false), envio.fps(), pantalla)
-        Log.i(TAG, "abro la cámara: ${p.fps} por segundo, ${if (p.gpu) "GPU" else "CPU"}, ${if (p.pantalla != null) "con" else "sin"} pantalla")
+        val p = Puesto(ajustes.getBoolean("delantera", false), !ajustes.getBoolean("cpu", false), envio.fps(), calcula() || ventana.crudos == 0, pantalla)
+        Log.i(TAG, "abro la cámara: ${p.fps} por segundo, ${if (!p.calcula) "sin calcular" else if (p.gpu) "GPU" else "CPU"}, ${if (p.pantalla != null) "con" else "sin"} pantalla")
         c.unbindAll()
         postura?.let { x -> hilo.execute { x.cierra() } }
         puesto = p
@@ -144,7 +153,7 @@ class Servicio : LifecycleService() {
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
             .build()
-        val x = Postura(applicationContext, p.gpu) { pose -> envio.llega(pose); ventana.llega(pose, p.delantera); mano.post { if (puesto === p) llega(pose, p.delantera) } }
+        val x = Postura(applicationContext, p.gpu, p.calcula) { pose -> envio.llega(pose); ventana.llega(pose, p.delantera); mano.post { if (puesto === p) llega(pose, p.delantera) } }
         postura = x
         val a = ImageAnalysis.Builder().also { ajusta(it, p.fps) }
             .setResolutionSelector(tamano)

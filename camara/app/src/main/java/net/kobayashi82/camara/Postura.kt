@@ -24,7 +24,7 @@ class Pose(val puntos: List<NormalizedLandmark>, val ancho: Int, val alto: Int, 
 private class Entrada(val calculo: Long, val captura: Long, val entrega: Float, val foto: Bitmap)
 
 /** Busca la postura en lo que llega de la cámara. Se crea, se usa y se cierra en el hilo de análisis: la GPU lo exige. */
-class Postura(private val contexto: Context, private val conGpu: Boolean, private val alVer: (Pose) -> Unit) : ImageAnalysis.Analyzer {
+class Postura(private val contexto: Context, private val conGpu: Boolean, private val calcula: Boolean, private val alVer: (Pose) -> Unit) : ImageAnalysis.Analyzer {
     private var detector: PoseLandmarker? = null
     private val entradas = ConcurrentHashMap<Long, Entrada>()
     private var ultimo = 0L
@@ -53,7 +53,7 @@ class Postura(private val contexto: Context, private val conGpu: Boolean, privat
     }
 
     override fun analyze(p: ImageProxy) {
-        val d = detector ?: try {
+        val d = if (!calcula) null else detector ?: try {
             crea(conGpu)
         } catch (e: RuntimeException) {
             if (!conGpu) throw e
@@ -73,6 +73,10 @@ class Postura(private val contexto: Context, private val conGpu: Boolean, privat
         val t = (ahora - hace) / 1_000_000
         if (t <= ultimo) return
         ultimo = t
+        if (d == null) {
+            alVer(Pose(emptyList(), imagen.width, imagen.height, hace / 1e6f, 0f, imagen, gpu, ahora - hace, 0f))
+            return
+        }
         entradas[t] = Entrada(ahora, ahora - hace, (llega - ahora + hace) / 1e6f, imagen)
         d.detectAsync(BitmapImageBuilder(imagen).build(), t)
     }
