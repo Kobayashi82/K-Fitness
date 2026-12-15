@@ -271,6 +271,9 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         Some(Event::Data(d)) => {
             s.last = Some(d);
             app.link.treadmill(&d);
+            if moving {
+                app.link.steps(seen_walking);
+            }
             let phase = match d.phase {
                 device::Phase::Idle => Phase::Idle,
                 device::Phase::Running | device::Phase::Stopping => Phase::Moving,

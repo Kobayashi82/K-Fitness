@@ -70,13 +70,25 @@ Respuestas:
 
 Las sesiones de K-Fitness siguen sin arrancar nunca la cinta: ahí la arranca quien está encima, con su botón.
 
+## Lo que ve la cámara
+
+Con la cinta en marcha, si hay una cámara puesta para la cinta (Ajustes → Cámaras), con cada dato de la cinta:
+
+```json
+{"type":"steps","t":1734300000500,"walking":true}
+```
+
+- `walking`: `true`, alguien anda en ella; `false`, nadie (quieto en los laterales, o no está subido); `null`, no hay cámara
+  o aún no lo sabe. Ver que alguien se ha parado tarda unos 2,5 segundos desde el último paso.
+- La cámara se enciende sola con la cinta en marcha y se apaga al pararla. Sin cinta en marcha no llega nada.
+
 ## Lo que vendrá
 
 Con la misma conexión, cuando existan:
 
 - `{"type":"bike", ...}`: cadencia (pedaladas por minuto) del ESP32 de la bici.
 - `{"type":"pose", ...}`: los puntos del cuerpo de cada cámara, con su nombre, su sitio (ejercicio, cinta, escritorio…) y
-  su vista (lateral, frontal…). K-Fitness ya tiene las cámaras y saca los puntos; falta repartirlos. Y `{"type":"steps", ...}` con los pasos detectados.
+  su vista (lateral, frontal…). K-Fitness ya tiene las cámaras y saca los puntos; falta repartirlos.
 
 Lo que no sepa un programa (un `type` nuevo), lo ignora: así se puede ampliar sin romper a nadie. Si algo cambia de forma
 incompatible, sube `version`.

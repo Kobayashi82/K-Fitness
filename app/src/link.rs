@@ -74,6 +74,11 @@ impl Link {
         self.send(treadmill_msg(d));
     }
 
+    /// Lo que ve la cámara de la cinta mientras se mueve: si alguien anda en ella (`None`: no hay cámara o aún no lo sabe).
+    pub fn steps(&self, walking: Option<bool>) {
+        self.send(json!({ "type": "steps", "t": chrono::Local::now().timestamp_millis(), "walking": walking }));
+    }
+
     pub fn connected(&self, on: bool) {
         self.send(json!({ "type": "treadmill", "connected": on }));
     }

@@ -248,7 +248,8 @@ Falta:
   movimientos simulados. Se graban los puntos y se pasan con `cargo run -p kfitness-core --example repeticiones`.
 - Los 10 que van por tiempo: elevación de talones, escalón, pierna atrás, patada, abdominales, superman, brazo y pierna
   (los dos), bicicleta en el suelo y puente con una pierna.
-- Repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara.
+- Repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara. Si se anda en la cinta ya
+  lo manda (`steps`, `docs/enlace.md`).
 
 ### 11. Móviles como cámaras: K-Cámara
 
