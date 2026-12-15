@@ -5,8 +5,8 @@
 //! los dos sentidos; el protocolo está en `docs/enlace.md`.
 //!
 //! Seguridad: la cinta no se arranca nunca desde aquí (la arranca quien está encima). Solo se cambia la velocidad o la
-//! inclinación con la cinta ya en marcha, dentro de los máximos de Ajustes y sin una sesión guiada de K-Fitness en
-//! curso. Parar siempre se puede.
+//! inclinación con la cinta ya en marcha y sin una sesión guiada de K-Fitness en curso. Parar siempre se puede.
+//! Los límites los pone cada programa (decisión del usuario): aquí solo se recorta a lo que da la cinta.
 
 use std::net::Ipv4Addr;
 
@@ -24,6 +24,9 @@ use crate::{App, belt};
 
 pub const PORT: u16 = 7111;
 pub const VERSION: u32 = 1;
+/// Lo que da la MERACH T12: de 0,8 a 12 km/h y del 0 al 15 %.
+const SPEED: (f64, f64) = (0.8, 12.0);
+const INCLINE: (f64, f64) = (0.0, 15.0);
 
 /// Lo que se reparte a todos los programas conectados.
 pub struct Link {
@@ -70,12 +73,11 @@ fn treadmill_msg(d: &Data) -> Value {
 }
 
 fn hello(app: &App) -> Value {
-    let caps = belt::caps(&app.db.lock().unwrap());
     let (connected, last, guided) = belt::link_state(app);
     json!({
         "type": "hello", "app": "K-Fitness", "version": VERSION,
         "devices": { "treadmill": connected, "bike": false, "cameras": 0 },
-        "caps": { "speed": caps.speed, "incline": caps.incline },
+        "range": { "speed": [SPEED.0, SPEED.1], "incline": [INCLINE.0, INCLINE.1] },
         "guided": guided,
         "treadmill": last.map(|d| treadmill_msg(&d)),
     })
@@ -111,9 +113,8 @@ fn apply(app: &App, cmd: Cmd) -> Result<Value, String> {
             if guided {
                 return Err("hay una sesión guiada de K-Fitness en marcha".into());
             }
-            let caps = belt::caps(&app.db.lock().unwrap());
-            let speed = speed.unwrap_or(d.speed).clamp(0.8, caps.speed);
-            let incline = incline.unwrap_or(d.incline).clamp(0.0, caps.incline);
+            let speed = speed.unwrap_or(d.speed).clamp(SPEED.0, SPEED.1);
+            let incline = incline.unwrap_or(d.incline).clamp(INCLINE.0, INCLINE.1);
             belt::order(app, Order::Set { speed, incline }).map(|()| json!({ "speed": speed, "incline": incline }))
         }
     }

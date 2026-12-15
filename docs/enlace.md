@@ -18,7 +18,7 @@ anda jugando también cuenta en K-Fitness: en el plan, en la ruta y en el histor
 ```json
 {"type":"hello","app":"K-Fitness","version":1,
  "devices":{"treadmill":true,"bike":false,"cameras":0},
- "caps":{"speed":6.0,"incline":15.0},
+ "range":{"speed":[0.8,12.0],"incline":[0.0,15.0]},
  "guided":false,
  "treadmill":{"type":"treadmill","connected":true,"t":1734300000000,"phase":"running","speed":4.5,"incline":2,"meters":820,"seconds":640}}
 
@@ -30,7 +30,8 @@ anda jugando también cuenta en K-Fitness: en el plan, en la ruta y en el histor
   parado), `paused`, `fault` (avería o llave de seguridad quitada).
 - `speed` en km/h, `incline` en %, `meters` y `seconds` desde que arrancó (siguen tras una pausa; parada, a cero).
 - `t`: milisegundos desde 1970 (hora del PC), al recibirlo K-Fitness.
-- `caps`: los máximos de velocidad e inclinación de Ajustes → Cinta. Lo que se pida por encima se recorta.
+- `range`: lo que da la cinta. Lo que se pida fuera se recorta a esto. **Los límites de verdad los pone cada programa**
+  (decisión del usuario): K-Fitness no aplica aquí los máximos de sus Ajustes, que son para sus sesiones.
 - `guided`: hay una sesión guiada de K-Fitness llevando la cinta; mientras, no acepta cambios de otros programas.
 
 ## Del programa a K-Fitness
@@ -52,7 +53,7 @@ Respuestas:
 ```
 
 - `status`: vuelve a mandar lo de `hello` en `result`.
-- `set`: velocidad y/o inclinación. Solo con la cinta **en marcha** (`running`), sin sesión guiada y dentro de `caps`.
+- `set`: velocidad y/o inclinación. Solo con la cinta **en marcha** (`running`) y sin sesión guiada; recortado a `range`.
   La cinta tarda unos segundos en llegar: lo que manda es la velocidad que marca, no la pedida.
 - `stop`: siempre que esté conectada. Es la orden de seguridad (por ejemplo, si la cámara ve que no hay pasos).
 
