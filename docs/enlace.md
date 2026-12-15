@@ -1,0 +1,71 @@
+# Enlace con otros programas (BodyLink)
+
+K-Fitness tiene la **única** conexión Bluetooth con la cinta (y, cuando los haya, con el sensor de la bici y las
+cámaras). Los demás programas del PC, como BodyLink, reciben los datos de K-Fitness y le piden los cambios. Así lo que se
+anda jugando también cuenta en K-Fitness: en el plan, en la ruta y en el historial.
+
+## Conexión
+
+- TCP en `127.0.0.1:7111`. Solo desde el mismo PC: no se abre a la red de casa, porque desde aquí se mueve la cinta.
+- Un mensaje por línea, en JSON (UTF-8, terminado en `\n`), en los dos sentidos.
+- Al conectar, K-Fitness manda `hello`. Después, cada dato de la cinta según llega (unas dos veces por segundo) y las
+  respuestas a las órdenes.
+- Se pueden conectar varios programas a la vez. Si uno se queda atrás leyendo, se salta los datos viejos.
+- Si K-Fitness no está abierto, no hay nada escuchando: reintentar cada pocos segundos.
+
+## De K-Fitness al programa
+
+```json
+{"type":"hello","app":"K-Fitness","version":1,
+ "devices":{"treadmill":true,"bike":false,"cameras":0},
+ "caps":{"speed":6.0,"incline":15.0},
+ "guided":false,
+ "treadmill":{"type":"treadmill","connected":true,"t":1734300000000,"phase":"running","speed":4.5,"incline":2,"meters":820,"seconds":640}}
+
+{"type":"treadmill","connected":true,"t":1734300000500,"phase":"running","speed":4.5,"incline":2.0,"meters":821.0,"seconds":641}
+{"type":"treadmill","connected":false}
+```
+
+- `phase`: `idle` (parada), `countdown` (cuenta atrás antes de moverse), `running`, `stopping` (frenando: alguien la ha
+  parado), `paused`, `fault` (avería o llave de seguridad quitada).
+- `speed` en km/h, `incline` en %, `meters` y `seconds` desde que arrancó (siguen tras una pausa; parada, a cero).
+- `t`: milisegundos desde 1970 (hora del PC), al recibirlo K-Fitness.
+- `caps`: los máximos de velocidad e inclinación de Ajustes → Cinta. Lo que se pida por encima se recorta.
+- `guided`: hay una sesión guiada de K-Fitness llevando la cinta; mientras, no acepta cambios de otros programas.
+
+## Del programa a K-Fitness
+
+Cada orden puede llevar un `id` (cualquier valor), que vuelve en la respuesta.
+
+```json
+{"id":1,"cmd":"status"}
+{"id":2,"cmd":"set","speed":5.5}
+{"id":3,"cmd":"set","incline":4}
+{"id":4,"cmd":"stop"}
+```
+
+Respuestas:
+
+```json
+{"type":"ok","id":2,"result":{"speed":5.5,"incline":2.0}}
+{"type":"error","id":3,"error":"la cinta no está en marcha: la arranca quien está encima"}
+```
+
+- `status`: vuelve a mandar lo de `hello` en `result`.
+- `set`: velocidad y/o inclinación. Solo con la cinta **en marcha** (`running`), sin sesión guiada y dentro de `caps`.
+  La cinta tarda unos segundos en llegar: lo que manda es la velocidad que marca, no la pedida.
+- `stop`: siempre que esté conectada. Es la orden de seguridad (por ejemplo, si la cámara ve que no hay pasos).
+
+**Nunca se arranca la cinta desde aquí**: la arranca quien está encima, con su botón. Es la misma regla que en
+K-Fitness.
+
+## Lo que vendrá
+
+Con la misma conexión, cuando existan:
+
+- `{"type":"bike", ...}`: cadencia (pedaladas por minuto) del ESP32 de la bici.
+- `{"type":"pose", ...}`: los puntos del cuerpo de cada cámara (la app de los móviles los manda a K-Fitness, y K-Fitness
+  los reparte), y `{"type":"steps", ...}` con los pasos detectados.
+
+Lo que no sepa un programa (un `type` nuevo), lo ignora: así se puede ampliar sin romper a nadie. Si algo cambia de forma
+incompatible, sube `version`.

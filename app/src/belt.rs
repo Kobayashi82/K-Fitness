@@ -39,6 +39,8 @@ struct State {
     orders: Option<UnboundedSender<device::Order>>,
     /// Se ha dejado para luego: al arrancar la cinta, la sesión vuelve a salir en la ventana.
     away: bool,
+    /// Lo último que ha marcado, para los programas del enlace.
+    last: Option<device::Data>,
     saved: i64,
 }
 
@@ -68,6 +70,21 @@ pub fn info(app: &App, user: i64) -> Value {
         })
     });
     json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide })
+}
+
+/// Para el enlace: si está conectada, lo último que ha marcado y si hay una sesión guiada que la está llevando.
+pub fn link_state(app: &App) -> (bool, Option<device::Data>, bool) {
+    let s = app.belt.state.lock().unwrap();
+    (s.connected, s.last, s.guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Waiting | Stage::Taking | Stage::Going | Stage::Paused)))
+}
+
+/// Una orden de otro programa (el enlace). Las comprobaciones las hace quien la manda.
+pub fn order(app: &App, o: device::Order) -> Cmd<()> {
+    let s = app.belt.state.lock().unwrap();
+    if !s.connected {
+        return Err("la cinta no está conectada".into());
+    }
+    s.orders.as_ref().ok_or("la cinta no está lista")?.send(o).map_err(|_| "la cinta no está lista".to_string())
 }
 
 /// Suelta la cinta para que la use otro programa, o la vuelve a coger.
@@ -246,6 +263,8 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
     let stage = s.guide.as_ref().map(|g| g.state);
     let ended = match ev {
         Some(Event::Data(d)) => {
+            s.last = Some(d);
+            app.link.treadmill(&d);
             let phase = match d.phase {
                 device::Phase::Idle => Phase::Idle,
                 device::Phase::Running | device::Phase::Stopping => Phase::Moving,
@@ -267,6 +286,10 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         other => {
             if let Some(e) = other {
                 s.connected = matches!(e, Event::Connected);
+                if !s.connected {
+                    s.last = None;
+                }
+                app.link.connected(s.connected);
             }
             if let Some(g) = s.guide.as_mut() {
                 g.idle(ms);

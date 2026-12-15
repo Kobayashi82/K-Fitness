@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod belt;
+mod link;
 mod ia;
 mod pc;
 mod together;
@@ -61,6 +62,8 @@ struct App {
     ring: wake::Ringing,
     together: together::Together,
     belt: belt::Belt,
+    /// Otros programas del PC (BodyLink) que reciben lo de la cinta.
+    link: link::Link,
 }
 
 type Cmd<T> = Result<T, String>;
@@ -820,7 +823,7 @@ fn main() {
                 config.limit = limit;
             }
             let belt = belt::Belt::load(&conn);
-            app.manage(App { belt, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default() });
+            app.manage(App { belt, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), link: Default::default() });
 
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -863,6 +866,7 @@ fn main() {
             std::thread::spawn(move || wake::watch(handle));
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             tauri::async_runtime::spawn(web::serve(app.handle().clone()));
+            tauri::async_runtime::spawn(link::serve(app.handle().clone()));
             tauri::async_runtime::spawn(together::run(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));
             tauri::async_runtime::spawn(watch_scale(app.handle().clone(), rx));

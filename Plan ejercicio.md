@@ -266,6 +266,9 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
   llamaban «Cinta» y «Fuerza»; los identificadores internos siguen siendo `cinta` y `fuerza`). Debajo, «Hacer otra cosa»:
   Caminar, Correr, Bici y Tabla como iguales, cada una con la última vez y su panel (cinta guiada, apuntar a mano, sesiones).
   La Ruta tiene globos en las paradas y pueblos (altura, lo que falta y lo que se sube) y un perfil del terreno.
+- **Enlace con BodyLink (preparado, 2026-12-15):** K-Fitness guarda la única conexión con la cinta y reparte sus datos
+  a otros programas del PC por `127.0.0.1:7111` (líneas de JSON). Aceptan velocidad e inclinación con la cinta en marcha,
+  y parar; arrancar, nunca. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y las cámaras por el mismo enlace.
 - **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Medirme, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el
