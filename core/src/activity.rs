@@ -42,6 +42,16 @@ pub struct Activity {
     pub source: String,
     /// Ruta en la que cuentan los kilómetros.
     pub route: Option<String>,
+    /// De esos metros, los andados jugando: con la cinta llevada por otro programa, que lo dice por el enlace.
+    #[serde(default)]
+    pub played: f64,
+}
+
+impl Activity {
+    /// Metros que cuentan en la ruta: los jugados no, salvo que se quiera (`walk::all` los deja entonces a cero).
+    pub fn route_meters(&self) -> f64 {
+        (self.meters.unwrap_or(0.0) - self.played).max(0.0)
+    }
 }
 
 pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
@@ -53,9 +63,9 @@ pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
     }
     let sets = a.sets.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
     db.execute(
-        "INSERT INTO activities (user_id, kind, ts, seconds, meters, incline, resistance, sets, planned, source, route)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![user_id, a.kind, a.ts, a.seconds, a.meters, a.incline, a.resistance, sets, a.planned, a.source, a.route],
+        "INSERT INTO activities (user_id, kind, ts, seconds, meters, incline, resistance, sets, planned, source, route, played)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        params![user_id, a.kind, a.ts, a.seconds, a.meters, a.incline, a.resistance, sets, a.planned, a.source, a.route, a.played],
     )?;
     Ok(db.last_insert_rowid())
 }
@@ -63,7 +73,7 @@ pub fn add(db: &Connection, user_id: i64, a: &Activity) -> Result<i64> {
 /// Actividades de una persona que empiezan en `[from, to)`.
 pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<Activity>> {
     let mut st = db.prepare(
-        "SELECT kind, ts, seconds, meters, incline, resistance, sets, planned, source, route
+        "SELECT kind, ts, seconds, meters, incline, resistance, sets, planned, source, route, played
          FROM activities WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id",
     )?;
     let rows = st.query_map(params![user_id, from, to], |r| {
@@ -79,6 +89,7 @@ pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<
             planned: r.get(7)?,
             source: r.get(8)?,
             route: r.get(9)?,
+            played: r.get(10)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -128,14 +139,14 @@ pub fn delete(db: &Connection, user_id: i64, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Corrige lo andado: segundos y metros. El día, la ruta y lo demás se quedan.
+/// Corrige lo andado: segundos y metros. Lo jugado, en la misma proporción. El día, la ruta y lo demás se quedan.
 pub fn fix_walk(db: &Connection, user_id: i64, id: i64, seconds: i64, meters: f64) -> Result<()> {
     let kmh = meters / seconds as f64 * 3.6;
     if !(1..=12 * 3600).contains(&seconds) || !(meters > 0.0 && kmh <= 25.0) {
         return Err(anyhow!("esos kilómetros no cuadran con el tiempo"));
     }
     let n = db.execute(
-        "UPDATE activities SET seconds=?1, meters=?2, kind=?3 WHERE id=?4 AND user_id=?5 AND kind IN ('walk', 'run')",
+        "UPDATE activities SET seconds=?1, played=CASE WHEN meters>0 THEN played*?2/meters ELSE 0 END, meters=?2, kind=?3 WHERE id=?4 AND user_id=?5 AND kind IN ('walk', 'run')",
         params![seconds, meters, if kmh >= 7.0 { "run" } else { "walk" }, id, user_id],
     )?;
     if n == 0 { Err(anyhow!("ese paseo ya no está")) } else { Ok(()) }
@@ -147,7 +158,7 @@ mod tests {
     use crate::body::Sex;
 
     fn bike(ts: i64) -> Activity {
-        Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into(), route: None }
+        Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 }
     }
 
     #[test]

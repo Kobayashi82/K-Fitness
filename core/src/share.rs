@@ -312,7 +312,7 @@ mod tests {
     fn only_what_is_on_goes_out() {
         let c = db::test_db();
         let now = Local::now().timestamp();
-        let a = |kind: &str, m, sets: Vec<i32>| Activity { kind: kind.into(), ts: now, seconds: 1500, meters: m, incline: None, resistance: None, sets, planned: false, source: "manual".into(), route: Some("alpujarra".into()) };
+        let a = |kind: &str, m, sets: Vec<i32>| Activity { kind: kind.into(), ts: now, seconds: 1500, meters: m, incline: None, resistance: None, sets, planned: false, source: "manual".into(), route: Some("alpujarra".into()), played: 0.0 };
         activity::add(&c, 1, &a("walk", Some(2100.0), vec![])).unwrap();
         activity::add(&c, 1, &a("sentadilla", None, vec![12, 10])).unwrap();
         let mut s = Share { enabled: true, name: "Prueba".into(), ..Share::default() };

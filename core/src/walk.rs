@@ -63,7 +63,9 @@ pub fn is_walk(a: &Activity) -> bool {
 pub fn progress(all: &[Activity]) -> BTreeMap<&'static str, f64> {
     let mut km: BTreeMap<&str, f64> = BTreeMap::new();
     for a in all.iter().filter(|a| is_walk(a)) {
-        if let (Some(r), Some(m)) = (a.route.as_deref().and_then(route), a.meters) {
+        // Un paseo entero jugando, sin contar, no pone la ruta en la lista.
+        let m = a.route_meters();
+        if let Some(r) = a.route.as_deref().and_then(route).filter(|_| m > 0.0) {
             let k = km.entry(&r.id).or_default();
             *k = (*k + m / 1000.0).min(r.len());
         }
@@ -71,8 +73,21 @@ pub fn progress(all: &[Activity]) -> BTreeMap<&'static str, f64> {
     km
 }
 
+/// ¿Lo andado jugando también avanza en la ruta? Se aplica a todo lo guardado, así que se puede cambiar cuando se quiera.
+pub fn played_counts(db: &Connection) -> bool {
+    settings::number(db, "route_played") == Some(1)
+}
+
+pub fn set_played_counts(db: &Connection, on: bool) -> Result<()> {
+    settings::set(db, "route_played", on as i64)
+}
+
 pub fn all(db: &Connection, user: i64) -> Result<Vec<Activity>> {
-    activity::between(db, user, 0, i64::MAX)
+    let mut all = activity::between(db, user, 0, i64::MAX)?;
+    if played_counts(db) {
+        all.iter_mut().for_each(|a| a.played = 0.0);
+    }
+    Ok(all)
 }
 
 pub fn day(ts: i64) -> NaiveDate {
@@ -84,7 +99,7 @@ mod tests {
     use super::*;
 
     fn walk(ts: i64, km: f64, route: &str) -> Activity {
-        Activity { kind: "walk".into(), ts, seconds: 600, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: Some(route.into()) }
+        Activity { kind: "walk".into(), ts, seconds: 600, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: Some(route.into()), played: 0.0 }
     }
 
     #[test]
@@ -103,5 +118,22 @@ mod tests {
         assert_eq!(p["alpujarra"], 45.8, "no pasa del final");
         assert_eq!(p["ingles"], 2.5);
         assert_eq!(p.len(), 2);
+    }
+
+    #[test]
+    fn played_km_count_only_if_wanted() {
+        let db = crate::db::open(std::path::Path::new(":memory:")).unwrap();
+        let u = crate::db::save_user(&db, &crate::db::UserInput { id: None, name: "A".into(), sex: crate::body::Sex::Male, birth_date: "1990-01-01".into(), height_cm: 175.0, color: "#fff".into() }).unwrap().id;
+        activity::add(&db, u, &Activity { played: 2000.0, ..walk(1000, 3.0, "alpujarra") }).unwrap();
+        activity::add(&db, u, &Activity { played: 1000.0, ..walk(2000, 1.0, "ingles") }).unwrap();
+        let km = || progress(&all(&db, u).unwrap());
+        assert_eq!((km().get("alpujarra").copied(), km().get("ingles").copied()), (Some(1.0), None));
+        set_played_counts(&db, true).unwrap();
+        assert_eq!((km()["alpujarra"], km()["ingles"]), (3.0, 1.0), "al marcarlo, también lo ya andado");
+        set_played_counts(&db, false).unwrap();
+        let id = activity::history(&db, u).unwrap()[1].id;
+        activity::fix_walk(&db, u, id, 600, 1500.0).unwrap();
+        assert_eq!(km()["alpujarra"], 0.5, "corregido, en la misma proporción");
+        assert_eq!(all(&db, u).unwrap().iter().map(|a| a.seconds).sum::<i64>(), 1200, "para lo demás cuenta todo");
     }
 }

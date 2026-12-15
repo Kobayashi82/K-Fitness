@@ -86,6 +86,9 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='route'")?.exists([])? {
         db.execute("ALTER TABLE activities ADD COLUMN route TEXT", [])?;
     }
+    if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='played'")?.exists([])? {
+        db.execute("ALTER TABLE activities ADD COLUMN played REAL NOT NULL DEFAULT 0", [])?;
+    }
     for (table, column, def) in crate::menu::LATER {
         if !db.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name='{column}'"))?.exists([])? {
             db.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {def}"), [])?;

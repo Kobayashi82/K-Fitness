@@ -9,7 +9,7 @@
 //! sin sesión guiada. Parar siempre se puede. Las sesiones de K-Fitness siguen sin arrancarla nunca.
 //! Los límites los pone cada programa (decisión del usuario): aquí solo se recorta a lo que da la cinta.
 
-use std::net::Ipv4Addr;
+use std::{net::Ipv4Addr, sync::atomic::{AtomicUsize, Ordering}};
 
 use kfitness_devices::treadmill::{Data, Order, Phase};
 use serde::Deserialize;
@@ -32,11 +32,31 @@ const INCLINE: (f64, f64) = (0.0, 15.0);
 /// Lo que se reparte a todos los programas conectados.
 pub struct Link {
     tx: broadcast::Sender<String>,
+    /// Cuántos programas dicen que se está jugando.
+    playing: AtomicUsize,
+}
+
+/// Lo que ha dicho un programa, mientras siga conectado: si se cierra, ya no juega.
+struct Playing<'a>(&'a Link, bool);
+
+impl Playing<'_> {
+    fn set(&mut self, on: bool) {
+        if on != self.1 {
+            self.1 = on;
+            if on { self.0.playing.fetch_add(1, Ordering::Relaxed) } else { self.0.playing.fetch_sub(1, Ordering::Relaxed) };
+        }
+    }
+}
+
+impl Drop for Playing<'_> {
+    fn drop(&mut self) {
+        self.set(false);
+    }
 }
 
 impl Default for Link {
     fn default() -> Self {
-        Self { tx: broadcast::channel(64).0 }
+        Self { tx: broadcast::channel(64).0, playing: AtomicUsize::new(0) }
     }
 }
 
@@ -44,6 +64,10 @@ impl Link {
     fn send(&self, v: Value) {
         // Sin nadie conectado no pasa nada.
         let _ = self.tx.send(v.to_string());
+    }
+
+    pub fn playing(&self) -> bool {
+        self.playing.load(Ordering::Relaxed) > 0
     }
 
     pub fn treadmill(&self, d: &Data) {
@@ -91,6 +115,7 @@ enum Cmd {
     Start,
     Set { speed: Option<f64>, incline: Option<f64> },
     Stop,
+    Playing { on: bool },
 }
 
 #[derive(Deserialize)]
@@ -116,6 +141,8 @@ fn can_start(phase: Phase, guided: bool) -> Result<(), String> {
 fn apply(app: &App, cmd: Cmd) -> Result<Value, String> {
     match cmd {
         Cmd::Status => Ok(hello(app)),
+        // Es de cada programa: lo lleva su conexión.
+        Cmd::Playing { .. } => Ok(json!({})),
         Cmd::Stop => belt::order(app, Order::Stop).map(|()| json!({})),
         Cmd::Start => {
             let (connected, last, guided) = belt::link_state(app);
@@ -141,7 +168,9 @@ fn apply(app: &App, cmd: Cmd) -> Result<Value, String> {
 
 async fn client(handle: AppHandle, stream: TcpStream) {
     let (read, mut write) = stream.into_split();
-    let mut rx = handle.state::<App>().link.tx.subscribe();
+    let app = handle.state::<App>();
+    let mut playing = Playing(&app.link, false);
+    let mut rx = app.link.tx.subscribe();
     let first = hello(&handle.state::<App>());
     if write.write_all(format!("{first}\n").as_bytes()).await.is_err() {
         return;
@@ -158,10 +187,15 @@ async fn client(handle: AppHandle, stream: TcpStream) {
             line = lines.next_line() => match line {
                 Ok(Some(l)) if l.trim().is_empty() => continue,
                 Ok(Some(l)) => match serde_json::from_str::<Request>(&l) {
-                    Ok(r) => match apply(&handle.state::<App>(), r.cmd) {
+                    Ok(r) => {
+                        if let Cmd::Playing { on } = r.cmd {
+                            playing.set(on);
+                        }
+                        match apply(&handle.state::<App>(), r.cmd) {
                         Ok(v) => json!({ "type": "ok", "id": r.id, "result": v }).to_string(),
                         Err(e) => json!({ "type": "error", "id": r.id, "error": e }).to_string(),
-                    },
+                        }
+                    }
                     Err(e) => json!({ "type": "error", "id": Value::Null, "error": format!("no se entiende la orden: {e}") }).to_string(),
                 },
                 _ => return,
@@ -197,5 +231,21 @@ mod tests {
         assert!(can_start(Phase::Idle, true).is_err(), "con una sesión guiada, no");
         let r: Request = serde_json::from_str(r#"{"id":5,"cmd":"start"}"#).unwrap();
         assert!(matches!(r.cmd, Cmd::Start));
+    }
+
+    #[test]
+    fn playing_lasts_as_long_as_the_connection() {
+        let l = Link::default();
+        {
+            let (mut a, mut b) = (Playing(&l, false), Playing(&l, false));
+            a.set(true);
+            a.set(true);
+            b.set(true);
+            a.set(false);
+            assert!(l.playing());
+        }
+        assert!(!l.playing(), "se ha cerrado sin avisar");
+        let r: Request = serde_json::from_str(r#"{"cmd":"playing","on":true}"#).unwrap();
+        assert!(matches!(r.cmd, Cmd::Playing { on: true }));
     }
 }

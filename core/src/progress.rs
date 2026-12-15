@@ -158,7 +158,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, WALK, "km", "km", &sum(walks().map(|a| (at(a), km(a)))), &[(1.0, "👟"), (10.0, "🥉"), (50.0, "🥈"), (100.0, "🥇"), (250.0, "🏆"), (500.0, "🏅")], |n| count(n, "Primer kilómetro", "{} km caminados"));
     add(o, WALK, "paseo", "km", &best(walks().map(|a| (at(a), km(a)))), &[(3.0, "🚶"), (5.0, "🥾"), (10.0, "⛰️")], |n| format!("Un paseo de {n} km"));
     for r in walk::routes() {
-        let curve = sum(walks().filter(|a| a.route.as_deref() == Some(r.id.as_str())).map(|a| (at(a), km(a))));
+        let curve = sum(walks().filter(|a| a.route.as_deref() == Some(r.id.as_str())).map(|a| (at(a), a.route_meters() / 1000.0)));
         add(o, WALK, "ruta", "km", &curve, &[(r.len(), "🗺️")], |_| format!("Ruta terminada: {}", r.name));
         o.last_mut().expect("recién añadido").id = format!("ruta-{}", r.id);
     }
@@ -447,7 +447,7 @@ mod tests {
     }
 
     fn walk(n: u64, km: f64, route: &str) -> Activity {
-        Activity { kind: "walk".into(), ts: ts(n, 10), seconds: 600, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: Some(route.into()) }
+        Activity { kind: "walk".into(), ts: ts(n, 10), seconds: 600, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: Some(route.into()), played: 0.0 }
     }
 
     fn sets(n: u64, kind: &str, sets: &[i32]) -> Activity {

@@ -44,6 +44,7 @@ Cada orden puede llevar un `id` (cualquier valor), que vuelve en la respuesta.
 {"id":3,"cmd":"set","incline":4}
 {"id":4,"cmd":"stop"}
 {"id":5,"cmd":"start"}
+{"id":6,"cmd":"playing","on":true}
 ```
 
 Respuestas:
@@ -63,6 +64,9 @@ Respuestas:
 - `start`: la pone en marcha, con su cuenta atrás (unos 3 segundos, no se puede quitar); sale a 0,8 km/h. Solo **parada o en pausa** (`idle`, `paused`), con la
   llave de seguridad puesta y sin sesión guiada. El programa tiene que pedirlo solo por un gesto claro de quien está
   encima (en BodyLink, mantener el stick adelante). El `ok` dice que la orden ha salido; que se mueve, lo dice `phase`.
+
+- `playing`: se está jugando (`true`) o ya no (`false`). Lo andado mientras tanto cuenta para todo, pero en la ruta solo si
+  está marcado en Ajustes → Cinta. Vale hasta que el programa diga lo contrario o se desconecte.
 
 Las sesiones de K-Fitness siguen sin arrancar nunca la cinta: ahí la arranca quien está encima, con su botón.
 

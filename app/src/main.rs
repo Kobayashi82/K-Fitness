@@ -330,6 +330,7 @@ fn add_activity(app: &App, user_id: i64, n: NewActivity) -> Cmd<()> {
         planned: false,
         source: "manual".into(),
         route: walks.then(|| walk::current(&db, user_id).id.clone()),
+        played: 0.0,
     };
     activity::add(&db, user_id, &a).map_err(err)?;
     drop(db);
@@ -356,14 +357,15 @@ fn goals(db: &Connection, user_id: i64) -> Cmd<Vec<progress::Goal>> {
 
 /// Las rutas con lo andado en cada una. El trazado, solo el de la actual: los demás no hacen falta.
 fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
-    let (km, current) = {
+    let (km, current, played) = {
         let db = app.db.lock().unwrap();
-        (walk::progress(&walk::all(&db, user_id).map_err(err)?), walk::current(&db, user_id))
+        (walk::progress(&walk::all(&db, user_id).map_err(err)?), walk::current(&db, user_id), walk::played_counts(&db))
     };
     let list: Vec<_> = walk::routes().iter().map(|r| serde_json::json!({ "id": r.id, "name": r.name, "group": r.group, "len": r.len(), "km": km.get(r.id.as_str()).copied().unwrap_or(0.0) })).collect();
     let mut v = together::info(app, user_id);
     v["share"] = Value::Null;
     v["current"] = out(current)?;
+    v["played"] = played.into();
     v["places"] = out(relief::places(&current.id))?;
     v["heights"] = out(relief::heights(&current.id))?;
     v["routes"] = list.into();
@@ -423,10 +425,15 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
         "get_exercise" => {
             let db = app.db.lock().unwrap();
-            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db) }))
+            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db), "played": walk::played_counts(&db) }))
         }
         "set_belt_caps" => out(belt::set_caps(&app.db.lock().unwrap(), arg(v, "caps")?)?),
         "set_belt_ground" => out(settings::set(&app.db.lock().unwrap(), "belt_flat", !arg::<bool>(v, "on")? as i64).map_err(err)?),
+        "set_route_played" => {
+            walk::set_played_counts(&app.db.lock().unwrap(), arg(v, "on")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
         "set_belt_route" => out(settings::set(&app.db.lock().unwrap(), "belt_route_off", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "set_exercise_fullscreen" => out(settings::set(&app.db.lock().unwrap(), "exercise_window", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "answer_walk" => {

@@ -4,7 +4,7 @@ import { type Ejercicio, invoke, num, OTROS, rato, type User, usar } from "./api
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
 
-type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; kcal: number | null };
+type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null };
 type Rutas = { routes: { id: string; name: string }[] };
 const DIA = 86400000;
 
@@ -62,6 +62,7 @@ export default function Historial({ user }: { user: User }) {
       h.kcal && `${Math.round(h.kcal)} kcal`,
       h.resistance && `resistencia ${h.resistance}`,
       ruta && `ruta ${ruta}`,
+      h.played > 0 && (h.played >= m * 0.95 ? "jugando" : `${num(h.played / 1000, 2)} km jugando`),
       h.source === "treadmill" ? "en la cinta" : h.kind in OTROS && "apuntado a mano",
     ].filter(Boolean).join(" · ");
   };

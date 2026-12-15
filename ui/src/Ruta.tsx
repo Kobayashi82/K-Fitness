@@ -73,7 +73,7 @@ type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?:
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
 const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean; played: boolean };
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
@@ -169,7 +169,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         ))}
       </div>}
 
-      <Andado key={r.id} user={user} ruta={r.id} km={km} cambia={pedir} />
+      <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 
       <div className="listas">
         <div><h2>Apuntar un paseo de fuera</h2><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={pedir} /></div>
@@ -194,17 +194,19 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
   );
 }
 
-type Paseo = { id: number; kind: string; ts: number; seconds: number; meters: number | null; route: string | null };
+type Paseo = { id: number; kind: string; ts: number; seconds: number; meters: number | null; route: string | null; played: number };
 
 /** Los paseos que suman en esta ruta, para corregirlos o quitarlos. */
-function Andado({ user, ruta, km, cambia }: { user: User; ruta: string; km: number; cambia: () => void }) {
+function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; km: number; jugado: boolean; cambia: () => void }) {
   const { data, pedir } = usar<Paseo[]>("get_history", { userId: user.id });
   const [todos, setTodos] = useState(false);
   const [edita, setEdita] = useState<{ id: number; km: string; min: string }>();
   const [msg, setMsg] = useState("");
   // Al guardarse o apuntarse otro, sale aquí.
   useEffect(() => void pedir(), [km]);
-  const l = data?.filter((p) => p.route === ruta && p.meters);
+  // Lo andado jugando suma aquí solo si se ha marcado en Ajustes.
+  const suma = (p: Paseo) => (p.meters ?? 0) - (jugado ? 0 : p.played);
+  const l = data?.filter((p) => p.route === ruta && suma(p) > 0);
   if (!l?.length) return null;
   const n = (s: string) => +s.replace(",", ".");
   const listo = () => (setEdita(undefined), setMsg(""), pedir(), cambia());
@@ -224,7 +226,7 @@ function Andado({ user, ruta, km, cambia }: { user: User; ruta: string; km: numb
         </form>
       ) : (
         <p key={p.id} className="linea">
-          <span>{fechaHora(p.ts)}</span><b className="num">{num(p.meters! / 1000, 2)} km</b><span className="soft">{rato(p.seconds)}</span>
+          <span>{fechaHora(p.ts)}</span><b className="num">{num(suma(p) / 1000, 2)} km</b><span className="soft">{rato(p.seconds)}</span>
           <button className="enlace dentro" aria-label={`Editar el paseo del ${fechaHora(p.ts)}`} onClick={() => setEdita({ id: p.id, km: num(p.meters! / 1000, 2), min: num(p.seconds / 60) })}>Editar</button>
           <Borrar que={`el paseo del ${fechaHora(p.ts)}`} si={() => invoke("delete_activity", { userId: user.id, id: p.id }).then(listo)} />
         </p>

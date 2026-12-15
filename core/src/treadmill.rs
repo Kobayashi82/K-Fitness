@@ -37,6 +37,8 @@ pub struct Seen {
     pub pulse: i64,
     /// Kilos de quien anda. La cinta no lo sabe, y por eso sus calorías no valen.
     pub weight: f64,
+    /// Otro programa dice que se está jugando.
+    pub playing: bool,
 }
 
 /// Calorías de andar o correr, contando las que se gastan en reposo: fórmulas del ACSM. La inclinación, en %.
@@ -55,6 +57,8 @@ pub struct Walk {
     pub last: i64,
     pub seconds: i64,
     pub meters: f64,
+    /// De esos, los andados jugando.
+    pub played: f64,
     pub kcal: f64,
     pub speed: f64,
     pub incline: f64,
@@ -118,7 +122,11 @@ impl Recorder {
         w.kcal += burn(s.weight, s.speed, s.incline, step);
         w.moved = now;
         (w.last, w.seconds, w.speed, w.incline, w.pulse) = (now, seconds, s.speed, s.incline, s.pulse);
-        w.meters = (s.meters - self.base.meters).max(0.0);
+        let meters = (s.meters - self.base.meters).max(0.0);
+        if s.playing {
+            w.played += (meters - w.meters).max(0.0);
+        }
+        w.meters = meters;
         ended.or(restarted)
     }
 
@@ -147,6 +155,8 @@ pub struct Done {
     pub meters: f64,
     pub incline: f64,
     pub kcal: i64,
+    #[serde(default)]
+    pub played: f64,
 }
 
 fn key(user: i64) -> String {
@@ -175,12 +185,13 @@ fn add(db: &Connection, user: i64, d: &Done) -> Result<i64> {
         planned: false,
         source: "treadmill".into(),
         route: Some(walk::current(db, user).id.clone()),
+        played: d.played,
     })
 }
 
 /// Guarda un paseo que ha terminado. Con `notice`, queda un aviso para descartarlo o corregirlo. Los avisos de otros días se van solos.
 pub fn record(db: &Connection, user: i64, w: &Walk, notice: bool) -> Result<()> {
-    let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64 };
+    let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64, played: w.played };
     d.id = add(db, user, &d)?;
     if !notice {
         return Ok(());
@@ -207,6 +218,7 @@ pub fn answer(db: &Connection, user: i64, ts: i64, keep: bool, fix: Option<(i64,
         if !(1..=12 * 3600).contains(&seconds) || !(meters > 0.0 && meters / seconds as f64 * 3.6 <= 25.0) {
             return Err(anyhow!("esos kilómetros no cuadran con el tiempo"));
         }
+        d.played *= meters / d.meters;
         (d.seconds, d.meters) = (seconds, meters);
     }
     if !keep || fix.is_some() {
@@ -224,7 +236,7 @@ mod tests {
 
     /// Anda a 3,6 km/h (un metro por segundo) desde que la cinta marca `from` hasta `to`.
     fn go(r: &mut Recorder, t0: i64, from: i64, to: i64) -> Vec<Walk> {
-        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { phase: Phase::Moving, speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, pulse: 0, weight: 70.0 })).collect()
+        (from..=to).filter_map(|s| r.feed(t0 + s, Seen { phase: Phase::Moving, speed: 3.6, incline: 4.0, meters: s as f64, seconds: s, pulse: 0, weight: 70.0, playing: false })).collect()
     }
 
     fn stop(r: &mut Recorder, now: i64) -> Option<Walk> {
@@ -276,6 +288,17 @@ mod tests {
         let w = go(&mut r, 2110, 5, 70);
         assert_eq!(w.len(), 1);
         assert_eq!((w[0].seconds, r.walk.unwrap().seconds), (100, 70));
+    }
+
+    #[test]
+    fn only_the_played_part_is_marked() {
+        let mut r = Recorder::default();
+        go(&mut r, 0, 1, 100);
+        let game = |s: i64| Seen { phase: Phase::Moving, speed: 3.6, meters: s as f64, seconds: s, weight: 70.0, playing: true, ..Seen::default() };
+        (101..=250).for_each(|s| assert!(r.feed(s, game(s)).is_none()));
+        go(&mut r, 0, 251, 300);
+        let w = r.walk.unwrap();
+        assert_eq!((w.meters, w.played), (300.0, 150.0));
     }
 
     #[test]

@@ -499,7 +499,7 @@ mod tests {
     /// Hace lo que toque ese día.
     fn do_all(db: &Connection, n: u64) {
         for t in plan::on(db, 1, day(n)).unwrap().unwrap().tasks {
-            let a = Activity { kind: t.kind.clone(), ts: ts(at(n, 12, 0)), seconds: 60 * t.minutes.max(5) as i64, meters: None, incline: None, resistance: None, sets: t.item.map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None };
+            let a = Activity { kind: t.kind.clone(), ts: ts(at(n, 12, 0)), seconds: 60 * t.minutes.max(5) as i64, meters: None, incline: None, resistance: None, sets: t.item.map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None, played: 0.0 };
             activity::add(db, 1, &a).unwrap();
         }
     }

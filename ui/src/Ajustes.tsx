@@ -71,6 +71,10 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
           <button className="go b" role="switch" aria-checked={ej.ground} aria-label="Cuestas de la ruta en la cinta" onClick={() => invoke("set_belt_ground", { on: !ej.ground }).then(leerEj)}>{ej.ground ? "Activado" : "Desactivado"}</button>
         </div>}
         {ej && <div>
+          <div><h2>Lo andado jugando, también en la ruta</h2><p className="soft">Los kilómetros que andas con un juego (BodyLink) cuentan siempre en el plan, las calorías y el historial. Con esto, además, avanzan en la ruta. Se aplica también a lo ya andado.</p></div>
+          <button className="go b" role="switch" aria-checked={ej.played} aria-label="Lo andado jugando, también en la ruta" onClick={() => invoke("set_route_played", { on: !ej.played }).then(leerEj)}>{ej.played ? "Activado" : "Desactivado"}</button>
+        </div>}
+        {ej && <div>
           <div><h2>Enseñar la ruta en la cinta</h2><p className="soft">Por dónde vas y cuánto falta para la siguiente parada.</p></div>
           <button className="go b" role="switch" aria-checked={ej.route} aria-label="Enseñar la ruta en la cinta" onClick={() => invoke("set_belt_route", { on: !ej.route }).then(leerEj)}>{ej.route ? "Activado" : "Desactivado"}</button>
         </div>}

@@ -270,7 +270,7 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
                 device::Phase::Running | device::Phase::Stopping => Phase::Moving,
                 device::Phase::Countdown | device::Phase::Paused | device::Phase::Fault => Phase::Held,
             };
-            let seen = Seen { phase, speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, pulse: d.pulse, weight };
+            let seen = Seen { phase, speed: d.speed, incline: d.incline, meters: d.meters, seconds: d.seconds, pulse: d.pulse, weight, playing: app.link.playing() };
             // Mientras frena no se le manda nada: alguien la ha parado.
             let braking = d.phase == device::Phase::Stopping;
             let for_guide = if braking { Seen { phase: Phase::Held, ..seen } } else { seen };
