@@ -539,10 +539,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 "how" => agenda::set_how(&db, user, t, &arg::<String>(v, "how")?),
                 "ill" => agenda::ill(&db, user, t, true),
                 "well" => agenda::ill(&db, user, t, false),
+                "seen" => agenda::seen(&db, user, &id),
                 _ => return Err("no se sabe qué hacer".into()),
             };
             drop(db);
-            if let Some(w) = handle.get_webview_window("aviso").filter(|_| what != "ill" && what != "well") {
+            if let Some(w) = handle.get_webview_window("aviso").filter(|_| !["ill", "well", "seen"].contains(&what.as_str())) {
                 let _ = w.close();
             }
             out(r.map_err(err)?)

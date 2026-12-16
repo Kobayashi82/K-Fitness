@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from "react";
+import type { CSSProperties } from "react";
 import { type Agenda, type Ayer, ahoraMin, COMO, type Como, comidaPasada, type Comido, diaDe, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
@@ -53,7 +53,6 @@ export default function Inicio(p: Props) {
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
   const { data: menu } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
   const { data: comido } = usar<Comido[]>("get_eaten", { userId: user.id, day: isoDia(new Date()) }, 60000);
-  const [visto, setVisto] = useState(() => localStorage.getItem("ayer-visto") ?? "");
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
   // Todo en minutos completos y a partir del mismo dato: así cambian a la vez y «47 min» + «Aviso en 3 min» suman el límite.
@@ -70,7 +69,7 @@ export default function Inicio(p: Props) {
   const ratos = a?.slots ?? [];
   return (
     <>
-      {a?.yesterday && visto !== a.yesterday.day && <AvisoAyer y={a.yesterday} cerrar={() => (localStorage.setItem("ayer-visto", a.yesterday!.day), setVisto(a.yesterday!.day))} />}
+      {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
       <div className="mosaico hoy">

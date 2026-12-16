@@ -120,7 +120,7 @@ pub struct Agenda {
     pub joker: bool,
     /// Días «no me encuentro bien» que quedan en estas dos semanas, contando hoy.
     pub ill_left: i64,
-    /// Si ayer quedó algo sin hacer: qué y qué ha pasado con la racha.
+    /// Si ayer quedó algo sin hacer, y aún no se le ha dado a «Entendido»: qué y qué ha pasado con la racha.
     pub yesterday: Option<Missed>,
 }
 
@@ -315,7 +315,8 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     }
     let (n, best, joker, paid) = streak(&days, today);
     let ill_left = (ILL_DAYS - ill_before(db, user, today)?).max(0);
-    let yesterday = missed(db, user, &days, today - Days::new(1))?;
+    let seen = settings::text(db, &format!("agenda-seen:{user}"));
+    let yesterday = missed(db, user, &days, today - Days::new(1))?.filter(|y| seen.as_ref() != Some(&y.day));
     let first = monday(today);
     let week = (0..7)
         .map(|k| {
@@ -392,6 +393,11 @@ pub fn skip(db: &Connection, user: i64, now: NaiveDateTime, id: &str, on: bool) 
 /// «Vamos»: ya no hace falta avisar.
 pub fn going(db: &Connection, user: i64, now: NaiveDateTime, id: &str) -> Result<()> {
     change(db, user, now, id, |x| (x.told, x.skip) = (2, false))
+}
+
+/// «Entendido»: lo que quedó sin hacer `day` ya no se enseña más, en ningún aparato.
+pub fn seen(db: &Connection, user: i64, day: &str) -> Result<()> {
+    settings::set_text(db, &format!("agenda-seen:{user}"), &day.parse::<NaiveDate>()?.to_string())
 }
 
 pub fn ill(db: &Connection, user: i64, now: NaiveDateTime, on: bool) -> Result<()> {
@@ -599,6 +605,8 @@ mod tests {
         let y = get(&db, 1, at(3, 10, 0)).unwrap().unwrap().yesterday.unwrap();
         assert_eq!((y.effect, y.streak), ("joker", 2));
         assert!(!y.what.is_empty());
+        seen(&db, 1, &y.day).unwrap();
+        assert_eq!(get(&db, 1, at(3, 10, 5)).unwrap().unwrap().yesterday, None, "con «Entendido» no vuelve a salir");
         do_all(&db, 3);
         assert_eq!(see(4), (3, false));
         // «Hoy no» el viernes, ya sin comodín: adiós racha, y deshacerlo la recupera.
