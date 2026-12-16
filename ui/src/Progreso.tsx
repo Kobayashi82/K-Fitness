@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Elegir } from "./Combo";
 import { diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
 
 const PERIODOS = [[30, "Mes", "el mes anterior"], [365, "Año", "el año anterior"], [0, "Todo", ""]] as const;
@@ -26,8 +27,8 @@ function Caras({ logros, ver }: { logros: boolean; ver: (v: "progreso" | "logros
   );
 }
 
-export default function Progreso({ user, logros, ver }: { user: User; logros: boolean; ver: (v: "progreso" | "logros") => void }) {
-  return <><h1>Progreso</h1><Caras logros={logros} ver={ver} />{logros ? <Logros user={user} /> : <Estadisticas user={user} />}</>;
+export default function Progreso({ user, logros, recien, ver }: { user: User; logros: boolean; recien: string[]; ver: (v: "progreso" | "logros") => void }) {
+  return <><h1>Progreso</h1><Caras logros={logros} ver={ver} />{logros ? <Logros key={recien.join()} user={user} recien={recien} /> : <Estadisticas user={user} />}</>;
 }
 
 function Estadisticas({ user }: { user: User }) {
@@ -136,28 +137,50 @@ function Calendario({ dias }: { dias: [string, number][] }) {
   );
 }
 
-/** Todos, por grupos: los conseguidos con su fecha y los demás con lo que falta. */
-function Logros({ user }: { user: User }) {
+type Orden = "temas" | "fecha" | "avance";
+const ORDENES: Record<Orden, string> = { temas: "Por temas", fecha: "Más recientes", avance: "Más avanzados" };
+/** Qué se ve y cómo se puede ordenar; el primero, el de por defecto. */
+const FILTROS: [string, (m: Meta) => boolean, Orden[]][] = [
+  ["Todos", () => true, ["temas", "fecha", "avance"]],
+  ["Conseguidos", (m) => !!m.date, ["fecha", "temas"]],
+  ["Por conseguir", (m) => !m.date, ["avance", "temas"]],
+];
+
+/** Los conseguidos, con su fecha, y los demás, con lo que falta. `recien`: los del aviso, si se viene de él. */
+function Logros({ user, recien }: { user: User; recien: string[] }) {
+  const [filtro, setFiltro] = useState(recien.length ? 1 : 0);
+  const [orden, setOrden] = useState<Orden>();
   const { data: l, error } = usar<Meta[]>("get_goals", { userId: user.id });
   if (error) return <p className="error">{error}</p>;
   if (!l) return null;
   const valor = (m: Meta, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
+  const avance = (m: Meta) => (m.date ? -1 : m.now / m.target);
+  const [, vale, ordenes] = FILTROS[filtro];
+  const como = orden && ordenes.includes(orden) ? orden : ordenes[0];
+  const lista = l.filter(vale);
+  const nuevo = (m: Meta) => +recien.includes(m.id);
+  const enFila = [...lista].sort(como === "fecha" ? (a, b) => nuevo(b) - nuevo(a) || (b.date ?? "").localeCompare(a.date ?? "") || avance(b) - avance(a) : (a, b) => avance(b) - avance(a) || (b.date ?? "").localeCompare(a.date ?? ""));
   const cerca = l.filter((m) => !m.date && m.now > 0).sort((a, b) => b.now / b.target - a.now / a.target).slice(0, 3);
   const ficha = (m: Meta) => (
     <div key={m.id} className={m.date ? "si" : ""}>
       <span className="icono" aria-hidden>{m.icon}</span>
       <div><b>{m.title}</b>
-        {m.date ? <span className="soft">{diaCorto(m.date)}</span> : m.group === "Secretos" ? <span className="soft">Sabrás cuál es cuando lo consigas</span> : !m.unit ? <span className="soft">Aún no</span> : <><span className="soft">{valor(m, m.now)} de {valor(m, m.target)} {m.unit}</span><span className="avanza"><i style={{ width: `${(m.now / m.target) * 100}%` }} /></span></>}
+        {m.date ? <span className="soft">{recien.includes(m.id) && <strong className="recien">Nuevo</strong>}{diaCorto(m.date)}</span> : m.group === "Secretos" ? <span className="soft">Sabrás cuál es cuando lo consigas</span> : !m.unit ? <span className="soft">Aún no</span> : <><span className="soft">{valor(m, m.now)} de {valor(m, m.target)} {m.unit}</span><span className="avanza"><i style={{ width: `${(m.now / m.target) * 100}%` }} /></span></>}
       </div>
     </div>
   );
   return (
     <>
       <p className="baja">Llevas {l.filter((m) => m.date).length} de {l.length}.</p>
-      {cerca.length > 0 && <><h2 className="sep">Los que tienes más cerca</h2><div className="logros">{cerca.map(ficha)}</div></>}
-      {[...new Set(l.map((m) => m.group))].map((g) => {
+      <div className="preparar">
+        <div className="filtros">{FILTROS.map(([n, f], i) => <button key={n} aria-pressed={i === filtro} onClick={() => setFiltro(i)}>{n} ({l.filter(f).length})</button>)}</div>
+        <Elegir etiqueta="Orden de los logros" valor={como} opciones={ordenes.map((o) => ({ valor: o, texto: ORDENES[o] }))} cambia={(o) => setOrden(o as Orden)} />
+      </div>
+      {como !== "temas" && (enFila.length ? <div className="logros">{enFila.map(ficha)}</div> : <p className="soft">{filtro === 1 ? "Aún no tienes ninguno. El primero está a un kilómetro o a un ejercicio." : "No queda ninguno: los tienes todos."}</p>)}
+      {como === "temas" && filtro === 0 && cerca.length > 0 && <><h2 className="sep">Los que tienes más cerca</h2><div className="logros">{cerca.map(ficha)}</div></>}
+      {como === "temas" && [...new Set(lista.map((m) => m.group))].map((g) => {
         const suyos = l.filter((m) => m.group === g);
-        return <section key={g}><h2 className="sep">{g} <span className="soft">{suyos.filter((m) => m.date).length} de {suyos.length}</span></h2><div className="logros">{suyos.map(ficha)}</div></section>;
+        return <section key={g}><h2 className="sep">{g} <span className="soft">{suyos.filter((m) => m.date).length} de {suyos.length}</span></h2><div className="logros">{suyos.filter(vale).map(ficha)}</div></section>;
       })}
     </>
   );

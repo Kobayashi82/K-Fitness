@@ -73,6 +73,11 @@ export default function App() {
     const cada = setInterval(mira, 60000);
     return () => (removeEventListener("apuntado", mira), removeEventListener("focus", mira), clearInterval(cada));
   }, [yo, vista]);
+  // Los que acabo de ver en el aviso: al abrir Logros salen los primeros.
+  const [recien, setRecien] = useState<string[]>([]);
+  useEffect(() => {
+    if (vista !== "logros") setRecien([]);
+  }, [vista]);
   const vistos = () => {
     void invoke("seen_goals", { userId: yo, ids: nuevos.map((l) => l.id) });
     setNuevos([]);
@@ -96,7 +101,7 @@ export default function App() {
       <Cabecera vista={vista} ver={ver} />
       {!asiste && <Pestanas vista={vista} ver={ver} />}
       <main>
-        <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"))} cerrar={vistos} />
+        <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"), setRecien(nuevos.map((l) => l.id)))} cerrar={vistos} />
         {asiste ? <Asistente user={user} cerrar={() => setAsiste(false)} /> : <>
         {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("cinta")} asistente={() => setAsiste(true)} />}
         {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
@@ -111,7 +116,7 @@ export default function App() {
         {vista === "compra" && <Compra menu={() => ver("semana")} />}
         {(vista === "medirme" || vista === "tension" || vista === "peso") && <Medirme key={vista + user.id} user={user} solo={vista === "medirme" ? undefined : vista} />}
         {(vista === "pesarme" || vista === "tomarme") && <Medirme key={vista + user.id} user={user} empezar={vista === "pesarme" ? "peso" : "tension"} />}
-        {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} ver={ver} />}
+        {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} recien={recien} ver={ver} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "ajustes" && (
           <Ajustes key={grupo} user={user} alGuardar={users.pedir} grupo={grupo} />
