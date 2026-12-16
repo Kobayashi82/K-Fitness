@@ -1,6 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { frase, invoke, type User, usar } from "./api";
-import Borrar from "./Borrar";
 
 type Msg = { role: "user" | "assistant"; text: string; ts: number };
 type Job = { id: number; state: "working" | "done" | "error"; step: string; text: string };
@@ -51,8 +50,7 @@ export default function Coach({ user }: { user: User }) {
   return (
     <div className="charla">
       <div className="cab">
-        <div><h1>Coach</h1><p className="soft baja">Qwen4, el modelo de tu PC. Conoce tus datos de K-Fitness y te aconseja, pero no cambia nada. No es tu médico.</p></div>
-        {mensajes.length > 0 && !job && <Borrar que="toda la conversación" si={() => void invoke("chat_clear").then(pedir)} />}
+        <div><h1>Coach</h1><p className="soft baja">Qwen4, el modelo de tu PC. Conoce tus datos de K-Fitness y te aconseja, pero no cambia nada. No es tu médico. Cada día empieza una conversación nueva.</p></div>
       </div>
       {mensajes.length === 0 && !job && (
         <div className="ideas">{IDEAS.map((i) => <button key={i} className="go b" onClick={() => enviar(i)}>{i}</button>)}</div>
@@ -67,6 +65,18 @@ export default function Coach({ user }: { user: User }) {
         <textarea rows={2} value={texto} maxLength={2000} placeholder="Pregúntale lo que quieras" aria-label="Tu pregunta" onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} />
         <button className="go" disabled={!!job || !texto.trim()}>Enviar</button>
       </form>
+      {mensajes.length > 0 && !job && <Nueva si={() => void invoke("chat_clear").then(pedir)} />}
     </div>
   );
+}
+
+/** Borrar la conversación y empezar otra, en dos toques. */
+function Nueva({ si }: { si: () => void }) {
+  const [seguro, setSeguro] = useState(false);
+  useEffect(() => {
+    if (!seguro) return;
+    const t = setTimeout(() => setSeguro(false), 4000);
+    return () => clearTimeout(t);
+  }, [seguro]);
+  return <p className="nueva"><button className={`enlace dentro ${seguro ? "seguro" : ""}`} onClick={() => (seguro ? si() : setSeguro(true))}>{seguro ? "¿Seguro? Se borra esta conversación" : "Empezar de nuevo"}</button></p>;
 }

@@ -71,8 +71,26 @@ impl Jobs {
     }
 }
 
+/// Cada día, una conversación nueva: la de antes se borra. Pero no a las 12 en punto: si se está hablando, sigue. Se
+/// empieza otra cuando el último mensaje es de otro día y además de hace más de esto.
+const QUIET: i64 = 3 * 3600;
+
+/// ¿Ha terminado ya esa conversación?
+fn over(last: i64, now: i64) -> bool {
+    day_of(last) < day_of(now) && now - last > QUIET
+}
+
+/// La conversación de ahora. Si la guardada ya ha terminado, se borra.
 pub fn messages(db: &Connection) -> Vec<Msg> {
-    settings::text(db, KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    let all: Vec<Msg> = settings::text(db, KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if all.last().is_some_and(|m| over(m.ts, crate::now())) {
+        // Se borra de verdad, no solo deja de verse.
+        if let Err(e) = settings::set_text(db, KEY, "[]") {
+            eprintln!("no se pudo borrar la conversación de ayer: {e:#}");
+        }
+        return Vec::new();
+    }
+    all
 }
 
 fn push(db: &Connection, m: Msg) -> Result<()> {
@@ -249,8 +267,10 @@ fn activity(a: &Activity) -> String {
         s += &format!(", {} km", n1(m / 1000.0).replace(",0", ""));
     }
     if !a.sets.is_empty() {
-        let unit = train::exercise(&a.kind).map_or("", |e| if e.unit == "seconds" { " s" } else { "" });
-        s += &format!(", series: {}", a.sets.iter().map(|x| format!("{x}{unit}")).collect::<Vec<_>>().join(", "));
+        let unit = if train::exercise(&a.kind).is_some_and(|e| e.unit == "seconds") { "segundos" } else { "repeticiones" };
+        let n = a.sets.len();
+        let list = a.sets.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ");
+        s += &if n == 1 { format!(", 1 serie de {list} {unit}") } else { format!(", {n} series de {list} {unit}") };
     }
     if a.source == "treadmill" {
         s += ", en la cinta";
@@ -510,6 +530,22 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_chat_each_day_but_not_at_midnight() {
+        let at = |d, h, m| Local.with_ymd_and_hms(2027, 3, d, h, m, 0).unwrap().timestamp();
+        assert!(!over(at(1, 23, 55), at(2, 0, 2)), "hablando a medianoche sigue");
+        assert!(!over(at(1, 23, 0), at(2, 1, 30)));
+        assert!(over(at(1, 22, 0), at(2, 10, 0)), "a la mañana siguiente, otra");
+        assert!(!over(at(1, 9, 0), at(1, 22, 0)), "el mismo día, la misma");
+    }
+
+    #[test]
+    fn sets_are_clear() {
+        let a = Activity { kind: "sentadilla".into(), ts: 0, seconds: 60, meters: None, incline: None, resistance: None, sets: vec![4], planned: false, source: "camera".into(), route: None, played: 0.0 };
+        assert!(activity(&a).ends_with("1 serie de 4 repeticiones"), "{}", activity(&a));
+        assert!(activity(&Activity { sets: vec![10, 10, 8], ..a }).ends_with("3 series de 10, 10, 8 repeticiones"));
+    }
 
     #[test]
     fn no_markdown() {
