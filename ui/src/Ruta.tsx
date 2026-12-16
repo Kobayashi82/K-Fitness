@@ -190,6 +190,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         }).reverse()}
       </svg>
       {sobre && <Globo s={sobre} km={km} h={d.heights} vista={vista} />}
+        <p className="soft fuente">Trazado © OpenStreetMap. Alturas, Copernicus. Lugares, GeoNames</p>
       </div>
       <div className="zonas">
         <div className="vistas">
@@ -207,7 +208,6 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
           );
         })}
       </div>
-      <p className="soft fuente">Trazado © OpenStreetMap. Alturas, Copernicus. Lugares, GeoNames</p>
 
       <Perfil h={d.heights} len={len} km={km} puntos={puntos} icono={d.icon} otros={gente.slice(1)} />
 
