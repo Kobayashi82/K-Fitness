@@ -82,10 +82,10 @@ export default function Inicio(p: Props) {
         {plan && ratos.length === 0 && (
           <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} Si te apetece, un paseo.</small><Figura id="andar" /></div>
         )}
-        <button className="b-silla con-ayuda" onClick={() => void invoke(h.promised ? "cancel_stand" : "answer_alert", h.promised ? {} : { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
+        <button className="b-silla" onClick={() => void invoke(h.promised ? "cancel_stand" : "answer_alert", h.promised ? {} : { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
           <small>{h.out !== null ? "Fuera de la silla" : h.present ? "Sentado" : "Sentado hoy"}</small>
           <strong className="num">{h.present ? <>{ahoraMins}<i> min</i></> : duracion(total).replace(/\smin$/, "")}{!h.present && total < 3600 && <i> min</i>}</strong>
-          <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : h.promised ? "Esperando a que te levantes" : !h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa" : h.stayed ? "Dijiste que te levantabas" : h.seated >= h.limit ? `Toca levantarse${siguiente !== null ? ` · otro aviso en ${siguiente} min` : ""}` : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min`}</small>
+          <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : h.promised ? "Esperando a que te levantes" : !h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa" : h.stayed ? "Dijiste que te levantabas" : h.seated >= h.limit ? <>Toca levantarse{siguiente !== null && <><br /><span className="otro-aviso">Otro aviso en {siguiente} min</span></>}</> : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min`}</small>
           {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
           <span className="cifras-silla">
             <span><b className="num">{duracion(total)}</b><small>hoy</small></span>
@@ -93,7 +93,6 @@ export default function Inicio(p: Props) {
             {largo > 0 && <span><b className="num">{duracion(largo)}</b><small>el más largo</small></span>}
           </span>
           <Figura id={!h.present || h.out !== null ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
-          {h.present && <Ayuda titulo={h.promised ? "Al final no me levanto" : "Me levanto"} texto={h.promised ? "Toca otra vez para cancelarlo" : "Tócalo y se apunta en cuanto te levantes"} />}
         </button>
       </div>
       <div className="mosaico abajo-hoy">

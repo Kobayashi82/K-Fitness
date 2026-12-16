@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Result, anyhow};
-use chrono::{Days, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -264,7 +264,7 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
         slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
     }
     for t in &walks {
-        let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref()).unwrap_or(&HOW[0]);
+        let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref()).unwrap_or_else(|| default_how(today));
         slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
     }
     let ate = eaten(db, user, today)?;
@@ -377,12 +377,18 @@ pub fn move_to(db: &Connection, user: i64, now: NaiveDateTime, id: &str, at: i64
 /// Las formas de hacer el cardio del día; la primera, la de siempre.
 const HOW: [(&str, &str); 3] = [("walk", "Caminar"), ("run", "Correr"), ("bike", "Bici")];
 
+/// Lo que propone el día si no se elige otra cosa: va rotando caminar, bici y correr (su petición, 2026-12-16).
+fn default_how(day: NaiveDate) -> &'static (&'static str, &'static str) {
+    [&HOW[0], &HOW[2], &HOW[1]][day.num_days_from_ce().rem_euclid(3) as usize]
+}
+
 /// «Cambiar por»: hoy el cardio se hace corriendo o en bici. Los minutos cuentan igual.
 pub fn set_how(db: &Connection, user: i64, now: NaiveDateTime, how: &str) -> Result<()> {
     if !HOW.iter().any(|h| h.0 == how) {
         return Err(anyhow!("no se conoce esa forma de hacer el cardio"));
     }
-    change(db, user, now, "cinta", |x| x.how = (how != "walk").then(|| how.to_string()))
+    // Se guarda siempre, también «caminar»: el día puede proponer otra cosa.
+    change(db, user, now, "cinta", |x| x.how = Some(how.to_string()))
 }
 
 /// «Hoy no», o echarse atrás.
