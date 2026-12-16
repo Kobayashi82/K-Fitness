@@ -412,7 +412,15 @@ el usuario, 2026-12-13).
 - **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
 - **Resumen de los lunes** e **informe en PDF**, útil para el médico.
 - **Logros:** los propios, hechos, y el duelo de la semana y el camino de la familia de Weight Tracker. Faltan los demás comunes.
-- **Medidas** (cintura).
+- **Hecho (2026-12-16): cintura** (`core/src/waist.rs`). Salud → Cintura y tercera tarjeta en Resumen; guía con el muñeco (ombligo,
+  recta alrededor, de pie). Una mañana a la semana: entra en el aviso de medirse y, si toca, se encadena tras pesarse. Cintura
+  entre altura (menos de 0,5) y los límites de la OMS por sexo. No se comparte ni da logros.
+- **Hecho (2026-12-16): coach** (`app/src/chat.rs`, `ui/src/Coach.tsx`, icono de bocadillo junto a Ajustes). Charla con Qwen4
+  (GPU Swap, mismo turno que las calorías) con un resumen de los datos ya calculado: perfil, peso, cintura, tensión, hoy,
+  plan, ejercicio de 14 días, totales, silla, comida (hoy, 7 días, mañana), gustos, despensa y logros. Solo aconseja.
+- **Hecho (2026-12-16): exportar e importar** (Ajustes → Tus datos, `app/src/backup.rs`). Exportar: la base de datos entera
+  (`.db`), a Descargas en la ventana o descargada en la web (`/datos/exportar`). Importar: solo en la ventana del PC; guarda
+  antes `kfitness-antes-importar-<fecha>.db` y reinicia el programa.
 
 ### Extras
 

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { type Agenda, type Ayer, ahoraMin, type Animado, COMO, type Como, comidaPasada, type Comida, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
+import { type Agenda, type Ayer, ahoraMin, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
 import Ofertas from "./Ofertas";
 import { Avatar } from "./Avatares";
 import Cinta from "./Cinta";
@@ -54,6 +54,7 @@ export default function Inicio(p: Props) {
   const { data: h, pedir } = usar<Hoy>("get_today", undefined, 2000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
+  const { data: c } = usar<Cintura>("get_waist", { userId: user.id }, 60000);
   const { data: menu, pedir: pedirM } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
   const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: isoDia(new Date()) }, 60000);
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
@@ -108,7 +109,7 @@ export default function Inicio(p: Props) {
             <b className={`comodin ${a.joker ? "" : "gastado"}`} role="img" aria-label={COMODIN(a.joker)} title={COMODIN(a.joker)}>★</b>
           </button>
         )}
-        <BloquePeso pesos={pesos} ver={() => ver("pesarme")} />
+        <BloquePeso pesos={pesos} c={c} ver={() => ver("pesarme")} />
         <BloqueTension t={t} ver={() => ver("tomarme")} />
       </div>
     </>
@@ -203,7 +204,7 @@ const letra = (ts: number) => String(new Date(ts * 1000).getDate());
 const fecha = (ts: number) => { const d = new Date(ts * 1000); return `${diaDe(isoDia(d)).toLowerCase()} ${d.getDate()}`; };
 
 /** Último peso, cómo va respecto a hace una semana y las últimas pesadas (la última de cada día). */
-function BloquePeso({ pesos, ver }: { pesos: Peso[]; ver: () => void }) {
+function BloquePeso({ pesos, c, ver }: { pesos: Peso[]; c?: Cintura; ver: () => void }) {
   const ultimo = pesos.at(-1);
   const porDia = [...new Map(pesos.map((p) => [isoDia(new Date(p.timestamp * 1000)), p])).values()].slice(-10);
   // Hace una semana; si aún no hay tanto, la primera pesada de otro día.
@@ -218,6 +219,7 @@ function BloquePeso({ pesos, ver }: { pesos: Peso[]; ver: () => void }) {
       <small>{!ultimo ? "Aún no te has pesado" : mismoDia(ultimo.timestamp) ? "De hoy" : `Hoy sin pesar (último, ${cuando(ultimo.timestamp)})`}</small>
       {dif !== null && <small>{dif === 0 ? (semana ? "Igual que hace una semana" : "Sin cambios") : `${dif > 0 ? "+" : "−"}${num(Math.abs(dif))} kg ${semana ? "en una semana" : `desde ${cuando(antes!.timestamp) === "ayer" ? "ayer" : `el ${cuando(antes!.timestamp)}`}`}`}</small>}
       {!!grasa && <small>Grasa {num(Math.round(grasa * 10) / 10)} %</small>}
+      {c && (c.due ? <small className="toca-cintura">Esta semana toca medir la cintura</small> : c.list.length > 0 && <small>Cintura {num(c.list.at(-1)!.cm)} cm</small>)}
       <Barras margen={2} b={porDia.map((p) => ({ v: p.weight, dia: letra(p.timestamp), titulo: `${fecha(p.timestamp)}: ${num(p.weight)} kg` }))} />
     </button>
   );

@@ -1,8 +1,10 @@
 // En release, sin consola.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 mod belt;
 mod cameras;
+mod chat;
 mod link;
 mod maps;
 mod newroute;
@@ -36,6 +38,7 @@ use kfitness_core::{
     sitting::{self, Config, Seen, Tracker},
     train::{self, Session},
     treadmill,
+    waist,
     walk,
 };
 use kfitness_devices::scale::{self, Event as Scale};
@@ -230,6 +233,34 @@ fn add_pressure(app: &App, user_id: i64, systolic: i32, diastolic: i32, pulse: O
     pressure::add(&app.db.lock().unwrap(), user_id, &Reading { ts: now(), systolic, diastolic, pulse }).map_err(err)?;
     app.together.changed();
     Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WaistView {
+    list: Vec<waist::Waist>,
+    due: bool,
+    height: f64,
+    /// Cintura entre altura, de la última, y lo que indica.
+    ratio: Option<f64>,
+    level: Option<waist::Level>,
+    /// Los dos límites de la OMS, en cm, según el sexo.
+    limits: (f64, f64),
+}
+
+fn get_waist(app: &App, user_id: i64) -> Cmd<WaistView> {
+    let db = app.db.lock().unwrap();
+    let user = db::users(&db).map_err(err)?.into_iter().find(|u| u.id == user_id).ok_or("ese perfil no existe")?;
+    let list = waist::all(&db, user_id).map_err(err)?;
+    let ratio = list.last().map(|w| waist::ratio(w.cm, user.height_cm));
+    Ok(WaistView {
+        due: waist::due(&list, Local::now().date_naive()),
+        height: user.height_cm,
+        ratio,
+        level: ratio.map(waist::level),
+        limits: waist::limits(matches!(user.sex, kfitness_core::body::Sex::Male)),
+        list,
+    })
 }
 
 fn get_scale(app: &App) -> Scale {
@@ -453,6 +484,14 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             arg(v, "diastolic")?,
             arg(v, "pulse")?,
         )?),
+        "get_waist" => out(get_waist(app, arg(v, "userId")?)?),
+        "add_waist" => out(waist::add(&app.db.lock().unwrap(), arg(v, "userId")?, now(), arg(v, "cm")?).map_err(err)?),
+        "delete_waist" => out(waist::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "get_chat" => out(serde_json::json!({ "messages": chat::messages(&app.db.lock().unwrap()), "job": chat::JOBS.running() })),
+        "chat_ask" => out(chat::ask(handle, arg(v, "userId")?, arg(v, "text")?).map_err(err)?),
+        "chat_result" => out(chat::JOBS.get(arg(v, "id")?).ok_or("esa respuesta ya no está")?),
+        "chat_clear" => out(chat::clear(&app.db.lock().unwrap()).map_err(err)?),
+        "chat_context" => out(chat::summary(&app.db.lock().unwrap(), arg(v, "userId")?).1),
         "get_scale" => out(get_scale(app)),
         "get_treadmill" => Ok(belt::info(app, arg(v, "userId")?)),
         "get_cameras" => Ok(cameras::info(app)),
@@ -684,6 +723,20 @@ async fn api(handle: AppHandle, cmd: String, args: Value) -> Cmd<Value> {
     tauri::async_runtime::spawn_blocking(move || run(&handle, &cmd, &args)).await.map_err(err)?
 }
 
+/// Exportar desde la ventana: a Descargas.
+#[tauri::command]
+async fn export_data(handle: AppHandle) -> Cmd<String> {
+    tauri::async_runtime::spawn_blocking(move || backup::to_downloads(&handle.state::<App>()).map(|p| p.display().to_string()).map_err(err)).await.map_err(err)?
+}
+
+/// Importar, solo desde la ventana: el archivo llega tal cual, sin pasar a JSON.
+#[tauri::command]
+async fn import_data(handle: AppHandle, request: tauri::ipc::Request<'_>) -> Cmd<String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("no ha llegado el archivo".into()) };
+    let data = data.clone();
+    tauri::async_runtime::spawn_blocking(move || backup::import(&handle, &data).map(|p| p.display().to_string()).map_err(err)).await.map_err(err)?
+}
+
 #[tauri::command]
 fn get_autostart(handle: AppHandle) -> Cmd<bool> {
     handle.autolaunch().is_enabled().map_err(err)
@@ -777,7 +830,8 @@ fn measure_due(db: &Connection) -> Result<bool> {
         return Ok(false);
     }
     let Some(user) = active_user(db)? else { return Ok(false) };
-    let due = pressure::due(&pressure::all(db, user.id)?, now()) > 0;
+    // La cintura, una mañana a la semana.
+    let due = pressure::due(&pressure::all(db, user.id)?, now()) > 0 || (key % 2 == 0 && waist::due(&waist::all(db, user.id)?, t.date_naive()));
     if due {
         settings::set(db, "measure_notified", key)?;
     }
@@ -1045,7 +1099,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, export_data, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

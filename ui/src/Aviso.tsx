@@ -5,7 +5,7 @@ import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
 
 const TEXTOS = [
-  ["Toca medirse", "La tensión, y por la mañana también el peso. Te voy guiando."],
+  ["Toca medirse", "La tensión, el peso o, una vez a la semana, la cintura. Te voy guiando."],
   ["Llevas un buen rato sentado", "Levántate despacio y muévete al menos 5 minutos."],
   ["Sigues en la silla", "Levántate despacio y muévete al menos 5 minutos: una vuelta por casa, un vaso de agua."],
   ["Venga, arriba", "Camina al menos 5 minutos. Apoya los pies, espera un momento y levántate despacio."],

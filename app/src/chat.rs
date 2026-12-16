@@ -1,0 +1,518 @@
+//! El coach: hablar con Qwen4 (el modelo del PC) sobre lo que hay en K-Fitness.
+//!
+//! Con cada pregunta va un resumen de los datos con las cuentas ya hechas (medias, cambios, lo que queda hoy): un modelo
+//! pequeño se equivoca sumando y se inventa cifras si se le dan los datos en bruto. Solo aconseja: no cambia nada.
+//! La conversación se guarda (texto `chat`) y la respuesta va saliendo poco a poco: la página pregunta cada poco.
+
+use std::{
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use anyhow::{Result, anyhow, bail};
+use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
+use kfitness_core::{activity::Activity, agenda, db, menu, plan, pressure, progress, settings, sitting, train, waist, walk};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tauri::{AppHandle, Manager};
+
+use crate::{App, ia};
+
+/// Donde se guarda la conversación.
+const KEY: &str = "chat";
+/// Mensajes que se guardan, y los que se le pasan al modelo.
+const KEEP: usize = 60;
+const SEND: usize = 20;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Msg {
+    /// `user` o `assistant`.
+    pub role: String,
+    pub text: String,
+    pub ts: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Job {
+    pub id: u64,
+    /// `working`, `done` o `error`.
+    pub state: &'static str,
+    pub step: String,
+    pub text: String,
+}
+
+#[derive(Default)]
+pub struct Jobs {
+    next: AtomicU64,
+    now: Mutex<Option<Job>>,
+}
+
+pub static JOBS: std::sync::LazyLock<Jobs> = std::sync::LazyLock::new(Jobs::default);
+
+impl Jobs {
+    fn update(&self, id: u64, f: impl FnOnce(&mut Job)) {
+        if let Some(j) = self.now.lock().unwrap().as_mut().filter(|j| j.id == id) {
+            f(j);
+        }
+    }
+
+    pub fn get(&self, id: u64) -> Option<Job> {
+        self.now.lock().unwrap().clone().filter(|j| j.id == id)
+    }
+
+    /// La que está en marcha, si la hay.
+    pub fn running(&self) -> Option<Job> {
+        self.now.lock().unwrap().clone().filter(|j| j.state == "working")
+    }
+}
+
+pub fn messages(db: &Connection) -> Vec<Msg> {
+    settings::text(db, KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn push(db: &Connection, m: Msg) -> Result<()> {
+    let mut all = messages(db);
+    all.push(m);
+    let from = all.len().saturating_sub(KEEP);
+    settings::set_text(db, KEY, &serde_json::to_string(&all[from..])?)
+}
+
+pub fn clear(db: &Connection) -> Result<()> {
+    if JOBS.running().is_some() {
+        bail!("espera a que termine de contestar");
+    }
+    settings::set_text(db, KEY, "[]")
+}
+
+/// Apunta la pregunta y empieza a contestar. Devuelve el número con el que preguntar por la respuesta.
+pub fn ask(handle: &AppHandle, user: i64, text: String) -> Result<u64> {
+    let text = text.trim().to_string();
+    if text.is_empty() || text.chars().count() > 2000 {
+        bail!("escribe la pregunta, en menos de 2000 letras");
+    }
+    let id = {
+        let mut now = JOBS.now.lock().unwrap();
+        if now.as_ref().is_some_and(|j| j.state == "working") {
+            bail!("todavía está contestando la anterior");
+        }
+        let id = JOBS.next.fetch_add(1, Ordering::Relaxed) + 1;
+        *now = Some(Job { id, state: "working", step: "Preparando".into(), text: String::new() });
+        id
+    };
+    let app = handle.state::<App>();
+    let (history, data) = {
+        let db = app.db.lock().unwrap();
+        push(&db, Msg { role: "user".into(), text, ts: crate::now() })?;
+        (messages(&db), summary(&db, user))
+    };
+    let handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let res = answer(id, &history, &data).await;
+        let app = handle.state::<App>();
+        match res {
+            Ok(t) => {
+                let saved = push(&app.db.lock().unwrap(), Msg { role: "assistant".into(), text: t.clone(), ts: crate::now() });
+                JOBS.update(id, |j| match saved {
+                    Ok(()) => (j.state, j.text) = ("done", t),
+                    Err(e) => (j.state, j.step) = ("error", format!("no se ha podido guardar la respuesta: {e:#}")),
+                });
+            }
+            Err(e) => JOBS.update(id, |j| (j.state, j.step) = ("error", format!("{e:#}"))),
+        }
+    });
+    Ok(id)
+}
+
+const SYSTEM: &str = "Eres el coach de K-Fitness, el programa de ejercicio, comida y salud de {NAME}, en su PC. Le ayudas \
+entre semana con lo que pregunte: cómo va, qué hacer hoy, qué comer, cómo seguir con ganas.
+
+Cómo contestar:
+- Cercano, animando y práctico, como un buen entrenador y nutricionista. Tutea. Celebra lo que ha hecho de verdad, con sus cifras.
+- Básate en el resumen de sus datos de abajo y cita las cifras cuando ayuden. Si algo no está en los datos, dilo; no lo inventes.
+- Las subidas y bajadas de peso de un día a otro (0,5 a 1,5 kg) son sobre todo agua, sal y lo que hay en el estómago: \
+fíjate en la tendencia de varias semanas.
+- No empujes a bajar peso deprisa: más de un 1 % del peso a la semana durante varias semanas es demasiado.
+- La comida que propongas, de la que le gusta y sin lo que no le gusta (está en los datos). Alimentos y cantidades concretos.
+- No eres médico. Con síntomas (mareos, dolor en el pecho, falta de aire), medicinas o tensión alta, que lo consulte con su médico.
+- No puedes cambiar nada del programa: si hace falta, dile dónde está (secciones: Hoy; Ejercicio con Mi plan, Ejercicios, \
+Progreso e Historial; Ruta; Comida con Hoy, Mañana, Semana y Cesta; Salud con Resumen, Peso, Tensión y Cintura; Ajustes).
+- Respuestas cortas: de 2 a 5 frases, o una lista corta. Siempre en español de España, con coma en los decimales (67,9 kg).
+- Texto plano, con guiones para las listas: sin tablas, sin títulos y sin símbolos como ** o #.";
+
+async fn answer(id: u64, history: &[Msg], data: &(String, String)) -> Result<String> {
+    let step = |s: &str| JOBS.update(id, |j| j.step = s.into());
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(300)).build()?;
+    step("Despertando el modelo del PC");
+    ia::ensure_llama(&http).await?;
+    step("Esperando turno de la gráfica");
+    let turn = ia::Turn::ask(&http).await?;
+    step("Pensando");
+    let res = stream(id, &http, history, data, &turn.cut).await;
+    turn.release(&http).await;
+    res
+}
+
+async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): &(String, String), cut: &std::sync::atomic::AtomicBool) -> Result<String> {
+    let from = history.len().saturating_sub(SEND);
+    let mut msgs: Vec<Value> = vec![json!({ "role": "system", "content": format!("{}\n\nSus datos (de K-Fitness, ahora mismo):\n\n{data}", SYSTEM.replace("{NAME}", name)) })];
+    let n = history[from..].len();
+    for (i, m) in history[from..].iter().enumerate() {
+        let mut text: String = m.text.chars().take(4000).collect();
+        // Los modelos pequeños hacen más caso a lo que va en el último mensaje.
+        if i + 1 == n && m.role == "user" {
+            text.push_str("\n\n(Contesta en español, corto y en texto plano.)");
+        }
+        msgs.push(json!({ "role": if m.role == "assistant" { "assistant" } else { "user" }, "content": text }));
+    }
+    let body = json!({ "model": ia::MODEL, "messages": msgs, "stream": true, "max_tokens": 900, "temperature": 0.6 });
+    let mut r = http.post(format!("{}/v1/chat/completions", ia::LLAMA)).json(&body).send().await.map_err(|e| anyhow!("no hay respuesta del modelo: {e}"))?;
+    if !r.status().is_success() {
+        bail!("el modelo ha contestado con un error ({})", r.status());
+    }
+    JOBS.update(id, |j| j.step = "Contestando".into());
+    let (mut buf, mut text) = (String::new(), String::new());
+    while let Some(chunk) = r.chunk().await? {
+        if cut.load(Ordering::Relaxed) {
+            bail!("GPU Swap ha cortado el turno; prueba otra vez");
+        }
+        buf.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(nl) = buf.find('\n') {
+            let line: String = buf.drain(..=nl).collect();
+            let Some(d) = line.trim().strip_prefix("data:").map(str::trim) else { continue };
+            if d == "[DONE]" {
+                continue;
+            }
+            if let Ok(v) = serde_json::from_str::<Value>(d)
+                && let Some(t) = v["choices"][0]["delta"]["content"].as_str()
+            {
+                text.push_str(t);
+                let now = clean(&text);
+                JOBS.update(id, |j| j.text = now);
+            }
+        }
+    }
+    let text = clean(&text);
+    if text.is_empty() {
+        bail!("el modelo no ha contestado nada; prueba otra vez");
+    }
+    Ok(text)
+}
+
+/// Sin lo que se le escapa de markdown.
+fn clean(t: &str) -> String {
+    t.replace("**", "").lines().map(|l| l.trim_start_matches('#').trim_start_matches(' ').to_string()).collect::<Vec<_>>().join("\n").trim().to_string()
+}
+
+// ======================= El resumen de los datos =======================
+
+const DAYS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const MONTHS: [&str; 12] = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+fn date(d: NaiveDate) -> String {
+    format!("{} {} de {}", DAYS[d.weekday().num_days_from_monday() as usize], d.day(), MONTHS[d.month0() as usize])
+}
+
+fn n1(x: f64) -> String {
+    format!("{x:.1}").replace('.', ",")
+}
+
+fn day_of(ts: i64) -> NaiveDate {
+    walk::day(ts)
+}
+
+fn start_of(d: NaiveDate) -> i64 {
+    Local.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest().map_or(0, |t| t.timestamp())
+}
+
+fn minutes(s: i64) -> String {
+    let m = (s + 30) / 60;
+    if m < 60 { format!("{m} min") } else { format!("{} h {} min", m / 60, m % 60) }
+}
+
+fn kind_name(kind: &str) -> String {
+    match kind {
+        "walk" => "caminar".into(),
+        "run" => "correr".into(),
+        "bike" => "bici".into(),
+        k => train::exercise(k).map_or_else(|| k.to_string(), |e| e.name.to_lowercase()),
+    }
+}
+
+fn activity(a: &Activity) -> String {
+    let mut s = format!("{} {}", kind_name(&a.kind), minutes(a.seconds));
+    if let Some(m) = a.meters.filter(|m| *m > 0.0) {
+        s += &format!(", {} km", n1(m / 1000.0).replace(",0", ""));
+    }
+    if !a.sets.is_empty() {
+        let unit = train::exercise(&a.kind).map_or("", |e| if e.unit == "seconds" { " s" } else { "" });
+        s += &format!(", series: {}", a.sets.iter().map(|x| format!("{x}{unit}")).collect::<Vec<_>>().join(", "));
+    }
+    if a.source == "treadmill" {
+        s += ", en la cinta";
+    }
+    s
+}
+
+/// (nombre, resumen). Cada parte por separado: si una falla, las demás siguen.
+pub fn summary(db: &Connection, user: i64) -> (String, String) {
+    let Some(u) = db::users(db).ok().and_then(|l| l.into_iter().find(|u| u.id == user)) else { return ("el usuario".into(), "Aún no hay perfil.".into()) };
+    let now = Local::now();
+    let today = now.date_naive();
+    let all = walk::all(db, user).unwrap_or_default();
+    let mut out = vec![format!("Ahora: {}, {:02}:{:02}.", date(today), now.hour(), now.minute())];
+    let mut part = |title: &str, f: &dyn Fn() -> Result<String>| match f() {
+        Ok(t) if !t.trim().is_empty() => out.push(format!("## {title}\n{}", t.trim_end())),
+        Ok(_) => {}
+        Err(e) => out.push(format!("## {title}\n(no se ha podido leer: {e:#})")),
+    };
+
+    part("Perfil", &|| {
+        let age = db::age_at(&u.birth_date, now.timestamp())?;
+        let (kcal, protein) = crate::day_target(db, user)?;
+        Ok(format!(
+            "{}, {}, {age} años, {} cm. Referencia de comida al día: {kcal:.0} kcal y {protein:.0} g de proteína (Mifflin-St Jeor, actividad ligera, con algo de déficit si el IMC pasa de 25).",
+            u.name,
+            if matches!(u.sex, kfitness_core::body::Sex::Male) { "hombre" } else { "mujer" },
+            u.height_cm
+        ))
+    });
+
+    part("Peso", &|| {
+        let w: Vec<_> = db::measurements(db)?.into_iter().filter(|m| m.user_id == Some(user)).collect();
+        let Some(last) = w.last() else { return Ok("Aún no se ha pesado.".into()) };
+        let h = u.height_cm / 100.0;
+        let mut s = format!("Último: {} kg el {} (IMC {}", n1(last.weight), date(day_of(last.timestamp)), n1(last.weight / (h * h)));
+        if let Some(c) = last.composition.as_ref().filter(|c| c.fat > 0.0) {
+            s += &format!(", grasa {} % según la báscula", n1(c.fat));
+        }
+        s += ").";
+        let mean = |from: i64, to: i64| {
+            let v: Vec<f64> = w.iter().filter(|m| m.timestamp > from && m.timestamp <= to).map(|m| m.weight).collect();
+            (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
+        };
+        let t = now.timestamp();
+        if let (Some(a), Some(b)) = (mean(t - 7 * 86400, t), mean(t - 14 * 86400, t - 7 * 86400)) {
+            s += &format!(" Media de los últimos 7 días: {} kg; de los 7 anteriores: {} kg.", n1(a), n1(b));
+        }
+        let first = &w[0];
+        s += &format!(" Primera pesada: {} kg el {}.", n1(first.weight), date(day_of(first.timestamp)));
+        let recent: Vec<String> = w.iter().rev().take(14).rev().map(|m| format!("{} {}", day_of(m.timestamp).format("%d/%m"), n1(m.weight))).collect();
+        s += &format!("\nÚltimas pesadas (kg): {}.", recent.join("; "));
+        Ok(s)
+    });
+
+    part("Cintura", &|| {
+        let l = waist::all(db, user)?;
+        let due = waist::due(&l, today);
+        let Some(last) = l.last() else { return Ok("Aún no se la ha medido (se mide una vez a la semana con cinta métrica).".into()) };
+        let r = waist::ratio(last.cm, u.height_cm);
+        let (a, b) = waist::limits(matches!(u.sex, kfitness_core::body::Sex::Male));
+        Ok(format!(
+            "Última: {} cm el {}; cintura/altura {} (lo recomendado, menos de 0,5). OMS: riesgo desde {a:.0} cm, alto desde {b:.0}. Todas: {}.{}",
+            n1(last.cm),
+            date(day_of(last.ts)),
+            format!("{r:.2}").replace('.', ","),
+            l.iter().map(|w| format!("{} {}", day_of(w.ts).format("%d/%m"), n1(w.cm))).collect::<Vec<_>>().join("; "),
+            if due { " Esta semana toca medirla." } else { "" }
+        ))
+    });
+
+    part("Tensión", &|| {
+        let r = pressure::all(db, user)?;
+        if r.is_empty() {
+            return Ok("Aún no se la ha tomado.".into());
+        }
+        let last = r.last().map_or(0, |x| x.ts);
+        let week: Vec<_> = r.iter().filter(|x| x.ts > last - 7 * 86400).copied().collect();
+        let mut s = String::new();
+        if let Some(m) = pressure::mean(&week) {
+            s += &format!("Media de la última semana con tomas: {}/{} ({}). ", m.0, m.1, match pressure::level(m) {
+                pressure::Level::Normal => "normal en casa",
+                pressure::Level::Borderline => "un poco por encima de lo ideal",
+                pressure::Level::High => "alta para tomas en casa: 135/85 o más",
+            });
+        }
+        let ses = pressure::sessions(&r);
+        let l: Vec<String> = ses.iter().rev().take(10).rev().map(|x| format!("{} {}/{}{}", Local.timestamp_opt(x.ts, 0).earliest().map_or(String::new(), |t| t.format("%d/%m %H:%M").to_string()), x.systolic, x.diastolic, x.pulse.map_or(String::new(), |p| format!(" pulso {p}")))).collect();
+        s += &format!("Últimas veces: {}.", l.join("; "));
+        if pressure::due(&r, now.timestamp()) > 0 {
+            s += " Ahora toca tomársela.";
+        }
+        Ok(s)
+    });
+
+    part("Hoy", &|| {
+        let Some(a) = agenda::get(db, user, now.naive_local())? else { return Ok("Aún no tiene plan: falta hacer las preguntas y pruebas del principio (Ejercicio → Mi plan).".into()) };
+        let mut s = String::new();
+        if a.slots.is_empty() {
+            s += "Hoy es día de descanso.\n";
+        }
+        for sl in &a.slots {
+            let state = if sl.done { "hecho".to_string() } else if sl.skip { "hoy no".to_string() } else if sl.items.is_empty() { format!("lleva {} de {} min", sl.walked, sl.minutes) } else { format!("quedan {} de {} ejercicios", sl.left.len(), sl.items.len()) };
+            let how = match sl.how {
+                "run" => " (corriendo)",
+                "bike" => " (en bici)",
+                _ => "",
+            };
+            s += &format!("- {}{how} a las {:02}:{:02}, {} min: {state}.", if sl.id == "cinta" { "Caminar" } else { "Tabla" }, sl.at / 60, sl.at % 60, sl.minutes);
+            if !sl.names.is_empty() {
+                s += &format!(" Ejercicios: {}.", sl.names.join(", "));
+            }
+            s += "\n";
+        }
+        if a.ill {
+            s += "Hoy ha dicho que no se encuentra bien.\n";
+        }
+        s += &format!(
+            "Racha: {} días seguidos haciendo lo del día (la mejor, {}). Comodín de la semana: {}. Esta semana: {}.",
+            a.streak,
+            a.best,
+            if a.joker { "le queda" } else { "gastado" },
+            a.week
+                .iter()
+                .map(|(d, st)| format!("{} {}", d.parse::<NaiveDate>().map_or(d.clone(), |d| DAYS[d.weekday().num_days_from_monday() as usize].to_string()), match st {
+                    agenda::State::Done => "hecho",
+                    agenda::State::Missed => "sin hacer",
+                    agenda::State::Ill => "malo",
+                    agenda::State::Rest => "descanso",
+                    agenda::State::Joker => "pagado con el comodín",
+                    agenda::State::Open => "pendiente",
+                }))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        Ok(s)
+    });
+
+    part("Plan de la semana", &|| {
+        let Some(w) = plan::week(db, user, today)? else { return Ok(String::new()) };
+        let mut s = format!("Semana {} del plan{}.", w.number, if w.easy { ", de descarga (más suave)" } else { "" });
+        if w.retest {
+            s += " Toca repetir las pruebas.";
+        }
+        for d in &w.days {
+            let tasks: Vec<String> = d.tasks.iter().map(|t| format!("{}{}", if t.minutes > 0 { format!("{} {} min", t.name.to_lowercase(), t.minutes) } else { t.name.to_lowercase() }, if t.done { " (hecho)" } else { "" })).collect();
+            let name = d.date.parse::<NaiveDate>().map_or(d.date.clone(), date);
+            s += &format!("\n- {name}: {}{}", d.title, if tasks.is_empty() { String::new() } else { format!(": {}", tasks.join(", ")) });
+        }
+        Ok(s)
+    });
+
+    part("Ejercicio de los últimos 14 días", &|| {
+        let from = start_of(today - Days::new(13));
+        let mut s = String::new();
+        let mut last = None;
+        for a in all.iter().filter(|a| a.ts >= from) {
+            let d = day_of(a.ts);
+            if last != Some(d) {
+                s += &format!("\n- {}:", date(d));
+                last = Some(d);
+            }
+            s += &format!(" {};", activity(a));
+        }
+        Ok(if s.is_empty() { "Nada apuntado.".into() } else { s.trim_start().to_string() })
+    });
+
+    part("Totales", &|| {
+        let st = progress::stats(db, &all, today, 30)?;
+        let t = &st.totals;
+        let mut s = format!("Últimos 30 días: {} días con ejercicio, {} en total, {} km, {} series.", t.days, minutes(t.seconds), n1(t.km), t.sets);
+        if let Some(b) = &st.before {
+            s += &format!(" Los 30 anteriores: {} días, {}, {} km.", b.days, minutes(b.seconds), n1(b.km));
+        }
+        let route = walk::current(db, user);
+        let km = walk::progress(&all).get(route.id.as_str()).copied().unwrap_or(0.0);
+        s += &format!("\nRuta virtual: {}, lleva {} de {} km.", route.name, n1(km), n1(route.len()));
+        Ok(s)
+    });
+
+    part("Tiempo sentado al PC", &|| {
+        let mut l = Vec::new();
+        for i in (0..7).rev() {
+            let d = today - Days::new(i);
+            let (from, to) = (start_of(d), start_of(d + Days::new(1)));
+            let (total, longest) = sitting::summary(db, from, to)?;
+            if total > 0 {
+                l.push(format!("{}: {} sentado, el rato más largo {}, {} veces en pie", if i == 0 { "hoy".to_string() } else { date(d) }, minutes(total), minutes(longest), sitting::stands(db, from, to)?));
+            }
+        }
+        Ok(if l.is_empty() { String::new() } else { format!("Avisa de levantarse cada {} min.\n- {}", settings::number(db, "limit").unwrap_or(50 * 60) / 60, l.join("\n- ")) })
+    });
+
+    part("Comida de hoy", &|| {
+        let (kcal, _) = crate::day_target(db, user)?;
+        let meals = menu::week(db, user, menu::monday(today), kcal)?;
+        let eaten = agenda::eaten(db, user, today)?;
+        let mut s = String::new();
+        for m in meals.iter().filter(|m| m.day == today.to_string()) {
+            let st = if m.skipped { "se la salta" } else if eaten.iter().any(|e| e.meal == m.recipe.comida && e.planned) { "comida" } else { "pendiente" };
+            s += &format!("- {}: {} ({} kcal), {st}.\n", m.recipe.comida, m.recipe.nombre, m.kcal);
+        }
+        let total: i64 = eaten.iter().filter_map(|e| e.kcal).sum();
+        let l: Vec<String> = eaten.iter().map(|e| format!("{} ({}){}", e.name, e.meal, e.kcal.map_or(String::new(), |k| format!(" {k} kcal"))).to_string()).collect();
+        s += &format!("Apuntado hoy: {}. Total: {total} de {kcal:.0} kcal.", if l.is_empty() { "nada".to_string() } else { l.join("; ") });
+        let mut week = Vec::new();
+        for i in (1..=7).rev() {
+            let d = today - Days::new(i);
+            let e = agenda::eaten(db, user, d)?;
+            if !e.is_empty() {
+                week.push(format!("{} {} kcal ({} cosas apuntadas)", date(d), e.iter().filter_map(|x| x.kcal).sum::<i64>(), e.len()));
+            }
+        }
+        if !week.is_empty() {
+            s += &format!("\nLo apuntado los 7 días anteriores (lo que no apuntó no cuenta): {}.", week.join("; "));
+        }
+        let tomorrow = (today + Days::new(1)).to_string();
+        let next = if today.weekday().num_days_from_monday() == 6 { menu::week(db, user, menu::monday(today + Days::new(1)), kcal).unwrap_or_default() } else { meals };
+        let t: Vec<String> = next.iter().filter(|m| m.day == tomorrow && !m.skipped).map(|m| format!("{}: {}", m.recipe.comida, m.recipe.nombre)).collect();
+        if !t.is_empty() {
+            s += &format!("\nMenú de mañana: {}.", t.join("; "));
+        }
+        Ok(s)
+    });
+
+    part("Gustos y lo que hay en casa", &|| {
+        let d = menu::dislikes(db, user)?;
+        let foods: std::collections::HashMap<String, String> = menu::foods().into_iter().map(|f| (f.id, f.name)).collect();
+        let no: Vec<String> = d.ingredients.iter().map(|i| foods.get(i).cloned().unwrap_or_else(|| i.clone()).to_lowercase()).chain(d.recipes.iter().map(|r| menu::recipe(r).map_or(r.clone(), |x| x.nombre.clone()))).collect();
+        let home: Vec<String> = menu::stock(db, today)?.into_iter().map(|s| format!("{}{}", s.name.to_lowercase(), s.left.map_or(String::new(), |l| if l < 0 { " (caducado)".into() } else if l <= 2 { " (caduca pronto)".into() } else { String::new() }))).collect();
+        Ok(format!(
+            "No le gusta: {}.\nEn casa: {}.",
+            if no.is_empty() { "nada apuntado".into() } else { no.join(", ") },
+            if home.is_empty() { "nada apuntado".into() } else { home.join(", ") }
+        ))
+    });
+
+    part("Logros", &|| {
+        let goals = progress::goals(db, user, &all, today)?;
+        let mut got: Vec<_> = goals.iter().filter(|g| g.date.is_some()).collect();
+        got.sort_by(|a, b| b.date.cmp(&a.date));
+        let mut near: Vec<_> = goals.iter().filter(|g| g.date.is_none() && !g.is_secret() && g.target > 0.0).collect();
+        near.sort_by(|a, b| (b.now / b.target).total_cmp(&(a.now / a.target)));
+        let mut s = format!("Conseguidos {} de {}.", got.len(), goals.len());
+        if !got.is_empty() {
+            s += &format!(" Los últimos: {}.", got.iter().take(8).map(|g| format!("{} ({})", g.title, g.date.as_deref().unwrap_or(""))).collect::<Vec<_>>().join("; "));
+        }
+        if !near.is_empty() {
+            s += &format!(" Los más cerca: {}.", near.iter().take(5).map(|g| format!("{} ({} de {} {})", g.title, n1(g.now).replace(",0", ""), n1(g.target).replace(",0", ""), g.unit)).collect::<Vec<_>>().join("; "));
+        }
+        Ok(s)
+    });
+
+    (u.name.clone(), out.join("\n\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_markdown() {
+        assert_eq!(clean("## Hola\n**Bien** hecho\n- uno"), "Hola\nBien hecho\n- uno");
+    }
+}

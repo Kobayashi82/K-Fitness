@@ -81,8 +81,21 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
     }
 }
 
+/// Todos los datos, para guardarlos. Importar no se puede desde la web.
+async fn export(State(app): State<AppHandle>) -> Response {
+    use tauri::Manager;
+    match tokio::task::spawn_blocking(move || crate::backup::bytes(&app.state::<crate::App>())).await {
+        Ok(Ok(b)) => (
+            [(header::CONTENT_TYPE, "application/vnd.sqlite3".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", crate::backup::name())), (header::CACHE_CONTROL, "no-store".to_string())],
+            b,
+        )
+            .into_response(),
+        _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
 pub async fn serve(app: AppHandle) {
-    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/mapa/{*path}", get(map_tile)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).fallback(asset).with_state(app);
+    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/mapa/{*path}", get(map_tile)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).route("/datos/exportar", get(export)).fallback(asset).with_state(app);
     // KFITNESS_PORT: para una copia de pruebas, con la de verdad abierta.
     let port = std::env::var("KFITNESS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await {

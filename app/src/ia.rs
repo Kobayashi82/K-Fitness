@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const GPU_SWAP: &str = "http://127.0.0.1:8095";
-const LLAMA: &str = "http://127.0.0.1:8082";
-const MODEL: &str = "strata-qwen4-35b-a3b-shared:nothink";
+pub(crate) const LLAMA: &str = "http://127.0.0.1:8082";
+pub(crate) const MODEL: &str = "strata-qwen4-35b-a3b-shared:nothink";
 const LAUNCHER: &str = r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs";
 
 #[derive(Debug, Clone, Serialize)]
@@ -104,7 +104,7 @@ async fn guess(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<Vec<Bite>> {
 }
 
 /// Llama-Swap responde, o se arranca y se le espera un minuto.
-async fn ensure_llama(http: &reqwest::Client) -> Result<()> {
+pub(crate) async fn ensure_llama(http: &reqwest::Client) -> Result<()> {
     let up = || async { http.get(format!("{LLAMA}/v1/models")).timeout(Duration::from_secs(3)).send().await.is_ok_and(|r| r.status().is_success()) };
     if up().await {
         return Ok(());
@@ -123,14 +123,14 @@ async fn ensure_llama(http: &reqwest::Client) -> Result<()> {
 }
 
 /// Turno de GPU Swap. Sin GPU Swap en marcha, se sigue sin él.
-struct Turn {
+pub(crate) struct Turn {
     id: Option<String>,
-    cut: std::sync::Arc<AtomicBool>,
+    pub(crate) cut: std::sync::Arc<AtomicBool>,
     done: std::sync::Arc<AtomicBool>,
 }
 
 impl Turn {
-    async fn ask(http: &reqwest::Client) -> Result<Turn> {
+    pub(crate) async fn ask(http: &reqwest::Client) -> Result<Turn> {
         let none = Turn { id: None, cut: Default::default(), done: Default::default() };
         let body = json!({ "cliente": "k-fitness", "necesita": ["qwen4"], "prioridad": "rapida", "segundos_estimados": 20, "aviso": false, "espera": 20, "pid": std::process::id() });
         let Ok(r) = http.post(format!("{GPU_SWAP}/turno")).json(&body).timeout(Duration::from_secs(30)).send().await else { return Ok(none) };
@@ -170,7 +170,7 @@ impl Turn {
         Ok(turn)
     }
 
-    async fn release(self, http: &reqwest::Client) {
+    pub(crate) async fn release(self, http: &reqwest::Client) {
         self.done.store(true, Ordering::Relaxed);
         if let Some(id) = self.id {
             let _ = http.delete(format!("{GPU_SWAP}/turno/{id}")).timeout(Duration::from_secs(5)).send().await;

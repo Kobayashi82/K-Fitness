@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Bascula, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
+import { type Bascula, type Cintura, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
@@ -13,6 +13,8 @@ type Paso = {
   /** Apuntar una toma. */
   toma?: boolean;
   peso?: boolean; fin?: boolean;
+  /** Apuntar la cintura. */
+  cintura?: boolean;
 };
 
 const QUIETO = ["Espalda apoyada.", "Los dos pies en el suelo.", "Brazo quieto y sin hablar hasta que termine."];
@@ -35,20 +37,33 @@ const PESO: Paso = {
   fig: "peso", titulo: "Sube a la báscula", peso: true,
   puntos: ["Mirada al frente y quieto hasta que termine.", "Con poca ropa, siempre parecida.", "Descalzo, con los pies secos y uno a cada lado."],
 };
+const CINTURA: Paso = {
+  fig: "cintura", titulo: "Mide la cintura", cintura: true,
+  puntos: ["La cinta métrica, a la altura del ombligo.", "Recta alrededor, también por la espalda: compruébalo en un espejo.", "De pie, con los pies juntos y la tripa al aire."],
+  nota: "Suelta el aire sin forzar y mide sin meter tripa y sin apretar la cinta. Siempre igual: por la mañana, antes de desayunar.",
+};
 const FIN: Paso = { fig: "peso", titulo: "Hecho", puntos: [], fin: true };
 
 /** La tensión, por la mañana con lo de antes de empezar. */
 const guiaTension = () => (new Date().getHours() < 14 ? [ANTES, ...TENSION] : TENSION);
 
-/** `solo`: la página de la tensión o la del peso, con su historia. `empezar`: abrir ya la guía de uno de los dos. */
-export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?: "tension" | "peso"; empezar?: "tension" | "peso" }) {
+type Que = "tension" | "peso" | "cintura";
+
+/** `solo`: la página de la tensión, la del peso o la de la cintura, con su historia. `empezar`: abrir ya la guía de uno de ellos. */
+export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?: Que; empezar?: Que }) {
   const { data: t, pedir } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: pesos, pedir: pedirPesos } = usar<Peso[]>("get_weights", { userId: user.id });
-  const [guia, setGuia] = useState<Paso[] | undefined>(() => (ya ? [...(ya === "peso" ? [PESO] : guiaTension()), FIN] : undefined));
+  const { data: c, pedir: pedirCintura } = usar<Cintura>("get_waist", { userId: user.id });
+  const [guia, setGuia] = useState<Paso[]>();
   const [i, setI] = useState(0);
   useAtras(!!guia, () => setGuia(undefined));
-  if (!t || !pesos) return null;
+  // Al pesarse, si toca, también la cintura: es la misma hora y la misma condición (en ayunas).
+  const conPeso = () => (c?.due ? [PESO, CINTURA] : [PESO]);
   const empezar = (g: Paso[]) => (setGuia([...g, FIN]), setI(0));
+  useEffect(() => {
+    if (ya && c && !guia) empezar(ya === "peso" ? conPeso() : ya === "cintura" ? [CINTURA] : guiaTension());
+  }, [!!c]);
+  if (!t || !pesos || !c || (ya && !guia)) return null;
 
   if (guia) {
     const p = guia[i];
@@ -65,27 +80,30 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
           {p.espera && <Espera key={i} segundos={p.espera} fin={seguir} />}
           {p.toma && <Toma key={i} user={user} fin={() => pedir().then(seguir)} />}
           {p.peso && <Pesar user={user} ultimo={pesos.at(-1)?.id} fin={() => pedirPesos().then(seguir)} />}
+          {p.cintura && <Medir user={user} fin={() => pedirCintura().then(seguir)} />}
           {p.fin && conTension && t.current && <><p className="num crono">{t.current[0]}/{t.current[1]}</p><p>Es la media de ahora. Lo que cuenta es la de varios días.</p></>}
-          {p.fin && !conTension && pesos.length > 0 && <p className="num crono">{num(pesos.at(-1)!.weight)} kg</p>}
+          {p.fin && !conTension && <p className="num crono">{[guia.some((x) => x.peso) && pesos.length > 0 && `${num(pesos.at(-1)!.weight)} kg`, guia.some((x) => x.cintura) && c.list.length > 0 && `${num(c.list.at(-1)!.cm)} cm`].filter(Boolean).join(" · ")}</p>}
           {p.fin && conTension && <Mensajes t={t} />}
-          {!p.espera && !p.toma && !p.peso && !p.fin && <button className="go" onClick={seguir}>Listo</button>}
+          {!p.espera && !p.toma && !p.peso && !p.cintura && !p.fin && <button className="go" onClick={seguir}>Listo</button>}
           <button className="enlace" onClick={() => setGuia(undefined)}>{p.fin ? "Volver" : "Dejarlo"}</button>
         </div>
       </div>
     );
   }
 
-  if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar([PESO])} recarga={pedirPesos} />;
+  if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar(conPeso())} recarga={pedirPesos} />;
+  if (solo === "cintura") return <PaginaCintura c={c} medir={() => empezar([CINTURA])} borrar={(id) => invoke("delete_waist", { userId: user.id, id }).then(pedirCintura)} />;
   if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(v) => Promise.all(v.readings.map((r) => invoke("delete_pressure", { userId: user.id, ts: r.ts }))).then(pedir)} />;
   const ultimo = pesos.at(-1);
   return (
     <>
       <h1>Resumen</h1>
-      <p className="soft baja">{t.due > 0 ? "Tienes pendiente la tensión." : "La tensión no toca ahora."} El peso, cada mañana antes de desayunar.</p>
+      <p className="soft baja">{t.due > 0 ? "Tienes pendiente la tensión." : "La tensión no toca ahora."} El peso, cada mañana antes de desayunar; la cintura, {c.due ? "hoy toca" : "una vez a la semana"}.</p>
       <Mensajes t={t} />
-      <div className="pie">
-        <button onClick={() => empezar([PESO])}><Figura id="peso" /><span><span>Peso</span><b className="num azul">{ultimo ? `${num(ultimo.weight)} kg` : "Sin datos"}</b><span className="soft">Pesarme ahora</span></span></button>
+      <div className="pie tres">
+        <button onClick={() => empezar(conPeso())}><Figura id="peso" /><span><span>Peso</span><b className="num azul">{ultimo ? `${num(ultimo.weight)} kg` : "Sin datos"}</b><span className="soft">Pesarme ahora</span></span></button>
         <button onClick={() => empezar(guiaTension())}><Figura id="tension" /><span><span>Tensión</span><b className="num azul">{t.mean ? `${t.mean[0]}/${t.mean[1]}` : "Sin datos"}</b><span className="soft">{t.due > 0 ? "Toca ahora: tomármela" : "Tomármela ahora"}</span></span></button>
+        <button onClick={() => empezar([CINTURA])}><Figura id="cintura" /><span><span>Cintura</span><b className="num azul">{c.list.length ? `${num(c.list.at(-1)!.cm)} cm` : "Sin datos"}</b><span className="soft">{c.due ? "Toca esta semana: medirla" : "Medirla ahora"}</span></span></button>
       </div>
     </>
   );
@@ -118,6 +136,58 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
         </>
       )}
     </>
+  );
+}
+
+const NIVEL_CINTURA = { normal: "Menos de la mitad de tu altura: lo recomendado.", borderline: "Más de la mitad de tu altura: conviene bajarla.", high: "Bastante más de la mitad de tu altura: coméntalo con tu médico." };
+
+function PaginaCintura({ c, medir, borrar }: { c: Cintura; medir: () => void; borrar: (id: number) => void }) {
+  const u = c.list.at(-1);
+  const primera = c.list[0];
+  const dif = u && primera && u !== primera ? Math.round((u.cm - primera.cm) * 10) / 10 : null;
+  const [riesgo, mucho] = c.limits;
+  return (
+    <>
+      <div className="cab">
+        <div><h1>Cintura</h1><p className="soft baja">{c.due ? "Esta semana toca medirla." : "Una vez a la semana, por la mañana y antes de desayunar."}</p></div>
+        <button className="go" onClick={medir}>Medirla</button>
+      </div>
+      {!u ? <p className="baja">Aún no te la has medido. Hace falta una cinta métrica de costura.</p> : (
+        <>
+          <div className="dato">
+            <p className="num crono azul">{num(u.cm)} cm</p>
+            <p>{dif === null ? "La primera medida: desde aquí se ve cómo cambia." : dif === 0 ? `Igual que el ${fechaHora(primera.ts)}.` : `${num(Math.abs(dif))} cm ${dif < 0 ? "menos" : "más"} que la primera, del ${fechaHora(primera.ts)}.`}
+              {c.ratio !== null && c.level && ` Cintura entre altura: ${num(c.ratio, 2)}. ${NIVEL_CINTURA[c.level]}`}</p>
+          </div>
+          <Grafica titulo="Evolución de la cintura" decimales={1} series={[{ nombre: "Cintura", color: "var(--peso)", puntos: c.list.map((x) => ({ ts: x.ts, v: x.cm })) }]}
+            limites={[{ v: Math.round(c.height / 2), texto: `La mitad de tu altura: ${Math.round(c.height / 2)}` }]} />
+          <p className="soft nota">La referencia es que no pase de la mitad de tu altura ({num(c.height / 2)} cm). La OMS da además {riesgo} cm, desde donde el riesgo sube, y {mucho}, desde donde sube mucho. Cuando la báscula se para unas semanas, la cintura muchas veces sigue bajando.</p>
+          <h2 className="sep">Todas las medidas</h2>
+          <div className="bloque">{[...c.list].reverse().map((x) => (
+            <p key={x.id} className="linea con-borrar">
+              <span>{fechaHora(x.ts)}</span><b>{num(x.cm)} cm</b><span className="soft">{num(x.cm / c.height, 2)}</span>
+              <Borrar que={`la medida de ${fechaHora(x.ts)}`} si={() => borrar(x.id)} />
+            </p>
+          ))}</div>
+        </>
+      )}
+    </>
+  );
+}
+
+function Medir({ user, fin }: { user: User; fin: () => void }) {
+  const [cm, setCm] = useState("");
+  const [error, setError] = useState("");
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    invoke("add_waist", { userId: user.id, cm: +cm.replace(",", ".") }).then(fin, (x) => setError(String(x)));
+  };
+  return (
+    <form onSubmit={guardar}>
+      <div className="campos"><label>Cintura (cm)<input autoFocus required inputMode="decimal" maxLength={5} value={cm} onChange={(e) => setCm(e.target.value.replace(/[^\d,.]/g, ""))} /></label></div>
+      {error && <p className="error" role="alert">{frase(error)}</p>}
+      <button className="go">Guardar</button>
+    </form>
   );
 }
 
