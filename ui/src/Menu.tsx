@@ -10,7 +10,7 @@ const SECCIONES: Seccion[] = [
   { nombre: "Comida", icono: <path d="M3 11.5h18a9 9 0 0 1-5.5 8.300h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.200-1.5 1.200-3M12 8c0-1.5 1.200-1.5 1.200-3M16 8c0-1.5 1.200-1.5 1.200-3" />, vistas: [["comer", "Hoy"], ["manana", "Mañana"], ["semana", "Semana"], ["compra", "Cesta"]] },
   { nombre: "Salud", icono: <path d="M12 20S3.5 15 3.5 9.200A4.600 4.600 0 0 1 12 6.800a4.600 4.600 0 0 1 8.5 2.400C20.5 15 12 20 12 20zM6.5 12H10l1.5-2.5L13.5 14l1-2h3" />, vistas: [["medirme", "Medirme"], ["peso", "Peso"], ["tension", "Tensión"]] },
 ];
-/** Páginas sin pestaña propia: el resumen de la mañana sale solo, y los logros son parte del progreso. Los ajustes van en su icono. */
+/** Páginas sin pestaña propia: el resumen de la mañana sale solo, y los logros son parte del progreso (y tienen su icono, junto al de los ajustes). Los ajustes van en su icono. */
 const DENTRO: Partial<Record<Vista, Vista>> = { dia: "hoy", cinta: "entrenar", logros: "progreso", pesarme: "medirme", tomarme: "medirme" };
 const pestana = (v: Vista) => DENTRO[v] ?? v;
 const seccionDe = (v: Vista) => SECCIONES.find((s) => s.vistas.some(([x]) => x === pestana(v)));
@@ -34,6 +34,9 @@ export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
           <svg viewBox="0 0 24 24" aria-hidden><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
         </button>
       )}
+      <button className={`engrane trofeo ${vista === "logros" ? "on" : ""}`} aria-label="Logros" title="Logros" onClick={() => ver("logros")}>
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M8 4h8v5.5a4 4 0 0 1-8 0V4zM8 6.5H5v.8a3.2 3.2 0 0 0 3.2 3.2M16 6.5h3v.8a3.2 3.2 0 0 1-3.2 3.2M12 13.5V17M8.5 20h7M10 17h4" /></svg>
+      </button>
       <button className={`engrane ${vista === "ajustes" ? "on" : ""}`} aria-label="Ajustes" title="Ajustes" onClick={() => ver("ajustes")}>
         <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.3" /><circle cx="9" cy="17" r="2.3" /></svg>
       </button>
