@@ -83,7 +83,9 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
 
 pub async fn serve(app: AppHandle) {
     let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/mapa/{*path}", get(map_tile)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).fallback(asset).with_state(app);
-    let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await {
+    // KFITNESS_PORT: para una copia de pruebas, con la de verdad abierta.
+    let port = std::env::var("KFITNESS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
+    let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),
     };

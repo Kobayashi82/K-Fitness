@@ -14,6 +14,8 @@ pub const GROUP: &str = "Rutas propias";
 /// Cuántas viajan en la tarjeta y lo que puede ocupar cada una.
 const IN_CARD: usize = 10;
 const MAX_BYTES: usize = 60_000;
+/// Todas juntas: la tarjeta admite 300 KB.
+const MAX_ALL: usize = 200_000;
 const MAX_MADE: usize = 100;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -253,12 +255,16 @@ pub fn remove(db: &Connection, id: &str) -> Result<()> {
 /// Las mías que se comparten, para la tarjeta.
 pub fn for_card(db: &Connection) -> Vec<Value> {
     // Sin las alturas aún no: quien la recibe las usa tal cual.
+    let mut left = MAX_ALL;
     all(db).iter().filter(|m| m.by.is_empty() && m.share && !m.hidden && !m.heights.is_empty()).rev().take(IN_CARD).filter_map(|m| {
         [8.0, 15.0, 30.0, 60.0].into_iter().map(|tol| {
             let legs: Vec<_> = m.legs.iter().map(|l| encode(&simplify(l, tol))).collect();
             let at: Vec<_> = m.legs.iter().map(|l| l[0]).chain(m.legs.last().map(|l| l[l.len() - 1])).collect();
             json!({ "id": m.id, "rev": m.rev, "name": m.name, "end": m.end, "stops": m.stops, "at": at, "legs": legs, "heights": m.heights, "places": m.places })
         }).find(|v| v.to_string().len() <= MAX_BYTES)
+    }).take_while(|v| {
+        let n = v.to_string().len();
+        n <= left && { left -= n; true }
     }).collect()
 }
 

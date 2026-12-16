@@ -1,22 +1,31 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Amigo, fechaHora, frase, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
+import { type Amigo, fechaHora, frase, invoke, num, type Oferta, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
 import { Avatar, lugar, OtraRuta } from "./Avatares";
+import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import Cinta from "./Cinta";
 import { Apuntar } from "./Actividades";
 import Figura from "./Figura";
 import { COLORES, verGente } from "./Gente";
 import Juntos, { type Mio } from "./Juntos";
-import Mapa, { desnivel, metros } from "./Mapa";
+import Mapa, { desnivel, metros, type Propia } from "./Mapa";
 import type { Vista } from "./Menu";
+import NuevaRuta, { type Hecha } from "./NuevaRuta";
+import Ofertas from "./Ofertas";
 import Perfil from "./Perfil";
 
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; error: string; connected: boolean; played: boolean; maps?: string[] };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; error: string; connected: boolean; played: boolean; maps?: string[]; fine?: boolean; made?: Mia[]; offers?: Oferta[] };
+/** Una ruta hecha en el programa, y por dónde va lo que falta por preparar. */
+type Mia = Propia & { by: string; share: boolean; maps: boolean; ready: boolean; spain: boolean | null; job: { step: string; done: number; total: number; error: string } | null };
 
 export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
   const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
+  // Crear una ruta, o la mía que se está cambiando.
+  const [edita, setEdita] = useState<Hecha | "nueva">();
+  const [creada, setCreada] = useState("");
+  useAtras(!!edita, () => setEdita(undefined));
   // A quién se acerca el mapa: a nadie (toda la ruta), a todos los que andan por ella, a uno o, con «mano», adonde se lleve.
   const [cerca, setCerca] = useState("");
   // El kilómetro que se señala, en el mapa o en el perfil: sale en los dos.
@@ -24,6 +33,9 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   if (!d) return null;
   const r = d.current;
   const len = r.stops.at(-1)![1];
+  if (edita) return <NuevaRuta ruta={edita === "nueva" ? undefined : edita} familia={d.friends.length > 0 || d.connected} cerrar={() => setEdita(undefined)} hecha={(id) => (setEdita(undefined), setCreada(id), setElige(true), pedir())} />;
+  const mias = new Map(d.made?.map((m) => [m.id, m]));
+  const propia = mias.get(r.id);
   // Con lo que se esté andando ahora mismo en la cinta.
   const km = Math.min(len, (d.routes.find((x) => x.id === r.id)?.km ?? 0) + ahora / 1000);
   const puntos = puntosDe(r, d.places);
@@ -44,20 +56,25 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
         <button className="go b" onClick={() => setElige(!elige)}>{elige ? "Cerrar" : "Cambiar de ruta"}</button>
       </div>
 
+      <Ofertas l={d.offers ?? []} user={user} hecho={() => (setElige(true), pedir())} />
+      {propia?.job && <p className="soft baja">{enMarcha(propia)}</p>}
+
       {elige && (
         <div className="rutas">
+          <div className="crea-ruta"><p className="soft">Elige una, o crea la tuya: escribiendo los sitios, pulsando en el mapa o con un archivo GPX.</p><button className="go" onClick={() => setEdita("nueva")}>Nueva ruta</button></div>
           {[...new Set(d.routes.map((x) => x.group))].map((g) => (
             <section key={g}><h2>{g}</h2>
               {d.routes.filter((x) => x.group === g).map((x) => (
-                <button key={x.id} className="linea" aria-pressed={x.id === r.id} onClick={() => invoke("set_route", { userId: user.id, id: x.id }).then(() => (setElige(false), pedir()))}>
+                <div key={x.id}><button className="linea" aria-pressed={x.id === r.id} onClick={() => invoke("set_route", { userId: user.id, id: x.id }).then(() => (setElige(false), pedir()))}>
                   <span>{x.name}</span><span className="soft">{x.km > 0 ? `${num(x.km)} de ` : ""}{num(x.len)} km</span></button>
+                  {mias.has(x.id) && <MiRuta m={mias.get(x.id)!} nombre={x.name} nueva={x.id === creada} familia={d.friends.length > 0} pedir={pedir} cambia={() => invoke<Hecha>("route_get", { id: x.id }).then(setEdita)} />}</div>
               ))}</section>
           ))}
           <p className="soft nota">Cada ruta guarda lo andado. Lo que camines cuenta en la que esté elegida.</p>
         </div>
       )}
 
-      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} mira={mira} setMira={setMira} />
+      <Mapa key={`m${r.id}${propia?.rev ?? ""}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} fina={d.fine ?? true} propia={propia} mira={mira} setMira={setMira} />
       <div className="zonas">
         <div className="vistas">
           <button aria-pressed={cerca !== "mano" && !gente.some((x) => x.id === cerca) && cerca !== "todos"} onClick={() => setCerca("")}>Toda la ruta</button>
@@ -96,6 +113,26 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
 
       <section className="bloque andado"><h2>Apuntar un paseo de fuera</h2><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={pedir} /></section>
     </>
+  );
+}
+
+/** Qué se está preparando, o qué ha fallado. */
+const enMarcha = ({ job: j }: Mia) => (!j ? "" : j.error ? `No se ha podido preparar del todo: ${j.error}. Lo vuelvo a probar dentro de un rato.` : `${j.step || "En cola"}${j.total ? `, ${Math.floor((j.done / j.total) * 100)} %` : ""}…`);
+
+/** Lo que se puede hacer con una ruta propia. */
+function MiRuta({ m, nombre, nueva, familia, cambia, pedir }: { m: Mia; nombre: string; nueva: boolean; familia: boolean; cambia: () => void; pedir: () => void }) {
+  const pon = (x: { share?: boolean; maps?: boolean }) => void invoke("route_set", { id: m.id, share: null, maps: null, ...x }).then(pedir);
+  return (
+    <div className={`mi-ruta ${nueva ? "recien-hecha" : ""}`}>
+      {m.job && <p className="soft">{enMarcha(m)}</p>}
+      {m.by && <p className="soft">La ha hecho {m.by}</p>}
+      <div className="fila">
+        {!m.by && <button className="enlace dentro" onClick={cambia}>Cambiar</button>}
+        {!m.by && familia && <label className="marca"><input type="checkbox" checked={m.share} onChange={() => pon({ share: !m.share })} />Compartida</label>}
+        {!m.maps && m.spain !== false && <button className="enlace dentro" onClick={() => pon({ maps: true })}>Bajar sus mapas</button>}
+        <Borrar que={`la ruta ${nombre}`} si={() => void invoke("route_delete", { id: m.id }).then(pedir)} />
+      </div>
+    </div>
   );
 }
 

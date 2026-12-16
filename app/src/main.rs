@@ -5,6 +5,7 @@ mod belt;
 mod cameras;
 mod link;
 mod maps;
+mod newroute;
 mod ia;
 mod pc;
 mod together;
@@ -20,6 +21,8 @@ use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 use kfitness_core::{
     activity::{self, Activity},
     agenda,
+    made,
+    terrain,
     snacks,
     alarm::{self, Alarm},
     db::{self, MeasurementView, User, UserInput},
@@ -64,6 +67,7 @@ struct App {
     scale: Mutex<Scale>,
     ring: wake::Ringing,
     together: together::Together,
+    routes: newroute::Routes,
     belt: belt::Belt,
     cameras: cameras::Cameras,
     /// Otros programas del PC (BodyLink) que reciben lo de la cinta.
@@ -379,7 +383,7 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
         let db = app.db.lock().unwrap();
         (walk::progress(&walk::all(&db, user_id).map_err(err)?), walk::current(&db, user_id), walk::played_counts(&db))
     };
-    let list: Vec<_> = walk::routes().iter().map(|r| serde_json::json!({ "id": r.id, "name": r.name, "group": r.group, "len": r.len(), "km": km.get(r.id.as_str()).copied().unwrap_or(0.0) })).collect();
+    let list: Vec<_> = walk::routes().iter().filter(|r| !r.hidden).map(|r| serde_json::json!({ "id": r.id, "name": r.name, "group": r.group, "len": r.len(), "km": km.get(r.id.as_str()).copied().unwrap_or(0.0) })).collect();
     let mut v = together::info(app, user_id);
     v["share"] = Value::Null;
     v["current"] = out(current)?;
@@ -387,7 +391,12 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
     v["places"] = out(relief::places(&current.id))?;
     v["heights"] = out(relief::heights(&current.id))?;
     v["routes"] = list.into();
-    v["maps"] = maps::views().into();
+    let made = newroute::info(app);
+    // Los mapas son solo de España.
+    let abroad = made.iter().any(|m| m["id"] == current.id.as_str() && m["spain"] == false);
+    v["maps"] = if abroad { vec![] } else { maps::views() }.into();
+    v["fine"] = (terrain::finest(current.len()) == 17).into();
+    v["made"] = made.into();
     Ok(v)
 }
 
@@ -419,6 +428,9 @@ fn out(v: impl Serialize) -> Cmd<Value> {
 pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
     let state = handle.state::<App>();
     let app = state.inner();
+    if let Some(r) = newroute::run(app, cmd, v) {
+        return r;
+    }
     match cmd {
         "get_today" => out(get_today(app)?),
         "set_limit" => out(set_limit(app, arg(v, "minutes")?)?),
@@ -662,8 +674,9 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
 }
 
 #[tauri::command]
-fn api(handle: AppHandle, cmd: String, args: Value) -> Cmd<Value> {
-    run(&handle, &cmd, &args)
+/// En un hilo aparte, como en la web: alguna espera a internet, y no puede parar la ventana.
+async fn api(handle: AppHandle, cmd: String, args: Value) -> Cmd<Value> {
+    tauri::async_runtime::spawn_blocking(move || run(&handle, &cmd, &args)).await.map_err(err)?
 }
 
 #[tauri::command]
@@ -923,8 +936,11 @@ fn open_db(dir: &Path) -> Result<Connection> {
 
 fn main() {
     pc::mark_start();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+    let mut builder = tauri::Builder::default();
+    if !test_copy() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)));
+    }
+    builder
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         // Los mapas de la ventana; en la web los da `web.rs`.
         .register_asynchronous_uri_scheme_protocol("mapa", |_, req, res| {
@@ -938,13 +954,22 @@ fn main() {
             // KFITNESS_DATA: otra carpeta de datos, para hacer pruebas.
             let dir = std::env::var_os("KFITNESS_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?;
             let conn = open_db(&dir)?;
+            made::load(&conn);
             let mut config = Config::default();
             if let Some(limit) = settings::number(&conn, "limit") {
                 config.limit = limit;
             }
             let belt = belt::Belt::load(&conn);
             let cameras = cameras::Cameras::load(&conn);
-            app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), link: Default::default() });
+            app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), routes: Default::default(), link: Default::default() });
+
+            // KFITNESS_PORT: una copia de pruebas con la de verdad abierta. Solo la web: ni icono, ni avisos, ni báscula, ni cinta.
+            if std::env::var_os("KFITNESS_PORT").is_some() {
+                tauri::async_runtime::spawn(web::serve(app.handle().clone()));
+                tauri::async_runtime::spawn(together::run(app.handle().clone()));
+                tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
+                return Ok(());
+            }
 
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -997,6 +1022,7 @@ fn main() {
             tauri::async_runtime::spawn(web::serve(app.handle().clone()));
             tauri::async_runtime::spawn(link::serve(app.handle().clone()));
             tauri::async_runtime::spawn(together::run(app.handle().clone()));
+            tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));
             tauri::async_runtime::spawn(watch_scale(app.handle().clone(), rx));
             tauri::async_runtime::spawn(belt::watch(app.handle().clone()));

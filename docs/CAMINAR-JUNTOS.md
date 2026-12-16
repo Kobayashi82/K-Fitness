@@ -54,6 +54,25 @@ Son de Weight Tracker (1.19.0) y K-Fitness los envía y los enseña igual:
   queda terminado.
 - Los pasos de K-Fitness se calculan con los kilómetros andados y la altura: no cuenta los que se dan sin registrarlos.
 
+### Rutas propias
+
+Un campo opcional en la tarjeta, `myRoutes`: las rutas que ha creado esa persona y quiere compartir. Acordado y probado
+entre los dos programas el 2026-12-16 (Weight Tracker lo explica en su `docs/SHARE-FORMAT.md`).
+
+```json
+"myRoutes": [{
+  "id": "c-ab12cd34", "rev": 1, "name": "Vuelta a Órgiva", "end": "🏁",
+  "stops": [["Lanjarón", 0], ["Órgiva", 9.4]], "at": [[36.91811, -3.48016], [36.90112, -3.42311]],
+  "legs": ["<polilínea de Google, 5 decimales>"], "heights": [[0, 659], [0.5, 671]], "places": [["Las Barreras", 6.2]]
+}]
+```
+
+- `id`: `c-` y de 4 a 20 letras minúsculas o números. `rev` sube cada vez que su creador la cambia.
+- `heights` y `places` los saca quien la crea, y el otro los usa tal cual. Si faltan, los saca quien la recibe.
+- Diez rutas como mucho, 60 KB cada una y 200 KB entre todas. Si una no cabe, se le quitan puntos al trazado.
+- Nunca se añade sola: se ofrece, y con un `rev` mayor se ofrece actualizarla. Los mapas se los baja cada uno.
+- Que su creador la borre no se la quita a los demás. Quitarla no pierde los kilómetros andados ni su logro.
+
 ## Paso 2. Compartir el día
 
 K-Fitness ya envía y enseña todo esto menos `recipes` y `live`. Si cambiamos algo, lo adapto.

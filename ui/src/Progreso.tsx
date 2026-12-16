@@ -156,7 +156,9 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
   // El de tenerlos todos va en el resumen, no en la lista.
   const corona = todos.find((m) => m.id === "todos");
   const l = todos.filter((m) => m !== corona);
-  const van = l.filter((m) => m.date).length;
+  // Los de las rutas propias son aparte: no cuentan para la corona.
+  const todosLos = l.filter((m) => m.group !== "Rutas propias");
+  const van = todosLos.filter((m) => m.date).length;
   const ultimo = l.filter((m) => m.date).sort((a, b) => +recien.includes(b.id) - +recien.includes(a.id) || b.date!.localeCompare(a.date!))[0];
   const valor = (m: Meta, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
   const avance = (m: Meta) => (m.date ? -1 : m.now / m.target);
@@ -177,8 +179,8 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
   return (
     <>
       <div className={`bloque resumen-logros ${corona?.date ? "si" : ""}`}>
-        <p className="van"><b className="num">{van}</b> de {l.length} logros<span className="soft">{van === l.length ? "100" : Math.min(99, Math.round((van / l.length) * 100))} %</span></p>
-        <div className="linea-logros"><div className="avanza" role="progressbar" aria-label="Logros conseguidos" aria-valuemin={0} aria-valuemax={l.length} aria-valuenow={van}><i style={{ width: `${(van / l.length) * 100}%` }} /></div><span className="icono" title="Todos los logros" aria-hidden>👑</span></div>
+        <p className="van"><b className="num">{van}</b> de {todosLos.length} logros<span className="soft">{van === todosLos.length ? "100" : Math.min(99, Math.round((van / todosLos.length) * 100))} %</span></p>
+        <div className="linea-logros"><div className="avanza" role="progressbar" aria-label="Logros conseguidos" aria-valuemin={0} aria-valuemax={todosLos.length} aria-valuenow={van}><i style={{ width: `${(van / todosLos.length) * 100}%` }} /></div><span className="icono" title="Todos los logros" aria-hidden>👑</span></div>
         <p className="pie-logros soft"><span>{ultimo && <>El último: {ultimo.icon} {ultimo.title}</>}</span><span>{corona?.date ? <b>Todos los logros, {diaCorto(corona.date)}</b> : "La corona, al tenerlos todos"}</span></p>
       </div>
       <div className="preparar">

@@ -226,5 +226,5 @@ pub fn info(app: &App, user: i64) -> Value {
     let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, Local::now().date_naive())));
     drop(db);
     let v = app.together.view();
-    json!({ "mine": mine, "met": state.met, "icon": share.avatar(), "share": share, "cheers": state.cheers, "cheered": share::cheered(&state, &v.friends, Utc::now()), "friends": v.friends, "error": v.error, "connected": v.connected })
+    json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "icon": share.avatar(), "share": share, "cheers": state.cheers, "cheered": share::cheered(&state, &v.friends, Utc::now()), "friends": v.friends, "error": v.error, "connected": v.connected })
 }

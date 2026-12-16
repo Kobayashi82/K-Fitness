@@ -43,6 +43,8 @@ export type Ruta = { id: string; name: string; stops: [string, number][]; legs: 
 /** Todos los puntos de una ruta, en orden: las paradas y los pueblos de en medio. */
 export const puntosDe = (r: Ruta, places: [string, number][]) =>
   [...r.stops.map(([n, k]) => ({ n, k, parada: true })), ...places.map(([n, k]) => ({ n, k, parada: false }))].sort((a, b) => a.k - b.k);
+/** Una ruta que ofrece otro de la familia. */
+export type Oferta = { by: string; icon: string; id: string; rev: number; name: string; len: number; stops: [string, number][]; update: boolean };
 type Cosa = { name: string; detail: string };
 export type Amigo = {
   id: string; name: string; icon: string; updated: string; route: string; routeName: string; km: number; len: number; stops: [string, number][]; routes: Record<string, number>; todaySteps: number;

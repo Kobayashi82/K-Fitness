@@ -86,9 +86,9 @@ const ICONOS: Record<string, ReactNode> = {
   topografico: <><path d="M12 3.500c5 0 9 3 9 8s-3.500 9-8.500 9S3 17.500 3 12.500s4-9 9-9z" /><path d="M12.500 7.300c3 0 5 1.700 5 4.500s-2 5-5 5-5.500-1.500-5.500-4.500 2.500-5 5.500-5z" /><path d="M12.700 10.700c1 0 1.500.5 1.500 1.400s-.6 1.400-1.600 1.400-1.500-.6-1.500-1.400.6-1.400 1.600-1.400z" /></>,
   calles: <path d="M8.500 3 6 21M15.500 3 18 21M12 4.500v2.500M12 10.500v3M12 17v2.500" />,
 };
-/** Las rutas con un nivel más de detalle: las de casa. */
-const FINO = ["alpujarra", "granada", "costa", "mulhacen"];
-const SITIO = enVentana ? "http://mapa.localhost" : "/mapa";
+/** Una ruta hecha en el programa: el sitio de su relieve, si ya está, y las veces que se ha cambiado. */
+export type Propia = { id: string; rev: number; relief: number[] | null };
+export const SITIO = enVentana ? "http://mapa.localhost" : "/mapa";
 export const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Llama en cada fotograma con lo que va de 0 a 1, arrancando y parando despacio. Devuelve cómo cortarlo. */
@@ -133,7 +133,7 @@ export function useAndado(ruta: string, km: number) {
 }
 
 /** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos», a uno o «mano», adonde se lleve. */
-export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, mira, setMira }: { r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
+export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, propia, mira, setMira }: { /** Con un nivel más de detalle en los mapas. */ fina: boolean; propia?: Propia; r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
   const [sobre, setSobre] = useState<Sobre>();
   useEffect(() => setSobre(undefined), [cerca]);
   const svg = useRef<SVGSVGElement>(null);
@@ -181,7 +181,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   actual.current = vista;
   // Hasta donde las imágenes dan detalle: más cerca saldrían borrosas.
   const lat = p.vuelve([0, p.H / 2])[0];
-  const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, ((ancho[0] || 1000) * metrosPorPixel(FINO.includes(r.id) ? 17 : 16, lat)) / 1.15 / p.m);
+  const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, ((ancho[0] || 1000) * metrosPorPixel(fina ? 17 : 16, lat)) / 1.15 / p.m);
   const lleva = (c: Caja, ya = true) => {
     const w = Math.max(minimo, Math.min(p.W, c.w));
     const n = dentro({ ...c, w, h: (w * p.H) / p.W }, p.W, p.H);
@@ -278,8 +278,9 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
     // Al volver al relieve desde muy cerca, hasta donde se ve bien.
     if (v === "relieve" && vista.w < p.W * 0.12) lleva(acerca(vista, (p.W * 0.12) / vista.w, [vista.x + vista.w / 2, vista.y + vista.h / 2]));
   };
-  const fondo = fondoDe === "relieve" && RELIEVE[r.id] && (() => {
-    const [s, o, n, e] = RELIEVE[r.id];
+  const relieve = propia ? propia.relief : RELIEVE[r.id];
+  const fondo = fondoDe === "relieve" && relieve && (() => {
+    const [s, o, n, e] = relieve;
     const [x, y] = p.a([n, o]), [x1, y1] = p.a([s, e]);
     return { x, y, width: x1 - x, height: y1 - y };
   })();
@@ -287,7 +288,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   return (
     <div className="mapa-caja" onPointerDown={(e) => !(e.target as Element).closest(".punto") && setSobre(undefined)}>
       <svg ref={svg} className={`mapa ${fondo || teselas.length ? "con-relieve" : ""} ${vista.w < p.W * 0.999 ? "cerca" : ""}`} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} onLostPointerCapture={suelta} onPointerLeave={suelta} onClickCapture={(e) => dedos.current.movido && e.stopPropagation()} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
-        {fondo && <g className="relieve"><rect {...fondo} fill="var(--zone)" /><image {...fondo} href={`/mapas/${r.id}.webp`} preserveAspectRatio="none" /></g>}
+        {fondo && <g className="relieve"><rect {...fondo} fill="var(--zone)" /><image {...fondo} href={propia ? `${SITIO}/relieve/${r.id}?v=${propia.rev}` : `/mapas/${r.id}.webp`} preserveAspectRatio="none" /></g>}
         {teselas.length > 0 && <g className="teselas">{teselas.map(({ id, ...q }) => <image key={`${fondoDe}/${id}`} {...q} href={`${SITIO}/${fondoDe}/${id}`} preserveAspectRatio="none" onError={(e) => (e.currentTarget.style.display = "none")} />)}</g>}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           <path d={entero} stroke="var(--deep)" className="suelo" strokeWidth={11 * z} />
@@ -307,7 +308,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
           const [x, y] = p.paradas[i];
           const l = letras[i];
           return (
-            <g key={n} className={`punto ${n === sig ? "siguiente" : ""}`} {...pasa({ n, k, parada: true, x, y })}>
+            <g key={`${i}-${n}`} className={`punto ${n === sig ? "siguiente" : ""}`} {...pasa({ n, k, parada: true, x, y })}>
               <circle cx={x} cy={y} r={20 * z} fill="transparent" />
               {n === sig && <circle className="late" cx={x} cy={y} r={15 * z} fill="none" stroke="var(--cardio)" strokeWidth={3 * z} />}
               <circle cx={x} cy={y} r={8 * z} fill={km >= k ? "var(--cardio)" : "var(--floor)"} stroke="var(--paint)" strokeWidth={3 * z} />
