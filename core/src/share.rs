@@ -588,7 +588,7 @@ pub struct Friend {
     /// Lo que pone en el camino de la familia.
     pub fam_km: f64,
     /// Sus días con ejercicio de las dos últimas semanas.
-    #[serde(skip)]
+    #[serde(rename = "activeDays")]
     pub active: BTreeSet<NaiveDate>,
     /// Por qué punta del camino empezó.
     pub from_lanjaron: bool,

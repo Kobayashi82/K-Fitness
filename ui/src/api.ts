@@ -67,6 +67,8 @@ type Cosa = { name: string; detail: string };
 export type Amigo = {
   id: string; name: string; icon: string; updated: string; route: string; routeName: string; km: number; len: number; stops: [string, number][]; routes: Record<string, number>; todaySteps: number;
   weekSteps: number | null; lastWeekSteps: number | null; weekKm: number | null; lastWeekKm: number | null; famKm: number; fromLanjaron: boolean;
+  /** Sus días con ejercicio de las dos últimas semanas (AAAA-MM-DD). */
+  activeDays: string[];
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
 /** El último ánimo de alguien. `owed`: sin devolver; `show`: además es de hoy y no lo he cerrado, así que se ofrece devolverlo. */

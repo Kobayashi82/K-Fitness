@@ -73,13 +73,13 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
   if (nada) return <p className="soft baja">{a.name} no comparte nada más por ahora.</p>;
   return (
     <>
-      {(a.exercise.length > 0 || a.food.length > 0 || a.routines.length > 0) && (
+      {(a.exercise.length > 0 || a.food.length > 0 || a.routines.length > 0 || a.activeDays.length > 0) && (
         <div className="listas su-dia">
           <section><h2>Hoy</h2>
             {a.exercise.length ? a.exercise.map((x, i) => <p key={i} className="linea dos-partes"><span>{x.name}</span><span className="soft">{x.detail}</span></p>) : <p className="soft">Aún no ha hecho ejercicio.</p>}
             {a.food.length > 0 && <><h2 className="sep">Come</h2>{a.food.map((x, i) => <p key={i} className="linea dos-partes"><span>{x.name}</span><span className="soft">{x.detail}</span></p>)}</>}
           </section>
-          {a.routines.length > 0 && <section><h2>Sus rutinas</h2>{a.routines.map((r, i) => <Rutina key={i} nombre={r.name} detalle={r.detail} items={t.copies[i] ?? []} de={a.name} user={user} />)}</section>}
+          <SuSemana a={a} t={t} user={user} />
         </div>
       )}
       {t.stats && t.weeks.length > 0 && <Semanas t={t} a={a} color={color} />}
@@ -87,6 +87,32 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
       {t.pressure.length > 0 && <><h2 className="sep">Su tensión</h2><Grafica titulo={`Tensión de ${a.name}`} unidad="mmHg" limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]} series={[{ nombre: "Alta (SYS)", color: "var(--peso)", puntos: t.pressure.map(([d, v]) => ({ ts: ts(d), v })) }, { nombre: "Baja (DIA)", color: "var(--comida)", puntos: t.pressure.map(([d, , v]) => ({ ts: ts(d), v })) }]} /></>}
       {t.goals.shared && <Logros t={t} a={a} />}
     </>
+  );
+}
+
+/** Su semana de lunes a domingo: un cuadrito por día, verde si se movió; lo que lleva y, debajo, sus rutinas para copiarlas. */
+function SuSemana({ a, t, user }: { a: Amigo; t: Todo; user: User }) {
+  const [rutinas, verRutinas] = useState(false);
+  const hoy = new Date();
+  hoy.setHours(12, 0, 0, 0);
+  const lunes = new Date(hoy);
+  lunes.setDate(hoy.getDate() - ((hoy.getDay() + 6) % 7));
+  const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(lunes); d.setDate(lunes.getDate() + i); return d; });
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const activo = new Set(a.activeDays);
+  const llevan = dias.filter((d) => d <= hoy && activo.has(iso(d))).length;
+  const esta = t.weeks.at(-1)?.theirs;
+  return (
+    <section className="su-semana"><h2>Su semana</h2>
+      <div className="dias-semana">{dias.map((d) => {
+        const clase = d > hoy ? "futuro" : activo.has(iso(d)) ? "si" : "no";
+        return <span key={iso(d)} className={`${clase} ${iso(d) === iso(hoy) ? "hoy" : ""}`} title={`${d.toLocaleDateString("es", { weekday: "long", day: "numeric" })}: ${clase === "si" ? "se movió" : clase === "no" ? "sin ejercicio" : "aún no ha llegado"}`}><small>{d.toLocaleDateString("es", { weekday: "short" }).replace(".", "").slice(0, 2)}</small><b>{d.getDate()}</b></span>;
+      })}</div>
+      <p className="cifras-semana"><b className="num">{llevan}</b> {llevan === 1 ? "día activo" : "días activos"}{esta && <> · <b className="num">{num(esta.km)}</b> km · <b className="num">{esta.minutes}</b> min</>}</p>
+      {a.routines.length > 0 && (rutinas
+        ? a.routines.map((r, i) => <Rutina key={i} nombre={r.name} detalle={r.detail} items={t.copies[i] ?? []} de={a.name} user={user} />)
+        : <button className="enlace ver-rutinas" onClick={() => verRutinas(true)}>{a.routines.length === 1 ? "Copiar su rutina" : `Copiar una de sus ${a.routines.length} rutinas`}</button>)}
+    </section>
   );
 }
 
