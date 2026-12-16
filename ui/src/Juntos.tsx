@@ -1,7 +1,7 @@
 import { Avatar } from "./Avatares";
 import { type Amigo, num } from "./api";
 
-export type Mio = { weekSteps: number; lastWeekSteps: number; famKm: number };
+export type Mio = { weekKm: number; lastWeekKm: number; famKm: number };
 
 /** El camino de la familia, el mismo que en Weight Tracker: cambiarlo aquí es cambiarlo allí. */
 const CAMINO: [string, number][] = [["Londres", 0], ["Dover", 125], ["Calais", 165], ["París", 455], ["Orléans", 585], ["Burdeos", 1045], ["Bayona", 1230], ["San Sebastián", 1285], ["Burgos", 1525], ["Madrid", 1765], ["Córdoba", 2165], ["Granada", 2365], ["Lanjarón", 2415]];
@@ -9,10 +9,10 @@ const LARGO = CAMINO.at(-1)![1];
 
 /** El duelo de la semana y el camino entre todos. */
 export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mio; juntados: [string, number] | null; icono: string; gente: Amigo[]; colores: string[] }) {
-  const todos = [{ id: "yo", nombre: "Tú", icono, color: "var(--cardio)", deLanjaron: true, ...yo }, ...gente.map((f, i) => ({ id: f.id, nombre: f.name, icono: f.icon, color: colores[i % colores.length], weekSteps: f.weekSteps, lastWeekSteps: f.lastWeekSteps, famKm: f.famKm, deLanjaron: f.fromLanjaron }))];
-  const semana = todos.filter((x) => x.weekSteps !== null).sort((a, b) => b.weekSteps! - a.weekSteps!);
-  const pasada = todos.filter((x) => x.lastWeekSteps !== null).sort((a, b) => b.lastWeekSteps! - a.lastWeekSteps!);
-  const gano = pasada.length > 1 && pasada[0].lastWeekSteps! > pasada[1].lastWeekSteps! ? pasada[0] : null;
+  const todos = [{ id: "yo", nombre: "Tú", icono, color: "var(--cardio)", deLanjaron: true, ...yo }, ...gente.map((f, i) => ({ id: f.id, nombre: f.name, icono: f.icon, color: colores[i % colores.length], weekKm: f.weekKm, lastWeekKm: f.lastWeekKm, famKm: f.famKm, deLanjaron: f.fromLanjaron }))];
+  const semana = todos.filter((x) => x.weekKm !== null).sort((a, b) => b.weekKm! - a.weekKm!);
+  const pasada = todos.filter((x) => x.lastWeekKm !== null).sort((a, b) => b.lastWeekKm! - a.lastWeekKm!);
+  const gano = pasada.length > 1 && pasada[0].lastWeekKm! > pasada[1].lastWeekKm! ? pasada[0] : null;
   const quedan = 7 - ((new Date().getDay() + 6) % 7);
   // Cada lado sale de una punta, y se acaba donde se encuentran. El kilómetro 0 es Londres.
   const norte = todos.filter((x) => !x.deLanjaron);
@@ -27,12 +27,12 @@ export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mi
     <div className="listas juntos">
       <section>
         <h2>Duelo de la semana</h2>
-        <p className="soft">Quién da más pasos de lunes a domingo. {quedan === 1 ? "Último día." : `Quedan ${quedan} días.`}</p>
+        <p className="soft">Quién anda más kilómetros de lunes a domingo. {quedan === 1 ? "Último día." : `Quedan ${quedan} días.`}</p>
         {semana.map((x) => (
-          <div key={x.id} className="duelo"><b>{x.icono} {x.nombre}</b><span className="num">{x.weekSteps!.toLocaleString("es")}</span>
-            <i style={{ width: `${(x.weekSteps! / Math.max(1, semana[0].weekSteps!)) * 100}%`, background: x.color }} /></div>
+          <div key={x.id} className="duelo"><b>{x.icono} {x.nombre}</b><span className="num">{num(x.weekKm!)} km</span>
+            <i style={{ width: `${(x.weekKm! / Math.max(0.01, semana[0].weekKm!)) * 100}%`, background: x.color }} /></div>
         ))}
-        {gano && <p className="soft">La semana pasada {gano.id === "yo" ? "ganaste tú" : `ganó ${gano.nombre}`}, con {gano.lastWeekSteps!.toLocaleString("es")} pasos.</p>}
+        {gano && <p className="soft">La semana pasada {gano.id === "yo" ? "ganaste tú" : `ganó ${gano.nombre}`}, con {num(gano.lastWeekKm!)} km.</p>}
       </section>
       <section>
         <h2>Entre Londres y Lanjarón</h2>

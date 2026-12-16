@@ -44,7 +44,7 @@ Ejemplo, con datos inventados:
 Son de Weight Tracker (1.19.0) y K-Fitness los envía y los enseña igual:
 
 - `week` y `lastWeek`: los lunes de esta semana y de la anterior, en fecha local. `weekSteps` y `lastWeekSteps`, los pasos
-  de cada una. Gana quien más pasos da de lunes a domingo.
+  de cada una. Desde el 2026-12-16 gana quien más kilómetros anda: `weekKm` y `lastWeekKm`, con dos decimales, sin bici ni remo. Sin ellos (una versión antigua), sus pasos a 0,75 m.
 - `famKm`: los kilómetros propios desde el día en que apareció la primera persona.
 - `famFrom`: por qué punta del camino empieza cada uno, `london` o `lanjaron`. Si no viene, `lanjaron` con `lang` en
   `es` y `london` con lo demás. Son 2.415 km y Londres es el 0:

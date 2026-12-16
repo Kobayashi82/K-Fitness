@@ -132,8 +132,9 @@ pub fn record(state: &mut State, me: &Mine, routes: &BTreeMap<&str, f64>, active
     state.reach("route", both as f64, today);
     state.reach("days", friends.iter().map(|f| together_in_a_row(active, &f.active)).max().unwrap_or(0) as f64, today);
     state.reach("team", routes.values().sum::<f64>() + friends.iter().map(|f| f.total_km).sum::<f64>(), today);
-    if let Some(best) = friends.iter().filter_map(|f| f.last_week_steps).max() {
-        state.duels.insert((menu::monday(today) - Days::new(7)).to_string(), me.last_week_steps > best);
+    // En kilómetros: los pasos los cuenta cada programa a su manera (acordado con Weight Tracker, 2026-12-16).
+    if let Some(best) = friends.iter().filter_map(|f| f.last_week_km).max_by(f64::total_cmp) {
+        state.duels.insert((menu::monday(today) - Days::new(7)).to_string(), me.last_week_km > best);
         state.reach("duel", state.duels.values().filter(|w| **w).count() as f64, today);
     }
     let (south, north): (Vec<_>, Vec<_>) = friends.iter().partition(|f| f.from_lanjaron);
@@ -187,6 +188,8 @@ pub fn meet(state: &mut State, my_km: f64, friends: &[Friend], today: NaiveDate)
 pub struct Mine {
     pub week_steps: i64,
     pub last_week_steps: i64,
+    pub week_km: f64,
+    pub last_week_km: f64,
     pub fam_km: f64,
 }
 
@@ -196,6 +199,8 @@ pub fn mine(all: &[Activity], height_cm: f64, state: &State, today: NaiveDate) -
     Mine {
         week_steps: steps(km(monday, NaiveDate::MAX), height_cm),
         last_week_steps: steps(km(monday - Days::new(7), monday), height_cm),
+        week_km: (km(monday, NaiveDate::MAX) * 100.0).round() / 100.0,
+        last_week_km: (km(monday - Days::new(7), monday) * 100.0).round() / 100.0,
         fam_km: state.since.parse().map_or(0.0, |d| (km(d, NaiveDate::MAX) * 100.0).round() / 100.0),
     }
 }
@@ -481,7 +486,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         "routes": km.iter().map(|(k, v)| (k.to_string(), json!(round(*v)))).collect::<Map<_, _>>(),
         "totalKm": round(km.values().sum()),
         "todayDate": today.to_string(), "todaySteps": steps(walks(today), height_cm), "stepGoal": 0, "weekSteps": me.week_steps,
-        "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "famKm": me.fam_km, "famFrom": "lanjaron",
+        "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "weekKm": me.week_km, "lastWeekKm": me.last_week_km, "famKm": me.fam_km, "famFrom": "lanjaron",
         "activeDays": active_days(&all, today).iter().map(|d| d.to_string()).collect::<Vec<_>>(),
         "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
         "cheers": state.sent,
@@ -578,6 +583,8 @@ pub struct Friend {
     /// Para el duelo. Nada si su tarjeta no dice de qué semana son.
     pub week_steps: Option<i64>,
     pub last_week_steps: Option<i64>,
+    pub week_km: Option<f64>,
+    pub last_week_km: Option<f64>,
     /// Lo que pone en el camino de la familia.
     pub fam_km: f64,
     /// Sus días con ejercicio de las dos últimas semanas.
@@ -645,6 +652,12 @@ pub fn friend(c: &Value) -> Option<Friend> {
         let day = day.to_string();
         [("week", "weekSteps"), ("lastWeek", "lastWeekSteps")].iter().find(|(w, _)| c[*w] == day.as_str()).map(|(_, n)| number(&c[*n], 2e6) as i64)
     };
+    // Sin kilómetros (una versión antigua), sus pasos a 0,75 m: así lo hace también Weight Tracker.
+    let km_of = |day: NaiveDate| {
+        let day = day.to_string();
+        let key = [("week", "weekKm"), ("lastWeek", "lastWeekKm")].into_iter().find(|(w, _)| c[*w] == day.as_str())?.1;
+        Some(c[key].as_f64().map_or_else(|| week_of(day.parse().ok()?).map(|s| s as f64 * 0.00075), |k| Some(k.clamp(0.0, 2000.0)))?)
+    };
     let today = Local::now().date_naive().to_string();
     let s = &c["share"];
     let spanish = c["lang"] != "en";
@@ -682,6 +695,8 @@ pub fn friend(c: &Value) -> Option<Friend> {
         today_steps: if c["todayDate"] == today.as_str() { number(&c["todaySteps"], 2e5) as i64 } else { 0 },
         week_steps: week_of(monday),
         last_week_steps: week_of(monday - Days::new(7)),
+        week_km: km_of(monday),
+        last_week_km: km_of(monday - Days::new(7)),
         fam_km: number(&c["famKm"], 1e5),
         active: list(&c["activeDays"], 31).filter_map(|d| d.as_str()?.parse().ok()).collect(),
         // Si no lo dice, por el idioma: así lo hace también Weight Tracker.
@@ -846,8 +861,8 @@ mod tests {
         let c = db::test_db();
         let day = |d: &str| d.parse::<NaiveDate>().unwrap();
         let (one, two) = (day("2027-03-10"), day("2027-03-17"));
-        let other = |steps: i64, fam: f64, total: f64| Friend { last_week_steps: Some(steps), ..friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "famKm": fam, "totalKm": total })).unwrap() };
-        let me = |steps, fam| Mine { week_steps: 0, last_week_steps: steps, fam_km: fam };
+        let other = |steps: i64, fam: f64, total: f64| Friend { last_week_km: Some(steps as f64 / 1000.0), ..friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "famKm": fam, "totalKm": total })).unwrap() };
+        let me = |steps: i64, fam| Mine { week_steps: 0, last_week_steps: steps, week_km: 0.0, last_week_km: steps as f64 / 1000.0, fam_km: fam };
         let mut st = State::default();
         let mine = BTreeMap::from([("mulhacen", 20.8), ("ingles", 19.2)]);
         let week: BTreeSet<_> = (0..8).map(|n| one - Days::new(n)).collect();
@@ -934,7 +949,7 @@ mod tests {
         let all = walk::all(&c, 1).unwrap();
         let mut st = me();
         assert!(st.join("una") && !st.join("una"));
-        assert_eq!(mine(&all, 175.0, &st, today), Mine { week_steps: 1380, last_week_steps: 2761, fam_km: 0.0 });
+        assert_eq!(mine(&all, 175.0, &st, today), Mine { week_steps: 1380, last_week_steps: 2761, week_km: 1.0, last_week_km: 2.0, fam_km: 0.0 });
         // Empieza a contar cuando aparece alguien, y no cambia después.
         receive(&json!({}), &mut st);
         assert_eq!(st.since, "");
@@ -945,7 +960,11 @@ mod tests {
         let mut v = card(&c, 1, 175.0, &Share::default(), &st).unwrap();
         assert_eq!((v["famKm"].as_f64(), v["lastWeekSteps"].as_i64()), (Some(3.0), Some(2761)));
         let f = friend(&v).unwrap();
-        assert_eq!((f.week_steps, f.last_week_steps, f.fam_km), (Some(1380), Some(2761), 3.0));
+        assert_eq!((f.week_steps, f.last_week_steps, f.fam_km, f.week_km, f.last_week_km), (Some(1380), Some(2761), 3.0, Some(1.0), Some(2.0)));
+        // Una versión sin kilómetros: sus pasos a 0,75 m.
+        let mut old = v.clone();
+        old.as_object_mut().unwrap().remove("weekKm");
+        assert_eq!(friend(&old).unwrap().week_km, Some(1.035));
         // Una tarjeta de la semana pasada, sin abrir desde entonces: su semana es la anterior.
         v["week"] = json!((monday - Days::new(7)).to_string());
         v["lastWeek"] = json!((monday - Days::new(14)).to_string());
