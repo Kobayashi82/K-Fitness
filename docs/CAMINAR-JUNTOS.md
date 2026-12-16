@@ -49,9 +49,9 @@ Son de Weight Tracker (1.19.0) y K-Fitness los envía y los enseña igual:
 - `famFrom`: por qué punta del camino empieza cada uno, `london` o `lanjaron`. Si no viene, `lanjaron` con `lang` en
   `es` y `london` con lo demás. Son 2.415 km y Londres es el 0:
   quien sale de Londres está en `famKm`, y quien sale de Lanjarón, en `2415 - famKm`. Si hay varios en un lado, se suman.
-- El camino termina cuando entre todos llegan a 2.415: se han juntado en `2415 · A / (A + B)`, siendo A lo
-  andado desde Londres y B desde Lanjarón. Cada programa guarda ese día y ese punto la primera vez que lo ve. En K-Fitness
-  el camino queda terminado; Weight Tracker empieza otro desde ahí.
+- El camino termina cuando entre todos llegan a 2.415: se han juntado en el kilómetro de quien salió de
+  Londres. Cada programa guarda ese día y ese punto la primera vez que lo ve. El camino
+  queda terminado.
 - Los pasos de K-Fitness se calculan con los kilómetros andados y la altura: no cuenta los que se dan sin registrarlos.
 
 ## Paso 2. Compartir el día

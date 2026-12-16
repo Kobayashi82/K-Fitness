@@ -79,13 +79,13 @@ impl State {
 /// De Londres a Lanjarón, en kilómetros. Lo mismo que en Weight Tracker.
 const FAMILY_ROAD: f64 = 2415.0;
 
-/// Yo salgo de Lanjarón. Cuando entre todos se completa, se han juntado: el punto se reparte según lo que ha andado cada
-/// lado, igual que en Weight Tracker, para que lo que sobre del último día no lo mueva.
+/// Yo salgo de Lanjarón. Cuando entre todos se completa, se han juntado, en el kilómetro de
+/// quien salió de Londres. Igual que en Weight Tracker.
 pub fn meet(state: &mut State, my_km: f64, friends: &[Friend], today: NaiveDate) {
     let from_london: f64 = friends.iter().filter(|f| !f.from_lanjaron).map(|f| f.fam_km).sum();
     let total = my_km + friends.iter().map(|f| f.fam_km).sum::<f64>();
     if state.met.is_none() && from_london > 0.0 && total >= FAMILY_ROAD {
-        state.met = Some((today.to_string(), (FAMILY_ROAD * from_london / total * 10.0).round() / 10.0));
+        state.met = Some((today.to_string(), from_london.min(FAMILY_ROAD)));
     }
 }
 
@@ -565,10 +565,10 @@ mod tests {
         meet(&mut st, 1000.0, &[other(1414.9)], day("2027-05-01"));
         assert_eq!(st.met, None);
         meet(&mut st, 1005.0, &[other(1415.0)], day("2027-05-02"));
-        assert_eq!(st.met, Some(("2027-05-02".into(), 1412.1)));
+        assert_eq!(st.met, Some(("2027-05-02".into(), 1415.0)));
         // Ni se mueve ni se deshace.
         meet(&mut st, 10.0, &[other(1500.0)], day("2027-06-01"));
-        assert_eq!(st.met, Some(("2027-05-02".into(), 1412.1)));
+        assert_eq!(st.met, Some(("2027-05-02".into(), 1415.0)));
         assert!(st.join("otra") && st.met.is_none());
         let from = |v: Value| friend(&v).unwrap().from_lanjaron;
         assert!(from(json!({ "app": APP, "id": "aaaaaaaaaaaa", "lang": "es" })) && !from(json!({ "app": APP, "id": "aaaaaaaaaaaa", "lang": "es", "famFrom": "london" })));
