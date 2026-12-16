@@ -296,3 +296,6 @@
 :root[data-tema]{& .a-mano{display:inline-block;width:15px;height:15px;margin-left:8px;vertical-align:-2px;fill:none;stroke:var(--soft);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}& .fila-compra.nueva{padding:6px 8px;gap:10px;margin-bottom:8px}& .fila-compra.nueva .buscar{min-width:0}& .fila-compra.nueva .buscar input{width:100%}& .fila-compra.nueva .editar-compra input{width:110px}& .fila-compra.nueva .con-unidad input{width:70px}& .compra h2 small{font-size:13.5px;font-weight:400;margin-left:6px}}
 @media(min-width:981px){:root[data-tema]{& .barra-casa.cesta{max-width:calc((100% - 56px) * .6)}}}
 @media(max-width:600px){:root[data-tema]{& .fila-compra.editando.nueva{grid-template-columns:1fr;gap:4px}& .fila-compra.nueva .editar-compra{justify-content:flex-end}}}
+
+/* «Otra cosa» dentro de la tarjeta de Comida → Hoy: la × va arriba a la derecha de la tarjeta. */
+:root[data-tema]{& .comida-dia:has(>.otra-cosa){position:relative}& .comida-dia>.otra-cosa{position:static}& .comida-dia:has(>.otra-cosa) .cabeza{padding-right:40px}}
