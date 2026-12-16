@@ -233,6 +233,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
     .then(() => (c.done ? null : invoke("menu_cook", { userId: user.id, day: c.day, meal: c.meal, on: true })))
     .then(cambiado);
   const otra = (meal: string) => (sessionStorage.setItem("otra-comida", meal), ver("comer"));
+  const receta = (meal: string) => (sessionStorage.setItem("abrir-comida", meal), ver("comer"));
   const otraCosa = (x: (typeof hoy)[number]) => x.apuntado.some((e) => !e.planned);
   const que = (x: (typeof hoy)[number]) => x.estado === "hecha"
     ? otraCosa(x) ? "✓ Otra cosa" : "✓ Comido"
@@ -254,7 +255,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
           <svg viewBox="0 0 24 24" aria-hidden>{ICONO[toca.id]}</svg>
           <div>
             <small>{toca.nombre} · hasta las {toca.hasta === 24 ? "12 de la noche" : `${toca.hasta}:00`}</small>
-            <button className="plato" onClick={() => ver("comer")}>{toca.c!.name}</button>
+            <button className="plato" onClick={() => receta(toca.id)} title="Ver la receta">{toca.c!.name}</button>
             <small>{toca.c!.kcal} kcal{toca.c!.minutes ? ` · ${toca.c!.minutes} min` : ""}</small>
             <span className="fila">
               <button className="go" onClick={() => void he(toca.c!)}>He comido esto</button>
@@ -271,7 +272,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
       )}
       <div className="otras">
         {hoy.filter((x) => x !== toca).map((x) => (
-          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => ver("comer")} title={`${x.nombre}: ${x.c?.name ?? ""}`}>
+          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} title={`${x.nombre}: ${x.c?.name ?? ""}`}>
             <svg viewBox="0 0 24 24" aria-hidden>{ICONO[x.id]}</svg>
             <small>{x.nombre}</small>
             <b>{otraCosa(x) || !x.c ? x.apuntado.map((e) => e.name).join(", ") : x.c.name}</b>

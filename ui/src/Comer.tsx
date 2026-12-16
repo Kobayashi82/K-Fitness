@@ -22,6 +22,12 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana }: {
   const [fallo, setFallo] = useState("");
   const [gusto, setGusto] = useState(false);
   const [doble, setDoble] = useState(false);
+  // En el móvil la receta sale encima de la lista: si no se ve, se baja (o sube) hasta ella.
+  const caja = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const r = caja.current?.getBoundingClientRect();
+    if (r && (r.top < 0 || r.top > innerHeight - 120)) caja.current!.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [c.day, c.meal]);
   const paso = comidaPasada(c.day, c.meal, today);
   const hecho = (p: Promise<unknown>) => p.then(() => (setFallo(""), setGusto(false), setDoble(false), cambiado()), (e) => setFallo(frase(String(e))));
   const orden = (cmd: string, extra: Record<string, unknown> = {}) => hecho(invoke(cmd, { userId: user.id, day: c.day, meal: c.meal, ...extra }));
@@ -35,7 +41,7 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana }: {
     ? todas.filter((m) => ["comida", "cena"].includes(m.meal) && pos(m) > pos(c) && m.day <= limite && !m.done && !m.leftover_of).slice(0, 3)
     : [];
   return (
-    <aside className="receta">
+    <aside className="receta" ref={caja}>
       <p className="soft">{NOMBRES[c.meal]}, {diaDe(c.day).toLowerCase()}</p>
       <h1>{c.name}</h1>
       <p>{c.minutes} minutos, {c.kcal} kcal, {c.protein} g de proteína</p>
@@ -185,7 +191,12 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
   const { data: deAyer } = usar<Comido[]>("get_eaten", { userId: user.id, day: ayer });
   const { data: foods } = usar<Alimento[]>("get_foods");
   const { data: pronto, pedir: pedirP } = usar<Pronto[]>("get_use_soon", { userId: user.id }, 60000);
-  const [abierta, abrir] = useState<string>();
+  // Desde Hoy, al tocar una comida: viene con su receta abierta.
+  const [abierta, abrir] = useState<string | undefined>(() => {
+    const meal = sessionStorage.getItem("abrir-comida") ?? undefined;
+    sessionStorage.removeItem("abrir-comida");
+    return meal;
+  });
   // «Otra cosa» desde Hoy: viene con el formulario abierto para esa comida.
   const [otro, setOtro] = useState<{ meal: string; name: string; kcal: string; hace: string } | undefined>(() => {
     const meal = sessionStorage.getItem("otra-comida");
