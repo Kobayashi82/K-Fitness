@@ -477,8 +477,8 @@ impl Amounts {
 pub fn eat(db: &Connection, user: i64, ts: i64, meal: &str, name: &str, n: Amounts, planned: bool) -> Result<i64> {
     let name = name.trim();
     let grams = [n.protein, n.carbs, n.fat, n.fiber];
-    // El picoteo va aparte: no cuenta como haber comido o cenado.
-    if !(MEALS.contains(&meal) || meal == "picoteo") || name.is_empty() || name.chars().count() > 200 || n.kcal.is_some_and(|k| !(0..=5000).contains(&k)) || grams.iter().flatten().any(|g| !(0.0..=1000.0).contains(g)) {
+    // El picoteo y lo de fuera del menú van aparte: no cuentan como haber comido o cenado.
+    if !(MEALS.contains(&meal) || meal == "picoteo" || meal == "extra") || name.is_empty() || name.chars().count() > 200 || n.kcal.is_some_and(|k| !(0..=5000).contains(&k)) || grams.iter().flatten().any(|g| !(0.0..=1000.0).contains(g)) {
         return Err(anyhow!("revisa lo que has comido"));
     }
     let r1 = |g: Option<f64>| g.map(|g| (g * 10.0).round() / 10.0);

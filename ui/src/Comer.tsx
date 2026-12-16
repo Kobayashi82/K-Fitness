@@ -260,6 +260,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
   const c = del.find((m) => m.meal === abierta);
   const picoteo = comido.filter((x) => x.meal === "picoteo");
+  const extras = comido.filter((x) => x.meal === "extra");
   // Donde poner una receta para gastar algo: la primera comida de ese tipo, hoy o mañana, que aún esté libre.
   const hueco = (meal: string) => s.meals.find((m) => m.meal === meal && !m.done && !m.leftover_of && !m.custom && !comidaPasada(m.day, m.meal, s.today) && m.day <= isoDia(new Date(Date.now() + 86400000)));
   const sobrasAyer = (deAyer ?? []).filter((x) => (x.meal === "comida" || x.meal === "cena") && x.kcal);
@@ -329,9 +330,18 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
         </div>
         {c && <Receta user={user} c={c} todas={s.meals} today={s.today} cambiado={todo} cerrar={() => abrir(undefined)} ya={hoy ? comido.filter((x) => x.meal === c.meal) : []} />}
       </div>
-      {hoy && otro !== "extra" && <div className="fila fuera-menu"><button className="go b" onClick={() => setOtro("extra")}>Algo fuera del menú</button></div>}
+      {hoy && otro !== "extra" && (
+        <div className="fila fuera-menu">
+          <button className="go b" onClick={() => setOtro("extra")}>Algo fuera del menú</button>
+          {extras.map((x) => (
+            <span key={x.id} className="chip">{horaDe(x.ts)} · {x.name}{x.kcal ? ` · ${x.kcal} kcal` : ""}
+              <Accion ico="cerrar" className="mini" titulo="Quitar" texto="No lo has comido" onClick={() => void invoke("uneat", { userId: user.id, id: x.id }).then(todo, err)} />
+            </span>
+          ))}
+        </div>
+      )}
       {hoy && otro === "extra" && (
-        <OtraCosa className="bloque" meal="picoteo" foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
+        <OtraCosa className="bloque" meal="extra" foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
       )}
       {hoy && <Proteina p={prot} />}
       {hoy && (

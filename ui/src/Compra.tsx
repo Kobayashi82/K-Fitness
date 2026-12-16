@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Buscar } from "./Combo";
 import { Accion, Ayuda } from "./platos";
+import { numero } from "./numeros";
 import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
@@ -155,21 +156,19 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
   const linea = (l: Linea) => {
     const si = tachados.some((x) => x.id === l.id);
     return (
-      <div key={l.id} className="fila-compra">
+      <div key={l.id} className={`fila-compra ${editando === l.id ? "editando" : ""}`}>
         <button className={`producto ${si ? "si" : ""}`} role="checkbox" aria-checked={si} onClick={() => marcar(l)}>
           <i className="casilla" /><span>{l.name}</span>{si && <span className="soft">{l.amount}</span>}
         </button>
-        {!si && <button className={`cantidad-compra ${l.fixed ? "cambiada" : ""}`} aria-expanded={editando === l.id} onClick={() => setEditando(editando === l.id ? undefined : l.id)}>{l.amount || "Editar"}</button>}
-        {l.uses && l.uses.length > 0 && (
-          <span className="para-que" tabIndex={0} aria-label={`Para: ${l.uses.map(([d, m, n]) => `${cual(d, m)}, ${n}`).join("; ")}`}>
-            <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11.5h18a9 9 0 0 1-5.5 8.3h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.2-1.5 1.2-3M12 8c0-1.5 1.2-1.5 1.2-3M16 8c0-1.5 1.2-1.5 1.2-3" /></svg>
-            <span className="globo" aria-hidden><b>Para</b>{l.uses.map(([d, m, n]) => <span key={d + m}>{cual(d, m)}: {n}</span>)}</span>
-          </span>
-        )}
-        {editando === l.id && (
-          <div className="editar-compra">
+        {editando === l.id ? (
+          <span className="editar-compra">
             {l.unit > 0 && (enGramos ? (
-              <form className="paso-compra" onSubmit={(e) => (e.preventDefault(), void cambia(l, { packs: (+gramos.replace(",", ".") || 0) / l.unit, grams: true }))}>
+              <form className="paso-compra" onSubmit={(e) => {
+                e.preventDefault();
+                const g = numero(gramos);
+                if (!g) return setFalloL("Pon cuántos gramos.");
+                void cambia(l, { packs: g / l.unit, grams: true });
+              }}>
                 <input inputMode="decimal" aria-label="Gramos" value={gramos} onChange={(e) => setGramos(e.target.value)} /><small>g</small>
                 <button aria-label="Poner esos gramos"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
               </form>
@@ -180,15 +179,24 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
                 <button aria-label="Uno más" onClick={() => void cambia(l, { packs: Math.floor(l.packs) + 1 })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12M12 6v12" /></svg></button>
               </span>
             ))}
-            {l.unit > 0 && <button className="unidad-compra" onClick={() => (setEnGramos(!enGramos), setGramos(String(Math.round(l.packs * l.unit))))}>{enGramos ? "Por piezas" : "En gramos"}</button>}
-            <span className="iconos-compra">
+            {l.unit > 0 && <button className="unidad-compra" onClick={() => (setEnGramos(!enGramos), setGramos(String(Math.round(l.packs * l.unit))))}>{enGramos ? "piezas" : "gramos"}</button>}
+            <span className="acciones-casa">
               <Accion ico="casa" titulo="Ya lo tengo" texto="Se apunta en «En casa» y sale de la lista" donde="arriba-dcha" onClick={() => yaLoTengo(l)} />
-              <Accion ico="cerrar" titulo="Quitar de la lista" texto="Esta vez no se compra (sin decir que lo tienes)" donde="arriba-dcha" onClick={() => void cambia(l, { packs: null }).then(() => setEditando(undefined))} />
+              <Accion ico="papelera" titulo="Quitar de la lista" texto="Esta vez no se compra (sin decir que lo tienes)" donde="arriba-dcha" onClick={() => void cambia(l, { packs: null }).then(() => setEditando(undefined))} />
               {l.fixed && <Accion ico="volver" titulo="Lo que pide el menú" texto="Deshace el cambio de cantidad" donde="arriba-dcha" onClick={() => void cambia(l, { clear: true })} />}
+              <Accion ico="cerrar" titulo="Cerrar" donde="arriba-dcha" onClick={() => setEditando(undefined)} />
             </span>
-            {falloL && <p className="error" role="alert">{falloL}</p>}
-          </div>
-        )}
+          </span>
+        ) : <>
+          {!si && <button className={`cantidad-compra ${l.fixed ? "cambiada" : ""}`} onClick={() => setEditando(l.id)}>{l.amount || "Editar"}</button>}
+          {l.uses && l.uses.length > 0 && (
+            <span className="para-que" tabIndex={0} aria-label={`Para: ${l.uses.map(([d, m, n]) => `${cual(d, m)}, ${n}`).join("; ")}`}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11.5h18a9 9 0 0 1-5.5 8.3h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.2-1.5 1.2-3M12 8c0-1.5 1.2-1.5 1.2-3M16 8c0-1.5 1.2-1.5 1.2-3" /></svg>
+              <span className="globo" aria-hidden><b>Para</b>{l.uses.map(([d, m, n]) => <span key={d + m}>{cual(d, m)}: {n}</span>)}</span>
+            </span>
+          )}
+        </>}
+        {editando === l.id && falloL && <p className="error fallo-compra" role="alert">{falloL}</p>}
       </div>
     );
   };
@@ -208,8 +216,8 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
           {quitados.length > 0 && (
             <section className="quitados"><h2>Quitado de la lista</h2>
               {quitados.map((l) => (
-                <div key={l.id} className="fila-compra"><span className="producto"><i /><span>{l.name}</span><span className="soft">no se compra esta semana</span></span>
-                  <button className="enlace dentro" onClick={() => void cambia(l, { clear: true })}>Volver a ponerlo</button></div>
+                <div key={l.id} className="fila-compra quitado"><span className="producto"><i /><span>{l.name}</span><small className="soft">esta semana no</small></span>
+                  <span className="acciones-casa"><Accion ico="volver" titulo="Volver a ponerlo" texto="Vuelve a la lista" donde="arriba-dcha" onClick={() => void cambia(l, { clear: true })} /></span></div>
               ))}
             </section>
           )}
@@ -252,10 +260,11 @@ export function EnCasaVista() {
   const guardar = (e: FormEvent) => {
     e.preventDefault();
     if (!ed) return;
+    if (ed.packs && !numero(ed.packs) && (ed.key.startsWith("i:") || delLibro(ed.name))) return setFallo("Pon cuánto hay (un número mayor que 0), o «Ya no queda».");
     const f = ed.key.startsWith("i:") ? foods.find((x) => `i:${x.id}` === ed.key) : ed.key ? undefined : delLibro(ed.name);
     const fechas = { bought: ed.bought || null, expires: ed.expires || null };
     const p = f?.pack
-      ? invoke("set_stock", { key: `i:${f.id}`, grams: Math.round(+ed.packs.replace(",", ".") * (ed.enG ? 1 : f.pack[0])), ...fechas })
+      ? invoke("set_stock", { key: `i:${f.id}`, grams: Math.round((numero(ed.packs) ?? 0) * (ed.enG ? 1 : f.pack[0])), ...fechas })
       : invoke("set_stock", { key: ed.key || "x:", name: ed.name, amount: ed.amount, ...fechas });
     p.then(() => (setEd(undefined), setFallo(""), pedir()), (x) => setFallo(frase(String(x))));
   };

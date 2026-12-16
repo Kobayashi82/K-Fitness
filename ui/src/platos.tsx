@@ -203,10 +203,13 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
     e.preventDefault();
     const escrito = name.trim() || bocados.map((b) => `${b.name} (${cantidad(b)})`).join(", ");
     const texto = escrito.charAt(0).toUpperCase() + escrito.slice(1);
-    if (!texto) return setAviso("Escribe qué es o elígelo de la lista.");
+    if (!texto) return setAviso("Escribe qué has comido.");
     setEnviando(true);
     guardar({ meal, name: texto.slice(0, 200), n, hace: hace === null ? null : +hace }).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
   };
+  // La lista de alimentos, solo si el cálculo no ha podido (la IA entiende cualquier cosa escrita).
+  const conLista = calc?.state === "error" || (calc?.state === "done" && calc.items.length === 0);
+  const g = (v: number | null) => (v === null ? "—" : `${Math.round(v)} g`);
   return (
     <form className={`otra-cosa ${className}`} onSubmit={enviar}>
       <Accion ico="cerrar" className="cerrar-form" titulo="Cancelar" onClick={cancelar} donde="abajo-dcha" />
@@ -216,41 +219,47 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
           <button type="button" key={x.id} className="go b" onClick={() => (setName(`Sobras: ${x.name}`), setKcal(String(x.kcal ?? "")), setBocados([]), setSobra(x), setCalc(undefined))}>{x.name}</button>
         ))}</div>
       )}
-      <div className="campos">
-        <label className="ancho">{en ? "Qué es, escrito" : "Qué has comido, escrito"}<textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} /></label>
-      </div>
-      <div className="fila calcular">
-        <button type="button" className="go b" disabled={!name.trim() || calc?.state === "working"} onClick={calcular}>Calcular lo que lleva</button>
-        {calc?.state === "working" && <span className="soft">{calc.step}… El modelo del PC tarda unos segundos.</span>}
-        {calc?.state === "error" && <span className="error">{frase(calc.error)}</span>}
-      </div>
-      {calc?.state === "done" && calc.items.length === 0 && <p className="soft">No ha sacado ningún alimento: escríbelo de otra forma, elígelo de la lista o pon las calorías a mano.</p>}
-      <div className="fila elegir">
-        <Buscar className="ancho" valor={busca} cambia={setBusca} alElegir={(v) => elegir(v)} placeholder="O elige de la lista" etiqueta="Alimento de la lista" opciones={[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.name)} />
-        <button type="button" className="go b" onClick={() => elegir(busca)}>Añadir</button>
-      </div>
-      {bocados.length > 0 && (
-        <div className="bocados">
-          {bocados.map((b, i) => (
-            <label key={i}>
-              <span>{b.name}{b.food ? "" : " *"}</span>
-              {b.unit && b.cuantas !== undefined
-                ? <span className="cuantas"><input className="mini" inputMode="decimal" value={b.cuantas} onChange={(e) => cambiaPiezas(i, e.target.value)} aria-label={`Cuántos: ${b.unit.many}`} />
-                  <button type="button" className="enlace dentro" title={`Ponerlo en gramos (ahora ${b.grams} g)`} onClick={() => otraMedida(i)}>{numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}</button></span>
-                : <span className="cuantas"><input className="mini" inputMode="numeric" value={b.grams || ""} onChange={(e) => cambia(i, e.target.value)} aria-label={`Gramos de ${b.name}`} />
-                  {b.unit ? <button type="button" className="enlace dentro" title={`Ponerlo en ${b.unit.many}`} onClick={() => otraMedida(i)}>g</button> : "g"}</span>}
-              <b className="num">{Math.round((b.kcal100 * b.grams) / 100)} kcal</b>
-              <button type="button" className="enlace dentro" aria-label={`Quitar ${b.name}`} onClick={() => pon(bocados.filter((_, j) => j !== i))}>×</button>
-            </label>
-          ))}
-          <p className="soft">Corrige las cantidades si no cuadran. Lo que va por piezas se puede poner en gramos tocando la unidad, y al revés. {bocados.some((b) => !b.food) && "* No está en la tabla: lo que lleva es lo que calcula el modelo."}</p>
+      <label className="que-comido">{en ? "Qué vas a comer" : "Qué has comido"}
+        <span className="escribir-comida">
+          <textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} />
+          <button type="button" className="go b" disabled={!name.trim() || calc?.state === "working"} onClick={calcular}>{calc?.state === "working" ? "Calculando…" : "Calcular"}</button>
+        </span>
+      </label>
+      {calc?.state === "working" && <p className="calculando"><i className="girando" aria-hidden />Calculando lo que lleva. Puede tardar unos segundos.</p>}
+      {calc?.state === "error" && <p className="error">No se ha podido calcular ahora. Prueba otra vez en un momento, o elige los alimentos de la lista.</p>}
+      {calc?.state === "done" && calc.items.length === 0 && <p className="soft">No se ha entendido. Escríbelo de otra forma o elige los alimentos de la lista.</p>}
+      {conLista && (
+        <div className="fila elegir">
+          <Buscar className="ancho" valor={busca} cambia={setBusca} alElegir={(v) => elegir(v)} placeholder="Elige de la lista" etiqueta="Alimento de la lista" opciones={[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.name)} />
+          <button type="button" className="go b" onClick={() => elegir(busca)}>Añadir</button>
         </div>
       )}
-      {(bocados.length > 0 || sobra) && (
-        <p className="lleva">{n.protein === null ? "No se sabe lo que lleva: solo cuentan las calorías." : `Lleva ${Math.round(n.protein)} g de proteína${n.carbs !== null && n.fat !== null ? `, ${Math.round(n.carbs)} g de hidratos${n.fiber ? ` (${Math.round(n.fiber)} de fibra)` : ""} y ${Math.round(n.fat)} g de grasa` : n.fiber !== null ? ` y ${Math.round(n.fiber)} g de fibra` : ""}.`}</p>
+      {bocados.length > 0 && (
+        <table className="tabla-comida">
+          <thead><tr><th>Alimento</th><th>Cantidad</th><th>kcal</th><th>Proteína</th><th /></tr></thead>
+          <tbody>
+            {bocados.map((b, i) => (
+              <tr key={i}>
+                <td>{b.name}</td>
+                <td>{b.unit && b.cuantas !== undefined
+                  ? <span className="cuantas"><input className="mini" inputMode="decimal" value={b.cuantas} onChange={(e) => cambiaPiezas(i, e.target.value)} aria-label={`Cuántos: ${b.unit.many}`} />
+                    <button type="button" className="unidad" aria-label={`Ponerlo en gramos (ahora ${b.grams} g)`} onClick={() => otraMedida(i)}>{numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}</button></span>
+                  : <span className="cuantas"><input className="mini" inputMode="numeric" value={b.grams || ""} onChange={(e) => cambia(i, e.target.value)} aria-label={`Gramos de ${b.name}`} />
+                    {b.unit ? <button type="button" className="unidad" aria-label={`Ponerlo en ${b.unit.many}`} onClick={() => otraMedida(i)}>g</button> : <span className="unidad">g</span>}</span>}</td>
+                <td className="num">{Math.round((b.kcal100 * b.grams) / 100)}</td>
+                <td className="num">{Math.round((b.protein100 * b.grams) / 100)} g</td>
+                <td><Accion ico="cerrar" className="mini" titulo="Quitar" donde="arriba-dcha" onClick={() => pon(bocados.filter((_, j) => j !== i))} /></td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><th>Total</th><td /><td className="num">{n.kcal ?? 0}</td><td className="num">{g(n.protein)}</td><td /></tr>
+            <tr><td colSpan={5} className="soft resto">Hidratos {g(n.carbs)} · fibra {g(n.fiber)} · grasa {g(n.fat)}</td></tr>
+          </tfoot>
+        </table>
       )}
       <div className="campos">
-        <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} /></label>
+        {bocados.length === 0 && <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="Si las sabes" /></label>}
         {en && !pasada && (
           <div className="dos ya-o-no" role="radiogroup" aria-label="¿Ya lo has comido?">
             <button type="button" role="radio" aria-checked={hace === null} onClick={() => setHace(null)}>Aún no</button>
@@ -261,7 +270,7 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
       </div>
       {aviso && <p className="error" role="alert">{aviso}</p>}
       <div className="fila">
-        <button className="go" disabled={enviando}>{en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Apuntar"}</button>
+        <button className="go" disabled={enviando}>{en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"}</button>
       </div>
     </form>
   );

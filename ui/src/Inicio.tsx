@@ -273,7 +273,8 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
   const toca = hoy.find((x) => x.estado === "queda");
   const llevas = comido.reduce((t, e) => t + (e.kcal ?? 0), 0);
   const pendiente = hoy.filter((x) => x.estado === "queda").reduce((t, x) => t + x.kcal, 0);
-  const picoteo = comido.filter((e) => e.meal === PICOTEO).reduce((t, e) => t + (e.kcal ?? 0), 0);
+  // Picoteo y lo de fuera del menú, juntos en la barra.
+  const picoteo = comido.filter((e) => e.meal === PICOTEO || e.meal === "extra").reduce((t, e) => t + (e.kcal ?? 0), 0);
   const escala = Math.max(menu.kcal, llevas + pendiente, 1);
   const pct = (k: number) => `${(k / escala) * 100}%`;
   const listo = () => (setFallo(""), cambiado(), pedirP());
