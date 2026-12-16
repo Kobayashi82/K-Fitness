@@ -3,6 +3,7 @@
 //   giros=90,0,-90  varias cámaras de cada uno   on=quad,glut  otros músculos
 //   lupa=manoD,manoI  de cerca, cada hueso aparte   cerca=.17  a cuántos metros
 //   recorte=-.3,-.1,.3,.5  solo ese trozo, en metros desde (0, 0,8)
+//   gesto=.5  cara de esfuerzo
 //   tema=claro  col=4  alto=300  giro=-60,10 (otra cámara)  vel=5  cuesta=8
 import { ponTema, TEMAS } from "../temas";
 import { EX } from "./movimientos";
@@ -21,6 +22,7 @@ for (const n of q.get("puno")?.split(",") ?? []) EX[`puno${n}`] = { ...EX.quieto
 const hechos: Promise<void>[] = [];
 for (const id of ids) {
   if (q.has("giro")) EX[id].camara = q.get("giro")!.split(",").map(Number) as [number, number];
+  if (q.has("gesto")) EX[id].gesto = +q.get("gesto")!;
   if (q.has("on")) EX[id].on = q.get("on")!.split(",") as (typeof EX)[string]["on"];
   if (q.has("recorte")) EX[id].recorte = q.get("recorte")!.split(",").map(Number) as [number, number, number, number];
   // Varias cámaras: el mismo, repetido con otro nombre.

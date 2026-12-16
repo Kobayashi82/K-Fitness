@@ -2,7 +2,7 @@ import { C } from "./colores";
 import urlCuerpo from "./cuerpo.bin?url";
 import { coloca, entre, hueso, type Huesos, type Postura, punto, REPOSO } from "./esqueleto";
 import { HUESOS, REF } from "./huesos";
-import { gira, giro, mezcla, qq, RAD, res, sum, topa, type V, Y } from "./mates";
+import { gira, giro, mezcla, qq, RAD, res, suave, sum, topa, type V, Y } from "./mates";
 import { EX, type Movimiento, type Opciones, postura } from "./movimientos";
 import { MUSCULOS } from "./musculos";
 import { OBJETOS, type Parte } from "./objetos";
@@ -136,6 +136,16 @@ class Grafica {
 }
 
 // ---------- Cada muñeco ----------
+/** Lo cerrados que están los ojos: un parpadeo cada pocos segundos, a ratos desiguales y alguna vez doble. */
+const azar = (n: number) => Math.abs(Math.sin(n * 127.1 + 3.7) * 43758.5) % 1;
+const parpadea = (s: number) => {
+  const CADA = 4.2;
+  const k = Math.floor(s / CADA);
+  const cierra = (t: number) => (t > 0 && t < 0.2 ? Math.sin((t / 0.2) * Math.PI) ** 0.5 : 0);
+  const t = s - k * CADA - azar(k) * (CADA - 0.7);
+  return Math.max(cierra(t), azar(k + 0.5) > 0.75 ? cierra(t - 0.3) : 0);
+};
+
 const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Por dónde pasa el movimiento entero, para que siempre quepa: en metros de pantalla, [izquierda, abajo, derecha, arriba]. */
@@ -196,6 +206,8 @@ export class Muneco {
   private cambio = 1;
   private clave = "";
   private tAntes = 0;
+  /** Para que no parpadeen todos a la vez. */
+  private semilla = Math.random() * 1000;
   /** Sitio que se le ha dado en el lienzo común. */
   sitio = [0, 0, 0, 0];
 
@@ -315,7 +327,7 @@ export class Muneco {
       this.huesos(gl, uc, h);
       gl.uniform1f(uc.uAire, p.res ?? 0);
       for (const [n, c] of COLORES) gl.uniform3f(uc[n], c[0], c[1], c[2]);
-      this.musculos(gl, uc, m, p);
+      this.musculos(gl, uc, m, p, quieto() ? 0 : parpadea(ahora / 1000 + this.semilla));
     }
     const pinta = (sombra: V | null, fuerza = 0) => {
       const us = (u: Programa["u"], alto: number) => {
@@ -382,13 +394,15 @@ export class Muneco {
     gl.uniform4fv(u.uD, DS);
   }
 
-  private musculos(gl: WebGL2RenderingContext, u: Programa["u"], m: Movimiento, p: Postura) {
+  private musculos(gl: WebGL2RenderingContext, u: Programa["u"], m: Movimiento, p: Postura, parpado: number) {
     const c = m.cd ? COLOR_C : COLOR_F;
     gl.uniform3f(u.uMusculo, c[0], c[1], c[2]);
     gl.uniform1f(u.uManga, m.manga ?? 0.6);
     let n = 0;
+    let mayor = 0;
     for (const q of m.on) {
       const f = (l: string) => topa(p[`e_${q}${l}`] ?? p[`e_${q}`] ?? p[`esf${l}`] ?? p.esf ?? 1);
+      mayor = Math.max(mayor, f("D"), f("I"));
       for (const z of MUSCULOS[q]) {
         if (n >= MAX_MUSCULOS) break;
         MA.set(z.slice(0, 4), n * 4);
@@ -397,6 +411,8 @@ export class Muneco {
         n++;
       }
     }
+    // En los de ritmo el gesto es fijo: si siguiera a cada pierna, iría a tirones.
+    gl.uniform2f(u.uGesto, parpado, m.gesto ?? suave(0.5, 1, mayor));
     gl.uniform1i(u.uCuantos, n);
     if (!n) return;
     gl.uniform4fv(u.uMa, MA, 0, n * 4);

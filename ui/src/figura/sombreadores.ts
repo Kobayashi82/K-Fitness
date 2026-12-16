@@ -67,6 +67,7 @@ void main(){
 in vec3 vReposo,vN,vVista;in float vA;out vec4 o;
 uniform vec4 uSombra;uniform vec4 uNegra;
 uniform vec3 uPiel,uPelo,uCamiseta,uPantalon,uZapatilla,uSuela,uMusculo;
+uniform vec2 uGesto; // párpados cerrados y cara de esfuerzo, de 0 a 1
 uniform float uManga;uniform float uParte; // 0 cuerpo, 1 zapatillas, 2 pies, -1 cuerpo sin calcetines
 uniform int uCuantos;uniform vec4 uMa[${MAX_MUSCULOS}],uMb[${MAX_MUSCULOS}];uniform vec4 uMf[${MAX_MUSCULOS}];
 ${LUZ}
@@ -74,6 +75,28 @@ float borde(float d){float w=fwidth(d)*.75+1e-5;return smoothstep(-w,w,d);}
 float en(vec3 p,vec3 a,vec3 b){return dot(p-a,b-a)/dot(b-a,b-a);}
 const vec3 HOM=vec3(.0214,1.4164,.1966),CODO=vec3(.0192,1.225,.3661),CAD=vec3(-.0038,.955,.1098),ROD=vec3(.0307,.5271,.1499),ESCOTE=vec3(.027,1.492,0.);
 const float CINTURA=1.04,OJOS=1.6557,CENTRO=.047;
+// La cara, dibujada: ojos, cejas y una sonrisa pequeña. Con el esfuerzo se juntan las cejas, se entornan los ojos y la boca
+// se abre para soltar el aire.
+vec3 rostro(vec3 c,vec3 p){
+  float g=uGesto.y;
+  vec3 tinta=mix(uPelo,vec3(.05),.45);
+  vec2 e=p.zy-vec2(.0315,1.6545-.0012*g);
+  float alto=.0102*(1.-.30*g)*(1.-uGesto.x),cerrado=smoothstep(.45,.85,uGesto.x);
+  float ojo=(1.-length(e/vec2(.0072,max(alto,.0006))))*max(alto,.0006);
+  // Cerrado, una raya curva.
+  ojo=max(ojo,mix(-.003,.0010,cerrado)-length(vec2(max(abs(e.x)-.0072,0.),e.y+.001-16.*e.x*e.x)));
+  c=mix(c,tinta,borde(ojo));
+  c=mix(c,vec3(1.),borde(.0020-length(e-vec2(.0018,.0038*(1.-.30*g))))*step(uGesto.x,.35));
+  float ceja=p.y-(1.6795-7.*pow(p.z-.036,2.)-.0036*g+(p.z-.034)*.15*g);
+  c=mix(c,uPelo,borde(.0030*smoothstep(.054,.030,p.z)+.0008+.0006*g-abs(ceja))*step(.0135-.002*g,p.z)*step(p.z,.052));
+  float ancho=mix(.0215,.0135,g),medio=mix(.0015,.0068,g);
+  float b=p.y-(1.5785+mix(9.,0.,g)*p.z*p.z);
+  float boca=(1.-length(vec2(p.z/ancho,b/medio)))*medio;
+  c=mix(c,uPiel*mix(vec3(.62,.42,.40),vec3(.42,.17,.16),smoothstep(0.,.5,g)),borde(boca));
+  // Los dientes de arriba, que asoman.
+  c=mix(c,vec3(.95,.94,.90),borde(min(boca-.0011,b-.0016))*smoothstep(.45,.7,g));
+  return c;
+}
 float nacimiento(float x){ // alto del pelo, de la nuca a la frente
   float a[11]=float[11](-.14,-.075,-.045,-.02,0.,.018,.034,.048,.062,.09,.14);
   float b[11]=float[11](-.052,-.052,-.036,.016,.022,.004,-.004,.028,.052,.060,.060);
@@ -138,6 +161,7 @@ void main(){
       mc*=1.-.13*fu*smoothstep(.10,.03,fh)*smoothstep(.2,1.,abs(sin(hebra*13.)))*smoothstep(0.,.25,k1);
       c=mix(c,mc,vivo);brillo=mix(brillo,.10,vivo);propia=vivo*(.22+.28*fu);
     }
+    if(p.x>.07&&cabeza>.5)c=rostro(c,p);
     c=mix(c,uPelo,pelo);brillo=mix(brillo,.12,pelo);
   }
   // Los músculos dan algo de luz propia: se ven también en la sombra.

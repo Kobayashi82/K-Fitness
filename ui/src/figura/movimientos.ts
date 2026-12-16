@@ -16,6 +16,8 @@ export type Movimiento = {
   on: Musculo[];
   /** Cardio: los músculos van en otro color. */
   cd?: 1;
+  /** Cara de esfuerzo fija, de 0 a 1. Sin esto, la que pida el músculo que más trabaja. */
+  gesto?: number;
   /** Una vez con cada lado. */
   cambia?: boolean;
   /** Cosas que salen: cuál, dónde y girada cuánto. */
@@ -187,7 +189,7 @@ export const EX: Record<string, Movimiento> = {
     ]),
   },
   marcha: {
-    n: "Rodillas arriba", s: 1.25, on: ["quad", "abd"], cd: 1, camara: [34, 8],
+    n: "Rodillas arriba", s: 1.25, on: ["quad", "abd"], cd: 1, gesto: 0.35, camara: [34, 8],
     f: (() => {
       const g = pistas({ ...PIE, pz: 0.09, pg: 3, ba: 17, bt: 14, pr: 10, puno: 0.6 }, [
         [0, { px: -0.02, py: 0, pro: 0, rod: 2, ded: 1, br: 24, co: 88, e_quad: 0.2 }],
@@ -272,7 +274,7 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   boxeo: {
-    n: "Boxeo", s: 2.1, on: ["tri", "del", "abd"], cd: 1, camara: [40, 8], modo: { puesta: true },
+    n: "Boxeo", s: 2.1, on: ["tri", "del", "abd"], cd: 1, gesto: 0.5, camara: [40, 8], modo: { puesta: true },
     f: (() => {
       const g = pistas({ esp: 7, cab: 5, pxI: 0.17, pzI: 0.1, pyI: 0, pxD: -0.25, pzD: 0.12, pyD: 0, pgI: 4, rod: 4, cod: 20, puno: 1, mun: -4 }, [
         [0, { x: -0.02, inc: 5, gir: 26, espG: 5, lad: 0, mxI: 0.33, myI: 1.42, mzI: 0.12, mxD: 0.24, myD: 1.38, mzD: 0.13, prI: 24, prD: 24, codI: 34, codD: 52, homI: 4, homD: 4, proD: -20, pgD: 34, esfI: 0.3, esfD: 0.3, e_abd: 0.4, e_delI: 0.45, e_delD: 0.45 }],
@@ -376,7 +378,7 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   escalador: {
-    n: "Escalador", s: 1.3, on: ["abd", "obl", "quad"], cd: 1, camara: [24, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: PLANA },
+    n: "Escalador", s: 1.3, on: ["abd", "obl", "quad"], cd: 1, gesto: 0.7, camara: [24, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: PLANA },
     f: (() => {
       const t0 = tabla(16.5, -0.87);
       const atras: Postura = { px: -0.87, py: M, pro: -70 };
@@ -504,16 +506,16 @@ export const EX: Record<string, Movimiento> = {
 
   // ================= Cardio =================
   cinta: {
-    n: "Caminar", s: (o) => pasoAndar(velAndar(o)), on: ["quad", "gem", "glut"], cd: 1, camara: [30, 9], objetos: [["cinta"]], suelo: ALTO_CINTA,
+    n: "Caminar", s: (o) => pasoAndar(velAndar(o)), on: ["quad", "gem", "glut"], cd: 1, gesto: 0, camara: [30, 9], objetos: [["cinta"]], suelo: ALTO_CINTA,
     zancada: (o) => (velAndar(o) / 3.6) * pasoAndar(velAndar(o)), f: enCinta((t, o) => andar(velAndar(o))(t)),
   },
   correr: {
-    n: "Correr", s: (o) => pasoCorrer(velCorrer(o)), on: ["quad", "gem", "glut"], cd: 1, camara: [30, 9], objetos: [["cinta"]], suelo: ALTO_CINTA,
+    n: "Correr", s: (o) => pasoCorrer(velCorrer(o)), on: ["quad", "gem", "glut"], cd: 1, gesto: 0.45, camara: [30, 9], objetos: [["cinta"]], suelo: ALTO_CINTA,
     zancada: (o) => (velCorrer(o) / 3.6) * pasoCorrer(velCorrer(o)), f: enCinta((t, o) => correr(velCorrer(o))(t)),
   },
-  andar: { n: "Andar", s: (o) => pasoAndar(velAndar(o)), on: ["quad", "gem", "glut"], cd: 1, camara: [26, 8], f: (t, o) => andar(velAndar(o))(t) },
+  andar: { n: "Andar", s: (o) => pasoAndar(velAndar(o)), on: ["quad", "gem", "glut"], cd: 1, gesto: 0, camara: [26, 8], f: (t, o) => andar(velAndar(o))(t) },
   bici: {
-    n: "Bicicleta", s: 0.95, on: ["quad", "gem", "glut"], cd: 1, camara: [28, 9], objetos: [["bici"]], modo: { puesta: true, mano: { dedos: [0.94, -0.3, -0.12], palma: [-0.3, -0.95, 0.02] } },
+    n: "Bicicleta", s: 0.95, on: ["quad", "gem", "glut"], cd: 1, gesto: 0.25, camara: [28, 9], objetos: [["bici"]], modo: { puesta: true, mano: { dedos: [0.94, -0.3, -0.12], palma: [-0.3, -0.95, 0.02] } },
     f: (t) => {
       // Los pies, donde estén los pedales.
       const pie = (l: "D" | "I", fase: number): Postura => {

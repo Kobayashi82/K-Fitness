@@ -311,7 +311,8 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
   (calentar, ritmo, cuesta, aflojar) que se va pintando. Cinta: velocidad, distancia e inclinación. Bici: pedaladas por
   minuto que ve la cámara y resistencia, que se pone a mano; los metros se apuntan al acabar.
 - **Muñeco:** un cuerpo en 3D con esqueleto, ropa y zapatillas de los colores del tema, y los músculos que trabajan
-  dibujados encima, más encendidos cuanto más se esfuerzan. Cada ejercicio se define con unas pocas posturas y el resto se
+  dibujados encima, más encendidos cuanto más se esfuerzan. La cara es sencilla: parpadea y hace gesto de esfuerzo cuando
+  toca. Cada ejercicio se define con unas pocas posturas y el resto se
   calcula (rodillas, codos, hombros, dedos y el pie que rueda de talón a puntera), así que añadir uno no exige dibujarlo ni
   descargar vídeos. Hecho (2026-12-16), en `ui/src/figura/`:
   - `movimientos.ts` y `andares.ts`, las posturas; `esqueleto.ts`, lo que se calcula; `objetos.ts`, la cinta, la bici, la
