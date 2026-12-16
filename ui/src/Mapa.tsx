@@ -256,8 +256,8 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   for (const g of gente) {
     const [x0, y0] = g.en;
     const libre = (c: { x: number; y: number }) => caras.every((o) => Math.hypot(o.x - c.x, o.y - c.y) >= 70 * u);
-    // Abajo, arriba y a los lados, cada vez más lejos, sin salirse de lo que se ve.
-    const sitios = [{ x: x0, y: y0 }, ...[1, 2, 3].flatMap((n) => [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([a, b]) => ({ x: x0 + a * n * 90 * u, y: y0 + b * n * 90 * u })))];
+    // A los lados primero, a la misma altura, que se lee como «juntos»; luego abajo y arriba, cada vez más lejos, sin salirse de lo que se ve.
+    const sitios = [{ x: x0, y: y0 }, ...[1, 2, 3].flatMap((n) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => ({ x: x0 + a * n * (a ? 64 : 90) * u, y: y0 + b * n * 90 * u })))];
     const { x, y } = sitios.find((c, i) => libre(c) && (i === 0 || (c.x > vista.x + 40 * u && c.x < vista.x + vista.w - 40 * u && c.y > vista.y + 30 * u && c.y < vista.y + vista.h - 60 * u))) ?? sitios[0];
     caras.push({ x, y });
   }

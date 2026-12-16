@@ -660,7 +660,6 @@ async fn tiles(app: &App, m: &Made) -> Result<bool> {
         let have = tokio::task::spawn_blocking(move || maps::have(view)).await??;
         let want: Vec<_> = all.iter().filter(|t| !have.contains(t)).copied().collect();
         done += all.len() - want.len();
-        let mut bad = 0;
         for part in want.chunks(60) {
             step(app, &m.id, "Bajando los mapas", done, total);
             // Si se ha quitado o cambiado mientras tanto, se deja.
@@ -682,10 +681,11 @@ async fn tiles(app: &App, m: &Made) -> Result<bool> {
                     (_, Ok((403 | 429, _))) => bail!("el servidor de los mapas pide parar un rato; se seguirá luego"),
                     (t, Ok((200, d))) if view == "mundo" || d.starts_with(b"\xff\xd8") && d.ends_with(b"\xff\xd9") => got.push((t, d)),
                     // Alguno suelto que falte no estropea nada: queda el de menos detalle.
-                    _ => bad += 1,
+                    _ => {}
                 }
             }
-            ensure!(bad < 60, "los mapas fallan mucho; se seguirá luego");
+            // Si no llega ninguno, el servidor no está: se sigue luego. Alguno suelto que falte, lo tapa el de menos detalle.
+            ensure!(!got.is_empty(), "el servidor de los mapas no contesta; se seguirá luego");
             done += part.len();
             tokio::task::spawn_blocking(move || maps::keep(view, &got)).await??;
         }
