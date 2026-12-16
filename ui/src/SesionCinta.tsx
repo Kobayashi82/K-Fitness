@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type AjustesEj, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar } from "./api";
+import { type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar } from "./api";
 import Etapa from "./Etapa";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -131,6 +131,19 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     const t = c && locutor.current?.decir({ clave: c, prioridad: manda ? 3 : 2 });
     if (t) setDicho(t);
   }, [g, voz]);
+  // Alguien me anima mientras ando. Lo de antes de empezar, no.
+  const { data: gente } = usar<{ cheered: Animado[] }>("get_share", { userId: user.id }, 3000);
+  const ultimo = useRef<string>(undefined);
+  useEffect(() => {
+    if (!gente) return;
+    const at = gente.cheered[0]?.at ?? "";
+    const nuevo = ultimo.current !== undefined && at > ultimo.current;
+    ultimo.current = at;
+    if (!nuevo) return;
+    callada.current = performance.now();
+    const t = locutor.current?.decir({ clave: "cinta-te-animan", prioridad: 2 });
+    setDicho(`${gente.cheered[0].icon} ${gente.cheered[0].name} te anima. ${t ?? ""}`);
+  }, [gente]);
   // La cámara ve que la cinta va sola.
   const sola = d.walking === false && (d.walk?.speed ?? 0) > 0 && g.state === "going";
   useEffect(() => {

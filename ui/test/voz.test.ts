@@ -92,7 +92,7 @@ test("levantarse despacio se dice siempre", () => {
 });
 
 test("todo lo que se puede decir está en el guion, y con variedad", () => {
-  const dichas = new Set<string>(["fin", "camara-bien", "camara-perfecta", "cinta-mitad", "cinta-animo", "cinta-postura", ...[1, 2, 5, 10].map((n) => `cinta-quedan:${n}`), ...[1, 2, 3, 4, 5].map((n) => `cinta-km:${n}`)]);
+  const dichas = new Set<string>(["fin", "camara-bien", "camara-perfecta", "cinta-mitad", "cinta-animo", "cinta-postura", "cinta-te-animan", ...[1, 2, 5, 10].map((n) => `cinta-quedan:${n}`), ...[1, 2, 3, 4, 5].map((n) => `cinta-km:${n}`)]);
   for (const nivel of [0, 1, 2] as const) for (const s of [0, 1, 2, 5]) for (const reps of [true, false]) for (const total of [2, 8, 12, 20, 45, 90]) for (const i of [true, false]) for (const hechas of [1, 4, 6, 7, 8])
     serie({ serie: s, series: Math.max(3, s + 2), reps, total, incorporarse: i, cambia: i, ultimo: i, siguiente: i ? "plancha" : undefined, hechas, todas: 9 }, nivel, false).forEach((x) => dichas.add(x));
   for (const c of dichas) assert.ok(opciones(guion, c).length >= (c.startsWith("luego:") ? 1 : 2), c);

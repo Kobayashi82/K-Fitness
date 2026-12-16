@@ -861,7 +861,11 @@ fn watch_sitting(app: AppHandle) {
         if measure && let Err(e) = show_alert(&app, 0) {
             eprintln!("no se pudo mostrar el aviso: {e:#}");
         }
-        if !quiet && !busy && !playing && idle < 300 && st.together.take_cheer()
+        // Con K-Fitness delante no hace falta el aviso (su decisión): ya sale en Hoy, y en la cinta lo dice la voz.
+        let front = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+        if front {
+            st.together.take_cheer();
+        } else if !quiet && !busy && !playing && (idle < 300 || belt::moving(st.inner())) && st.together.take_cheer()
             && let Err(e) = show_cheer(&app)
         {
             eprintln!("no se pudo mostrar el aviso: {e:#}");

@@ -61,6 +61,11 @@ impl Belt {
     }
 }
 
+/// ¿Se está andando en la cinta ahora mismo?
+pub fn moving(app: &App) -> bool {
+    app.belt.state.lock().unwrap().recorder.walk.as_ref().is_some_and(|w| w.speed > 0.0)
+}
+
 pub fn info(app: &App, user: i64) -> Value {
     let done = treadmill::pending(&app.db.lock().unwrap(), user);
     let on = app.belt.on.load(Ordering::Relaxed);

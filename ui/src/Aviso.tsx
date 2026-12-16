@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { type Agenda, ahoraMin, type Animado, hace, hora, invoke, type User, usar } from "./api";
+import { type Agenda, ahoraMin, type Animado, type Cinta, hace, hora, invoke, type User, usar } from "./api";
 import { Avatar } from "./Avatares";
 import Figura from "./Figura";
+import { type AjustesVoz, Locutor } from "./locutor";
 
 const TEXTOS = [
   ["Toca medirse", "La tensión, y por la mañana también el peso. Te voy guiando."],
@@ -71,6 +72,17 @@ function AvisoAnimo() {
   const [a, setA] = useState<Animado>();
   useEffect(() => {
     if (yo !== undefined) void invoke<{ cheered: Animado[] }>("get_share", { userId: yo }).then((d) => setA(d.cheered[0]));
+  }, [yo]);
+  // Andando por libre no se mira la pantalla: se dice. En una sesión guiada lo dice ella.
+  useEffect(() => {
+    if (yo === undefined) return;
+    let l: Locutor | undefined;
+    void Promise.all([invoke<Cinta>("get_treadmill", { userId: yo }), invoke<AjustesVoz>("get_voice")]).then(([c, voz]) => {
+      if (!c.walk?.speed || c.guide?.state === "going") return;
+      l = new Locutor(voz);
+      l.decir({ clave: "cinta-te-animan", prioridad: 2 });
+    });
+    return () => l?.cierra();
   }, [yo]);
   if (!a) return null;
   return (
