@@ -38,14 +38,14 @@ export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
       <button className={`engrane coach ${vista === "coach" ? "on" : ""}`} aria-label="Coach" title="Coach: pregúntale" aria-current={vista === "coach" ? "page" : undefined} onClick={() => ver("coach")}>
         <svg viewBox="0 0 24 24" aria-hidden><path d="M4.5 5.5h15v10h-8l-4.5 4v-4h-2.5z" /><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" strokeWidth="2.6" /></svg>
       </button>
+      <button className={`engrane ${vista === "ajustes" ? "on" : ""}`} aria-label="Ajustes" title="Ajustes" onClick={() => ver("ajustes")}>
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.3" /><circle cx="9" cy="17" r="2.3" /></svg>
+      </button>
       {enVentana && (
         <button className="engrane completa" aria-label="Pantalla completa" title="Pantalla completa (F11)" onClick={() => invoke("toggle_fullscreen")}>
           <svg viewBox="0 0 24 24" aria-hidden><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
         </button>
       )}
-      <button className={`engrane ${vista === "ajustes" ? "on" : ""}`} aria-label="Ajustes" title="Ajustes" onClick={() => ver("ajustes")}>
-        <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.3" /><circle cx="9" cy="17" r="2.3" /></svg>
-      </button>
     </header>
   );
 }
