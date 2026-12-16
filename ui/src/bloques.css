@@ -173,3 +173,7 @@
 & .zonas .ver-todo{padding:10px 16px;margin-left:auto}& .filtros+.logros{margin-top:12px}}
 @media(max-width:640px){:root[data-tema]{& .persona>.avatar{width:64px;height:64px;font-size:36px}& .pares small{font-size:10px;writing-mode:vertical-rl;margin:6px auto 0;height:44px}& .zonas .ver-todo{flex:1 1 100%;margin:0}}}
 @media(min-width:641px) and (max-width:860px){:root[data-tema]{& header{gap:14px}& nav{gap:14px}& nav button svg{display:none}}}
+:root[data-tema]{& .mapa{overflow:hidden}& .relieve{isolation:isolate}& .relieve image{mix-blend-mode:hard-light}& .con-relieve .suelo{opacity:.7}& .con-relieve text:not(.cara){stroke:var(--deep);stroke-opacity:.75}& .con-relieve+.fuente,& .con-relieve~.fuente{color:var(--paint);text-shadow:0 1px 3px var(--deep),0 0 6px var(--deep)}& .late{transform-box:fill-box;transform-origin:center;animation:late 2.4s ease-out infinite}}
+@keyframes late{from{transform:scale(.6);opacity:1}to{transform:scale(1.5);opacity:0}}
+@media(prefers-reduced-motion:reduce){:root[data-tema] .late{animation:none}}
+:root[data-tema=claro] .relieve image{opacity:.5}

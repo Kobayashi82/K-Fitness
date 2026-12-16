@@ -405,7 +405,7 @@ el usuario, 2026-12-13).
 - **Hecho: las cuestas de la sesión de cinta son las del terreno** (`core/src/relief.rs`), hasta el 15 %; cuesta abajo, llano. En las
   subidas baja el ritmo, y al calentar y aflojar se hace media cuesta. En Ajustes se quita o se cambia el tope.
   Las pendientes son aproximadas: un punto cada 200 o 300 m, medidas en trechos de 400 m.
-- **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX.
+- **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX. Mapa en `ui/src/Mapa.tsx`, con el relieve del IGN de fondo (`scripts/relieve_mapa.py <ruta>`; de momento, La Alpujarra).
 - **Caminar juntos** (hecho y en uso con Weight Tracker desde el 2026-12-16): sección «Ruta» del menú, con «Mapa» y «Tu gente» (todo lo que comparte cada uno al lado de lo mío); misma ruta, ánimos y un interruptor para cada
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Peso y tensión incluidos, sin cifrar.
 - **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.

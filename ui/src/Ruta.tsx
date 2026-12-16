@@ -7,83 +7,17 @@ import { Apuntar } from "./Actividades";
 import Figura from "./Figura";
 import { COLORES, verGente } from "./Gente";
 import Juntos, { type Mio } from "./Juntos";
+import Mapa, { alturaEn, desnivel, metros } from "./Mapa";
 import type { Vista } from "./Menu";
 
-type Punto = [number, number];
-
-/** Pasa el trazado a puntos del dibujo, y sabe dónde cae cada kilómetro. */
-function plano(r: R, alto: number) {
-  const todos = r.legs.flat();
-  const lat = todos.map((p) => p[0]);
-  const lon = todos.map((p) => p[1]);
-  const k = Math.cos(((Math.min(...lat) + Math.max(...lat)) / 2) * (Math.PI / 180));
-  const [x0, x1, y0, y1] = [Math.min(...lon) * k, Math.max(...lon) * k, Math.min(...lat), Math.max(...lat)];
-  const W = 1000;
-  const M = 80;
-  const s = Math.min((W - 2 * M) / (x1 - x0 || 1), (alto - 2 * M) / (y1 - y0 || 1));
-  // Solo lo alto que haga falta: sin franjas vacías.
-  const H = Math.max(380, (y1 - y0) * s + 2 * M);
-  const a = ([la, lo]: Punto): Punto => [(W - (x1 - x0) * s) / 2 + (lo * k - x0) * s, (H - (y1 - y0) * s) / 2 + (y1 - la) * s];
-  const tramos = r.legs.map((l) => l.map(a));
-  const largo = (l: Punto[]) => l.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0);
-  /** Puntos desde el principio hasta un kilómetro. */
-  const hasta = (km: number) => {
-    const out: Punto[] = [tramos[0][0]];
-    for (let i = 0; i < tramos.length; i++) {
-      const [de, al] = [r.stops[i][1], r.stops[i + 1][1]];
-      if (km >= al) {
-        out.push(...tramos[i].slice(1));
-        continue;
-      }
-      let queda = largo(tramos[i]) * Math.max(0, (km - de) / (al - de));
-      for (let j = 1; j < tramos[i].length; j++) {
-        const [p, q] = [tramos[i][j - 1], tramos[i][j]];
-        const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (d >= queda) {
-          out.push([p[0] + ((q[0] - p[0]) * queda) / (d || 1), p[1] + ((q[1] - p[1]) * queda) / (d || 1)]);
-          break;
-        }
-        queda -= d;
-        out.push(q);
-      }
-      break;
-    }
-    return out;
-  };
-  return { W, H, tramos, hasta, paradas: [tramos[0][0], ...tramos.map((t) => t.at(-1)!)] };
-}
-
-/** Altura en un kilómetro, entre los dos puntos conocidos más cercanos. */
-const alturaEn = (h: [number, number][], km: number) => {
-  if (!h.length) return null;
-  const i = h.findIndex((p) => p[0] >= km);
-  if (i <= 0) return i === 0 ? h[0][1] : h.at(-1)![1];
-  const [a, b] = [h[i - 1], h[i]];
-  return a[1] + ((b[1] - a[1]) * (km - a[0])) / (b[0] - a[0] || 1);
-};
-/** Lo que se sube y se baja entre dos kilómetros. */
-const desnivel = (h: [number, number][], de: number, a: number) => {
-  const l = [[de, alturaEn(h, de) ?? 0], ...h.filter((p) => p[0] > de && p[0] < a), [a, alturaEn(h, a) ?? 0]];
-  let sube = 0, baja = 0;
-  for (let i = 1; i < l.length; i++) {
-    const d = l[i][1] - l[i - 1][1];
-    if (d > 0) sube += d; else baja -= d;
-  }
-  return { sube: Math.round(sube), baja: Math.round(baja) };
-};
 /** Que un texto centrado en un punto no se salga por los lados. */
 const borde = (f: number) => (f < 0.08 ? "0%" : f > 0.92 ? "-100%" : "-50%");
-const metros = (m: number) => `${Math.round(m).toLocaleString("es")} m`;
-type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean; otro?: string };
-
-const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
 type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; error: string; connected: boolean; played: boolean };
 
 export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
   const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
-  const [sobre, setSobre] = useState<Sobre>();
   // A quién se acerca el mapa: a nadie (toda la ruta), a todos los que andan por ella o a uno.
   const [cerca, setCerca] = useState("");
   if (!d) return null;
@@ -91,52 +25,13 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   const len = r.stops.at(-1)![1];
   // Con lo que se esté andando ahora mismo en la cinta.
   const km = Math.min(len, (d.routes.find((x) => x.id === r.id)?.km ?? 0) + ahora / 1000);
-  const movil = innerWidth <= 640;
-  const p = plano(r, movil ? 900 : 560);
   const puntos = puntosDe(r, d.places);
   const i = puntos.findIndex((x) => x.k > km);
   // En mi ruta, aunque ahora anden por otra, si alguna vez han pasado por aquí.
   const aqui = d.friends.map((f, i) => ({ f, color: COLORES[i % COLORES.length], km: f.route === r.id ? f.km : f.routes[r.id] })).filter((x) => x.km !== undefined) as { f: Amigo; color: string; km: number }[];
-  const gente = [{ id: "yo", nombre: "Tú", icono: d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: x.f.icon, km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))]
-    .map((x) => ({ ...x, en: p.hasta(x.km).at(-1)! }));
+  const gente = [{ id: "yo", nombre: "Tú", icono: d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: x.f.icon, km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))];
   const fuera = d.friends.map((f, i) => ({ f, color: COLORES[i % COLORES.length] })).filter((x) => x.f.route !== r.id);
-  // El trozo del mapa que se ve. Al acercarse, letras y trazos no crecen: se dividen por lo mismo (z).
-  const foco = cerca === "todos" ? gente : gente.filter((x) => x.id === cerca);
-  const vista = (() => {
-    if (!foco.length) return { x: 0, y: 0, w: p.W, h: p.H };
-    const xs = foco.map((g) => g.en[0]), ys = foco.map((g) => g.en[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const w = Math.min(p.W, Math.max(p.W * 0.3, (x1 - x0) * 1.6, ((y1 - y0) * 1.8 * p.W) / p.H));
-    const h = (w * p.H) / p.W;
-    const dentro = (c: number, t: number, max: number) => Math.max(0, Math.min(max - t, c - t / 2));
-    return { x: dentro((x0 + x1) / 2, w, p.W), y: dentro((y0 + y1) / 2, h, p.H), w, h };
-  })();
-  const z = vista.w / p.W;
-  const u = z * (movil ? 1.9 : 1);
-  // Si dos caen en el mismo sitio, el segundo se aparta y una raya señala dónde está de verdad.
-  const caras: { x: number; y: number }[] = [];
-  for (const g of gente) {
-    const [x0, y0] = g.en;
-    const libre = (c: { x: number; y: number }) => caras.every((o) => Math.hypot(o.x - c.x, o.y - c.y) >= 70 * u);
-    // Abajo, arriba y a los lados, cada vez más lejos, sin salirse de lo que se ve.
-    const sitios = [{ x: x0, y: y0 }, ...[1, 2, 3].flatMap((n) => [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([a, b]) => ({ x: x0 + a * n * 90 * u, y: y0 + b * n * 90 * u })))];
-    const { x, y } = sitios.find((c, i) => libre(c) && (i === 0 || (c.x > vista.x + 40 * u && c.x < vista.x + vista.w - 40 * u && c.y > vista.y + 30 * u && c.y < vista.y + vista.h - 60 * u))) ?? sitios[0];
-    caras.push({ x, y });
-  }
   const juntos = km + aqui.reduce((t, x) => t + x.km, 0);
-  // Cada nombre, donde no pise a los demás ni a los caminantes.
-  const tapado = [...caras.map(({ x, y }) => ({ x: x - 50 * u, y: y - 32 * u, w: 100 * u, h: 86 * u })), ...p.paradas.map(([x, y]) => ({ x: x - 10 * z, y: y - 10 * z, w: 20 * z, h: 20 * z }))];
-  const letras = r.stops.map(([n], i) => {
-    const [x, y] = p.paradas[i];
-    if (x < vista.x || x > vista.x + vista.w || y < vista.y || y > vista.y + vista.h) return undefined;
-    const w = n.length * (movil ? 17 : 10.5) * z; // la letra del mapa es mayor en el móvil
-    const sitios = [[15, -11, 0], [-15, -11, 1], [15, 25, 0], [-15, 25, 1], [0, -34, 2], [0, 44, 2]].map(([dx, dy, a]) => ({ dx: dx * z, dy: dy * z, a, caja: { x: x + dx * z - (a === 1 ? w : a === 2 ? w / 2 : 0), y: y + dy * z - 17 * u, w, h: 22 * u } }));
-    const libre = sitios.find(({ caja: c }) => c.x > vista.x + 6 * z && c.x + c.w < vista.x + vista.w - 6 * z && c.y > vista.y + 4 * z && tapado.every((t) => c.x > t.x + t.w || c.x + c.w < t.x || c.y > t.y + t.h || c.y + c.h < t.y));
-    if (libre) tapado.push(libre.caja);
-    return libre;
-  });
-  // Al pasar el ratón o al tocar un punto sale su globo.
-  const pasa = (x: Sobre) => ({ onPointerEnter: (e: PE) => e.pointerType === "mouse" && setSobre(x), onPointerLeave: (e: PE) => e.pointerType === "mouse" && setSobre(undefined), onClick: () => setSobre(x), style: { cursor: "pointer" } });
   const sig = puntos.find((x) => x.k > km);
   const subida = sig && desnivel(d.heights, km, sig.k);
   return (
@@ -161,45 +56,18 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
         </div>
       )}
 
-      <div className="mapa-caja" onPointerDown={(e) => !(e.target as Element).closest(".punto") && setSobre(undefined)}>
-      <svg className="mapa" viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
-        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d={linea(p.tramos.flat())} stroke="var(--deep)" className="suelo" strokeWidth={22 * z} />
-          <path d={linea(p.tramos.flat())} stroke="var(--paint)" strokeWidth={2 * z} strokeDasharray={`${2 * z} ${9 * z}`} />
-          {/* Del que más lleva al que menos: cada color asoma desde donde se queda el de detrás. */}
-          {[...gente].sort((a, b) => b.km - a.km).map((x) => <path key={x.id} d={linea(p.hasta(x.km))} stroke={x.color} strokeWidth={12 * z} />)}
-        </g>
-        {d.places.map(([n, k]) => {
-          const [x, y] = p.hasta(k).at(-1)!;
-          return <g key={n} className="pueblo punto" {...pasa({ n, k, parada: false, x, y })}><circle cx={x} cy={y} r={18 * z} fill="transparent" /><circle cx={x} cy={y} r={5 * z} fill={km >= k ? "var(--cardio)" : "var(--paint)"} /></g>;
-        })}
-        {r.stops.map(([n, k], i) => {
-          const [x, y] = p.paradas[i];
-          const l = letras[i];
-          return <g key={n} className="punto" {...pasa({ n, k, parada: true, x, y })}><circle cx={x} cy={y} r={20 * z} fill="transparent" /><circle cx={x} cy={y} r={8 * z} fill={km >= k ? "var(--cardio)" : "var(--floor)"} stroke="var(--paint)" strokeWidth={3 * z} />{l && <text x={x + l.dx} y={y + l.dy} textAnchor={(["start", "end", "middle"] as const)[l.a]}>{n}</text>}</g>;
-        })}
-        {gente.map((x, i) => {
-          const { x: a, y: b } = caras[i];
-          return (
-            <g key={x.id} className="punto" {...pasa({ n: x.nombre, k: x.km, parada: false, x: a, y: b - 14 * u, ...(x.id === "yo" ? { yo: true } : { otro: lugar(r.stops, x.km) }) })}>
-              {(a !== x.en[0] || b !== x.en[1]) && <><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={3 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={5 * u} fill={x.color} /></>}
-              <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="25" fill="var(--floor)" stroke={x.color} strokeWidth="5" /><text className="cara" textAnchor="middle" dominantBaseline="central">{x.icono}</text><text className="quien" y="46" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
-            </g>
-          );
-        }).reverse()}
-      </svg>
-      {sobre && <Globo s={sobre} km={km} h={d.heights} vista={vista} />}
+      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca}>
         <p className="soft fuente">{/^Camino/.test(r.name) ? "Trazado, IGN y FEAACS" : "Trazado © OpenStreetMap"}. Alturas, IGN. Lugares, GeoNames</p>
-      </div>
+      </Mapa>
       <div className="zonas">
         <div className="vistas">
-          <button aria-pressed={!foco.length} onClick={() => (setCerca(""), setSobre(undefined))}>Toda la ruta</button>
-          {aqui.length > 0 && <button aria-pressed={cerca === "todos"} onClick={() => (setCerca("todos"), setSobre(undefined))}>{aqui.length === 1 ? "Los dos" : "Todos"}</button>}
+          <button aria-pressed={!gente.some((x) => x.id === cerca) && cerca !== "todos"} onClick={() => setCerca("")}>Toda la ruta</button>
+          {aqui.length > 0 && <button aria-pressed={cerca === "todos"} onClick={() => setCerca("todos")}>{aqui.length === 1 ? "Los dos" : "Todos"}</button>}
         </div>
         {gente.map((x) => {
           const dif = x.km - km;
           return (
-            <button key={x.id} className="ficha-mapa" aria-pressed={cerca === x.id} onClick={() => (setCerca(cerca === x.id ? "" : x.id), setSobre(undefined))}>
+            <button key={x.id} className="ficha-mapa" aria-pressed={cerca === x.id} onClick={() => setCerca(cerca === x.id ? "" : x.id)}>
               <Avatar icono={x.icono} color={x.color} />
               <span><b>{x.nombre}</b> km {num(x.km)}<small>{lugar(r.stops, x.km)}</small>
                 {x.id !== "yo" && <small>{Math.abs(dif) < 0.05 ? "a tu lado" : `${num(Math.abs(dif))} km por ${dif > 0 ? "delante de" : "detrás de"} ti`}</small>}</span>
@@ -271,22 +139,6 @@ function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; 
       ))}
       {!todos && l.length > 5 && <button className="enlace" onClick={() => setTodos(true)}>Ver los {l.length - 5} anteriores</button>}
     </section>
-  );
-}
-
-/** El globo de un punto del mapa: dónde está, a qué altura, y cuánto falta o cuándo se pasó. */
-function Globo({ s, km, h, vista }: { s: Sobre; km: number; h: [number, number][]; vista: { x: number; y: number; w: number; h: number } }) {
-  const [x, y] = [(s.x - vista.x) / vista.w, (s.y - vista.y) / vista.h];
-  const alt = alturaEn(h, s.k);
-  const falta = s.k - km;
-  const tramo = falta > 0.01 ? desnivel(h, km, s.k) : null;
-  return (
-    <div className={`globo ${y < 0.3 ? "debajo" : ""}`} role="tooltip" style={{ left: `${x * 100}%`, top: `${y * 100}%`, "--tx": x < 0.2 ? "-12%" : x > 0.8 ? "-88%" : "-50%" } as CSSProperties}>
-      <b>{s.yo ? "Vas por aquí" : s.n}</b>
-      <small>{s.yo || s.otro !== undefined ? `Kilómetro ${num(s.k, 2)}` : `${s.parada ? "Parada" : "De paso"}, en el km ${num(s.k)}`}{alt !== null && ` · ${metros(alt)} de altura`}</small>
-      {s.otro !== undefined && <><small className="lugar">{s.otro}</small><small>{Math.abs(falta) < 0.05 ? "Va a tu lado." : falta > 0 ? `Te lleva ${num(falta)} km.` : `Le llevas ${num(-falta)} km.`}</small></>}
-      {!s.yo && s.otro === undefined && <small>{falta <= 0.01 ? "Ya has pasado por aquí." : `Te faltan ${num(falta, falta < 10 ? 2 : 1)} km${tramo && (tramo.sube > 5 || tramo.baja > 5) ? `: subes ${metros(tramo.sube)} y bajas ${metros(tramo.baja)}` : ""}.`}</small>}
-    </div>
   );
 }
 
