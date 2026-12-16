@@ -538,7 +538,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),
         "get_activities" => get_activities(app, arg(v, "userId")?),
         "get_progress" => get_progress(app, arg(v, "userId")?, arg(v, "days")?),
-        "get_goals" => out(goals(&app.db.lock().unwrap(), arg(v, "userId")?)?),
+        "get_goals" => out(goals(&app.db.lock().unwrap(), arg(v, "userId")?)?.into_iter().map(progress::Goal::veiled).collect::<Vec<_>>()),
         "new_goals" => {
             let (user, db) = (arg(v, "userId")?, app.db.lock().unwrap());
             out(progress::unseen(&db, user, &goals(&db, user)?).map_err(err)?)

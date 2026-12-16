@@ -63,6 +63,71 @@ pub struct State {
     pub met: Option<(String, f64)>,
     /// Hasta qué ánimo he cerrado en Hoy.
     closed: String,
+    /// Todos los ánimos enviados: `sent` solo guarda los últimos.
+    sent_total: i64,
+    /// Duelos, por el lunes de su semana: si lo gané.
+    duels: BTreeMap<String, bool>,
+    /// Lo más que se ha llegado en cada logro de «Juntos», y el día en que se consiguió. Depende de otros y no se puede
+    /// volver a calcular: lo ganado se queda.
+    top: BTreeMap<String, f64>,
+    won: BTreeMap<String, String>,
+}
+
+/// Logros de «Juntos»: identificador (los de Weight Tracker), de qué dependen, meta, icono, título y unidad.
+const TOGETHER: [(&str, &str, f64, &str, &str, &str); 12] = [
+    ("pal-1", "pals", 1.0, "👫", "Caminar con alguien", "persona"),
+    ("cheer-1", "sent", 1.0, "👏", "Primer ánimo enviado", "ánimos"),
+    ("cheer-25", "sent", 25.0, "🎉", "25 ánimos enviados", "ánimos"),
+    ("cheer-got-1", "got", 1.0, "📣", "Alguien te anima", "ánimos"),
+    ("duel-1", "duel", 1.0, "🏆", "Ganar el duelo de una semana", "duelos"),
+    ("duel-5", "duel", 5.0, "🥊", "Ganar 5 duelos", "duelos"),
+    ("team-100", "team", 100.0, "🤝", "100 km de rutas entre todos", "km"),
+    ("team-500", "team", 500.0, "🌐", "500 km de rutas entre todos", "km"),
+    ("fam-dover", "dover", 125.0, "⛴️", "Entre Londres y Lanjarón, alguien pasa por Dover", "km"),
+    ("fam-paris", "paris", 455.0, "🗼", "Entre Londres y Lanjarón, alguien pasa por París", "km"),
+    ("fam-madrid", "madrid", 1765.0, "🐻", "Entre Londres y Lanjarón, alguien pasa por Madrid", "km"),
+    ("fam-home", "home", FAMILY_ROAD, "🏡", "Juntaros entre Londres y Lanjarón", "km"),
+];
+
+impl State {
+    fn reach(&mut self, what: &str, value: f64, today: NaiveDate) {
+        let top = self.top.entry(what.into()).or_default();
+        *top = top.max(value);
+        for (id, ..) in TOGETHER.iter().filter(|g| g.1 == what && *top >= g.2) {
+            self.won.entry((*id).into()).or_insert_with(|| today.to_string());
+        }
+    }
+}
+
+/// Apunta lo conseguido con lo que acaba de llegar. `total_km`, lo mío en todas las rutas.
+pub fn record(state: &mut State, me: &Mine, total_km: f64, friends: &[Friend], today: NaiveDate) {
+    state.reach("got", state.cheers as f64, today);
+    if friends.is_empty() {
+        return;
+    }
+    state.reach("pals", friends.len() as f64, today);
+    state.reach("team", total_km + friends.iter().map(|f| f.total_km).sum::<f64>(), today);
+    if let Some(best) = friends.iter().filter_map(|f| f.last_week_steps).max() {
+        state.duels.insert((menu::monday(today) - Days::new(7)).to_string(), me.last_week_steps > best);
+        state.reach("duel", state.duels.values().filter(|w| **w).count() as f64, today);
+    }
+    let (south, north): (Vec<_>, Vec<_>) = friends.iter().partition(|f| f.from_lanjaron);
+    let north = north.iter().map(|f| f.fam_km).sum::<f64>();
+    let south = me.fam_km + south.iter().map(|f| f.fam_km).sum::<f64>();
+    // Vale el primero de los dos lados que llegue a la ciudad.
+    for (what, km) in [("dover", 125.0), ("paris", 455.0), ("madrid", 1765.0)] {
+        state.reach(what, km * (north / km).max(south / (FAMILY_ROAD - km)).min(1.0), today);
+    }
+    state.reach("home", if state.met.is_some() { FAMILY_ROAD } else { (north + south).min(FAMILY_ROAD - 0.1) }, today);
+}
+
+pub fn together(db: &Connection, user: i64) -> Vec<progress::Goal> {
+    let s = state(db, user);
+    TOGETHER.iter().map(|(id, what, target, icon, title, unit)| {
+        let date = s.won.get(*id).cloned();
+        let now = if date.is_some() { *target } else { s.top.get(*what).copied().unwrap_or(0.0).min(*target) };
+        progress::Goal { id: (*id).into(), group: progress::TOGETHER, title: (*title).into(), icon, now, target: *target, unit, date }
+    }).collect()
 }
 
 impl State {
@@ -188,17 +253,19 @@ pub fn close_cheers(state: &mut State) {
 }
 
 pub fn cheer(state: &mut State, to: &str) {
+    state.sent_total = state.sent_total.max(state.sent.len() as i64) + 1;
+    state.reach("sent", state.sent_total as f64, Local::now().date_naive());
     state.sent.push(Cheer { to: to.into(), at: iso(Utc::now()) });
     let extra = state.sent.len().saturating_sub(20);
     state.sent.drain(..extra);
 }
 
 /// Pasos aproximados de un paseo, por la altura: no hay podómetro.
-fn steps(km: f64, height_cm: f64) -> i64 {
+pub fn steps(km: f64, height_cm: f64) -> i64 {
     (km * 100_000.0 / (height_cm * 0.414)).round() as i64
 }
 
-fn common(kind: &str) -> &str {
+pub fn common(kind: &str) -> &str {
     match kind {
         "sentadilla" | "sentarse" | "pared" => "squat",
         "paso_atras" => "lunge",
@@ -609,6 +676,34 @@ mod tests {
         let same = friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "famKm": 3000, "famFrom": "lanjaron" })).unwrap();
         meet(&mut st, 3000.0, &[same], day("2027-06-01"));
         assert_eq!(st.met, None);
+    }
+
+    #[test]
+    fn together_goals_stay() {
+        let c = db::test_db();
+        let day = |d: &str| d.parse::<NaiveDate>().unwrap();
+        let (one, two) = (day("2027-03-10"), day("2027-03-17"));
+        let other = |steps: i64, fam: f64, total: f64| Friend { last_week_steps: Some(steps), ..friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "famKm": fam, "totalKm": total })).unwrap() };
+        let me = |steps, fam| Mine { week_steps: 0, last_week_steps: steps, fam_km: fam };
+        let mut st = State::default();
+        record(&mut st, &me(900, 10.0), 40.0, &[], one);
+        assert!(st.won.is_empty(), "solo no hay nada que ganar");
+        record(&mut st, &me(900, 10.0), 40.0, &[other(800, 130.0, 50.0)], one);
+        // La misma semana no cuenta dos veces.
+        record(&mut st, &me(900, 10.0), 40.0, &[other(800, 130.0, 50.0)], one);
+        record(&mut st, &me(700, 700.0), 60.0, &[other(800, 130.0, 50.0)], two);
+        cheer(&mut st, "aaaaaaaaaaaa");
+        save_state(&c, 1, &st).unwrap();
+        let g = together(&c, 1);
+        let get = |id: &str| g.iter().find(|x| x.id == id).map(|x| (x.date.clone(), x.now)).unwrap();
+        assert_eq!(get("duel-1"), (Some("2027-03-10".into()), 1.0));
+        assert_eq!(get("duel-5"), (None, 1.0));
+        assert_eq!(get("fam-dover").0, Some("2027-03-10".into()));
+        assert_eq!(get("fam-madrid").0, Some("2027-03-17".into()), "por el otro lado");
+        assert_eq!(get("team-100"), (Some("2027-03-17".into()), 100.0));
+        assert_eq!(get("fam-home"), (None, 830.0));
+        assert!(get("cheer-1").0.is_some() && get("cheer-25") == (None, 1.0));
+        assert!(g.iter().all(|x| x.now <= x.target && (x.now >= x.target) == x.date.is_some()));
     }
 
     #[test]

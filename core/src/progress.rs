@@ -7,7 +7,7 @@ use chrono::{Datelike, Days, Local, NaiveDate, TimeZone, Timelike};
 use rusqlite::Connection;
 use serde::Serialize;
 
-use crate::{activity::Activity, menu::monday, pressure, settings, train, walk};
+use crate::{activity::Activity, menu::monday, pressure, relief, settings, share, train, walk};
 
 /// Días activos que hacen buena una semana. Así un día de descanso o de enfermo no rompe la racha.
 const WEEK_DAYS: usize = 3;
@@ -34,6 +34,13 @@ pub struct Goal {
     pub date: Option<String>,
 }
 
+impl Goal {
+    /// Un secreto sin conseguir no dice de qué va.
+    pub fn veiled(self) -> Self {
+        if self.group == SECRET && self.date.is_none() { Goal { title: "Secreto".into(), icon: "❓", now: 0.0, ..self } } else { self }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Achievement {
     pub id: String,
@@ -50,6 +57,38 @@ const HABIT: &str = "Constancia";
 const STRENGTH: &str = "Ejercicios";
 const CHAIR: &str = "Silla";
 const HEALTH: &str = "Mediciones";
+const FOOD: &str = "Comida";
+pub const TOGETHER: &str = "Juntos";
+const SECRET: &str = "Secretos";
+
+/// Se consigue o no, sin medias tintas.
+fn once(out: &mut Vec<Goal>, group: &'static str, id: &str, icon: &'static str, title: &str, day: Option<NaiveDate>) {
+    out.push(Goal { id: id.into(), group, title: title.into(), icon, now: if day.is_some() { 1.0 } else { 0.0 }, target: 1.0, unit: "", date: day.map(|d| d.to_string()) });
+}
+
+/// Días seguidos, el máximo hasta cada uno.
+fn in_a_row(days: &BTreeSet<NaiveDate>) -> Curve {
+    let mut last: Option<(NaiveDate, f64)> = None;
+    best(days.iter().map(|d| {
+        let n = last.filter(|(p, _)| *p + Days::new(1) == *d).map_or(1.0, |(_, n)| n + 1.0);
+        last = Some((*d, n));
+        (*d, n)
+    }))
+}
+
+/// «10.000»
+fn big(n: f64) -> String {
+    let s = format!("{n:.0}");
+    let cut = s.len() % 3;
+    let mut out = s[..cut].to_string();
+    for (i, c) in s[cut..].chars().enumerate() {
+        if i % 3 == 0 && !out.is_empty() {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    if s.len() == 4 { s } else { out }
+}
 
 fn add(out: &mut Vec<Goal>, group: &'static str, key: &str, unit: &'static str, curve: &Curve, tiers: &[(f64, &'static str)], title: impl Fn(f64) -> String) {
     for (target, icon) in tiers {
@@ -155,7 +194,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     let km = |a: &Activity| a.meters.unwrap_or(0.0) / 1000.0;
     let walks = || all.iter().filter(|a| walk::is_walk(a));
 
-    add(o, WALK, "km", "km", &sum(walks().map(|a| (at(a), km(a)))), &[(1.0, "👟"), (10.0, "🥉"), (50.0, "🥈"), (100.0, "🥇"), (250.0, "🏆"), (500.0, "🏅")], |n| count(n, "Primer kilómetro", "{} km caminados"));
+    add(o, WALK, "km", "km", &sum(walks().map(|a| (at(a), km(a)))), &[(1.0, "👟"), (10.0, "🥉"), (50.0, "🥈"), (100.0, "🥇"), (250.0, "🏆"), (500.0, "🏅"), (1000.0, "🌍")], |n| count(n, "Primer kilómetro", "{} km caminados"));
     add(o, WALK, "paseo", "km", &best(walks().map(|a| (at(a), km(a)))), &[(3.0, "🚶"), (5.0, "🥾"), (10.0, "⛰️")], |n| format!("Un paseo de {n} km"));
     for r in walk::routes() {
         let curve = sum(walks().filter(|a| a.route.as_deref() == Some(r.id.as_str())).map(|a| (at(a), a.route_meters() / 1000.0)));
@@ -163,8 +202,38 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
         o.last_mut().expect("recién añadido").id = format!("ruta-{}", r.id);
     }
 
+    // Los pasos salen de lo andado y la altura, como en «Caminar juntos».
+    let height: f64 = db.query_row("SELECT height_cm FROM users WHERE id=?1", [user], |r| r.get(0)).unwrap_or(170.0);
+    let mut per_day: BTreeMap<NaiveDate, f64> = BTreeMap::new();
+    for a in walks() {
+        *per_day.entry(at(a)).or_default() += km(a);
+    }
+    let steps: Vec<(NaiveDate, i64)> = per_day.iter().map(|(d, k)| (*d, share::steps(*k, height))).collect();
+    let by_day = || steps.iter().map(|(d, n)| (*d, *n as f64));
+    add(o, WALK, "pasos-dia", "pasos", &best(by_day()), &[(5000.0, "👣"), (10000.0, "🎽"), (15000.0, "🚀"), (20000.0, "🦸")], |n| format!("{} pasos en un día", big(n)));
+    add(o, WALK, "pasos", "pasos", &sum(by_day()), &[(1e5, "🧭"), (5e5, "🛤️"), (1e6, "🌠")], |n| if n == 1e6 { "Un millón de pasos".into() } else { format!("{} pasos en total", big(n)) });
+    add(o, WALK, "paseos", "paseos", &sum(walks().map(|a| (at(a), 1.0))), &[(10.0, "🔟"), (50.0, "🎒"), (100.0, "💯")], |n| format!("{n} paseos"));
+    add(o, WALK, "rato", "minutos", &best(walks().map(|a| (at(a), a.seconds as f64 / 60.0))), &[(30.0, "⏲️"), (60.0, "⌛")], |n| if n == 60.0 { "Una hora andando de un tirón".into() } else { format!("{n} minutos andando de un tirón") });
+    let speed = walks().filter(|a| a.seconds >= 600).map(|a| (at(a), (km(a) * 36000.0 / a.seconds as f64).round() / 10.0));
+    add(o, WALK, "ritmo", "km/h", &best(speed), &[(5.0, "🏎️"), (6.0, "💨")], |n| format!("10 minutos o más a {n} km/h de media"));
+    once(o, WALK, "cuesta", "🧗‍♂️", "20 minutos con una cuesta del 5 % o más", walks().find(|a| a.seconds >= 1200 && a.incline.unwrap_or(0.0) >= 5.0).map(at));
+    add(o, WALK, "andar-seguidos", "días", &in_a_row(&days(walks().map(|a| a.ts))), &[(3.0, "🔥"), (7.0, "☄️")], |n| format!("Andar {n} días seguidos"));
+    let mut along: BTreeMap<&str, f64> = BTreeMap::new();
+    let (mut climbs, mut stops) = (Vec::new(), Vec::new());
+    for a in walks() {
+        let Some(r) = a.route.as_deref().and_then(walk::route) else { continue };
+        let k = along.entry(&r.id).or_default();
+        let to = (*k + a.route_meters() / 1000.0).min(r.len());
+        climbs.push((at(a), relief::climb(&r.id, *k, to)));
+        stops.push((at(a), r.stops.iter().filter(|s| s.1 > *k && s.1 <= to).count() as f64));
+        *k = to;
+    }
+    add(o, WALK, "subida", "metros", &sum(climbs.into_iter()), &[(100.0, "⛰️"), (1000.0, "🐐"), (3479.0, "🏔️"), (8849.0, "🗻")], |n| match n as i32 { 3479 => "Subir lo que mide el Mulhacén, 3479 m".into(), 8849 => "Subir lo que mide el Everest, 8849 m".into(), m => format!("{m} metros de subida en las rutas") });
+    add(o, WALK, "paradas", "paradas", &sum(stops.into_iter()), &[(1.0, "📮"), (10.0, "🗂️"), (25.0, "🌐")], |n| count(n, "Llegar a la primera parada de una ruta", "{} paradas de las rutas"));
+
     let active = days(all.iter().map(|a| a.ts));
     add(o, HABIT, "dias", "días", &sum(active.iter().map(|d| (*d, 1.0))), &[(5.0, "🌱"), (20.0, "📅"), (50.0, "🔥"), (100.0, "💎"), (250.0, "🌳")], |n| format!("{n} días activos"));
+    add(o, HABIT, "seguidos", "días", &in_a_row(&active), &[(7.0, "🗓️")], |n| format!("Ejercicio {n} días seguidos"));
     let good = good_weeks(&active);
     add(o, HABIT, "racha", "semanas", &best(streaks(&good).iter().map(|(_, d, n)| (*d, *n as f64))), &[(2.0, "🔗"), (4.0, "⛓️"), (8.0, "🧗"), (12.0, "🚀"), (26.0, "🌟"), (52.0, "👑")], |n| format!("{n} semanas seguidas con {WEEK_DAYS} días activos"));
     let mut minutes: BTreeMap<NaiveDate, i64> = BTreeMap::new();
@@ -210,7 +279,13 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
         top.insert(&a.kind, v);
     }
     add(o, STRENGTH, "record", "récords", &sum(beaten.into_iter()), &[(1.0, "🎯"), (10.0, "⚡"), (30.0, "💥")], |n| count(n, "Primer récord superado", "{} récords superados"));
-    add(o, STRENGTH, "plancha", "segundos", &best(sets().filter(|a| a.kind == "plancha").map(|a| (at(a), a.sets.iter().copied().max().unwrap_or(0) as f64))), &[(30.0, "🪵"), (60.0, "🧱"), (120.0, "🪨")], |n| format!("Plancha de {n} segundos"));
+    add(o, STRENGTH, "plancha", "segundos", &best(sets().filter(|a| a.kind == "plancha").map(|a| (at(a), a.sets.iter().copied().max().unwrap_or(0) as f64))), &[(30.0, "🪵"), (60.0, "🧱"), (120.0, "🪨"), (180.0, "🧘")], |n| format!("Plancha de {n} segundos"));
+    // Cuentan todas las variantes: con las rodillas, en la pared…
+    let of = |kind: &'static str| sum(sets().filter(move |a| share::common(&a.kind) == kind && train::exercise(&a.kind).is_some_and(|e| e.unit == "reps")).map(|a| (at(a), a.sets.iter().sum::<i32>() as f64)));
+    add(o, STRENGTH, "sentadillas", "sentadillas", &of("squat"), &[(100.0, "🦵"), (1000.0, "🦿")], |n| format!("{n} sentadillas"));
+    add(o, STRENGTH, "flexiones", "flexiones", &of("pushup"), &[(100.0, "🤜"), (1000.0, "🦍")], |n| format!("{n} flexiones"));
+    add(o, STRENGTH, "abdominales", "abdominales", &of("crunch"), &[(500.0, "🔩")], |n| format!("{n} abdominales"));
+    add(o, STRENGTH, "bici", "km", &sum(all.iter().filter(|a| a.kind == "bike").map(|a| (at(a), km(a)))), &[(100.0, "🚴")], |n| format!("{n} km en bici"));
 
     let sits = sits(db)?;
     // El día de hoy aún puede estropearse.
@@ -218,11 +293,38 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, CHAIR, "silla", "días", &sum(calm), &[(1.0, "🪑"), (5.0, "🍃"), (20.0, "🌿"), (60.0, "🌲")], |n| count(n, "Un día sin estar más de una hora seguida sentado", "{} días sin estar más de una hora seguida sentado"));
     add(o, CHAIR, "levantarse", "veces", &sum(sits.iter().map(|(_, b)| (walk::day(*b), 1.0))), &[(50.0, "🧎"), (250.0, "🐇"), (1000.0, "🦘")], |n| format!("Levantarte {n} veces"));
 
-    let mut st = db.prepare("SELECT ts FROM measurements WHERE user_id=?1 ORDER BY ts")?;
-    let weighed: Vec<i64> = st.query_map([user], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut st = db.prepare("SELECT ts, weight FROM measurements WHERE user_id=?1 ORDER BY ts")?;
+    let scale: Vec<(i64, f64)> = st.query_map([user], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let weighed: Vec<i64> = scale.iter().map(|s| s.0).collect();
+    let weigh_days = days(weighed.iter().copied());
+    add(o, HEALTH, "pesadas", "días", &sum(weigh_days.iter().map(|d| (*d, 1.0))), &[(1.0, "⚖️"), (10.0, "🔖"), (50.0, "🏵️"), (100.0, "🎗️"), (250.0, "🔱"), (365.0, "🪐")], |n| count(n, "Primera pesada", "{} días pesándote"));
+    add(o, HEALTH, "pesadas-seguidas", "días", &in_a_row(&weigh_days), &[(7.0, "📆"), (30.0, "🌅")], |n| format!("Pesarte {n} días seguidos"));
     let tiers = [(4.0, "📋"), (12.0, "📒"), (26.0, "📚")];
     add(o, HEALTH, "peso", "semanas", &weekly(&days(weighed.into_iter())), &tiers, |n| format!("{n} semanas pesándote"));
     add(o, HEALTH, "tension", "semanas", &weekly(&days(pressure::all(db, user)?.iter().map(|r| r.ts))), &tiers, |n| format!("{n} semanas tomándote la tensión"));
+
+    let mut st = db.prepare("SELECT ts FROM eaten WHERE user_id=?1 ORDER BY ts")?;
+    let eaten = days(st.query_map([user], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?.into_iter());
+    add(o, FOOD, "comida", "días", &sum(eaten.iter().map(|d| (*d, 1.0))), &[(1.0, "🥗"), (7.0, "🍎"), (30.0, "🍲"), (100.0, "🧑‍🍳"), (365.0, "🏺")], |n| count(n, "Primer día apuntando lo que comes", "{} días apuntando lo que comes"));
+    add(o, FOOD, "comida-seguida", "días", &in_a_row(&eaten), &[(7.0, "🍽️")], |n| format!("{n} días seguidos apuntando lo que comes"));
+
+    out.extend(share::together(db, user));
+
+    let o = &mut out;
+    let hour = |a: &Activity| Local.timestamp_opt(a.ts, 0).earliest().map_or(12, |t| t.hour());
+    let mut walked = BTreeSet::new();
+    once(o, SECRET, "secreto-doble", "✌️", "Doble turno: dos paseos en un día", walks().map(at).find(|d| !walked.insert(*d)));
+    once(o, SECRET, "secreto-noche", "🦉", "Búho: un paseo después de medianoche", walks().find(|a| hour(a) < 5).map(at));
+    once(o, SECRET, "secreto-alba", "🐓", "Gallo: un paseo antes de las 7 de la mañana", walks().find(|a| (5..7).contains(&hour(a))).map(at));
+    // El día de hoy aún puede cambiar.
+    let done = || steps.iter().filter(|(d, _)| *d < today);
+    once(o, SECRET, "secreto-sietes", "🎰", "Pleno de sietes: 7777 pasos justos en un día", done().find(|(_, n)| *n == 7777).map(|x| x.0));
+    let mirror = |n: i64| n >= 10000 && n.to_string().chars().rev().collect::<String>() == n.to_string();
+    once(o, SECRET, "secreto-capicua", "🔁", "Capicúa: un día con 10.000 pasos o más que se leen igual del revés", done().find(|(_, n)| mirror(*n)).map(|x| x.0));
+    once(o, SECRET, "secreto-navidad", "🎄", "Un paseo el día de Navidad", walks().map(at).find(|d| (d.month(), d.day()) == (12, 25)));
+    once(o, SECRET, "secreto-redondo", "🎱", "En el clavo: una pesada de kilos justos", scale.iter().find(|s| s.1 > 0.0 && s.1.fract() == 0.0).map(|s| walk::day(s.0)));
+    once(o, SECRET, "secreto-ano", "🥂", "Año nuevo: pesarte el 1 de enero", weigh_days.iter().copied().find(|d| (d.month(), d.day()) == (1, 1)));
+    once(o, SECRET, "secreto-vuelta", "🔙", "La vuelta: pesarte tras dos semanas o más sin hacerlo", weigh_days.iter().zip(weigh_days.iter().skip(1)).find(|(a, b)| (**b - **a).num_days() >= 14).map(|(_, b)| *b));
     Ok(out)
 }
 
@@ -233,9 +335,11 @@ pub fn earned(goals: &[Goal]) -> Vec<Achievement> {
     l
 }
 
-/// Los que se pueden enseñar a otros: ni la silla ni las mediciones, que son cosa de cada uno.
+/// Los que se pueden enseñar a otros: ni la silla, ni las mediciones (tampoco las secretas), ni la comida, que son cosa de
+/// cada uno.
 pub fn public(goals: &[Goal]) -> Vec<Achievement> {
-    earned(&goals.iter().filter(|g| g.group != CHAIR && g.group != HEALTH).cloned().collect::<Vec<_>>())
+    let own = |g: &Goal| [CHAIR, HEALTH, FOOD].contains(&g.group) || ["secreto-redondo", "secreto-ano", "secreto-vuelta"].contains(&g.id.as_str());
+    earned(&goals.iter().filter(|g| !own(g)).cloned().collect::<Vec<_>>())
 }
 
 fn seen_key(user: i64) -> String {
@@ -467,12 +571,42 @@ mod tests {
         let g = of(&[walk(0, 0.4, "alpujarra"), walk(1, 0.7, "alpujarra"), walk(2, 50.0, "alpujarra")], 3);
         assert_eq!(get(&g, "km-1").date, Some(day(1).to_string()));
         let ids: BTreeSet<_> = earned(&g).into_iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["km-1", "km-10", "km-50", "paseo-3", "paseo-5", "paseo-10", "ruta-alpujarra"].map(String::from).into());
+        assert_eq!(ids, ["km-1", "km-10", "km-50", "paseo-3", "paseo-5", "paseo-10", "ruta-alpujarra", "ritmo-5", "ritmo-6", "pasos-dia-5000", "pasos-dia-10000", "pasos-dia-15000", "pasos-dia-20000", "andar-seguidos-3", "subida-100", "subida-1000", "paradas-1"].map(String::from).into());
         assert_eq!((get(&g, "km-100").now, &get(&g, "km-100").date), (51.1, &None));
         assert!(g.iter().all(|x| x.now <= x.target && (x.now >= x.target) == x.date.is_some()));
         let all: BTreeSet<_> = g.iter().map(|x| &x.id).collect();
         assert_eq!(all.len(), g.len(), "identificadores repetidos");
         assert!(earned(&of(&[], 0)).is_empty());
+    }
+
+    #[test]
+    fn secrets_stay_hidden_until_earned() {
+        let g = of(&[walk(0, 1.0, "ingles")], 5);
+        let s = get(&g, "secreto-doble").clone();
+        assert!(s.date.is_none() && s.title.contains("Doble"));
+        assert_eq!((s.clone().veiled().title.as_str(), s.veiled().icon), ("Secreto", "❓"));
+        let g = of(&[walk(0, 1.0, "ingles"), walk(0, 1.0, "ingles"), Activity { ts: ts(3, 2), ..walk(3, 1.0, "ingles") }], 5);
+        assert_eq!(get(&g, "secreto-doble").date, Some(day(0).to_string()));
+        assert_eq!(get(&g, "secreto-noche").clone().veiled().title, "Búho: un paseo después de medianoche");
+        assert!(get(&g, "secreto-alba").date.is_none());
+        // Las pesadas: kilos justos y la vuelta, que no se comparten.
+        let c = db::test_db();
+        // Sin fechas futuras: la base de datos no las admite.
+        let now = Local::now().timestamp();
+        for (ago, kg) in [(21, 80.5), (1, 80.0)] {
+            let a = db::add_measurement(&c, now - ago * 86400, kg, 0, 0, "manual").unwrap().unwrap();
+            db::assign(&c, a.id, Some(1)).unwrap();
+        }
+        let g = goals(&c, 1, &[], Local::now().date_naive()).unwrap();
+        let when = Some(walk::day(now - 86400).to_string());
+        assert_eq!((&get(&g, "secreto-redondo").date, &get(&g, "secreto-vuelta").date), (&when, &when));
+        assert!(public(&g).is_empty());
+        println!("{} logros", g.len());
+    }
+
+    #[test]
+    fn numbers_with_dots() {
+        assert_eq!([5000.0, 10000.0, 500000.0, 100.0].map(big), ["5000", "10.000", "500.000", "100"]);
     }
 
     #[test]

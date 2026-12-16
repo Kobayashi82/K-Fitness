@@ -147,7 +147,7 @@ function Logros({ user }: { user: User }) {
     <div key={m.id} className={m.date ? "si" : ""}>
       <span className="icono" aria-hidden>{m.icon}</span>
       <div><b>{m.title}</b>
-        {m.date ? <span className="soft">{diaCorto(m.date)}</span> : <><span className="soft">{valor(m, m.now)} de {valor(m, m.target)} {m.unit}</span><span className="avanza"><i style={{ width: `${(m.now / m.target) * 100}%` }} /></span></>}
+        {m.date ? <span className="soft">{diaCorto(m.date)}</span> : m.group === "Secretos" ? <span className="soft">Sabrás cuál es cuando lo consigas</span> : !m.unit ? <span className="soft">Aún no</span> : <><span className="soft">{valor(m, m.now)} de {valor(m, m.target)} {m.unit}</span><span className="avanza"><i style={{ width: `${(m.now / m.target) * 100}%` }} /></span></>}
       </div>
     </div>
   );

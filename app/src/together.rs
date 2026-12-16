@@ -121,8 +121,10 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
         app.together.cheered.store(true, Ordering::Relaxed);
     }
     let today = Local::now().date_naive();
-    let km = share::mine(&walk::all(&db, m.user)?, m.height_cm, &state, today).fam_km;
-    share::meet(&mut state, km, &friends, today);
+    let all = walk::all(&db, m.user)?;
+    let mine = share::mine(&all, m.height_cm, &state, today);
+    share::meet(&mut state, mine.fam_km, &friends, today);
+    share::record(&mut state, &mine, walk::progress(&all).values().sum(), &friends, today);
     share::save_state(&db, m.user, &state)?;
     drop(db);
     *app.together.view.lock().unwrap() = View { friends, error: String::new(), connected: true };

@@ -37,6 +37,21 @@ fn height(h: &[(f64, f64)], km: f64) -> f64 {
     if b.0 > a.0 { a.1 + (b.1 - a.1) * (km - a.0) / (b.0 - a.0) } else { b.1 }
 }
 
+/// Metros que se suben entre dos kilómetros.
+pub fn climb(route: &str, from: f64, to: f64) -> f64 {
+    let h = heights(route);
+    if h.len() < 2 || to <= from {
+        return 0.0;
+    }
+    let mut at = height(h, from);
+    let mut up = 0.0;
+    for y in h.iter().filter(|p| p.0 > from && p.0 < to).map(|p| p.1).chain([height(h, to)]) {
+        up += (y - at).max(0.0);
+        at = y;
+    }
+    up
+}
+
 /// Pendiente en un punto, en %. Negativa, cuesta abajo.
 pub fn grade(route: &str, km: f64) -> f64 {
     let Some(h) = RELIEF.get(route).map(|r| &r.heights).filter(|h| h.len() > 1) else { return 0.0 };
