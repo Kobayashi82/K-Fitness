@@ -52,6 +52,10 @@ const ICONOS: Record<string, ReactNode> = {
   nogusta: <path d="M7 4h9.500a2 2 0 0 1 2 1.700l1 6.500a2 2 0 0 1-2 2.300H13l.800 3.700a1.700 1.700 0 0 1-3 1.300L7 13.500zM7 4H4v9.500h3" />,
   // Una cruz: cerrar o quitar.
   cerrar: <path d="M6 6l12 12M18 6L6 18" />,
+  // Una marca: guardar.
+  vale: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  // Una papelera: ya no queda.
+  papelera: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5" />,
   // Menos y más.
   menos: <path d="M6 12h12" />,
   mas: <path d="M6 12h12M12 6v12" />,

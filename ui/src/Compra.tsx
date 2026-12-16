@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Buscar } from "./Combo";
-import { Accion } from "./platos";
+import { Accion, Ayuda } from "./platos";
 import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
@@ -250,23 +250,22 @@ export function EnCasaVista() {
   };
   const quitar = (key: string) => invoke("drop_stock", { key }).then(() => (setEd(undefined), pedir()), (x) => setFallo(frase(String(x))));
   const f = ed && (ed.key.startsWith("i:") ? foods.find((x) => `i:${x.id}` === ed.key) : ed.key ? undefined : delLibro(ed.name));
-  /** La fila abierta para editar (o para añadir algo nuevo, arriba). */
+  /** La fila abierta para editar (o para añadir algo nuevo, arriba): cada dato en su columna. */
   const editor = (
     ed && (
       <form className="fila-casa editando" onSubmit={guardar}>
-        <div className="campos">
-          {ed.key ? <b className="que">{ed.name}</b> : <label className="ancho">Qué<Buscar required autoFocus maxLength={80} etiqueta="Qué" valor={ed.name} cambia={(v) => setEd({ ...ed, name: v })} opciones={foods.filter((x) => x.pack).map((x) => x.name)} /></label>}
-          {f?.pack
-            ? <label>Cuántos ({f.pack[2]})<input inputMode="decimal" required value={ed.packs} onChange={(e) => setEd({ ...ed, packs: e.target.value })} /></label>
-            : <label>Cantidad<input maxLength={40} placeholder="1 paquete" value={ed.amount} onChange={(e) => setEd({ ...ed, amount: e.target.value })} /></label>}
-          <label>Comprado<input type="date" value={ed.bought} onChange={(e) => setEd({ ...ed, bought: e.target.value })} /></label>
-          <label>Caduca<input type="date" value={ed.expires} onChange={(e) => setEd({ ...ed, expires: e.target.value })} /></label>
-        </div>
-        <div className="fila">
-          <button className="go">Guardar</button>
-          {ed.key && <button type="button" className="go b rojo" onClick={() => quitar(ed.key)}>Ya no queda</button>}
-        </div>
-        <Accion ico="cerrar" className="cerrar-form" titulo="Cancelar" onClick={() => setEd(undefined)} donde="abajo-dcha" />
+        <i className="punto" />
+        {ed.key ? <span className="que">{ed.name}</span> : <Buscar required autoFocus maxLength={80} etiqueta="Qué" placeholder="Qué" valor={ed.name} cambia={(v) => setEd({ ...ed, name: v })} opciones={foods.filter((x) => x.pack).map((x) => x.name)} />}
+        {f?.pack
+          ? <span className="con-unidad"><input inputMode="decimal" required aria-label={`Cuántos (${f.pack[2]})`} value={ed.packs} onChange={(e) => setEd({ ...ed, packs: e.target.value })} /><small>{f.pack[2]}</small></span>
+          : <input maxLength={40} aria-label="Cantidad" placeholder="1 paquete" value={ed.amount} onChange={(e) => setEd({ ...ed, amount: e.target.value })} />}
+        <input type="date" aria-label="Comprado" value={ed.bought} onChange={(e) => setEd({ ...ed, bought: e.target.value })} />
+        <input type="date" aria-label="Caduca" value={ed.expires} onChange={(e) => setEd({ ...ed, expires: e.target.value })} />
+        <span className="acciones-casa">
+          <button className="accion con-ayuda principal" aria-label="Guardar"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><Ayuda titulo="Guardar" donde="arriba-dcha" /></button>
+          {ed.key && <Accion ico="papelera" titulo="Ya no queda" texto="Sale de la lista" donde="arriba-dcha" onClick={() => void quitar(ed.key)} />}
+          <Accion ico="cerrar" titulo="Cancelar" donde="arriba-dcha" onClick={() => setEd(undefined)} />
+        </span>
         {fallo && <p className="error" role="alert">{fallo}</p>}
       </form>
     )
@@ -281,7 +280,7 @@ export function EnCasaVista() {
           <button role="radio" aria-checked={orden === "pasillo"} aria-pressed={orden === "pasillo"} onClick={() => ordena("pasillo")}>Por pasillos</button>
           <button role="radio" aria-checked={orden === "caduca"} aria-pressed={orden === "caduca"} onClick={() => ordena("caduca")}>Por caducidad</button>
         </div>
-        <Accion ico="mas" principal titulo="Añadir algo" texto="Lo que tengas en casa y no esté apuntado" donde="abajo-dcha" onClick={() => abrir()} />
+        <Accion ico="mas" className="anadir" titulo="Añadir algo" texto="Lo que tengas en casa y no esté apuntado" donde="abajo-dcha" onClick={() => abrir()} />
       </div>
       <div className="compra propia casa" ref={alto}>
         <div>
@@ -291,7 +290,7 @@ export function EnCasaVista() {
             <section key={g} className="en-casa">
               {g && <h2>{g}</h2>}
               <div className="cab-casa" aria-hidden><span /><span /><span>Cantidad</span><span>Comprado</span><span>Caduca</span><span /></div>
-              {xs.map((x) => ed?.key === x.key ? <div key={x.key}>{editor}</div> : (
+              {xs.map((x) => ed?.key === x.key ? <div key={x.key} className="contiene-editor">{editor}</div> : (
                 <div key={x.key} className={`fila-casa ${x.left !== null && x.left <= 1 ? "urge" : x.left !== null && x.left <= 3 ? "pronto" : ""}`}>
                   <button className="producto" onClick={() => abrir(x)} aria-label={`Editar ${x.name}`}>
                     <i className="punto" /><span>{x.name}</span><span className="cuanto-casa">{x.amount}</span>
