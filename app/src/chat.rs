@@ -323,6 +323,26 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
         s += &format!(" Primera pesada: {} kg el {}.", n1(first.weight), date(day_of(first.timestamp)));
         let recent: Vec<String> = w.iter().rev().take(14).rev().map(|m| format!("{} {}", day_of(m.timestamp).format("%d/%m"), n1(m.weight))).collect();
         s += &format!("\nÚltimas pesadas (kg): {}.", recent.join("; "));
+        let goal = crate::goal_weight(db, user);
+        if let Some(g) = goal {
+            s += &format!("\nPeso objetivo: {} kg.", n1(g));
+        }
+        let scale: Vec<(i64, f64)> = w.iter().map(|m| (m.timestamp, m.weight)).collect();
+        match kfitness_core::forecast::trend(&kfitness_core::forecast::daily(&scale), today, goal) {
+            Some(t) => {
+                s += &format!("\nTendencia de las últimas 4 semanas: {} kg a la semana; a este ritmo, unos {} kg dentro de 4 semanas.", n1(t.per_week), n1(t.in_four));
+                if let Some(e) = t.eta {
+                    s += &format!(" Llegaría al objetivo hacia el {}.", date(e));
+                }
+                if t.stalled {
+                    s += " Lleva 3 semanas casi sin moverse (estancado).";
+                }
+                if t.fast {
+                    s += " Baja demasiado deprisa: más del 1 % del peso a la semana.";
+                }
+            }
+            None => s += "\nAún no hay pesadas suficientes para ver la tendencia (hacen falta 2 semanas y 6 días con pesada).",
+        }
         Ok(s)
     });
 

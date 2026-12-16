@@ -9,6 +9,10 @@ export type Toma = { ts: number; systolic: number; diastolic: number; pulse: num
 type Par = [number, number];
 /** Una vez que te tomas la tensión: la media de las tomas seguidas (la guía pide dos), y cuáles fueron. */
 export type VezTension = { ts: number; systolic: number; diastolic: number; pulse: number | null; readings: Toma[] };
+/** Cerrar el día (protein.rs). */
+export type ProteinaDia = { target: number; eaten: number; unknown: number; pending: number; pendingMeals: string[]; left: number; ideas: { text: string; protein: number; kcal: number; home: boolean }[] };
+/** Hacia dónde va el peso (forecast.rs). */
+export type Tendencia = { goal: number | null; trend: { perWeek: number; inFour: number; now: number; stalled: boolean; fast: boolean; eta: string | null } | null };
 /** Una medida de la cintura, en cm. */
 export type Medida = { id: number; ts: number; cm: number };
 export type Cintura = { list: Medida[]; due: boolean; height: number; ratio: number | null; level: "normal" | "borderline" | "high" | null; limits: [number, number] };
@@ -103,7 +107,7 @@ export type Bascula =
 /** En la ventana hay avisos y arranque con Windows; en la web, no. */
 export const enVentana = isTauri();
 
-const SOLO_VENTANA = ["open_measure", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart"];
+const SOLO_VENTANA = ["open_measure", "duck", "pick_backup_dir", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart"];
 
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);

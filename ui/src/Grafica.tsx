@@ -9,8 +9,9 @@ const RANGOS = [[7, "Semana"], [30, "Mes"], [90, "3 meses"], [365, "Año"], [0, 
 /** Media de los 7 días que acaban en cada punto: la tendencia, sin los saltos de cada día. */
 const suaviza = (p: Punto[]) => p.map((x) => ({ ts: x.ts, v: mediaPorDias(p.filter((y) => y.ts > x.ts - 7 * DIA && y.ts <= x.ts))! }));
 
-export default function Grafica({ series, limites = [], decimales = 0, titulo }: { series: Serie[]; limites?: { v: number; texto: string }[]; decimales?: number; titulo: string }) {
-  const [rango, setRango] = useState<number>(30);
+/** `fijo`: un periodo fijo, sin botones para cambiarlo (el informe). */
+export default function Grafica({ series, limites = [], decimales = 0, titulo, fijo }: { series: Serie[]; limites?: { v: number; texto: string }[]; decimales?: number; titulo: string; fijo?: number }) {
+  const [rango, setRango] = useState<number>(fijo ?? 30);
   const ahora = Date.now() / 1000;
   const chico = innerWidth <= 640;
   // La semana son 7 días enteros, hasta el final de hoy.
@@ -26,7 +27,7 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo }:
   const W = 1000;
   const H = chico ? 560 : 330;
   const [L, R, A, B] = chico ? [92, 22, 24, 58] : [64, 18, 20, 40];
-  const botones = <div className="filtros">{RANGOS.map(([d, t]) => <button key={d} aria-pressed={rango === d} onClick={() => setRango(d)}>{t}</button>)}</div>;
+  const botones = fijo !== undefined ? null : <div className="filtros">{RANGOS.map(([d, t]) => <button key={d} aria-pressed={rango === d} onClick={() => setRango(d)}>{t}</button>)}</div>;
   if (!todos.length) return <div className="grafica">{botones}<p className="soft">No hay datos en este tiempo.</p></div>;
 
   const vs = [...todos.map((p) => p.v), ...limites.map((l) => l.v)];

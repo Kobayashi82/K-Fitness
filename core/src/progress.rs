@@ -61,6 +61,7 @@ const HABIT: &str = "Constancia";
 const STRENGTH: &str = "Ejercicios";
 const CHAIR: &str = "Silla";
 const HEALTH: &str = "Mediciones";
+const WEIGHT: &str = "Peso";
 const FOOD: &str = "Comida";
 pub const TOGETHER: &str = "Juntos";
 const SECRET: &str = "Secretos";
@@ -312,6 +313,8 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, HEALTH, "peso", "semanas", &weekly(&days(weighed.into_iter())), &tiers, |n| format!("{n} semanas pesándote"));
     add(o, HEALTH, "tension", "semanas", &weekly(&days(pressure::all(db, user)?.iter().map(|r| r.ts))), &tiers, |n| format!("{n} semanas tomándote la tensión"));
 
+    weight_goals(o, db, user, &scale)?;
+
     let mut st = db.prepare("SELECT ts FROM eaten WHERE user_id=?1 ORDER BY ts")?;
     let eaten = days(st.query_map([user], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?.into_iter());
     add(o, FOOD, "comida", "días", &sum(eaten.iter().map(|d| (*d, 1.0))), &[(1.0, "🥗"), (7.0, "🍎"), (30.0, "🍲"), (100.0, "🧑‍🍳"), (365.0, "🏺")], |n| count(n, "Primer día apuntando lo que comes", "{} días apuntando lo que comes"));
@@ -338,6 +341,54 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     Ok(out)
 }
 
+/// Media de los días con pesada de la semana que acaba en cada uno, si hay al menos 3: un día suelto sube y baja por el agua y la comida.
+fn smooth(scale: &[(i64, f64)]) -> Vec<(NaiveDate, f64)> {
+    let mut by_day: BTreeMap<NaiveDate, Vec<f64>> = BTreeMap::new();
+    for (ts, w) in scale.iter().filter(|s| s.1 > 0.0) {
+        by_day.entry(walk::day(*ts)).or_default().push(*w);
+    }
+    let daily: Vec<(NaiveDate, f64)> = by_day.into_iter().map(|(d, v)| (d, v.iter().sum::<f64>() / v.len() as f64)).collect();
+    daily
+        .iter()
+        .filter_map(|(d, _)| {
+            let week: Vec<f64> = daily.iter().filter(|(x, _)| *x <= *d && (*d - *x).num_days() < 7).map(|x| x.1).collect();
+            // Con menos de 3 días no es una media: sería otra vez el dato suelto.
+            (week.len() >= 3).then(|| (*d, week.iter().sum::<f64>() / week.len() as f64))
+        })
+        .collect()
+}
+
+/// Bajar de peso, siempre por la media de una semana (desde la de la primera semana), el IMC y la cintura.
+fn weight_goals(o: &mut Vec<Goal>, db: &Connection, user: i64, scale: &[(i64, f64)]) -> Result<()> {
+    let s = smooth(scale);
+    // El punto de partida: la media de la primera semana con pesadas.
+    let start = s.iter().take_while(|(d, _)| s.first().is_some_and(|f| (*d - f.0).num_days() < 7)).last().map(|x| x.1);
+    let lost = best(s.iter().map(|(d, w)| (*d, start.map_or(0.0, |st| ((st - w) * 10.0).round() / 10.0))));
+    add(o, WEIGHT, "kilos", "kg", &lost, &[(1.0, "🪶"), (2.0, "🎈"), (3.0, "🍃"), (5.0, "🦋"), (7.5, "🕊️"), (10.0, "🏔️"), (15.0, "🚀")], |n| format!("{} kg menos (media de una semana)", format!("{n}").replace('.', ",")));
+    if let Some(h) = crate::db::users(db)?.into_iter().find(|u| u.id == user).map(|u| u.height_cm / 100.0) {
+        let first_bmi = s.first().map(|x| x.1 / (h * h));
+        // Solo si se empezó por encima: si ya se estaba, no es un logro.
+        let under = |limit: f64| first_bmi.filter(|b| *b >= limit).and_then(|_| s.iter().find(|x| x.1 / (h * h) < limit).map(|x| x.0));
+        // Solo los que vienen al caso: si ya se empezó por debajo, no salen. Sin pesadas aún, el de 25.
+        let applies = |limit: f64| first_bmi.map_or(limit == 25.0, |b| b >= limit);
+        if applies(30.0) {
+            once(o, WEIGHT, "imc-30", "🌤️", "IMC por debajo de 30 (media de una semana)", under(30.0));
+        }
+        if applies(25.0) {
+            once(o, WEIGHT, "imc-25", "☀️", "IMC por debajo de 25 (media de una semana)", under(25.0));
+        }
+        let w = crate::waist::all(db, user)?;
+        let first = w.first().map(|x| x.cm);
+        let less = best(w.iter().map(|x| (walk::day(x.ts), first.map_or(0.0, |f| f - x.cm))));
+        add(o, WEIGHT, "cintura", "cm", &less, &[(2.0, "📏"), (5.0, "🎀"), (10.0, "🏅")], |n| format!("{n} cm menos de cintura"));
+        if w.first().is_none_or(|x| x.cm >= h * 50.0) {
+            let half = w.iter().find(|x| x.cm < h * 50.0).map(|x| walk::day(x.ts));
+            once(o, WEIGHT, "cintura-mitad", "🎯", "Cintura por debajo de la mitad de tu altura", half);
+        }
+    }
+    Ok(())
+}
+
 /// El último: tener todos los demás, desde el día en que cayó el que faltaba.
 fn crown(goals: &[Goal]) -> Goal {
     let goals: Vec<_> = goals.iter().filter(|g| g.group != made::GROUP).collect();
@@ -353,10 +404,10 @@ pub fn earned(goals: &[Goal]) -> Vec<Achievement> {
     l
 }
 
-/// Los que se pueden enseñar a otros: ni la silla, ni las mediciones (tampoco las secretas), ni la comida, que son cosa de
+/// Los que se pueden enseñar a otros: ni la silla, ni las mediciones ni el peso (tampoco las secretas), ni la comida, que son cosa de
 /// cada uno.
 pub fn public(goals: &[Goal]) -> Vec<Achievement> {
-    let own = |g: &Goal| [CHAIR, HEALTH, FOOD].contains(&g.group) || ["secreto-redondo", "secreto-ano", "secreto-vuelta"].contains(&g.id.as_str());
+    let own = |g: &Goal| [CHAIR, HEALTH, WEIGHT, FOOD].contains(&g.group) || ["secreto-redondo", "secreto-ano", "secreto-vuelta"].contains(&g.id.as_str());
     earned(&goals.iter().filter(|g| !own(g)).cloned().collect::<Vec<_>>())
 }
 
@@ -712,5 +763,24 @@ mod tests {
         }
         assert!(earned(&g(&l)).iter().any(|a| a.id == "silla-1"));
         assert!(public(&g(&l)).iter().all(|a| !a.id.starts_with("silla")));
+    }
+
+    #[test]
+    fn weight_counts_the_weekly_mean() {
+        let c = crate::db::test_db();
+        let ts = |d: u32| Local.with_ymd_and_hms(2027, 3, 1, 9, 0, 0).unwrap().timestamp() + d as i64 * 86400;
+        // 175 cm, de 80 kg (IMC 26,1) a 76. Un par de días de 77 no bastan: hacen falta 3 en la semana.
+        for (d, w) in [(0, 80.0), (1, 80.0), (2, 80.0), (10, 77.0), (11, 77.0), (20, 79.0), (21, 79.0), (22, 79.0), (30, 76.0), (31, 76.0), (32, 76.0)] {
+            c.execute("INSERT INTO measurements (ts, weight, r50, r500, source, user_id) VALUES (?1, ?2, 0, 0, 'manual', 1)", rusqlite::params![ts(d), w]).unwrap();
+        }
+        let scale: Vec<(i64, f64)> = c.prepare("SELECT ts, weight FROM measurements ORDER BY ts").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|x| x.unwrap()).collect();
+        let mut o = Vec::new();
+        weight_goals(&mut o, &c, 1, &scale).unwrap();
+        let got = |id: &str| o.iter().find(|g| g.id == id).unwrap().date.clone();
+        assert_eq!(got("kilos-3").as_deref(), Some("2027-04-02"));
+        assert_eq!(got("kilos-1").as_deref(), Some("2027-03-23"));
+        assert_eq!(got("kilos-5"), None);
+        assert!(got("imc-25").is_some());
+        assert!(!o.iter().any(|g| g.id == "imc-30"), "empezó por debajo de 30: no sale");
     }
 }

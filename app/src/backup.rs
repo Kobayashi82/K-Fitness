@@ -143,3 +143,162 @@ fn restart(handle: &AppHandle) -> Result<()> {
     });
     Ok(())
 }
+
+// ======================= Copias automáticas =======================
+//
+// En la carpeta elegida, `K-Fitness\datos\kfitness-AAAA-MM-DD-HHMM.db` (se guardan las últimas `keep`) y, si se quiere,
+// `K-Fitness\mapas`, `voz…` y `lugares` como espejo: solo se copia lo que ha cambiado (mapas y voces cuestan de volver a
+// bajar o a grabar). Se configura en Ajustes → Tus datos (texto `backup`).
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Auto {
+    pub on: bool,
+    /// Cada cuántos días.
+    pub every: i64,
+    pub dir: String,
+    /// Copias de los datos que se guardan.
+    pub keep: usize,
+    /// También mapas, voces y lugares.
+    pub extras: bool,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Last {
+    pub at: i64,
+    pub ok: bool,
+    pub text: String,
+}
+
+const AUTO: &str = "backup";
+const LAST: &str = "backup-last";
+
+fn default_dir() -> String {
+    std::env::var_os("USERPROFILE").map(|h| Path::new(&h).join("Documents").display().to_string()).unwrap_or_default()
+}
+
+pub fn auto(db: &Connection) -> Auto {
+    kfitness_core::settings::text(db, AUTO).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Auto { on: true, every: 1, dir: default_dir(), keep: 14, extras: false })
+}
+
+pub fn last(db: &Connection) -> Option<Last> {
+    kfitness_core::settings::text(db, LAST).and_then(|t| serde_json::from_str(&t).ok())
+}
+
+pub fn set_auto(db: &Connection, a: &Auto) -> Result<()> {
+    if ![1, 3, 7, 14, 30].contains(&a.every) || !(1..=365).contains(&a.keep) {
+        bail!("esa frecuencia no vale");
+    }
+    if a.on && !Path::new(&a.dir).is_dir() {
+        bail!("esa carpeta no existe");
+    }
+    kfitness_core::settings::set_text(db, AUTO, &serde_json::to_string(a)?)
+}
+
+/// Elegir la carpeta, con el diálogo de Windows.
+pub fn pick_dir(handle: &AppHandle) -> Result<Option<String>> {
+    let mut d = handle.dialog().file().set_title("Dónde guardar las copias de K-Fitness");
+    if let Some(w) = handle.get_webview_window("main") {
+        d = d.set_parent(&w);
+    }
+    Ok(match d.blocking_pick_folder() {
+        Some(p) => Some(p.into_path()?.display().to_string()),
+        None => None,
+    })
+}
+
+/// Copia `from` en `to`, solo lo que no esté ya igual (mismo tamaño y fecha). Devuelve los bytes copiados.
+fn mirror(from: &Path, to: &Path) -> Result<u64> {
+    if !from.exists() {
+        return Ok(0);
+    }
+    std::fs::create_dir_all(to)?;
+    let mut n = 0;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        let meta = e.metadata()?;
+        if meta.is_dir() {
+            n += mirror(&src, &dst)?;
+            continue;
+        }
+        let same = std::fs::metadata(&dst).is_ok_and(|d| d.len() == meta.len() && d.modified().ok() >= meta.modified().ok());
+        if !same {
+            // Primero a un nombre provisional: un corte a medias no deja un archivo roto con el nombre bueno.
+            let tmp = dst.with_extension("copiando");
+            std::fs::copy(&src, &tmp)?;
+            std::fs::rename(&tmp, &dst)?;
+            n += meta.len();
+        }
+    }
+    Ok(n)
+}
+
+/// Hace la copia ahora. Devuelve un resumen para enseñar.
+pub fn run_now(app: &App) -> Result<String> {
+    let a = auto(&app.db.lock().unwrap());
+    let root = Path::new(&a.dir).join("K-Fitness");
+    let data = root.join("datos");
+    std::fs::create_dir_all(&data).with_context(|| format!("no puedo escribir en {}", a.dir))?;
+    let file = data.join(format!("kfitness-{}.db", Local::now().format("%Y-%m-%d-%H%M")));
+    std::fs::write(&file, bytes(app)?)?;
+    // Las más antiguas fuera.
+    let mut old: Vec<_> = std::fs::read_dir(&data)?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("kfitness-") && n.to_string_lossy().ends_with(".db"))).collect();
+    old.sort();
+    for p in old.iter().take(old.len().saturating_sub(a.keep)) {
+        let _ = std::fs::remove_file(p);
+    }
+    let mut extra = 0;
+    if a.extras {
+        for d in ["voz", "voz-obra", "voz-muestras", "lugares"] {
+            extra += mirror(&app.dir.join(d), &root.join(d))?;
+        }
+        if let Some(maps) = crate::maps::folder() {
+            extra += mirror(&maps, &root.join("mapas"))?;
+        }
+    }
+    Ok(if extra > 0 { format!("Datos copiados; además, {} MB de mapas, voces o lugares", extra / 1_000_000) } else { "Datos copiados".into() })
+}
+
+fn record(app: &App, res: &Result<String>) {
+    let l = match res {
+        Ok(t) => Last { at: crate::now(), ok: true, text: t.clone() },
+        Err(e) => Last { at: crate::now(), ok: false, text: format!("{e:#}") },
+    };
+    if let Err(e) = kfitness_core::settings::set_text(&app.db.lock().unwrap(), LAST, &serde_json::to_string(&l).unwrap_or_default()) {
+        eprintln!("no se pudo apuntar la copia: {e:#}");
+    }
+}
+
+/// Copiar ahora (botón) y apuntar cómo ha ido.
+pub fn now_and_record(app: &App) -> Result<String> {
+    let res = run_now(app);
+    record(app, &res);
+    res
+}
+
+/// Cada rato mira si toca. Si falla (un disco desenchufado), lo vuelve a intentar a la hora.
+pub fn watch(handle: AppHandle) {
+    std::thread::sleep(std::time::Duration::from_secs(120));
+    loop {
+        let app = handle.state::<App>();
+        let (a, l) = {
+            let db = app.db.lock().unwrap();
+            (auto(&db), last(&db))
+        };
+        let wait = match &l {
+            Some(l) if l.ok => a.every * 86400 - 1800,
+            Some(_) => 3600,
+            None => 0,
+        };
+        if a.on && crate::now() - l.as_ref().map_or(0, |l| l.at) >= wait {
+            let res = run_now(&app);
+            if let Err(e) = &res {
+                eprintln!("copia automática: {e:#}");
+            }
+            record(&app, &res);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(600));
+    }
+}

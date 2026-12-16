@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fechaCorta, fechaHora, invoke, num, type Peso, type User } from "./api";
+import { diaCorto, fechaCorta, fechaHora, invoke, num, type Peso, type Tendencia, type User, usar } from "./api";
 import Borrar from "./Borrar";
 import { tendencia } from "./Dia";
 import Grafica from "./Grafica";
@@ -10,6 +10,7 @@ const con = (p?: Peso) => !!p?.composition && p.composition.fat > 0;
 export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: User; pesos: Peso[]; pesarme: () => void; recarga: () => void }) {
   const [cual, setCual] = useState<number>();
   const [abierta, abrir] = useState<string>();
+  const { data: tr } = usar<Tendencia>("get_trend", { userId: user.id });
   if (!pesos.length)
     return <><div className="cab"><h1>Peso</h1><button className="go" onClick={pesarme}>Pesarme</button></div><p className="baja">Aún no hay ninguna pesada.</p></>;
 
@@ -57,6 +58,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
       </div>
       <Grafica titulo="Evolución del peso" decimales={1} series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: pesos.map((x) => ({ ts: x.timestamp, v: x.weight })) }]} />
       <p className="soft nota">Cada punto es una pesada y la línea, la tendencia. Fíjate en la línea: el dato de un día sube y baja por el agua y la comida.</p>
+      {tr && <Rumbo t={tr} />}
 
       {!con(p) && <p className="ojo">En esta pesada solo hay peso. Para medir lo demás, súbete descalzo y con los pies secos sobre las placas de metal.</p>}
       {p.composition && GRUPOS.map((g) => {
@@ -89,6 +91,22 @@ function Barra({ v, r, decimales }: { v: number; r: Rango; decimales: number }) 
     <div className="barra" role="img" aria-label={`Lo normal va de ${num(r.de, decimales)} a ${num(r.a, decimales)}`}>
       <div>{tramos.map(([n, de, a]) => <i key={n} className={n} style={{ left: `${pc(de)}%`, width: `${pc(a) - pc(de)}%` }} />)}<b style={{ left: `${pc(v)}%` }} /></div>
       <p>{cortes.map((x) => <span key={x} style={{ left: `${pc(x)}%` }}>{num(x, decimales)}</span>)}</p>
+    </div>
+  );
+}
+
+/** El ritmo de las últimas semanas, dónde estarás en 4 y cuándo llegarías al objetivo. */
+function Rumbo({ t: { trend: t, goal } }: { t: Tendencia }) {
+  if (!t) return <p className="soft nota">Con 2 semanas de pesadas (al menos 6 días) te diré a qué ritmo vas y hacia dónde.</p>;
+  const kg = Math.abs(t.perWeek);
+  const ritmo = kg < 0.1 ? "Tu peso se mantiene" : `${t.perWeek < 0 ? "Bajas" : "Subes"} ${num(kg)} kg a la semana`;
+  return (
+    <div className="bloque rumbo">
+      <p><b>{ritmo}</b>, según las últimas 4 semanas. A este ritmo, dentro de 4 semanas rondarás los <b>{num(t.inFour)} kg</b>.
+        {goal !== null && (t.eta ? ` Llegarías a tus ${num(goal)} kg hacia el ${diaCorto(t.eta)}.` : ` Así no te acercas a tus ${num(goal)} kg.`)}</p>
+      {t.stalled && <p className="ojo">Tu media casi no se mueve desde hace 3 semanas. Pasa de vez en cuando; si sigue, mira el picoteo de la noche y suma un paseo corto al día.</p>}
+      {t.fast && <p className="ojo">Bajas muy deprisa: más del 1 % de tu peso a la semana. Así se pierde también músculo; come algo más, sobre todo proteína.</p>}
+      {goal === null && <p className="soft nota">Si pones un peso objetivo en Ajustes → Perfil, te digo hacia cuándo llegarías.</p>}
     </div>
   );
 }

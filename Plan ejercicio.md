@@ -64,7 +64,7 @@ K-Fitness/
 - **Voz:** Aliya y Sam, de Libra, estilo alegre (`cheerful`) y sin efectos. En Ajustes se elige una, o «Al azar» (una
   distinta o no en cada sesión). Guion en `ui/src/voz-guion.json`, cuándo habla en `ui/src/voz-logica.ts` y grabador en `scripts/voz.py`:
   `python scripts/voz.py grabar Sam --voz sam --estilo cheerful` graba el guion entero (si cambia una frase, borrar antes su WAV y su JSON de `voz-obra`, y repetirlo
-  con las dos). Las grabaciones no están en el repo. Falta bajar la música mientras habla.
+  con las dos). Las grabaciones no están en el repo. Mientras habla, la música del PC baja al 30 % (`app/src/duck.rs`, mezclador de Windows por aplicación; solo en la ventana).
 - Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
 - Día de enfermo o de lesión: el plan se adapta y los avisos de ejercicio se paran.
 - Catálogo de ejercicios a partir de free-exercise-db (más de 800, con imágenes, licencia Unlicense). Hay que traducir
@@ -408,9 +408,11 @@ el usuario, 2026-12-13).
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX. Mapa en `ui/src/Mapa.tsx`, con el relieve del IGN de fondo (`scripts/relieve_mapa.py <ruta>`; de momento, La Alpujarra).
 - **Caminar juntos** (hecho y en uso con Weight Tracker desde el 2026-12-16): sección «Ruta» del menú, con «Mapa» y «Tu gente» (todo lo que comparte cada uno al lado de lo mío); misma ruta, ánimos y un interruptor para cada
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Peso y tensión incluidos, sin cifrar.
-- **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.
-- **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
-- **Resumen de los lunes** e **informe en PDF**, útil para el médico.
+- **Hecho (2026-12-16): cerrar el día** (`core/src/protein.rs`). En Comida → Hoy, la proteína que llevas, la que traerán las comidas que quedan y, desde las 17:00, tres ideas sin cocinar (primero lo que hay en casa, nunca lo que no gusta); en Hoy, una línea si falta. Lo comido guarda su proteína desde ese día (`eaten.protein`).
+- **Hecho (2026-12-16): previsión del peso** (`core/src/forecast.rs`, Salud → Peso): ritmo por la recta de 4 semanas, dónde estarás en 4, cuándo llegarías al peso objetivo (opcional, Ajustes → Perfil), aviso de estancamiento (3 semanas) y de bajar demasiado deprisa (más del 1 % a la semana). También va al coach.
+- **Resumen de los lunes**: falta.
+- **Hecho (2026-12-16): informe para el médico** (Salud → Informe, `app/src/report.rs`, `ui/src/Informe.tsx`): asistente (periodo, qué incluir, notas) y hoja de papel que se imprime o guarda como PDF desde el navegador.
+- **Logros de peso** (2026-12-16, a petición suya): kilos menos por la media de una semana (al menos 3 días con pesada), IMC por debajo de 30/25 y cintura; solo los que vienen al caso, y no se comparten.
 - **Logros:** los propios, hechos, y el duelo de la semana y el camino de la familia de Weight Tracker. Faltan los demás comunes.
 - **Hecho (2026-12-16): cintura** (`core/src/waist.rs`). Salud → Cintura y tercera tarjeta en Resumen; guía con el muñeco (ombligo,
   recta alrededor, de pie). Una mañana a la semana: entra en el aviso de medirse y, si toca, se encadena tras pesarse. Cintura

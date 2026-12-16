@@ -5,6 +5,7 @@ import Ajustes, { Perfil } from "./Ajustes";
 import Asistente from "./Asistente";
 import SesionCinta from "./SesionCinta";
 import Coach from "./Coach";
+import Informe from "./Informe";
 import Comer, { ComerDia } from "./Comer";
 import Compra from "./Compra";
 import Dia from "./Dia";
@@ -120,6 +121,7 @@ export default function App() {
         {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} recien={recien} ver={ver} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "coach" && <Coach key={user.id} user={user} />}
+        {vista === "informe" && <Informe key={user.id} user={user} />}
         {vista === "ajustes" && (
           <Ajustes key={grupo} user={user} alGuardar={users.pedir} grupo={grupo} />
         )}

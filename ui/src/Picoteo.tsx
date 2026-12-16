@@ -13,6 +13,11 @@ const enMl = (id: string) => id.startsWith("leche");
 /** Calorías de un botón. */
 export const kcalAtajo = (a: Atajo, foods: Alimento[]) =>
   a.food ? Math.round(((foods.find((f) => f.id === a.food)?.kcal ?? 0) * a.grams) / 100) : Math.round(a.kcal ?? 0);
+/** Proteína de un botón, si es de la tabla. */
+export const protAtajo = (a: Atajo, foods: Alimento[]) => {
+  const f = a.food ? foods.find((x) => x.id === a.food) : undefined;
+  return f ? (f.protein * a.grams) / 100 : null;
+};
 const num = (t: string) => +t.replace(",", ".") || 0;
 
 type Borrador = { tabla: boolean; busca: string; cuanto: string; name: string; qty: string; kcal: string };

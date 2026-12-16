@@ -5,11 +5,13 @@ mod backup;
 mod belt;
 mod cameras;
 mod chat;
+mod duck;
 mod link;
 mod maps;
 mod newroute;
 mod ia;
 mod pc;
+mod report;
 mod together;
 mod voice;
 mod wake;
@@ -28,6 +30,7 @@ use kfitness_core::{
     snacks,
     alarm::{self, Alarm},
     db::{self, MeasurementView, User, UserInput},
+    forecast,
     menu::{self, Line, Meal},
     plan,
     pressure::{self, Level, Reading},
@@ -75,6 +78,8 @@ struct App {
     cameras: cameras::Cameras,
     /// Otros programas del PC (BodyLink) que reciben lo de la cinta.
     link: link::Link,
+    /// La música, bajada mientras habla la voz.
+    duck: duck::Duck,
 }
 
 type Cmd<T> = Result<T, String>;
@@ -261,6 +266,25 @@ fn get_waist(app: &App, user_id: i64) -> Cmd<WaistView> {
         limits: waist::limits(matches!(user.sex, kfitness_core::body::Sex::Male)),
         list,
     })
+}
+
+/// La proteína del plato del menú de esa comida, ese día.
+fn planned_protein(db: &Connection, user: i64, day: NaiveDate, meal: &str) -> Option<f64> {
+    let (kcal, _) = day_target(db, user).ok()?;
+    menu::week(db, user, menu::monday(day), kcal).ok()?.into_iter().find(|m| m.day == day.to_string() && m.recipe.comida == meal).map(|m| m.protein as f64)
+}
+
+/// El peso objetivo, si se ha puesto.
+fn goal_weight(db: &Connection, user: i64) -> Option<f64> {
+    settings::text(db, &format!("goal-weight:{user}")).and_then(|t| t.parse().ok())
+}
+
+/// Hacia dónde va el peso.
+fn get_trend(app: &App, user: i64) -> Cmd<Value> {
+    let db = app.db.lock().unwrap();
+    let scale: Vec<(i64, f64)> = db::measurements(&db).map_err(err)?.into_iter().filter(|m| m.user_id == Some(user)).map(|m| (m.timestamp, m.weight)).collect();
+    let goal = goal_weight(&db, user);
+    out(serde_json::json!({ "goal": goal, "trend": forecast::trend(&forecast::daily(&scale), Local::now().date_naive(), goal) }))
 }
 
 fn get_scale(app: &App) -> Scale {
@@ -487,11 +511,33 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_waist" => out(get_waist(app, arg(v, "userId")?)?),
         "add_waist" => out(waist::add(&app.db.lock().unwrap(), arg(v, "userId")?, now(), arg(v, "cm")?).map_err(err)?),
         "delete_waist" => out(waist::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "get_backup" => {
+            let db = app.db.lock().unwrap();
+            out(serde_json::json!({ "auto": backup::auto(&db), "last": backup::last(&db) }))
+        }
+        "set_backup" => out(backup::set_auto(&app.db.lock().unwrap(), &arg(v, "auto")?).map_err(err)?),
+        "backup_now" => out(backup::now_and_record(app).map_err(err)?),
         "get_chat" => out(serde_json::json!({ "messages": chat::messages(&app.db.lock().unwrap()), "job": chat::JOBS.running() })),
         "chat_ask" => out(chat::ask(handle, arg(v, "userId")?, arg(v, "text")?).map_err(err)?),
         "chat_result" => out(chat::JOBS.get(arg(v, "id")?).ok_or("esa respuesta ya no está")?),
         "chat_clear" => out(chat::clear(&app.db.lock().unwrap()).map_err(err)?),
         "chat_context" => out(chat::summary(&app.db.lock().unwrap(), arg(v, "userId")?).1),
+        "get_trend" => get_trend(app, arg(v, "userId")?),
+        "get_report" => out(report::build(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "days")?).map_err(err)?),
+        "get_report_notes" => out(settings::text(&app.db.lock().unwrap(), "report-notes").unwrap_or_default()),
+        "set_report_notes" => out(settings::set_text(&app.db.lock().unwrap(), "report-notes", &arg::<String>(v, "text")?.chars().take(3000).collect::<String>()).map_err(err)?),
+        "get_day_protein" => {
+            let (user, db) = (arg(v, "userId")?, app.db.lock().unwrap());
+            let (kcal, protein) = day_target(&db, user).map_err(err)?;
+            out(kfitness_core::protein::day(&db, user, Local::now().naive_local(), protein, kcal).map_err(err)?)
+        }
+        "set_goal_weight" => {
+            let (user, w): (i64, Option<f64>) = (arg(v, "userId")?, arg(v, "weight")?);
+            if w.is_some_and(|w| !(30.0..=250.0).contains(&w)) {
+                return Err("ese peso no parece correcto".into());
+            }
+            out(settings::set_text(&app.db.lock().unwrap(), &format!("goal-weight:{user}"), &w.map_or(String::new(), |w| w.to_string())).map_err(err)?)
+        }
         "get_scale" => out(get_scale(app)),
         "get_treadmill" => Ok(belt::info(app, arg(v, "userId")?)),
         "get_cameras" => Ok(cameras::info(app)),
@@ -632,7 +678,15 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             if !(0..=24 * 60).contains(&ago) {
                 return Err("¿cuándo?".into());
             }
-            out(agenda::eat(&app.db.lock().unwrap(), user, now() - ago * 60, &meal, &name, kcal, planned).map_err(err)?)
+            let db = app.db.lock().unwrap();
+            let ts = now() - ago * 60;
+            // El plato del menú: la proteína sale de su receta.
+            let protein = match arg::<Option<f64>>(v, "protein")? {
+                Some(p) => Some(p),
+                None if planned => planned_protein(&db, user, walk::day(ts), &meal),
+                None => None,
+            };
+            out(agenda::eat(&db, user, ts, &meal, &name, kcal, protein, planned).map_err(err)?)
         }
         "uneat" => out(agenda::uneat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),
@@ -739,6 +793,18 @@ async fn pick_backup(handle: AppHandle) -> Cmd<Option<backup::Picked>> {
 #[tauri::command]
 async fn import_data(handle: AppHandle, path: String) -> Cmd<String> {
     tauri::async_runtime::spawn_blocking(move || backup::import(&handle, std::path::Path::new(&path)).map(|p| p.display().to_string()).map_err(err)).await.map_err(err)?
+}
+
+/// Mientras habla la voz, en la ventana: la música del PC baja `seconds`; con 0, vuelve.
+#[tauri::command]
+async fn duck(handle: AppHandle, seconds: f64) -> Cmd<()> {
+    tauri::async_runtime::spawn_blocking(move || duck::set(&handle, seconds).map_err(err)).await.map_err(err)?
+}
+
+/// La carpeta de las copias automáticas, con el diálogo de Windows.
+#[tauri::command]
+async fn pick_backup_dir(handle: AppHandle) -> Cmd<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || backup::pick_dir(&handle).map_err(err)).await.map_err(err)?
 }
 
 #[tauri::command]
@@ -1028,7 +1094,7 @@ fn main() {
             }
             let belt = belt::Belt::load(&conn);
             let cameras = cameras::Cameras::load(&conn);
-            app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), routes: Default::default(), link: Default::default() });
+            app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), routes: Default::default(), link: Default::default(), duck: Default::default() });
 
             // KFITNESS_PORT: una copia de pruebas con la de verdad abierta. Solo la web: ni icono, ni avisos, ni báscula, ni cinta.
             if std::env::var_os("KFITNESS_PORT").is_some() {
@@ -1038,6 +1104,7 @@ fn main() {
                 return Ok(());
             }
 
+            duck::recover(&app.state::<App>());
             let open = MenuItem::with_id(app, "open", "Abrir K-Fitness", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
             TrayIconBuilder::new()
@@ -1085,6 +1152,8 @@ fn main() {
             std::thread::spawn(move || cameras::watch_chair(handle));
             let handle = app.handle().clone();
             std::thread::spawn(move || wake::watch(handle));
+            let handle = app.handle().clone();
+            std::thread::spawn(move || backup::watch(handle));
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             tauri::async_runtime::spawn(web::serve(app.handle().clone()));
             tauri::async_runtime::spawn(link::serve(app.handle().clone()));
@@ -1104,7 +1173,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

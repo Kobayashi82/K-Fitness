@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import { useAtras } from "./atras";
-import { type Atajo, kcalAtajo, piezaDe } from "./Picoteo";
+import { type Atajo, kcalAtajo, piezaDe, protAtajo } from "./Picoteo";
 import {
-  type Alimento, type Bocado, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
+  type Alimento, type Bocado, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar,
 } from "./api";
 
 const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
@@ -212,8 +212,8 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
     .then(() => (c.done ? null : invoke("menu_cook", { userId: user.id, day: c.day, meal: c.meal, on: true })))
     .then(todo, err);
   const saltar = (m: Comida, on: boolean) => invoke("menu_skip", { userId: user.id, day: m.day, meal: m.meal, on }).then(todo, err);
-  const apunta = (meal: string, name: string, kcal: number | null, hace = 0) =>
-    invoke("eat", { userId: user.id, meal, name, kcal, planned: false, minutesAgo: hace }).then(() => (setOtro(undefined), todo()), err);
+  const apunta = (meal: string, name: string, kcal: number | null, hace = 0, protein: number | null = null) =>
+    invoke("eat", { userId: user.id, meal, name, kcal, protein, planned: false, minutesAgo: hace }).then(() => (setOtro(undefined), todo()), err);
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
   const c = del.find((m) => m.meal === abierta);
   const enCesta = s.meals.filter((m) => m.chosen && !m.done && !m.leftover_of && !comidaPasada(m.day, m.meal, s.today)).length;
@@ -275,13 +275,14 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
         </div>
         {c && <Receta user={user} c={c} todas={s.meals} today={s.today} cambiado={todo} cerrar={() => abrir(undefined)} />}
       </div>
+      {hoy && <Proteina user={user} cambio={comido.length} />}
       {hoy && (
         <div className="bloque picoteo">
           <h2>Picoteo y café</h2>
           <p className="soft">Lo que se toma sin pensar también cuenta. Un toque y queda apuntado.</p>
           <span className="fila">{(atajos ?? []).map((x, i) => {
             const k = kcalAtajo(x, foods ?? []);
-            return <button key={i} className="go b" onClick={() => apunta("picoteo", x.qty ? `${x.name} (${x.qty})` : x.name, k)}>{x.name} <small>{k} kcal</small></button>;
+            return <button key={i} className="go b" onClick={() => apunta("picoteo", x.qty ? `${x.name} (${x.qty})` : x.name, k, 0, protAtajo(x, foods ?? []))}>{x.name} <small>{k} kcal</small></button>;
           })}</span>
           {atajos?.length === 0 && <p className="soft">No tienes botones: se ponen en Ajustes → Comida.</p>}
           {picoteo.map((x) => <p key={x.id} className="soft comido">{horaDe(x.ts)}: {x.name}{x.kcal ? `, ${x.kcal} kcal` : ""} <button className="enlace dentro" onClick={() => invoke("uneat", { userId: user.id, id: x.id }).then(pedirC, err)}>Quitar</button></p>)}
@@ -311,7 +312,7 @@ function racion(f: Alimento) {
 
 /** Apuntar algo que no estaba en el menú: escrito (con el cálculo del modelo del PC), eligiendo de la lista o las sobras de ayer. */
 function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
-  otro: Otro; setOtro: (o: Otro | undefined) => void; apunta: (meal: string, name: string, kcal: number | null, hace: number) => Promise<unknown>; sobras: Comido[]; foods: Alimento[];
+  otro: Otro; setOtro: (o: Otro | undefined) => void; apunta: (meal: string, name: string, kcal: number | null, hace: number, protein?: number | null) => Promise<unknown>; sobras: Comido[]; foods: Alimento[];
 }) {
   const [calc, setCalc] = useState<Calculo>();
   const [bocados, setBocados] = useState<Bocado[]>([]);
@@ -364,7 +365,9 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
     e.preventDefault();
     const name = otro.name.trim() || bocados.map((b) => `${b.name} (${cantidad(b)})`).join(", ");
     if (!name) return setAviso("Escribe qué has comido o elígelo de la lista.");
-    void apunta(otro.meal, name.slice(0, 200), otro.kcal ? Math.round(+otro.kcal.replace(",", ".")) : null, +otro.hace);
+    // La proteína, si se ha calculado o elegido de la lista.
+    const protein = bocados.length ? bocados.reduce((t, x) => t + (x.protein100 * x.grams) / 100, 0) : null;
+    void apunta(otro.meal, name.slice(0, 200), otro.kcal ? Math.round(+otro.kcal.replace(",", ".")) : null, +otro.hace, protein);
   };
   return (
     <form className="bloque otra-cosa" onSubmit={guardar}>
@@ -414,3 +417,27 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
     </form>
   );
 }
+
+/** Cerrar el día: la proteína que llevas, la que traerá lo que queda y, por la tarde, con qué completarla. */
+function Proteina({ user, cambio }: { user: User; cambio: number }) {
+  const { data: p, pedir } = usar<ProteinaDia>("get_day_protein", { userId: user.id }, 60000);
+  useEffect(() => void pedir(), [cambio]);
+  if (!p) return null;
+  const tarde = new Date().getHours() >= 17;
+  const pc = (g: number) => `${Math.min(100, (g / Math.max(p.target, 1)) * 100)}%`;
+  return (
+    <div className="bloque proteina">
+      <h2>Proteína de hoy</h2>
+      <p><b>{num(p.eaten, 0)} de {p.target} g.</b> {p.pending > 0 && `Con ${y(p.pendingMeals)} sumarás unos ${num(p.pending, 0)} g más. `}
+        {p.left <= 5 ? "Con eso llegas." : `${p.pending > 0 ? "Aun así te faltarían" : "Te faltan"} unos ${num(p.left, 0)} g.`}
+        {p.unknown > 0 && <span className="soft"> {p.unknown === 1 ? "Hay 1 cosa apuntada" : `Hay ${p.unknown} cosas apuntadas`} sin proteína conocida.</span>}</p>
+      <span className="barra-prot" role="img" aria-label={`${num(p.eaten, 0)} de ${p.target} g`}><i style={{ width: pc(p.eaten) }} /><i className="viene" style={{ width: pc(p.pending) }} /></span>
+      {tarde && p.left > 5 && p.ideas.length > 0 && <>
+        <p className="soft">Para completarla, sin cocinar:</p>
+        <div className="ideas-prot">{p.ideas.map((i) => <p key={i.text}>{i.text}: <b>{num(i.protein, 0)} g</b> <span className="soft">({i.kcal} kcal{i.home ? ", lo tienes en casa" : ""})</span></p>)}</div>
+      </>}
+    </div>
+  );
+}
+
+const y = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} y ${l.at(-1)}` : l[0] ?? "");

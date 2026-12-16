@@ -6,7 +6,7 @@ import Despertador from "./Despertador";
 import Picoteo from "./Picoteo";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
-import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, hora, invoke, type NoGusta, num, type User, usar } from "./api";
+import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, type Tendencia, hora, invoke, type NoGusta, num, type User, usar } from "./api";
 
 type Props = { user: User; alGuardar: () => void; grupo?: string };
 
@@ -102,8 +102,8 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
           <div className="opciones temas">{TEMAS.map((t) => <button key={t.id} aria-pressed={color === t.id} onClick={() => (eligeTema(t.id), setColor(t.id))}><i style={{ background: t.fondo, borderColor: t.figura.c }} />{t.nombre}</button>)}</div>
         </div>
       </div>}
-      {grupo === "perfil" && <Perfil key={user.id} user={user} alGuardar={alGuardar} />}
-      {grupo === "datos" && <Datos />}
+      {grupo === "perfil" && <><Perfil key={user.id} user={user} alGuardar={alGuardar} /><Objetivo user={user} /></>}
+      {grupo === "datos" && <><Automaticas /><Datos /></>}
     </>
   );
 }
@@ -135,9 +135,10 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
 /** Una copia de todo, para guardarla o pasarla a otro PC; y cargar una. Cargar, solo en la ventana del PC. */
 function Datos() {
   const [msg, setMsg] = useState("");
+  const [guardada, setGuardada] = useState("");
   const [copia, setCopia] = useState<{ path: string; name: string } | null>(null);
   const [cargando, setCargando] = useState(false);
-  const guardar = () => invoke<string | null>("export_data").then((p) => p && setMsg(`Guardada en ${p}`), (e) => setMsg(frase(String(e))));
+  const guardar = () => invoke<string | null>("export_data").then((p) => p && setGuardada(`Guardada en ${p}`), (e) => setGuardada(frase(String(e))));
   const elegir = () => (setMsg(""), invoke<{ path: string; name: string } | null>("pick_backup").then(setCopia, (e) => (setCopia(null), setMsg(frase(String(e))))));
   const cargar = () => {
     if (!copia) return;
@@ -150,7 +151,7 @@ function Datos() {
   return (
     <div className="ajustes">
       <div>
-        <div><h2>Guardar una copia</h2><p className="soft">De todo: perfil, pesadas, tensión, cintura, ejercicio, comidas, ajustes y logros. Con ella se recupera todo tal como está ahora.</p></div>
+        <div><h2>Guardar una copia</h2><p className="soft">De todo: perfil, pesadas, tensión, cintura, ejercicio, comidas, ajustes y logros. Con ella se recupera todo tal como está ahora.</p>{guardada && <p className="hecho-msg" role="status">{guardada}</p>}</div>
         {enVentana ? <button className="go b" onClick={guardar}>Guardar</button> : <a className="go b" href="/datos/exportar" download>Guardar</a>}
       </div>
       <div>
@@ -165,6 +166,79 @@ function Datos() {
           <div className="fila"><button className="go" disabled={cargando} onClick={cargar}>Sí, cambiar mis datos</button><button className="go b" disabled={cargando} onClick={() => setCopia(null)}>No</button></div>
         </div>
       )}
+      {msg && <p role="status">{msg}</p>}
+    </div>
+  );
+}
+
+/** El peso al que quiere llegar: solo para decir hacia cuándo, a su ritmo. */
+function Objetivo({ user }: { user: User }) {
+  const { data, pedir } = usar<Tendencia>("get_trend", { userId: user.id });
+  const [kg, setKg] = useState<string>();
+  const [msg, setMsg] = useState("");
+  if (!data) return null;
+  const valor = kg ?? (data.goal !== null ? num(data.goal) : "");
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    const w = valor.trim() ? +valor.replace(",", ".") : null;
+    invoke("set_goal_weight", { userId: user.id, weight: w }).then(() => (setMsg(w === null ? "Quitado" : "Guardado"), setKg(undefined), pedir()), (x) => setMsg(frase(String(x))));
+  };
+  return (
+    <form className="bloque" onSubmit={guardar}>
+      <div className="campos"><label>Peso objetivo (kg)<input inputMode="decimal" placeholder="Sin objetivo" value={valor} onChange={(e) => setKg(e.target.value)} /></label></div>
+      <p className="soft">Opcional. Con él, en Salud → Peso te digo hacia cuándo llegarías a tu ritmo. Déjalo vacío para quitarlo.</p>
+      <div className="fila"><button className="go">Guardar</button><span role="status">{msg}</span></div>
+    </form>
+  );
+}
+
+type Auto = { on: boolean; every: number; dir: string; keep: number; extras: boolean };
+type Copias = { auto: Auto; last: { at: number; ok: boolean; text: string } | null };
+const CADA: [number, string][] = [[1, "Cada día"], [3, "Cada 3 días"], [7, "Cada semana"], [14, "Cada 2 semanas"], [30, "Cada mes"]];
+
+/** Copias automáticas: cada cuánto, dónde, cuántas y si también los mapas y las voces. */
+function Automaticas() {
+  const { data, pedir } = usar<Copias>("get_backup", undefined, 15000);
+  const [msg, setMsg] = useState("");
+  const [copiando, setCopiando] = useState(false);
+  if (!data) return null;
+  const a = data.auto;
+  const pon = (x: Partial<Auto>) => invoke("set_backup", { auto: { ...a, ...x } }).then(() => (setMsg(""), pedir()), (e) => setMsg(frase(String(e))));
+  const carpeta = () => invoke<string | null>("pick_backup_dir").then((d) => void (d && pon({ dir: d })), (e) => setMsg(frase(String(e))));
+  const ahora = () => (setCopiando(true), invoke<string>("backup_now").then((t) => setMsg(`${t}.`), (e) => setMsg(frase(String(e)))).finally(() => (setCopiando(false), pedir())));
+  const l = data.last;
+  return (
+    <div className="ajustes">
+      <div>
+        <div><h2>Copias automáticas</h2><p className="soft">{l ? `${l.ok ? "Última" : "La última falló"}: ${new Date(l.at * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. ${frase(l.text)}` : "Aún no se ha hecho ninguna."}</p></div>
+        <button className="go b" role="switch" aria-checked={a.on} aria-label="Copias automáticas" onClick={() => pon({ on: !a.on })}>{a.on ? "Activado" : "Desactivado"}</button>
+      </div>
+      {a.on && <>
+        <div>
+          <h2>Cada cuánto</h2>
+          <Elegir etiqueta="Cada cuánto" valor={String(a.every)} cambia={(x) => pon({ every: +x })} opciones={CADA.map(([v, t]) => ({ valor: String(v), texto: t }))} />
+        </div>
+        <div>
+          <div><h2>Dónde</h2><p className="soft">{a.dir}\K-Fitness. Mejor en otro disco: si este falla, la copia sigue ahí.</p></div>
+          {enVentana ? <button className="go b" onClick={carpeta}>Cambiar</button> : <span className="soft">Se cambia desde el PC</span>}
+        </div>
+        <div>
+          <div><h2>Copias de los datos que se guardan</h2><p className="soft">Las más antiguas se borran. Ocupan muy poco.</p></div>
+          <span className="paso">
+            <button aria-label="Menos copias" disabled={a.keep <= 3} onClick={() => pon({ keep: a.keep - 1 })}>−</button>
+            <b className="num">{a.keep}</b>
+            <button aria-label="Más copias" disabled={a.keep >= 90} onClick={() => pon({ keep: a.keep + 1 })}>+</button>
+          </span>
+        </div>
+        <div>
+          <div><h2>También mapas, voces y lugares</h2><p className="soft">Unos 1,2 GB la primera vez; después, solo lo que cambie. Cuestan de volver a bajar o a grabar.</p></div>
+          <button className="go b" role="switch" aria-checked={a.extras} aria-label="También mapas, voces y lugares" onClick={() => pon({ extras: !a.extras })}>{a.extras ? "Activado" : "Desactivado"}</button>
+        </div>
+        <div>
+          <h2>Hacer una ahora</h2>
+          <button className="go b" disabled={copiando} onClick={ahora}>{copiando ? "Copiando…" : "Copiar ahora"}</button>
+        </div>
+      </>}
       {msg && <p role="status">{msg}</p>}
     </div>
   );

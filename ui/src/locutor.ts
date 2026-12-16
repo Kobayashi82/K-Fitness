@@ -117,8 +117,11 @@ export class Locutor {
       return nodo;
     });
     const esta = { nodos, prioridad };
+    // En el PC, la música baja mientras habla (y vuelve sola si algo falla).
+    if (enVentana) void tauri("duck", { seconds: cuando - ctx.currentTime + 1 }).catch(() => {});
     nodos[nodos.length - 1].onended = () => {
       if (this.suena === esta) this.suena = undefined;
+      if (enVentana && !this.suena) void tauri("duck", { seconds: 0 }).catch(() => {});
     };
     this.suena = esta;
   }

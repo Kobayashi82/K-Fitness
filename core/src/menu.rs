@@ -37,7 +37,9 @@ pub(crate) const SCHEMA: &str = "
     );";
 
 /// Columnas añadidas después: (tabla, columna, definición).
-pub(crate) const LATER: [(&str, &str, &str); 5] = [
+pub(crate) const LATER: [(&str, &str, &str); 6] = [
+    // Gramos de proteína de lo comido.
+    ("eaten", "protein", "REAL"),
     // Se la salta: ni se compra ni se cocina.
     ("menu", "skipped", "INTEGER NOT NULL DEFAULT 0"),
     ("menu", "portions", "INTEGER NOT NULL DEFAULT 1"),

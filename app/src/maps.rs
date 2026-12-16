@@ -23,6 +23,11 @@ pub const WORLD: [&str; 2] = ["mundo", "sentinel"];
 /// Nivel, columna y fila.
 pub type Tile = (u32, u32, u32);
 
+/// Donde están los mapas: para las copias.
+pub fn folder() -> Option<PathBuf> {
+    dir().filter(|d| d.is_dir())
+}
+
 fn dir() -> Option<PathBuf> {
     match std::env::var_os("KFITNESS_DATA") {
         // Una copia de pruebas, en su carpeta.
