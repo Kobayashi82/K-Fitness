@@ -297,7 +297,6 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
           {hoy.filter((x) => x.estado === "hecha").map((x) => <i key={x.id} className={`k-${x.id}`} style={{ width: pct(x.kcal) }} title={`${x.nombre}: ${x.kcal} kcal`} />)}
           {picoteo > 0 && <i className="k-picoteo" style={{ width: pct(picoteo) }} title={`Picoteo: ${picoteo} kcal`} />}
           {hoy.filter((x) => x.estado === "queda").map((x) => <i key={x.id} className="k-queda" style={{ width: pct(x.kcal) }} title={`${x.nombre}, aún no: ${x.kcal} kcal`} />)}
-          <b style={{ left: pct(menu.kcal) }} title={`Tu referencia: ${menu.kcal} kcal`} />
         </span>
         <LineaNutri p={prot} />
       </div>
@@ -316,7 +315,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
             <small>{[cifras(p), !p.otra && toca.c!.minutes ? `${toca.c!.minutes} min` : ""].filter(Boolean).join(" · ")}</small>
             <span className="fila acciones">
               <Accion ico="comido" principal titulo={p.otra ? `He comido esto: ${p.name}` : "He comido esto"} onClick={() => he(toca.c!)} />
-              <Accion ico="otra" titulo={p.otra ? "Cambiarla por otra cosa distinta" : "Otra cosa: comes algo distinto (o ya lo has comido)"} onClick={() => setCambia(toca.id)} />
+              <Accion ico="otra" titulo={p.otra ? "Cambiarla por otra cosa distinta" : "Comes algo distinto"} onClick={() => setCambia(toca.id)} />
               <Accion ico="saltar" titulo="Me la salto: ni se compra ni se cocina" onClick={() => saltar(toca.c!)} />
               {p.otra && <Accion ico="volver" titulo={`Volver a ${toca.c!.name.toLowerCase()}`} onClick={() => volver(toca.id)} />}
             </span>
@@ -333,7 +332,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
       {falta > 0 && <button className="enlace dentro falta-prot" onClick={() => ver("comer")}>Te faltan unos {falta} g de proteína: ver con qué completarla</button>}
       <div className="otras">
         {hoy.filter((x) => x !== toca).map((x) => (
-          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} title={`${x.nombre}: ${x.c ? plato(x.c).name : ""}`}>
+          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} title={`${x.nombre}\n${x.apuntado.length && otraCosa(x) ? x.apuntado.map((e) => e.name).join(", ") : x.c ? plato(x.c).name : x.apuntado.map((e) => e.name).join(", ")}`}>
             <svg viewBox="0 0 24 24" aria-hidden>{ICONO[x.id]}</svg>
             <small>{x.nombre}</small>
             <b>{x.apuntado.length && otraCosa(x) ? x.apuntado.map((e) => e.name).join(", ") : x.c ? plato(x.c).name : x.apuntado.map((e) => e.name).join(", ")}</b>
