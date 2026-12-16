@@ -589,13 +589,14 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(belt::answer(app, arg(v, "userId")?, arg(v, "ts")?, arg(v, "keep")?, fix)?)
         }
         "get_menu" => out(get_menu(app, arg(v, "userId")?, arg(v, "offset")?)?),
-        "menu_choose" | "menu_swap" | "menu_cook" | "menu_skip" => {
+        "menu_choose" | "menu_swap" | "menu_cook" | "menu_skip" | "menu_nobuy" => {
             let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
             let db = app.db.lock().unwrap();
             let res = match cmd {
                 "menu_choose" => menu::choose(&db, user, &day, &meal, arg(v, "on")?),
                 "menu_swap" => menu::swap(&db, user, &day, &meal),
                 "menu_skip" => menu::skip(&db, user, &day, &meal, arg(v, "on")?),
+                "menu_nobuy" => menu::nobuy(&db, user, &day, &meal, arg(v, "on")?),
                 _ => menu::cook(&db, user, &day, &meal, arg(v, "on")?),
             };
             drop(db);

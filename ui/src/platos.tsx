@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import { piezaDe } from "./Picoteo";
-import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, type Nutri, type User } from "./api";
+import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, isoDia, type Nutri, type User } from "./api";
 
 export const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
 
@@ -42,6 +42,19 @@ const ICONOS: Record<string, ReactNode> = {
   volver: <path d="M4.5 9.5h10a5 5 0 0 1 0 10H9M8 5.5L4 9.5l4 4" />,
   // Un carrito: a la cesta.
   cesta: <><path d="M3 4.5h2.5l2.2 10.5h10.3l2-7.5H6.6" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /></>,
+  // El carrito tachado: no comprar.
+  nocomprar: <><path d="M3 4.5h2.5l2.2 10.5h10.3l2-7.5H6.6" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /><path d="M3 3l18 18" /></>,
+  // Dos flechas que se cruzan en curva: otra receta.
+  cambiar: <path d="M3 7h3.5c4 0 5 10 9 10H21M18 14l3 3-3 3M3 17h3.5c1.6 0 2.700-1.600 3.600-3.500M13.900 9.500C14.800 8 15.800 7 17.500 7H21M18 4l3 3-3 3" />,
+  // Dos platos: hacer el doble.
+  doble: <><circle cx="9" cy="13" r="5.5" /><circle cx="15" cy="11" r="5.5" /></>,
+  // Pulgar hacia abajo: no me gusta.
+  nogusta: <path d="M7 4h9.500a2 2 0 0 1 2 1.700l1 6.500a2 2 0 0 1-2 2.300H13l.800 3.700a1.700 1.700 0 0 1-3 1.300L7 13.500zM7 4H4v9.500h3" />,
+  // Una cruz: cerrar o quitar.
+  cerrar: <path d="M6 6l12 12M18 6L6 18" />,
+  // Menos y más.
+  menos: <path d="M6 12h12" />,
+  mas: <path d="M6 12h12M12 6v12" />,
   // Empezar.
   empezar: <path d="M8 5.5v13l10.5-6.5z" />,
   // Hoy no: un círculo tachado.
@@ -49,20 +62,51 @@ const ICONOS: Record<string, ReactNode> = {
 };
 
 /** Ayuda de dos líneas (qué es, y un poco más) que sale al pasar el ratón o al enfocar. `donde`: hacia dónde se abre. */
-export function Ayuda({ titulo, texto, donde = "arriba" }: { titulo: string; texto?: string; donde?: "arriba" | "abajo" | "abajo-dcha" }) {
+export type Donde = "arriba" | "arriba-dcha" | "abajo" | "abajo-dcha" | "izquierda";
+export function Ayuda({ titulo, texto, donde = "arriba" }: { titulo: string; texto?: string; donde?: Donde }) {
   return <span className={`ayuda ${donde}`} aria-hidden><b>{titulo}</b>{texto && <span>{texto}</span>}</span>;
 }
 
 /** Un botón de icono con su texto de ayuda (al pasar el ratón y para los lectores de pantalla). */
-export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo }: {
-  ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean;
+export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, donde, className = "" }: {
+  ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean; donde?: Donde; className?: string;
 }) {
   return (
-    <button type="button" className={`accion con-ayuda ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""}`} aria-label={texto ? `${titulo}. ${texto}` : titulo} aria-pressed={pulsado} onClick={onClick}>
+    <button type="button" className={`accion con-ayuda ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""} ${className}`} aria-label={texto ? `${titulo}. ${texto}` : titulo} aria-pressed={pulsado} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg>
-      <Ayuda titulo={titulo} texto={texto} />
+      <Ayuda titulo={titulo} texto={texto} donde={donde} />
     </button>
   );
+}
+
+/** Para cuántos días es la lista de la compra (se elige en la Cesta; cada aparato el suyo). */
+export const diasCompra = () => {
+  const n = +(localStorage.getItem("compra-dias") ?? "3");
+  return [2, 3, 7].includes(n) ? n : 3;
+};
+/** Si lo de esta comida ya entra solo en la lista de la compra, por caer en sus días. */
+export const enLista = (day: string, today: string) =>
+  day <= isoDia(new Date(new Date(`${today}T12:00`).getTime() + (diasCompra() - 1) * 86400000));
+
+/** «Falta: a, b y 3 más», en pequeño; con ayuda solo si no cabe todo. */
+export function Falta({ l, donde }: { l: string[]; donde?: Donde }) {
+  if (!l.length) return null;
+  const x = l.map((s) => s.toLowerCase());
+  const corta = x.length > 2;
+  const texto = corta ? `${x.slice(0, 2).join(", ")} y ${x.length - 2} más` : x.length === 2 ? `${x[0]} y ${x[1]}` : x[0];
+  return (
+    <span className={`falta-texto ${corta ? "con-ayuda" : ""}`} aria-label={`Falta: ${x.join(", ")}`}>
+      Falta: {texto}
+      {corta && <Ayuda titulo={`Faltan ${x.length} cosas en casa`} texto={x.join(", ")} donde={donde} />}
+    </span>
+  );
+}
+
+/** El carrito de una comida: si ya entra en la lista por sus días, sirve para no comprarla; si no, para añadirla. */
+export function AccionCompra({ m, today, cambiar, donde }: { m: Comida; today: string; cambiar: (cmd: string, on: boolean) => void; donde?: Donde }) {
+  return enLista(m.day, today)
+    ? <Accion ico="nocomprar" pulsado={m.nobuy} donde={donde} titulo={m.nobuy ? "No se compra" : "No comprar"} texto={m.nobuy ? "Toca para volver a comprar para ella" : "Ya entra en la lista; tócalo si no vas a hacerla"} onClick={() => cambiar("menu_nobuy", !m.nobuy)} />
+    : <Accion ico="cesta" pulsado={m.chosen} donde={donde} titulo={m.chosen ? "Está en la cesta" : "A la cesta"} texto={m.chosen ? "Toca para quitarla" : "Su compra sale en la lista aunque quede lejos"} onClick={() => cambiar("menu_choose", !m.chosen)} />;
 }
 
 /** «1,5» → 1.5. */
@@ -158,6 +202,7 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
   };
   return (
     <form className={`otra-cosa ${className}`} onSubmit={enviar}>
+      <Accion ico="cerrar" className="cerrar-form" titulo="Cancelar" onClick={cancelar} donde="abajo-dcha" />
       <h2>{en ? `En vez de ${en.name.toLowerCase()}` : "Has comido otra cosa"}</h2>
       {sobras.length > 0 && (
         <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
@@ -211,7 +256,6 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
       {aviso && <p className="error" role="alert">{aviso}</p>}
       <div className="fila">
         <button className="go" disabled={enviando}>{en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Apuntar"}</button>
-        <button type="button" className="enlace dentro" onClick={cancelar}>Cancelar</button>
       </div>
     </form>
   );

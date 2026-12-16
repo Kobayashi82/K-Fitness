@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Buscar } from "./Combo";
-import { Ayuda } from "./platos";
+import { Accion } from "./platos";
 import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
@@ -33,18 +33,9 @@ function leer<T>(clave: string, si: T): T {
   }
 }
 
-/** Sin conexión con el PC no se sabe el perfil: la lista guardada sirve igual. */
+/** La cesta. Sin conexión con el PC no se sabe el perfil: la lista guardada sirve igual. */
 export default function Compra({ user, menu }: { user?: User; menu: () => void }) {
-  const [vista, setVista] = useState<"comprar" | "casa">("comprar");
-  return (
-    <>
-      <div className="filtros" role="tablist">
-        <button role="tab" aria-pressed={vista === "comprar"} onClick={() => setVista("comprar")}>La cesta</button>
-        <button role="tab" aria-pressed={vista === "casa"} onClick={() => setVista("casa")}>En casa</button>
-      </div>
-      {vista === "comprar" ? <Comprar user={user} menu={menu} /> : <EnCasaVista />}
-    </>
-  );
+  return <Comprar user={user} menu={menu} />;
 }
 
 /** Cuántos días mira la lista: hoy y los siguientes. */
@@ -137,6 +128,19 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
     }
     sincroniza();
   };
+  /** Ya hay en casa: uno (si se compran varios) o todo. Se apunta en «En casa» y la lista pide menos. */
+  const yaHay = (l: Linea, todo: boolean) => {
+    const packs = parseInt(l.amount) || 1;
+    const unidad = (l.after - l.have) / packs;
+    if (todo || packs <= 1) {
+      encola(l.id, l.after);
+      guardar(lista.filter((x) => x.id !== l.id));
+    } else {
+      encola(l.id, l.have + unidad);
+      guardar(lista.map((x) => (x.id === l.id ? { ...x, have: l.have + unidad, amount: l.amount.replace(/^\d+/, String(packs - 1)) } : x)));
+    }
+    sincroniza();
+  };
   const falta = lista.filter((l) => !tachados.some((x) => x.id === l.id));
   const todas = [...falta, ...tachados];
   const orden = [...new Set(todas.map((l) => l.aisle))];
@@ -147,6 +151,12 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
         <button className={`producto ${si ? "si" : ""}`} role="checkbox" aria-checked={si} onClick={() => marcar(l)}>
           <i className="casilla" /><span>{l.name}</span><span className="soft">{l.amount}</span>
         </button>
+        {!si && (
+          <span className="menos-compra">
+            {(parseInt(l.amount) || 1) > 1 && <Accion ico="menos" titulo="Uno menos" texto="Ya tienes uno en casa" donde="izquierda" onClick={() => yaHay(l, false)} />}
+            <Accion ico="cerrar" titulo="No hace falta" texto="Ya lo tienes en casa" donde="izquierda" onClick={() => yaHay(l, true)} />
+          </span>
+        )}
         {l.uses && l.uses.length > 0 && (
           <span className="para-que" tabIndex={0} aria-label={`Para: ${l.uses.map(([d, m, n]) => `${cual(d, m)}, ${n}`).join("; ")}`}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11.5h18a9 9 0 0 1-5.5 8.3h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.2-1.5 1.2-3M12 8c0-1.5 1.2-1.5 1.2-3M16 8c0-1.5 1.2-1.5 1.2-3" /></svg>
@@ -180,15 +190,23 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
 type Editar = { key: string; name: string; amount: string; packs: string; bought: string; expires: string };
 
 /** Lo que hay en casa, primero lo que caduca antes. Se apunta solo al marcar algo como comprado; y a mano, lo que sea. */
-function EnCasaVista() {
+export function EnCasaVista() {
   const { data: l, error, pedir } = usar<EnCasa[]>("get_stock");
   const { data: foods } = usar<Alimento[]>("get_foods");
   const [ed, setEd] = useState<Editar>();
+  const [orden, setOrden] = useState<"pasillo" | "caduca">(() => (localStorage.getItem("casa-orden") === "caduca" ? "caduca" : "pasillo"));
+  const ordena = (o: "pasillo" | "caduca") => (setOrden(o), localStorage.setItem("casa-orden", o));
   const [fallo, setFallo] = useState("");
   const alto = useAlto();
   if (error && !l) return <p className="error">{frase(error)}</p>;
   if (!l || !foods) return null;
   const hoy = isoDia(new Date());
+  // Por pasillos (como la cesta), en orden alfabético; o todo junto, primero lo que caduca antes.
+  const pasillo = (x: EnCasa) => (x.key.startsWith("i:") ? foods.find((f) => `i:${f.id}` === x.key)?.aisle : undefined) ?? "Otras cosas";
+  const grupos: [string, EnCasa[]][] = orden === "caduca"
+    ? [["", [...l].sort((a, b) => (a.left ?? 9999) - (b.left ?? 9999) || a.name.localeCompare(b.name))]]
+    : [...new Set(l.map(pasillo))].sort((a, b) => (a === "Otras cosas" ? 1 : b === "Otras cosas" ? -1 : a.localeCompare(b)))
+      .map((g) => [g, l.filter((x) => pasillo(x) === g).sort((a, b) => a.name.localeCompare(b.name))] as [string, EnCasa[]]);
   const delLibro = (n: string) => foods.find((f) => f.pack && f.name.toLowerCase() === n.trim().toLowerCase());
   const abrir = (x?: EnCasa) => setEd(x
     ? { key: x.key, name: x.name, amount: x.amount, packs: x.grams && x.pack ? String(Math.round((x.grams / x.pack[0]) * 10) / 10).replace(".", ",") : "", bought: x.bought ?? "", expires: x.expires ?? "" }
@@ -214,7 +232,7 @@ function EnCasaVista() {
   return (
     <>
       <h1>En casa</h1>
-      <p className="soft baja">Lo que marcas en la cesta como comprado se apunta aquí, con la fecha de hoy y la caducidad de siempre. Lo demás, añádelo tú. Lo que caduca pronto sale en Comida, Hoy, con recetas para gastarlo.</p>
+      <p className="soft baja">Lo que tienes en casa. Lo que tachas en la cesta se apunta solo; lo demás, con «Añadir algo» o con − y +. Saber lo que hay sirve para que la cesta pida solo lo que falta.</p>
       {fallo && <p className="error" role="alert">{fallo}</p>}
       {ed ? (
         <form className="bloque" onSubmit={guardar}>
@@ -234,24 +252,32 @@ function EnCasaVista() {
           </div>
         </form>
       ) : <div className="fila"><button className="go" onClick={() => abrir()}>Añadir algo</button></div>}
+      <div className="filtros orden-casa" role="radiogroup" aria-label="Orden">
+        <button role="radio" aria-checked={orden === "pasillo"} aria-pressed={orden === "pasillo"} onClick={() => ordena("pasillo")}>Por pasillos</button>
+        <button role="radio" aria-checked={orden === "caduca"} aria-pressed={orden === "caduca"} onClick={() => ordena("caduca")}>Por caducidad</button>
+      </div>
       <div className="compra propia" ref={alto}>
         <div>
-        <section className="en-casa">
-          {l.length === 0 && <p className="soft">No hay nada apuntado.</p>}
-          {l.map((x) => (
-            <div key={x.key} className="fila-casa">
-              <button className={`producto ${x.left !== null && x.left <= 1 ? "urge" : x.left !== null && x.left <= 3 ? "pronto" : ""}`} onClick={() => abrir(x)}>
-                <i className="punto" /><span>{x.name}<small className="soft"> {x.amount}</small></span><span className="soft cuando-caduca">{x.left !== null ? caduca(x.left) : x.bought ? `desde ${diaDe(x.bought).toLowerCase()}` : ""}</span>
-              </button>
-              {x.pack && x.grams !== null && (
-                <span className="mas-menos">
-                  <button className="con-ayuda" aria-label={`Uno menos: ${x.pack[1]}`} onClick={() => mueve(x, -1)}>−<Ayuda titulo="Gastado" texto={`1 ${x.pack[1]} menos`} donde="abajo-dcha" /></button>
-                  <button className="con-ayuda" aria-label={`Uno más: ${x.pack[1]}`} onClick={() => mueve(x, 1)}>+<Ayuda titulo="Comprado" texto={`1 ${x.pack[1]} más`} donde="abajo-dcha" /></button>
-                </span>
-              )}
-            </div>
+          {l.length === 0 && <section className="en-casa"><p className="soft">No hay nada apuntado.</p></section>}
+          {grupos.map(([g, xs]) => (
+            <section key={g} className="en-casa">
+              {g && <h2>{g}</h2>}
+              {xs.map((x) => (
+                <div key={x.key} className={`fila-casa ${x.left !== null && x.left <= 1 ? "urge" : x.left !== null && x.left <= 3 ? "pronto" : ""}`}>
+                  <button className="producto" onClick={() => abrir(x)}>
+                    <i className="punto" /><span>{x.name}</span><span className="cuanto-casa">{x.amount}</span>
+                    <span className="cuando-caduca">{x.left !== null ? caduca(x.left) : x.bought ? `desde ${diaDe(x.bought).toLowerCase()}` : ""}</span>
+                  </button>
+                  {x.pack && x.grams !== null ? (
+                    <span className="mas-menos">
+                      <Accion ico="menos" titulo="Gastado" texto={`1 ${x.pack[1]} menos`} donde="izquierda" onClick={() => mueve(x, -1)} />
+                      <Accion ico="mas" titulo="Comprado" texto={`1 ${x.pack[1]} más`} donde="izquierda" onClick={() => mueve(x, 1)} />
+                    </span>
+                  ) : <span className="mas-menos" />}
+                </div>
+              ))}
+            </section>
           ))}
-        </section>
         </div>
       </div>
     </>

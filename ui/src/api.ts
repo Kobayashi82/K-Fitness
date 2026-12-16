@@ -38,6 +38,8 @@ export type Comida = {
   portions: number; leftover_of: string | null; skipped: boolean; items: [string, string][]; missing: string[] | null;
   /** Otra cosa en lugar de la receta: ni se compra ni se cocina. */
   custom: Otro | null;
+  /** No se compra para ella aunque entre en los días de la lista. */
+  nobuy: boolean;
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean; uses?: [string, string, string][] };

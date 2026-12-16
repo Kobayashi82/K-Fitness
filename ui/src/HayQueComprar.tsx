@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { diaDe, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
-import { NOMBRES } from "./platos";
+import { diasCompra, NOMBRES } from "./platos";
 
-/** Días que mira: hoy y los dos siguientes. */
-const DIAS = 3;
 
 /** «la cena de hoy», «la comida de mañana», «el desayuno del jueves». */
 function cual(day: string, meal: string) {
@@ -19,7 +17,7 @@ function cual(day: string, meal: string) {
  * Solo acierta si «En casa» está al día.
  */
 export default function HayQueComprar({ user, ver }: { user: User; ver: () => void }) {
-  const { data: lista, pedir } = usar<Linea[]>("get_to_buy", { userId: user.id, days: DIAS }, 30000);
+  const { data: lista, pedir } = usar<Linea[]>("get_to_buy", { userId: user.id, days: diasCompra() }, 30000);
   // Lo tachado ahora: se queda tachado (y se puede destachar) hasta salir de la pantalla.
   const [tachado, setTachado] = useState<Record<string, Linea>>({});
   const [fallo, setFallo] = useState("");
@@ -40,7 +38,7 @@ export default function HayQueComprar({ user, ver }: { user: User; ver: () => vo
   return (
     <section className="hay-que-comprar">
       <div className="cab-comprar">
-        <small>Hay que comprar <span>· para los dos próximos días</span></small>
+        <small>Hay que comprar <span>· {({ 2: "para hoy y mañana", 3: "para los dos próximos días", 7: "para la semana" } as Record<number, string>)[diasCompra()]}</span></small>
         <button className="enlace dentro" onClick={ver}>Cesta</button>
       </div>
       <div className="lista-comprar">

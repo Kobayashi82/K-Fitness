@@ -37,7 +37,9 @@ pub(crate) const SCHEMA: &str = "
     );";
 
 /// Columnas añadidas después: (tabla, columna, definición).
-pub(crate) const LATER: [(&str, &str, &str); 10] = [
+pub(crate) const LATER: [(&str, &str, &str); 11] = [
+    // No se compra para ella, aunque entre en los días de la lista.
+    ("menu", "nobuy", "INTEGER NOT NULL DEFAULT 0"),
     // Gramos de proteína de lo comido.
     ("eaten", "protein", "REAL"),
     // Gramos de hidratos, grasa y fibra de lo comido.
@@ -302,6 +304,8 @@ pub struct Meal {
     pub missing: Option<Vec<String>>,
     /// Otra cosa en lugar de la receta. Mientras la haya, la receta ni se compra ni se cocina.
     pub custom: Option<Custom>,
+    /// No se compra para ella, aunque entre en los días de la lista de la compra.
+    pub nobuy: bool,
 }
 
 /// Lo que se come en lugar de la receta: escrito, con lo que diga el cálculo o la tabla.
@@ -373,13 +377,13 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
     for (d, m) in gone {
         swap(db, user, &d, &m)?;
     }
-    let mut st = db.prepare("SELECT day, meal, recipe, chosen, done, portions, leftover_of, skipped, custom FROM menu WHERE user_id=?1 AND day>=?2 AND day<?3")?;
+    let mut st = db.prepare("SELECT day, meal, recipe, chosen, done, portions, leftover_of, skipped, custom, nobuy FROM menu WHERE user_id=?1 AND day>=?2 AND day<?3")?;
     let rows = st.query_map(params![user, from, to], |r| {
-        Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get::<_, Option<String>>(8)?))
+        Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get::<_, Option<String>>(8)?, r.get::<_, bool>(9)?))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (day, _, id, chosen, done, portions, leftover_of, skipped, custom) = row?;
+        let (day, _, id, chosen, done, portions, leftover_of, skipped, custom, nobuy) = row?;
         // Una receta retirada del recetario no rompe el historial: simplemente no sale.
         if let Some(r) = recipe(&id) {
             let (k, p) = nutrition(r);
@@ -402,6 +406,7 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
                 items,
                 missing: None,
                 custom: custom.and_then(|c| serde_json::from_str(&c).ok()),
+                nobuy,
             });
         }
     }
@@ -432,9 +437,17 @@ pub fn skip(db: &Connection, user: i64, day: &str, meal: &str, on: bool) -> Resu
     Ok(())
 }
 
+/// A la cesta (se compra aunque quede lejos). Quita el «no comprar».
 pub fn choose(db: &Connection, user: i64, day: &str, meal: &str, chosen: bool) -> Result<()> {
     row(db, user, day, meal)?;
-    db.execute("UPDATE menu SET chosen=?4 WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, chosen])?;
+    db.execute("UPDATE menu SET chosen=?4, nobuy=CASE WHEN ?4 THEN 0 ELSE nobuy END WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, chosen])?;
+    Ok(())
+}
+
+/// No comprar para ella aunque entre en los días de la lista; quita la cesta.
+pub fn nobuy(db: &Connection, user: i64, day: &str, meal: &str, on: bool) -> Result<()> {
+    row(db, user, day, meal)?;
+    db.execute("UPDATE menu SET nobuy=?4, chosen=CASE WHEN ?4 THEN 0 ELSE chosen END WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, on])?;
     Ok(())
 }
 
@@ -671,7 +684,7 @@ pub fn to_buy(db: &Connection, now: NaiveDateTime, last: NaiveDate, skip: &[(Str
 fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) -> bool) -> Result<Vec<Line>> {
     let mut need: BTreeMap<&str, f64> = BTreeMap::new();
     let mut uses: BTreeMap<&str, Vec<(String, String, String)>> = BTreeMap::new();
-    let mut st = db.prepare("SELECT day, meal, recipe, portions, chosen FROM menu WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
+    let mut st = db.prepare("SELECT day, meal, recipe, portions, chosen FROM menu WHERE NOT done AND NOT skipped AND NOT nobuy AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
     let rows: Vec<(String, String, String, f64, bool)> =
         st.query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
     for (day, meal, id, portions, chosen) in rows {
@@ -964,6 +977,10 @@ mod tests {
         let d5 = (mon() + Days::new(5)).to_string();
         c.execute("UPDATE menu SET recipe='lentejas_verduras', chosen=1 WHERE meal='comida' AND day=?1", [&d5]).unwrap();
         assert!(has(&[], "zanahoria"));
+        nobuy(&c, u, &d5, "comida", true).unwrap();
+        assert!(!has(&[], "zanahoria") || week(&c, u, mon(), 1900.0).unwrap().iter().any(|m| m.day == d0 && m.recipe.con.contains_key("zanahoria")), "no comprar la quita de la cesta");
+        choose(&c, u, &d5, "comida", true).unwrap();
+        assert!(has(&[], "zanahoria"), "y volver a la cesta quita el no comprar");
         choose(&c, u, &d5, "comida", false).unwrap();
         assert!(!has(&[], "zanahoria") || week(&c, u, mon(), 1900.0).unwrap().iter().any(|m| m.day == d0 && m.recipe.con.contains_key("zanahoria")), "fuera de la cesta y lejos, no");
     }
