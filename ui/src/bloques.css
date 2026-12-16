@@ -287,3 +287,6 @@
 @media(max-width:640px){:root[data-tema]{& .escribir-comida{flex-direction:column}& .tabla-comida th:nth-child(4),& .tabla-comida td:nth-child(4){display:none}}}
 @keyframes gira{to{transform:rotate(360deg)}}
 :root[data-tema]{& .fila-compra.editando .editar-compra{grid-column:auto;padding:4px 6px}}
+:root[data-tema]{& .tabla-comida thead th:nth-child(n+3){text-align:right}& .tabla-comida td:last-child,& .tabla-comida th:last-child{width:34px}& .otra-cosa .campos .enviar-otra{align-self:end;height:54px}}
+@media(max-width:800px){:root[data-tema]{& .tabla-comida :is(th,td):nth-child(n+5):not(:last-child){display:none}}}
+

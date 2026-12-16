@@ -212,7 +212,7 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
   const g = (v: number | null) => (v === null ? "—" : `${Math.round(v)} g`);
   return (
     <form className={`otra-cosa ${className}`} onSubmit={enviar}>
-      <Accion ico="cerrar" className="cerrar-form" titulo="Cancelar" onClick={cancelar} donde="abajo-dcha" />
+      <Accion ico="cerrar" className="cerrar-form" titulo="Cerrar" onClick={cancelar} donde="abajo-dcha" />
       <h2>{en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
       {sobras.length > 0 && (
         <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
@@ -236,7 +236,7 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
       )}
       {bocados.length > 0 && (
         <table className="tabla-comida">
-          <thead><tr><th>Alimento</th><th>Cantidad</th><th>kcal</th><th>Proteína</th><th /></tr></thead>
+          <thead><tr><th>Alimento</th><th>Cantidad</th><th>kcal</th><th>Proteína</th><th>Hidratos</th><th>Fibra</th><th>Grasa</th><th /></tr></thead>
           <tbody>
             {bocados.map((b, i) => (
               <tr key={i}>
@@ -248,13 +248,15 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
                     {b.unit ? <button type="button" className="unidad" aria-label={`Ponerlo en ${b.unit.many}`} onClick={() => otraMedida(i)}>g</button> : <span className="unidad">g</span>}</span>}</td>
                 <td className="num">{Math.round((b.kcal100 * b.grams) / 100)}</td>
                 <td className="num">{Math.round((b.protein100 * b.grams) / 100)} g</td>
+                <td className="num">{Math.round((b.carbs100 * b.grams) / 100)} g</td>
+                <td className="num">{Math.round((b.fiber100 * b.grams) / 100)} g</td>
+                <td className="num">{Math.round((b.fat100 * b.grams) / 100)} g</td>
                 <td><Accion ico="cerrar" className="mini" titulo="Quitar" donde="arriba-dcha" onClick={() => pon(bocados.filter((_, j) => j !== i))} /></td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr><th>Total</th><td /><td className="num">{n.kcal ?? 0}</td><td className="num">{g(n.protein)}</td><td /></tr>
-            <tr><td colSpan={5} className="soft resto">Hidratos {g(n.carbs)} · fibra {g(n.fiber)} · grasa {g(n.fat)}</td></tr>
+            <tr><th>Total</th><td /><td className="num">{n.kcal ?? 0}</td><td className="num">{g(n.protein)}</td><td className="num">{g(n.carbs)}</td><td className="num">{g(n.fiber)}</td><td className="num">{g(n.fat)}</td><td /></tr>
           </tfoot>
         </table>
       )}
@@ -267,11 +269,9 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
           </div>
         )}
         {hace !== null && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={CUANDO} /></label>}
+        <button className="go enviar-otra" disabled={enviando}>{en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"}</button>
       </div>
       {aviso && <p className="error" role="alert">{aviso}</p>}
-      <div className="fila">
-        <button className="go" disabled={enviando}>{en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"}</button>
-      </div>
     </form>
   );
 }

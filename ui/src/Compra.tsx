@@ -181,9 +181,9 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
             ))}
             {l.unit > 0 && <button className="unidad-compra" onClick={() => (setEnGramos(!enGramos), setGramos(String(Math.round(l.packs * l.unit))))}>{enGramos ? "piezas" : "gramos"}</button>}
             <span className="acciones-casa">
-              <Accion ico="casa" titulo="Ya lo tengo" texto="Se apunta en «En casa» y sale de la lista" donde="arriba-dcha" onClick={() => yaLoTengo(l)} />
-              <Accion ico="papelera" titulo="Quitar de la lista" texto="Esta vez no se compra (sin decir que lo tienes)" donde="arriba-dcha" onClick={() => void cambia(l, { packs: null }).then(() => setEditando(undefined))} />
-              {l.fixed && <Accion ico="volver" titulo="Lo que pide el menú" texto="Deshace el cambio de cantidad" donde="arriba-dcha" onClick={() => void cambia(l, { clear: true })} />}
+              <Accion ico="casa" titulo="Ya lo tengo" texto="Pasa a En casa" donde="arriba-dcha" onClick={() => yaLoTengo(l)} />
+              <Accion ico="papelera" titulo="Quitar de la lista" texto="Esta vez no" donde="arriba-dcha" onClick={() => void cambia(l, { packs: null }).then(() => setEditando(undefined))} />
+              {l.fixed && <Accion ico="volver" titulo="Lo que pide el menú" donde="arriba-dcha" onClick={() => void cambia(l, { clear: true })} />}
               <Accion ico="cerrar" titulo="Cerrar" donde="arriba-dcha" onClick={() => setEditando(undefined)} />
             </span>
           </span>
@@ -217,7 +217,7 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
             <section className="quitados"><h2>Quitado de la lista</h2>
               {quitados.map((l) => (
                 <div key={l.id} className="fila-compra quitado"><span className="producto"><i /><span>{l.name}</span><small className="soft">esta semana no</small></span>
-                  <span className="acciones-casa"><Accion ico="volver" titulo="Volver a ponerlo" texto="Vuelve a la lista" donde="arriba-dcha" onClick={() => void cambia(l, { clear: true })} /></span></div>
+                  <span className="acciones-casa"><Accion ico="volver" titulo="Volver a ponerlo" donde="arriba-dcha" onClick={() => void cambia(l, { clear: true })} /></span></div>
               ))}
             </section>
           )}
@@ -295,7 +295,7 @@ export function EnCasaVista() {
         <span className="acciones-casa">
           <button className="accion con-ayuda principal" aria-label="Guardar"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><Ayuda titulo="Guardar" donde="arriba-dcha" /></button>
           {ed.key && <Accion ico="papelera" titulo="Ya no queda" texto="Sale de la lista" donde="arriba-dcha" onClick={() => void quitar(ed.key)} />}
-          <Accion ico="cerrar" titulo="Cancelar" donde="arriba-dcha" onClick={() => setEd(undefined)} />
+          <Accion ico="cerrar" titulo="Cerrar" donde="arriba-dcha" onClick={() => setEd(undefined)} />
         </span>
         {fallo && <p className="error" role="alert">{fallo}</p>}
       </form>

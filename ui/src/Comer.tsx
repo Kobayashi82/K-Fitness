@@ -365,7 +365,6 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
               </span>
             ))}</div>
           )}
-          {picoteo.length === 0 && <p className="soft">Lo que se toma sin pensar también cuenta: un toque y queda apuntado.</p>}
         </div>
       )}
       {hoy && <p className="soft nota ancha">Lo que comas, y cuándo, sirve para proponer la hora de los ejercicios: la tabla, mejor un par de horas después de comer.</p>}
