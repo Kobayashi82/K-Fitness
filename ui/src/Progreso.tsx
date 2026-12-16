@@ -17,18 +17,8 @@ function Cambio({ v, antes, texto, que }: { v: number; antes?: number; texto: (n
   return <p className="soft cambia">{t === texto(0) ? `Igual que ${que}` : `${t} ${d > 0 ? "más" : "menos"} que ${que}`}</p>;
 }
 
-/** Las dos caras de la página: estadísticas y logros. */
-function Caras({ logros, ver }: { logros: boolean; ver: (v: "progreso" | "logros") => void }) {
-  return (
-    <div className="filtros caras">
-      <button aria-pressed={!logros} onClick={() => ver("progreso")}>Estadísticas</button>
-      <button aria-pressed={logros} onClick={() => ver("logros")}>Logros</button>
-    </div>
-  );
-}
-
-export default function Progreso({ user, logros, recien, ver }: { user: User; logros: boolean; recien: string[]; ver: (v: "progreso" | "logros") => void }) {
-  return <><h1>Progreso</h1><Caras logros={logros} ver={ver} />{logros ? <Logros key={recien.join()} user={user} recien={recien} /> : <Estadisticas user={user} />}</>;
+export default function Progreso({ user, logros, recien }: { user: User; logros: boolean; recien: string[] }) {
+  return <><h1>{logros ? "Logros" : "Estadísticas"}</h1>{logros ? <Logros key={recien.join()} user={user} recien={recien} /> : <Estadisticas user={user} />}</>;
 }
 
 function Estadisticas({ user }: { user: User }) {

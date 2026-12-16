@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { type Amigo, type Animado, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
 import { Avatar, lugar } from "./Avatares";
 import Grafica from "./Grafica";
@@ -79,7 +79,7 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
             {a.exercise.length ? a.exercise.map((x, i) => <p key={i} className="linea dos-partes"><span>{x.name}</span><span className="soft">{x.detail}</span></p>) : <p className="soft">Aún no ha hecho ejercicio.</p>}
             {a.food.length > 0 && <><h2 className="sep">Come</h2>{a.food.map((x, i) => <p key={i} className="linea dos-partes"><span>{x.name}</span><span className="soft">{x.detail}</span></p>)}</>}
           </section>
-          <SuSemana a={a} t={t} user={user} />
+          <SuSemana a={a} t={t} />
         </div>
       )}
       {t.stats && t.weeks.length > 0 && <Semanas t={t} a={a} color={color} />}
@@ -90,9 +90,8 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
   );
 }
 
-/** Su semana de lunes a domingo: un cuadrito por día, verde si se movió; lo que lleva y, debajo, sus rutinas para copiarlas. */
-function SuSemana({ a, t, user }: { a: Amigo; t: Todo; user: User }) {
-  const [rutinas, verRutinas] = useState(false);
+/** Su semana de lunes a domingo: un cuadrito por día, verde si se movió; lo que lleva y lo que lleva. */
+function SuSemana({ a, t }: { a: Amigo; t: Todo }) {
   const hoy = new Date();
   hoy.setHours(12, 0, 0, 0);
   const lunes = new Date(hoy);
@@ -109,33 +108,7 @@ function SuSemana({ a, t, user }: { a: Amigo; t: Todo; user: User }) {
         return <span key={iso(d)} className={`${clase} ${iso(d) === iso(hoy) ? "hoy" : ""}`} title={`${d.toLocaleDateString("es", { weekday: "long", day: "numeric" })}: ${clase === "si" ? "se movió" : clase === "no" ? "sin ejercicio" : "aún no ha llegado"}`}><small>{d.toLocaleDateString("es", { weekday: "short" }).replace(".", "").slice(0, 2)}</small><b>{d.getDate()}</b></span>;
       })}</div>
       <p className="cifras-semana"><b className="num">{llevan}</b> {llevan === 1 ? "día activo" : "días activos"}{esta && <> · <b className="num">{num(esta.km)}</b> km · <b className="num">{esta.minutes}</b> min</>}</p>
-      {a.routines.length > 0 && (rutinas
-        ? a.routines.map((r, i) => <Rutina key={i} nombre={r.name} detalle={r.detail} items={t.copies[i] ?? []} de={a.name} user={user} />)
-        : <button className="enlace ver-rutinas" onClick={() => verRutinas(true)}>{a.routines.length === 1 ? "Copiar su rutina" : `Copiar una de sus ${a.routines.length} rutinas`}</button>)}
     </section>
-  );
-}
-
-/** Una rutina suya, que se puede copiar a mis sesiones. */
-function Rutina({ nombre, detalle, items, de, user }: { nombre: string; detalle: string; items: Copia[]; de: string; user: User }) {
-  const [como, setComo] = useState<string>();
-  const [msg, setMsg] = useState("");
-  const copia = (e: FormEvent) => {
-    e.preventDefault();
-    invoke("save_session", { userId: user.id, session: { id: null, name: como!.trim(), items } }).then(() => (setComo(undefined), setMsg("Copiada: la tienes en Ejercicio, con tus sesiones.")), (x) => setMsg(frase(String(x))));
-  };
-  return (
-    <div className="rutina">
-      <p><b>{nombre}</b></p>
-      <p className="soft">{detalle}</p>
-      {como !== undefined ? (
-        <form className="fila" onSubmit={copia}>
-          <label>Nombre<input required autoFocus maxLength={60} value={como} onChange={(e) => setComo(e.target.value)} /></label>
-          <button className="go">Guardar</button><button type="button" className="enlace dentro" onClick={() => setComo(undefined)}>Cancelar</button>
-        </form>
-      ) : items.length > 0 && <button className="go b chico" onClick={() => (setMsg(""), setComo(`${nombre} de ${de}`.slice(0, 60)))}>Copiar</button>}
-      {msg && <p className="soft" role="status">{msg}</p>}
-    </div>
   );
 }
 

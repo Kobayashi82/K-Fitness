@@ -122,7 +122,7 @@ export default function App() {
         {vista === "encasa" && <EnCasaVista />}
         {(vista === "medirme" || vista === "tension" || vista === "peso" || vista === "cintura") && <Medirme key={vista + user.id + vez} user={user} solo={vista === "medirme" ? undefined : vista} />}
         {(vista === "pesarme" || vista === "tomarme" || vista === "medircintura") && <Medirme key={vista + user.id} user={user} empezar={vista === "pesarme" ? "peso" : vista === "tomarme" ? "tension" : "cintura"} />}
-        {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} recien={recien} ver={ver} />}
+        {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} recien={recien} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "coach" && <Coach key={user.id} user={user} />}
         {vista === "informe" && <Informe key={user.id} user={user} />}
