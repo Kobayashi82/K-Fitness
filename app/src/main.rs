@@ -392,9 +392,14 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
     v["heights"] = out(relief::heights(&current.id))?;
     v["routes"] = list.into();
     let made = newroute::info(app);
-    // Los mapas son solo de España.
-    let abroad = made.iter().any(|m| m["id"] == current.id.as_str() && m["spain"] == false);
-    v["maps"] = if abroad { vec![] } else { maps::views() }.into();
+    // Los del IGN son solo de España: fuera, los que se dibujan aquí, si se han bajado sus datos.
+    let abroad = made.iter().find(|m| m["id"] == current.id.as_str() && m["spain"] == false);
+    v["maps"] = match abroad {
+        Some(m) if m["ready"] != true => vec![],
+        Some(_) => maps::VIEWS.to_vec(),
+        None => maps::views(),
+    }.into();
+    v["world"] = abroad.is_some().into();
     v["fine"] = (terrain::finest(current.len()) == 17).into();
     v["made"] = made.into();
     Ok(v)
@@ -945,9 +950,12 @@ fn main() {
         // Los mapas de la ventana; en la web los da `web.rs`.
         .register_asynchronous_uri_scheme_protocol("mapa", |_, req, res| {
             std::thread::spawn(move || {
-                let tile = maps::tile(req.uri().path());
-                let out = tauri::http::Response::builder().status(if tile.is_some() { 200 } else { 204 }).header("content-type", "image/jpeg").header("cache-control", if tile.is_some() { "max-age=604800" } else { "no-store" });
-                res.respond(out.body(tile.unwrap_or_default()).expect("respuesta sin nada raro"));
+                let out = tauri::http::Response::builder();
+                let out = match maps::image(req.uri().path(), req.uri().query().unwrap_or("")) {
+                    Some((b, kind)) => out.header("content-type", kind).header("cache-control", "max-age=604800").body(b),
+                    None => out.status(204).header("cache-control", "no-store").body(vec![]),
+                };
+                res.respond(out.expect("respuesta sin nada raro"));
             });
         })
         .setup(|app| {

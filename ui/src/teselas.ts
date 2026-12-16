@@ -25,22 +25,23 @@ const ECUADOR = 40075017;
 export const metrosPorPixel = (z: number, lat: number) => (ECUADOR * Math.cos((lat * Math.PI) / 180)) / 256 / 2 ** z;
 
 /** El nivel de detalle en que los cuadros salen a su tamaño. `m`: metros de una unidad. */
-export function nivel(w: number, [an, al]: Punto, h: number, m: number, lat: number) {
+export function nivel(w: number, [an, al]: Punto, h: number, m: number, lat: number, max = MAX) {
   const porPixel = m / escala(an, al, { w, h });
-  return Math.max(MIN, Math.min(MAX, Math.round(Math.log2(metrosPorPixel(0, lat) / porPixel))));
+  return Math.max(MIN, Math.min(max, Math.round(Math.log2(metrosPorPixel(0, lat) / porPixel))));
 }
 
 const aCuadro = ([la, lo]: Punto, z: number): Punto => [((lo + 180) / 360) * 2 ** z, ((1 - Math.asinh(Math.tan((la * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z];
 const deCuadro = (x: number, y: number, z: number): Punto => [(Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI, (x / 2 ** z) * 360 - 180];
 
-/** Los cuadros que se ven, de menos a más detalle: donde falta uno fino, fuera de la franja de la ruta, queda el de debajo. */
-export function cuadros(v: Caja, [an, al]: Punto, p: { a: (q: Punto) => Punto; vuelve: (q: Punto) => Punto }, z: number): Cuadro[] {
+/** Los cuadros que se ven, de menos a más detalle: donde falta uno fino, fuera de la franja de la ruta, queda el de debajo.
+ *  `niveles`: cuáles; si no, el que toca y los cuatro anteriores. */
+export function cuadros(v: Caja, [an, al]: Punto, p: { a: (q: Punto) => Punto; vuelve: (q: Punto) => Punto }, z: number, niveles = Array.from({ length: 5 }, (_, i) => z - 4 + i)): Cuadro[] {
   const e = escala(an, al, v);
   const [mx, my] = [an / e / 2, al / e / 2], [cx, cy] = [v.x + v.w / 2, v.y + v.h / 2];
   const [no, se] = [p.vuelve([cx - mx, cy - my]), p.vuelve([cx + mx, cy + my])];
   const junta = 0.4 / e; // se pisan un poco, para que no asome una raya entre dos
   const out: Cuadro[] = [];
-  for (let n = Math.max(MIN, z - 4); n <= z; n++) {
+  for (const n of niveles.filter((n) => n >= MIN && n <= z)) {
     const [[x0, y0], [x1, y1]] = [aCuadro(no, n), aCuadro(se, n)];
     for (let x = Math.floor(x0); x <= x1; x++)
       for (let y = Math.floor(y0); y <= y1; y++) {

@@ -145,7 +145,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
           {trozos.map((p, i) => <path key={i} d={relleno(p.l)} fill={CUESTAS[p.c][2]} className={p.c ? "cuesta" : ""} />)}
           <path d={relleno(muestras)} fill="url(#perfil-luz)" />
           {hecho.length > 1 && <path d={relleno(hecho)} fill="var(--cardio)" opacity=".3" />}
-          {paradas.filter((p) => en(p.k)).map((p) => <line key={p.n} x1={x(p.k)} x2={x(p.k)} y1={y(alturaEn(h, p.k) ?? lo)} y2={H} stroke="var(--paint)" strokeOpacity=".4" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />)}
+          {paradas.filter((p) => en(p.k)).map((p, i) => <line key={i} x1={x(p.k)} x2={x(p.k)} y1={y(alturaEn(h, p.k) ?? lo)} y2={H} stroke="var(--paint)" strokeOpacity=".4" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />)}
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
             <path d={linea(muestras)} stroke="var(--paint)" strokeWidth="2" strokeOpacity=".75" vectorEffect="non-scaling-stroke" />
             {hecho.length > 1 && <><path d={linea(hecho)} stroke="var(--cardio)" strokeWidth="12" strokeOpacity=".3" vectorEffect="non-scaling-stroke" /><path d={linea(hecho)} stroke="var(--cardio)" strokeWidth="4" vectorEffect="non-scaling-stroke" /></>}
@@ -160,7 +160,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>
         </>}
       </div>
-      <div className="perfil-nombres" style={{ height: filas[1].length ? 78 : 40 }}>{nombres.map((p) => <span key={p.n} style={{ left: p.izq, width: p.w, top: p.fila * 38 }}>{p.n}<small>{metros(alturaEn(h, p.k) ?? 0)}</small></span>)}</div>
+      <div className="perfil-nombres" style={{ height: filas[1].length ? 78 : 40 }}>{nombres.map((p, i) => <span key={i} style={{ left: p.izq, width: p.w, top: p.fila * 38 }}>{p.n}<small>{metros(alturaEn(h, p.k) ?? 0)}</small></span>)}</div>
       <p className="cuestas">{CUESTAS.map(([, n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}</p>
       <p className="soft">{km >= len ? "Ruta terminada." : <>Estás a {metros(yo)}.{sig && queda && ` Hasta ${sig.n} te quedan ${num(sig.k - km)} km: subes ${metros(queda.sube)} y bajas ${metros(queda.baja)}.`}</>}</p>
     </section>

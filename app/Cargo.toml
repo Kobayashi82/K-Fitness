@@ -29,3 +29,4 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 jpeg-encoder = "0.7.1"
+flate2 = "1.1.11"

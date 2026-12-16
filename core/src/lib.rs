@@ -19,4 +19,5 @@ pub mod sitting;
 pub mod terrain;
 pub mod train;
 pub mod treadmill;
+pub mod vector;
 pub mod walk;

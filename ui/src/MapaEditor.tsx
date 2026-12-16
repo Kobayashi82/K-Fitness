@@ -1,5 +1,6 @@
 import { type PointerEvent as PE, useEffect, useRef, useState } from "react";
 import { SITIO } from "./Mapa";
+import { tema } from "./temas";
 import { aMundo, deMundo, encuadra, type Parada, type Punto } from "./trazado";
 
 type Vista = { en: Punto; z: number };
@@ -90,7 +91,7 @@ export default function MapaEditor({ paradas, fin, mira, pulsa, mueve }: { parad
   const de = (i: number) => (lleva?.i === i ? lleva.en : paradas[i].en);
   return (
     <div className="mapa-editor" ref={caja} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} role="application" aria-label="Mapa: pulsa para añadir una parada">
-      {cuadros.map((c) => <img key={c.id} src={`${SITIO}/vivo/calles/${c.id}`} alt="" draggable={false} style={{ left: c.x, top: c.y, width: lado + 0.5, height: lado + 0.5 }} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />)}
+      {cuadros.map((c) => <img key={c.id} src={`${SITIO}/vivo/mundo/calles/${c.id}?t=${tema()}`} alt="" draggable={false} style={{ left: c.x, top: c.y, width: lado + 0.5, height: lado + 0.5 }} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />)}
       <svg width={w} height={h} aria-hidden>
         {paradas.map((p, i) => i > 0 && (
           p.linea && lleva?.i !== i && lleva?.i !== i - 1

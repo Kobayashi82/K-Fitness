@@ -25,6 +25,8 @@ pub struct Made {
     /// Sube cada vez que se cambia.
     pub rev: i64,
     pub name: String,
+    /// Cómo la llamo yo: no sale de aquí. Vacío, por su nombre.
+    pub alias: String,
     pub end: String,
     pub stops: Vec<(String, f64)>,
     pub legs: Vec<Vec<Point>>,
@@ -41,7 +43,7 @@ pub struct Made {
     /// Lo que ya está preparado en este PC: el relieve del fondo (sur, oeste, norte y este), y los mapas.
     pub relief: Option<[f64; 4]>,
     pub maps_done: bool,
-    /// Los mapas solo son de España.
+    /// Fuera de España los mapas salen de otro sitio.
     pub spain: Option<bool>,
 }
 
@@ -56,7 +58,7 @@ impl Made {
 
     /// ¿Queda algo por preparar?
     pub fn pending(&self) -> bool {
-        !self.hidden && (self.heights.is_empty() || self.relief.is_none() || (self.maps && !self.maps_done && self.spain != Some(false)))
+        !self.hidden && (self.heights.is_empty() || self.relief.is_none() || (self.maps && !self.maps_done))
     }
 
     /// Cada punto del trazado con su kilómetro, repartido entre paradas como en el mapa.
@@ -66,7 +68,7 @@ impl Made {
 
     fn route(&self) -> Route {
         Route {
-            id: self.id.clone(), name: self.name.clone(), wt: self.name.clone(), group: GROUP.into(), end: self.end.clone(), stops: self.stops.clone(), legs: self.legs.clone(),
+            id: self.id.clone(), name: if self.alias.is_empty() { self.name.clone() } else { self.alias.clone() }, wt: self.name.clone(), group: GROUP.into(), end: self.end.clone(), stops: self.stops.clone(), legs: self.legs.clone(),
             custom: true, hidden: self.hidden, heights: self.heights.clone(), places: self.places.clone(),
         }
     }
@@ -371,8 +373,10 @@ mod tests {
         assert!(get()[0].update);
         save(&c, o.route.clone()).unwrap();
         assert!(get().is_empty() && for_card(&c).is_empty(), "la de otro no se reenvía");
-        change(&c, &o.id, None, |m| (m.by, m.share) = (String::new(), true)).unwrap();
+        change(&c, &o.id, None, |m| (m.by, m.share, m.alias) = (String::new(), true, "La mía".into())).unwrap();
         let sent = for_card(&c);
+        let r = all(&c)[0].route();
+        assert_eq!((r.name.as_str(), r.wt.as_str(), sent[0]["name"].as_str()), ("La mía", "Vuelta", Some("Vuelta")), "mi nombre no sale de aquí");
         assert_eq!(clean(&sent[0]).unwrap().legs, o.route.legs);
         remove(&c, &o.id).unwrap();
         assert!(all(&c).is_empty());

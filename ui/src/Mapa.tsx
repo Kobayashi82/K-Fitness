@@ -1,4 +1,5 @@
 import { type CSSProperties, type PointerEvent as PE, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { tema } from "./temas";
 import { enVentana, num, puntosDe, type Ruta as R } from "./api";
 import { lugar } from "./Avatares";
 import mapas from "./mapas.json";
@@ -133,7 +134,7 @@ export function useAndado(ruta: string, km: number) {
 }
 
 /** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos», a uno o «mano», adonde se lleve. */
-export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, propia, mira, setMira }: { /** Con un nivel más de detalle en los mapas. */ fina: boolean; propia?: Propia; r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
+export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, fuera, propia, mira, setMira }: { /** Fuera de España: los mapas los dibuja el programa. */ fuera: boolean; /** Con un nivel más de detalle en los mapas. */ fina: boolean; propia?: Propia; r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
   const [sobre, setSobre] = useState<Sobre>();
   useEffect(() => setSobre(undefined), [cerca]);
   const svg = useRef<SVGSVGElement>(null);
@@ -181,7 +182,8 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   actual.current = vista;
   // Hasta donde las imágenes dan detalle: más cerca saldrían borrosas.
   const lat = p.vuelve([0, p.H / 2])[0];
-  const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, ((ancho[0] || 1000) * metrosPorPixel(fina ? 17 : 16, lat)) / 1.15 / p.m);
+  const maximo = fuera ? (fondoDe === "satelite" ? 14 : 17) : fina ? 17 : 16;
+  const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, ((ancho[0] || 1000) * metrosPorPixel(maximo, lat)) / 1.15 / p.m);
   const lleva = (c: Caja, ya = true) => {
     const w = Math.max(minimo, Math.min(p.W, c.w));
     const n = dentro({ ...c, w, h: (w * p.H) / p.W }, p.W, p.H);
@@ -206,13 +208,14 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   useEffect(() => {
     const s = svg.current!;
     const r = (e: WheelEvent) => rueda.current!(e);
-    // Con dos dedos, el mapa y no la página.
+    // Con dos dedos, el mapa y no la página: hay que decirlo en cuanto llega el segundo, o el navegador se queda el gesto.
     const t = (e: TouchEvent) => void (e.touches.length > 1 && e.cancelable && e.preventDefault());
     s.addEventListener("wheel", r, { passive: false });
+    s.addEventListener("touchstart", t, { passive: false });
     s.addEventListener("touchmove", t, { passive: false });
     const o = new ResizeObserver(() => setAncho([s.clientWidth, s.clientHeight]));
     o.observe(s);
-    return () => (s.removeEventListener("wheel", r), s.removeEventListener("touchmove", t), o.disconnect());
+    return () => (s.removeEventListener("wheel", r), s.removeEventListener("touchstart", t), s.removeEventListener("touchmove", t), o.disconnect());
   }, []);
   const toca = (e: PE) => {
     const d = dedos.current;
@@ -236,7 +239,8 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
     const de = sitio(...medio(antes)), a = sitio(...medio(ahora));
     const v = actual.current;
     const f = Math.max(minimo / v.w, Math.min(p.W / v.w, lejos(antes) / lejos(ahora)));
-    if (!otro && v.w >= p.W * 0.999) return;
+    // Con la ruta entera, un dedo mueve la página: el mapa se queda los gestos para que el pellizco no se lo lleve el navegador.
+    if (!otro && v.w >= p.W * 0.999) return void (e.pointerType === "touch" && scrollBy(0, antes[1] - ahora[1]));
     lleva(acerca({ ...v, x: v.x + de[0] - a[0], y: v.y + de[1] - a[1] }, f, de));
   };
   const suelta = (e: PE) => {
@@ -271,7 +275,12 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   // Al pasar el ratón o al tocar un punto sale su globo.
   const pasa = (x: Sobre) => ({ onPointerEnter: (e: PE) => e.pointerType === "mouse" && setSobre(x), onPointerLeave: (e: PE) => e.pointerType === "mouse" && setSobre(undefined), onClick: () => setSobre(x), style: { cursor: "pointer" } });
   const sig = puntosDe(r, []).find((x) => x.parada && x.k > km)?.n;
-  const teselas = fondoDe !== "relieve" && ancho[0] > 0 ? cuadros(vista, ancho, p, nivel(vista.w, ancho, vista.h, p.m, lat)) : [];
+  const detalle = (w: number, h: number) => nivel(w, ancho, h, p.m, lat, maximo);
+  const z1 = detalle(vista.w, vista.h);
+  // Los dibujados aquí ya tapan lo que falta: basta el que toca, sobre el de la ruta entera mientras llega.
+  const dibujado = fuera && fondoDe !== "satelite";
+  const teselas = fondoDe !== "relieve" && ancho[0] > 0 ? cuadros(vista, ancho, p, z1, dibujado ? [...new Set([detalle(p.W, p.H), z1])] : undefined) : [];
+  const cuadro = (id: string) => (fuera ? `${SITIO}/mundo/${fondoDe}/${id}?t=${tema()}&r=${r.id}.${propia?.rev ?? 0}` : `${SITIO}/${fondoDe}/${id}`);
   const cambia = (v: string) => {
     localStorage.setItem("mapa-vista", v);
     setElegida(v);
@@ -279,17 +288,19 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
     if (v === "relieve" && vista.w < p.W * 0.12) lleva(acerca(vista, (p.W * 0.12) / vista.w, [vista.x + vista.w / 2, vista.y + vista.h / 2]));
   };
   const relieve = propia ? propia.relief : RELIEVE[r.id];
-  const fondo = fondoDe === "relieve" && relieve && (() => {
+  const sombra = relieve && (() => {
     const [s, o, n, e] = relieve;
     const [x, y] = p.a([n, o]), [x1, y1] = p.a([s, e]);
     return { x, y, width: x1 - x, height: y1 - y };
   })();
+  const fondo = fondoDe === "relieve" && sombra;
   const fin = r.stops.length - 1;
   return (
     <div className="mapa-caja" onPointerDown={(e) => !(e.target as Element).closest(".punto") && setSobre(undefined)}>
-      <svg ref={svg} className={`mapa ${fondo || teselas.length ? "con-relieve" : ""} ${vista.w < p.W * 0.999 ? "cerca" : ""}`} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} onLostPointerCapture={suelta} onPointerLeave={suelta} onClickCapture={(e) => dedos.current.movido && e.stopPropagation()} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
+      <svg ref={svg} className={`mapa ${fondo || teselas.length ? "con-relieve" : ""} ${vista.w < p.W * 0.999 ? "cerca" : ""}`} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} onLostPointerCapture={(e) => e.target === e.currentTarget && suelta(e)} onPointerLeave={suelta} onClickCapture={(e) => dedos.current.movido && e.stopPropagation()} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
         {fondo && <g className="relieve"><rect {...fondo} fill="var(--zone)" /><image {...fondo} href={propia ? `${SITIO}/relieve/${r.id}?v=${propia.rev}` : `/mapas/${r.id}.webp`} preserveAspectRatio="none" /></g>}
-        {teselas.length > 0 && <g className="teselas">{teselas.map(({ id, ...q }) => <image key={`${fondoDe}/${id}`} {...q} href={`${SITIO}/${fondoDe}/${id}`} preserveAspectRatio="none" onError={(e) => (e.currentTarget.style.display = "none")} />)}</g>}
+        {teselas.length > 0 && <g className="teselas">{teselas.map(({ id, ...q }) => <image key={`${fondoDe}/${id}`} {...q} href={cuadro(id)} preserveAspectRatio="none" onError={(e) => (e.currentTarget.style.display = "none")} />)}</g>}
+        {dibujado && fondoDe === "topografico" && sombra && <image className="sombra" {...sombra} href={`${SITIO}/relieve/${r.id}?v=${propia!.rev}`} preserveAspectRatio="none" />}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           <path d={entero} stroke="var(--deep)" className="suelo" strokeWidth={11 * z} />
           <path d={entero} stroke="var(--paint)" strokeWidth={3.5 * z} strokeDasharray={`${0.1 * z} ${8 * z}`} />
@@ -300,9 +311,9 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
           })}
         </g>
         <path d={entero} fill="none" stroke="transparent" strokeWidth={40 * z} pointerEvents="stroke" onPointerMove={senala} onPointerDown={senala} onPointerLeave={(e) => e.pointerType === "mouse" && setMira(undefined)} />
-        {places.map(([n, k]) => {
+        {places.map(([n, k], i) => {
           const [x, y] = p.hasta(k).at(-1)!;
-          return <g key={n} className="pueblo punto" {...pasa({ n, k, parada: false, x, y })}><circle cx={x} cy={y} r={18 * z} fill="transparent" /><circle cx={x} cy={y} r={4.5 * z} fill={km >= k ? "var(--cardio)" : "var(--paint)"} stroke="var(--deep)" strokeWidth={2 * z} /></g>;
+          return <g key={`${i}-${n}`} className="pueblo punto" {...pasa({ n, k, parada: false, x, y })}><circle cx={x} cy={y} r={18 * z} fill="transparent" /><circle cx={x} cy={y} r={4.5 * z} fill={km >= k ? "var(--cardio)" : "var(--paint)"} stroke="var(--deep)" strokeWidth={2 * z} /></g>;
         })}
         {r.stops.map(([n, k], i) => {
           const [x, y] = p.paradas[i];

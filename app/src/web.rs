@@ -40,9 +40,9 @@ async fn voice(State(app): State<AppHandle>, Path((voice, file)): Path<(String, 
     }
 }
 
-async fn map_tile(Path(path): Path<String>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::maps::tile(&path)).await {
-        Ok(Some(b)) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "max-age=604800")], b).into_response(),
+async fn map_tile(Path(path): Path<String>, uri: Uri) -> Response {
+    match tokio::task::spawn_blocking(move || crate::maps::image(&path, uri.query().unwrap_or(""))).await {
+        Ok(Some((b, kind))) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "max-age=604800")], b).into_response(),
         // Es lo normal fuera de la franja de la ruta: no es un error.
         _ => (StatusCode::NO_CONTENT, [(header::CACHE_CONTROL, "no-store")]).into_response(),
     }
