@@ -74,13 +74,13 @@ export function Ayuda({ titulo, texto, donde = "arriba" }: { titulo: string; tex
 }
 
 /** Un botón de icono con su texto de ayuda (al pasar el ratón y para los lectores de pantalla). */
-export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, donde, className = "" }: {
-  ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean; donde?: Donde; className?: string;
+export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, donde, className = "", sinAyuda }: {
+  ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean; donde?: Donde; className?: string; sinAyuda?: boolean;
 }) {
   return (
-    <button type="button" className={`accion con-ayuda ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""} ${className}`} aria-label={texto ? `${titulo}. ${texto}` : titulo} aria-pressed={pulsado} onClick={onClick}>
+    <button type="button" className={`accion ${sinAyuda ? "" : "con-ayuda"} ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""} ${className}`} aria-label={texto ? `${titulo}. ${texto}` : titulo} aria-pressed={pulsado} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg>
-      <Ayuda titulo={titulo} texto={texto} donde={donde} />
+      {!sinAyuda && <Ayuda titulo={titulo} texto={texto} donde={donde} />}
     </button>
   );
 }

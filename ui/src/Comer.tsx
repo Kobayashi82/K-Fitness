@@ -45,7 +45,7 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana, ya = [] }: {
     : [];
   return (
     <aside className="receta" ref={caja}>
-      <Accion ico="cerrar" className="cerrar-receta" titulo="Cerrar" onClick={cerrar} donde="abajo-dcha" />
+      <Accion ico="cerrar" className="cerrar-receta" titulo="Cerrar" onClick={cerrar} sinAyuda />
       <p className="soft">{NOMBRES[c.meal]}, {diaDe(c.day).toLowerCase()}</p>
       <h1>{c.name}</h1>
       <p>{c.minutes} minutos. {c.kcal} kcal{c.portions > 1 ? " la ración" : ""}.</p>
