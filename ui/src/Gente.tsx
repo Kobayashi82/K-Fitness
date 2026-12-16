@@ -54,7 +54,7 @@ function Persona({ a, color, animado, ver }: { a: Amigo; user: User; color: stri
         <p className="soft">{a.todaySteps > 0 && `${a.todaySteps.toLocaleString("es")} pasos hoy. `}{hace(a.updated) && `Visto: ${hace(a.updated).toLowerCase()}`}</p>
         {animado && <p className="soft">👏 Te ha animado {hace(animado.at).toLowerCase()}</p>}
       </div>
-      <div className="fila"><Animo a={a} debe={!!animado?.owed} /><button className="go b" onClick={() => ver("ruta")}>Ver en el mapa</button></div>
+      <div className="fila"><Animo a={a} debe={!!animado?.show} /><button className="go b" onClick={() => ver("ruta")}>Ver en el mapa</button></div>
     </section>
   );
 }

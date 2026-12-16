@@ -49,7 +49,7 @@ export type Amigo = {
   weekSteps: number | null; lastWeekSteps: number | null; famKm: number; fromLanjaron: boolean;
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
-/** El último ánimo de alguien. `owed`: sin devolver; `show`: sale en Hoy. */
+/** El último ánimo de alguien. `owed`: sin devolver; `show`: además es de hoy y no lo he cerrado, así que se ofrece devolverlo. */
 export type Animado = { id: string; name: string; icon: string; at: string; owed: boolean; show: boolean };
 export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
@@ -103,7 +103,7 @@ const SOLO_VENTANA = ["open_measure", "toggle_fullscreen", "exercise_fullscreen"
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);
   // Algo nuevo en el historial: puede haber un logro.
-  if (["add_activity", "add_weight", "add_pressure", "answer_walk"].includes(cmd)) dispatchEvent(new Event("apuntado"));
+  if (["add_activity", "add_weight", "add_pressure", "answer_walk", "cheer"].includes(cmd)) dispatchEvent(new Event("apuntado"));
   return r;
 }
 

@@ -68,7 +68,10 @@ export default function App() {
     const mira = () => void invoke<Logro[]>("new_goals", { userId: yo }).then(setNuevos, () => {});
     mira();
     addEventListener("apuntado", mira);
-    return () => removeEventListener("apuntado", mira);
+    // Los hay que llegan solos (un ánimo recibido, algo de los dos) o desde otra ventana, como el aviso de un ánimo.
+    addEventListener("focus", mira);
+    const cada = setInterval(mira, 60000);
+    return () => (removeEventListener("apuntado", mira), removeEventListener("focus", mira), clearInterval(cada));
   }, [yo, vista]);
   const vistos = () => {
     void invoke("seen_goals", { userId: yo, ids: nuevos.map((l) => l.id) });
