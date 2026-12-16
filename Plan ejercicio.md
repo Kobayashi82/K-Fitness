@@ -419,7 +419,7 @@ el usuario, 2026-12-13).
   (GPU Swap, mismo turno que las calorías) con un resumen de los datos ya calculado: perfil, peso, cintura, tensión, hoy,
   plan, ejercicio de 14 días, totales, silla, comida (hoy, 7 días, mañana), gustos, despensa y logros. Solo aconseja.
 - **Hecho (2026-12-16): exportar e importar** (Ajustes → Tus datos, `app/src/backup.rs`). Exportar: la base de datos entera
-  (`.db`), a Descargas en la ventana o descargada en la web (`/datos/exportar`). Importar: solo en la ventana del PC; guarda
+  (`.db`), con el diálogo de Windows para elegir dónde (o descargada en la web, `/datos/exportar`). Importar: solo en la ventana del PC, eligiendo la copia con el diálogo de Windows; guarda
   antes `kfitness-antes-importar-<fecha>.db` y reinicia el programa.
 
 ### Extras

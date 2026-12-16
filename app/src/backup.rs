@@ -1,6 +1,6 @@
 //! Exportar e importar todos los datos: la base de datos entera, tal cual, en un archivo `.db`.
 //!
-//! Exportar se puede desde la ventana (queda en Descargas) y desde la web (se descarga). Importar, solo desde la ventana
+//! Exportar se puede desde la ventana (con el diálogo de Windows, para elegir dónde) y desde la web (se descarga). Importar, solo desde la ventana
 //! del PC: en la red de casa la web entra sin contraseña, y cualquiera podría cambiar los datos subiendo un archivo.
 //! Antes de importar se guarda una copia de lo que había, y después el programa se reinicia para leerlo todo de nuevo.
 
@@ -11,6 +11,7 @@ use chrono::Local;
 use kfitness_core::db;
 use rusqlite::{Connection, OpenFlags};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::App;
 
@@ -35,20 +36,44 @@ pub fn bytes(app: &App) -> Result<Vec<u8>> {
     out
 }
 
-/// Desde la ventana: a la carpeta de Descargas, y se abre con el archivo marcado.
-pub fn to_downloads(app: &App) -> Result<PathBuf> {
-    let dir = std::env::var_os("USERPROFILE").map(|h| Path::new(&h).join("Downloads")).filter(|d| d.is_dir()).context("no encuentro la carpeta de Descargas")?;
-    let base = name();
-    let mut path = dir.join(&base);
-    for n in 2.. {
-        if !path.exists() {
-            break;
-        }
-        path = dir.join(base.replace(".db", &format!(" ({n}).db")));
+fn downloads() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE").map(|h| Path::new(&h).join("Downloads")).filter(|d| d.is_dir())
+}
+
+/// Desde la ventana: el diálogo de Windows para elegir dónde. `None` si se cancela.
+pub fn save_as(handle: &AppHandle) -> Result<Option<PathBuf>> {
+    let mut d = handle.dialog().file().set_title("Guardar una copia de K-Fitness").set_file_name(name()).add_filter("Copia de K-Fitness", &["db"]);
+    if let Some(dir) = downloads() {
+        d = d.set_directory(dir);
     }
-    std::fs::write(&path, bytes(app)?)?;
-    let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn();
-    Ok(path)
+    if let Some(w) = handle.get_webview_window("main") {
+        d = d.set_parent(&w);
+    }
+    let Some(path) = d.blocking_save_file() else { return Ok(None) };
+    let path = path.into_path()?;
+    std::fs::write(&path, bytes(&handle.state::<App>())?)?;
+    Ok(Some(path))
+}
+
+#[derive(serde::Serialize)]
+pub struct Picked {
+    pub path: String,
+    pub name: String,
+}
+
+/// Elegir una copia para cargarla. Se comprueba ya, para avisar antes de pedir la confirmación.
+pub fn pick(handle: &AppHandle) -> Result<Option<Picked>> {
+    let mut d = handle.dialog().file().set_title("Cargar una copia de K-Fitness").add_filter("Copia de K-Fitness", &["db"]);
+    if let Some(dir) = downloads() {
+        d = d.set_directory(dir);
+    }
+    if let Some(w) = handle.get_webview_window("main") {
+        d = d.set_parent(&w);
+    }
+    let Some(path) = d.blocking_pick_file() else { return Ok(None) };
+    let path = path.into_path()?;
+    check(&path)?;
+    Ok(Some(Picked { name: path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()), path: path.display().to_string() }))
 }
 
 /// ¿Es una copia de K-Fitness y está entera?
@@ -66,13 +91,14 @@ fn check(path: &Path) -> Result<()> {
 }
 
 /// Cambia los datos por los del archivo y reinicia el programa. Devuelve dónde ha guardado los de antes.
-pub fn import(handle: &AppHandle, data: &[u8]) -> Result<PathBuf> {
+pub fn import(handle: &AppHandle, from: &Path) -> Result<PathBuf> {
+    let data = std::fs::read(from).context("no he podido leer esa copia")?;
     if !data.starts_with(b"SQLite format 3\0") {
         bail!("ese archivo no es una copia de K-Fitness");
     }
     let app = handle.state::<App>();
     let tmp = app.dir.join("importar.db");
-    std::fs::write(&tmp, data)?;
+    std::fs::write(&tmp, &data)?;
     if let Err(e) = check(&tmp) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);

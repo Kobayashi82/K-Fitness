@@ -103,7 +103,7 @@ export type Bascula =
 /** En la ventana hay avisos y arranque con Windows; en la web, no. */
 export const enVentana = isTauri();
 
-const SOLO_VENTANA = ["open_measure", "export_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart"];
+const SOLO_VENTANA = ["open_measure", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart"];
 
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);

@@ -1,5 +1,4 @@
-import { invoke as tauri } from "@tauri-apps/api/core";
-import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import Camaras from "./Camaras";
 import Compartir from "./Compartir";
@@ -7,11 +6,12 @@ import Despertador from "./Despertador";
 import Picoteo from "./Picoteo";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
-import { type AjustesEj, type Alimento, type Cinta, enVentana, type Hoy, hora, invoke, type NoGusta, num, type User, usar } from "./api";
+import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, hora, invoke, type NoGusta, num, type User, usar } from "./api";
 
 type Props = { user: User; alGuardar: () => void; grupo?: string };
 
-const GRUPOS = [["avisos", "Avisos y horario"], ["ejercicio", "Ejercicio"], ["comida", "Comida"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["despertador", "Despertador"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["perfil", "Perfil"], ["datos", "Tus datos"]] as const;
+/** Por temas: tú y tu día; el ejercicio y sus aparatos; la comida; los demás; y el programa. */
+const GRUPOS = [["perfil", "Perfil"], ["avisos", "Avisos y horario"], ["despertador", "Despertador"], ["ejercicio", "Ejercicio"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["comida", "Comida"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["datos", "Tus datos"]] as const;
 const RATOS = [["fuerza", "Tabla"], ["fuerza2", "Tabla, segunda parte"], ["cinta", "Caminar"]] as const;
 
 export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
@@ -135,37 +135,34 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
 /** Una copia de todo, para guardarla o pasarla a otro PC; y cargar una. Cargar, solo en la ventana del PC. */
 function Datos() {
   const [msg, setMsg] = useState("");
-  const [archivo, setArchivo] = useState<File>();
+  const [copia, setCopia] = useState<{ path: string; name: string } | null>(null);
   const [cargando, setCargando] = useState(false);
-  const guardar = () => invoke<string>("export_data").then((p) => setMsg(`Guardada en ${p}`), (e) => setMsg(String(e)));
-  const elegir = (e: ChangeEvent<HTMLInputElement>) => (setMsg(""), setArchivo(e.target.files?.[0]));
-  const cargar = async () => {
-    if (!archivo) return;
+  const guardar = () => invoke<string | null>("export_data").then((p) => p && setMsg(`Guardada en ${p}`), (e) => setMsg(frase(String(e))));
+  const elegir = () => (setMsg(""), invoke<{ path: string; name: string } | null>("pick_backup").then(setCopia, (e) => (setCopia(null), setMsg(frase(String(e))))));
+  const cargar = () => {
+    if (!copia) return;
     setCargando(true);
-    try {
-      await tauri<string>("import_data", new Uint8Array(await archivo.arrayBuffer()));
-      setMsg("Hecho. K-Fitness se cierra y vuelve a abrirse en unos segundos con los datos nuevos.");
-    } catch (e) {
-      setMsg(String(e));
-      setCargando(false);
-    }
+    invoke("import_data", { path: copia.path }).then(
+      () => setMsg("Hecho. K-Fitness se cierra y vuelve a abrirse en unos segundos con los datos nuevos."),
+      (e) => (setMsg(frase(String(e))), setCargando(false)),
+    );
   };
   return (
     <div className="ajustes">
       <div>
-        <div><h2>Exportar</h2><p className="soft">Una copia de todo: perfil, pesadas, tensión, cintura, ejercicio, comidas, ajustes y logros. Es un archivo <b>.db</b>; con él se recupera todo tal como está ahora.</p></div>
-        {enVentana ? <button className="go b" onClick={guardar}>Guardar en Descargas</button> : <a className="go b" href="/datos/exportar" download>Descargar</a>}
+        <div><h2>Guardar una copia</h2><p className="soft">De todo: perfil, pesadas, tensión, cintura, ejercicio, comidas, ajustes y logros. Con ella se recupera todo tal como está ahora.</p></div>
+        {enVentana ? <button className="go b" onClick={guardar}>Guardar</button> : <a className="go b" href="/datos/exportar" download>Guardar</a>}
       </div>
       <div>
-        <div><h2>Importar</h2><p className="soft">{enVentana
-          ? "Cambia todos tus datos por los de una copia. Los de ahora se guardan antes en otra copia, en la carpeta de los datos. Después K-Fitness se cierra y vuelve a abrirse."
+        <div><h2>Cargar una copia</h2><p className="soft">{enVentana
+          ? "Cambia todos tus datos por los de una copia. Los de ahora se guardan antes en otra, en la carpeta de los datos. Después K-Fitness se cierra y vuelve a abrirse."
           : "Solo desde la ventana de K-Fitness en el PC: desde aquí cualquiera de la red de casa podría cambiarte los datos."}</p></div>
-        {enVentana && <input type="file" accept=".db" aria-label="Copia de K-Fitness para importar" onChange={elegir} disabled={cargando} />}
+        {enVentana && <button className="go b" onClick={elegir} disabled={cargando}>Elegir copia</button>}
       </div>
-      {archivo && enVentana && (
+      {copia && (
         <div className="bloque">
-          <p><b>¿Cambiar todos tus datos por los de «{archivo.name}»?</b> Lo que hayas apuntado desde que se hizo esa copia no estará, pero queda guardado en la copia de antes.</p>
-          <div className="fila"><button className="go" disabled={cargando} onClick={cargar}>Sí, cambiar mis datos</button><button className="go b" disabled={cargando} onClick={() => setArchivo(undefined)}>No</button></div>
+          <p><b>¿Cambiar todos tus datos por los de «{copia.name}»?</b> Lo que hayas apuntado desde que se hizo esa copia no estará, pero queda guardado en la copia de antes.</p>
+          <div className="fila"><button className="go" disabled={cargando} onClick={cargar}>Sí, cambiar mis datos</button><button className="go b" disabled={cargando} onClick={() => setCopia(null)}>No</button></div>
         </div>
       )}
       {msg && <p role="status">{msg}</p>}

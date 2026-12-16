@@ -723,18 +723,22 @@ async fn api(handle: AppHandle, cmd: String, args: Value) -> Cmd<Value> {
     tauri::async_runtime::spawn_blocking(move || run(&handle, &cmd, &args)).await.map_err(err)?
 }
 
-/// Exportar desde la ventana: a Descargas.
+/// Exportar desde la ventana: donde se elija. `None` si se cancela.
 #[tauri::command]
-async fn export_data(handle: AppHandle) -> Cmd<String> {
-    tauri::async_runtime::spawn_blocking(move || backup::to_downloads(&handle.state::<App>()).map(|p| p.display().to_string()).map_err(err)).await.map_err(err)?
+async fn export_data(handle: AppHandle) -> Cmd<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || backup::save_as(&handle).map(|p| p.map(|p| p.display().to_string())).map_err(err)).await.map_err(err)?
 }
 
-/// Importar, solo desde la ventana: el archivo llega tal cual, sin pasar a JSON.
+/// Importar, solo desde la ventana: elegir el archivo (y comprobar que vale)…
 #[tauri::command]
-async fn import_data(handle: AppHandle, request: tauri::ipc::Request<'_>) -> Cmd<String> {
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("no ha llegado el archivo".into()) };
-    let data = data.clone();
-    tauri::async_runtime::spawn_blocking(move || backup::import(&handle, &data).map(|p| p.display().to_string()).map_err(err)).await.map_err(err)?
+async fn pick_backup(handle: AppHandle) -> Cmd<Option<backup::Picked>> {
+    tauri::async_runtime::spawn_blocking(move || backup::pick(&handle).map_err(err)).await.map_err(err)?
+}
+
+/// … y, cuando se confirma, cargarlo.
+#[tauri::command]
+async fn import_data(handle: AppHandle, path: String) -> Cmd<String> {
+    tauri::async_runtime::spawn_blocking(move || backup::import(&handle, std::path::Path::new(&path)).map(|p| p.display().to_string()).map_err(err)).await.map_err(err)?
 }
 
 #[tauri::command]
@@ -1000,6 +1004,7 @@ fn main() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)));
     }
     builder
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         // Los mapas de la ventana; en la web los da `web.rs`.
         .register_asynchronous_uri_scheme_protocol("mapa", |_, req, res| {
@@ -1099,7 +1104,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, export_data, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {
