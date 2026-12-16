@@ -11,13 +11,13 @@ import Mapa, { desnivel, metros } from "./Mapa";
 import type { Vista } from "./Menu";
 import Perfil from "./Perfil";
 
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; error: string; connected: boolean; played: boolean };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; error: string; connected: boolean; played: boolean; maps?: string[] };
 
 export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
   const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
-  // A quién se acerca el mapa: a nadie (toda la ruta), a todos los que andan por ella o a uno.
+  // A quién se acerca el mapa: a nadie (toda la ruta), a todos los que andan por ella, a uno o, con «mano», adonde se lleve.
   const [cerca, setCerca] = useState("");
   // El kilómetro que se señala, en el mapa o en el perfil: sale en los dos.
   const [mira, setMira] = useState<number>();
@@ -57,12 +57,12 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
         </div>
       )}
 
-      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} mira={mira} setMira={setMira}>
-        <p className="soft fuente">{/^Camino/.test(r.name) ? "Trazado, IGN y FEAACS" : "Trazado © OpenStreetMap"}. Alturas, IGN. Lugares, GeoNames</p>
+      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} mira={mira} setMira={setMira}>
+        {/^Camino/.test(r.name) ? "Trazado, IGN y FEAACS" : "Trazado © OpenStreetMap"}. Alturas, IGN. Lugares, GeoNames
       </Mapa>
       <div className="zonas">
         <div className="vistas">
-          <button aria-pressed={!gente.some((x) => x.id === cerca) && cerca !== "todos"} onClick={() => setCerca("")}>Toda la ruta</button>
+          <button aria-pressed={cerca !== "mano" && !gente.some((x) => x.id === cerca) && cerca !== "todos"} onClick={() => setCerca("")}>Toda la ruta</button>
           {aqui.length > 0 && <button aria-pressed={cerca === "todos"} onClick={() => setCerca("todos")}>{aqui.length === 1 ? "Los dos" : "Todos"}</button>}
         </div>
         {gente.map((x) => {

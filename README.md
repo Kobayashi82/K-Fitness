@@ -55,7 +55,7 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 ## Créditos
 
 Las rutas vienen de [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), con permiso de su autor. Trazado
-© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Caminos de Santiago: IGN y Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Alturas: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Lugares: GeoNames. Valores de los alimentos: USDA FoodData Central.
+© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Caminos de Santiago: IGN y Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Alturas: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Mapas de satélite, topográfico y de calles: IGN, CC BY 4.0 [scne.es](https://www.scne.es) e [ign.es](https://www.ign.es). Terreno de Portugal: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, de COPERNICUS por la Unión Europea y la ESA. Lugares: GeoNames. Valores de los alimentos: USDA FoodData Central.
 La detección de personas es de [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) y la de postura, de
 [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). El cuerpo del muñeco parte de la malla de
 [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0).
@@ -68,6 +68,9 @@ Hacen falta Node y Rust.
 npm --prefix ui install
 npm run tauri build
 ```
+
+Los mapas de satélite, topográfico y calles de las rutas no están en el repositorio: se bajan aparte, unos 500 MB, con
+`python scripts/mapas.py` (con `numpy` y `pillow`), y quedan en `bin/mapas`. Sin ellos solo sale el relieve.
 
 Deja el programa en `bin/K-Fitness.exe`. La web queda en el puerto 7110.
 

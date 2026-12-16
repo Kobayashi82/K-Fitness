@@ -40,6 +40,14 @@ async fn voice(State(app): State<AppHandle>, Path((voice, file)): Path<(String, 
     }
 }
 
+async fn map_tile(Path(path): Path<String>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::maps::tile(&path)).await {
+        Ok(Some(b)) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "max-age=604800")], b).into_response(),
+        // Es lo normal fuera de la franja de la ruta: no es un error.
+        _ => (StatusCode::NO_CONTENT, [(header::CACHE_CONTROL, "no-store")]).into_response(),
+    }
+}
+
 /// «… Android 6.0.1; Nexus 7 …»
 fn old_android(agent: &str) -> bool {
     agent.split("Android ").nth(1).and_then(|v| v.split(|c: char| !c.is_ascii_digit()).next()?.parse::<u32>().ok()).is_some_and(|v| v < 10)
@@ -74,7 +82,7 @@ async fn asset(State(app): State<AppHandle>, uri: Uri) -> Response {
 }
 
 pub async fn serve(app: AppHandle) {
-    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).fallback(asset).with_state(app);
+    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/mapa/{*path}", get(map_tile)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).fallback(asset).with_state(app);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),

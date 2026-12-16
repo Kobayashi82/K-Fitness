@@ -1,6 +1,8 @@
 /* El suelo de un pabellón: vinilo verde petróleo y líneas pintadas, un color por disciplina. */
 :root{--floor:#17494d;--deep:#103639;--zone:#205c60;--paint:#f5f1e4;--soft:#b4cdc9;--line:#f5f1e455;--fuerza:#ff8350;--cardio:#f8cc4a;--comida:#a5dc79;--peso:#a6daf5;color-scheme:dark;--raya:var(--paint);--l:4px;--l2:3px;--lb:3px;--e:1}
 *{box-sizing:border-box}
+/* El hueco de la barra, siempre: si no, al cambiar de página desaparece un instante y todo da un salto. */
+html:has(header){scrollbar-gutter:stable}
 body{margin:0;background:var(--floor);color:var(--paint);font:18px/1.45 Bahnschrift,"DIN Alternate","Roboto Condensed",system-ui,sans-serif;user-select:none;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:left}
 button:disabled{opacity:.35;cursor:default}button:active:not(:disabled){opacity:.65}

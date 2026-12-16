@@ -364,6 +364,17 @@ pub fn weeks(all: &[Activity], height_cm: f64, today: NaiveDate) -> Vec<Week> {
 /// Los logros de Weight Tracker: su título en español y el nuestro que es lo mismo, si lo hay.
 static THEIRS: LazyLock<BTreeMap<String, (String, Option<String>)>> = LazyLock::new(|| serde_json::from_str(include_str!("logros-wt.json")).expect("logros-wt.json no es válido"));
 
+/// Cómo se llama un logro nuestro en la tarjeta: con el identificador de Weight Tracker si es uno de los suyos, para que
+/// su tabla los empareje. Alguno nuestro vale por dos suyos.
+fn card_ids(ours: &str) -> Vec<String> {
+    let same: Vec<_> = THEIRS.iter().filter(|(_, (_, o))| o.as_deref() == Some(ours)).map(|(id, _)| id.clone()).collect();
+    match ours.strip_prefix("ruta-") {
+        _ if !same.is_empty() => same,
+        Some(r) => vec![format!("route-{r}")],
+        None => vec![ours.into()],
+    }
+}
+
 /// Un logro de los dos, con el día de cada uno; sin día, aún no.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Both {
@@ -508,7 +519,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         extra.insert("stats".into(), json!({ "weeks": weeks }));
     }
     if share.achievements {
-        extra.insert("achievements".into(), json!(got.iter().rev().take(200).collect::<Vec<_>>()));
+        extra.insert("achievements".into(), got.iter().rev().flat_map(|a| card_ids(&a.id).into_iter().map(move |id| json!({ "id": id, "kf": a.id, "title": a.title, "icon": a.icon, "date": a.date }))).take(200).collect());
     }
     // Los 90 últimos días, sin cifrar: así lo decidieron los dos.
     let since = today - Days::new(89);
@@ -745,6 +756,14 @@ mod tests {
         assert_eq!(f.week.as_deref(), Some("2,1 km y 50 minutos esta semana"));
         let text = v.to_string().to_lowercase();
         assert!(!["weight\":", "pressure", "birth", "height"].iter().any(|w| text.contains(w)));
+    }
+
+    #[test]
+    fn shared_achievements_carry_their_ids() {
+        assert_eq!(card_ids("pesadas-1"), ["first-weigh"]);
+        assert_eq!(card_ids("ejercicios-1"), ["ex-first", "exn-1"]);
+        assert_eq!(card_ids("ruta-alpujarra"), ["route-alpujarra"]);
+        assert_eq!(card_ids("solo-nuestro"), ["solo-nuestro"]);
     }
 
     #[test]

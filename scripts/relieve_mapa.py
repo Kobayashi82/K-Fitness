@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 RAIZ = Path(__file__).resolve().parent.parent
 IGN = "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&request=GetCoverage&version=2.0.1&coverageId=Elevacion4258_25&format=image/tiff"
@@ -69,6 +69,25 @@ def terreno(a, b, c, d, k):
     return h if entero else np.array(Image.fromarray(h).resize((h.shape[1] // 2, h.shape[0] // 2), Image.BOX))
 
 
+def portugal(h, a, b, c, d):
+    """El IGN no tiene el terreno de Portugal, que saldría como mar: ese hueco, del Copernicus DEM GLO-90 (© DLR e.V. 2010-2014 y
+    © Airbus Defence and Space GmbH 2014-2018, de COPERNICUS por la Unión Europea y la ESA)."""
+    lat = c - (c - a) * (np.arange(h.shape[0]) + 0.5) / h.shape[0]
+    lon = b + (d - b) * (np.arange(h.shape[1]) + 0.5) / h.shape[1]
+    otro = np.zeros_like(h)
+    for sur in range(math.floor(a), 42 + 1):
+        for oeste in range(-9, math.floor(d) + 1):
+            n = f"Copernicus_DSM_COG_30_N{sur}_00_W{-oeste:03}_00_DEM"
+            with urllib.request.urlopen(f"https://copernicus-dem-90m.s3.amazonaws.com/{n}/{n}.tif", timeout=90) as x:
+                g = np.array(Image.open(io.BytesIO(x.read())))
+            i, j = np.where((lat >= sur) & (lat < sur + 1))[0], np.where((lon >= oeste) & (lon < oeste + 1))[0]
+            fi, co = ((sur + 1 - lat[i]) * g.shape[0]).astype(int).clip(0, g.shape[0] - 1), ((lon[j] - oeste) * g.shape[1]).astype(int).clip(0, g.shape[1] - 1)
+            otro[np.ix_(i, j)] = g[np.ix_(fi, co)]
+    # El hueco y un poco más: el borde del IGN viene mezclado con él.
+    hueco = np.array(Image.fromarray((h <= 0.3).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 0
+    return np.where(hueco & (lat < 42.2)[:, None], otro, h)
+
+
 def sombras(h, m):
     """`m`, metros por píxel."""
     mar = h <= 0.3
@@ -91,17 +110,20 @@ def sombras(h, m):
     return (127.5 + 127.5 * np.where(v < 0, v.clip(-0.62, 0), (v * 0.75).clip(0, 0.42))).round().astype(np.uint8)
 
 
-rutas = {r["id"]: r for r in json.loads((RAIZ / "core/src/rutas.json").read_text(encoding="utf8"))}
-sitios = RAIZ / "ui/src/mapas.json"
-todos = json.loads(sitios.read_text(encoding="utf8")) if sitios.exists() else {}
-for ruta in sys.argv[1:]:
-    a, b, c, d, k = zona(rutas[ruta])
-    h = terreno(a, b, c, d, k)
-    alto = round(ANCHO * (c - a) / ((d - b) * k))
-    h = np.array(Image.fromarray(h.astype(np.float32)).resize((ANCHO, alto), Image.BICUBIC))
-    destino = RAIZ / f"ui/public/mapas/{ruta}.webp"
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(sombras(h, (c - a) * 111200 / alto), "L").convert("RGB").save(destino, quality=62, method=6)
-    todos[ruta] = [round(v, 5) for v in (a, b, c, d)]
-    print(ruta, f"{ANCHO}x{alto}", f"{destino.stat().st_size / 1024:.0f} KB", f"{h.min():.0f}-{h.max():.0f} m", todos[ruta], flush=True)
-sitios.write_text(json.dumps(todos, indent=1) + "\n", encoding="utf8", newline="\n")
+if __name__ == "__main__":
+    rutas = {r["id"]: r for r in json.loads((RAIZ / "core/src/rutas.json").read_text(encoding="utf8"))}
+    sitios = RAIZ / "ui/src/mapas.json"
+    todos = json.loads(sitios.read_text(encoding="utf8")) if sitios.exists() else {}
+    for ruta in sys.argv[1:]:
+        a, b, c, d, k = zona(rutas[ruta])
+        h = terreno(a, b, c, d, k)
+        alto = round(ANCHO * (c - a) / ((d - b) * k))
+        h = np.array(Image.fromarray(h.astype(np.float32)).resize((ANCHO, alto), Image.BICUBIC))
+        if ruta == "portugues":
+            h = portugal(h, a, b, c, d)
+        destino = RAIZ / f"ui/public/mapas/{ruta}.webp"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(sombras(h, (c - a) * 111200 / alto), "L").convert("RGB").save(destino, quality=62, method=6)
+        todos[ruta] = [round(v, 5) for v in (a, b, c, d)]
+        print(ruta, f"{ANCHO}x{alto}", f"{destino.stat().st_size / 1024:.0f} KB", f"{h.min():.0f}-{h.max():.0f} m", todos[ruta], flush=True)
+    sitios.write_text(json.dumps(todos, indent=1) + "\n", encoding="utf8", newline="\n")

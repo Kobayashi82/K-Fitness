@@ -102,7 +102,8 @@ Reglas propuestas:
 - **Lo que llega es texto ajeno:** límites de tamaño y de número de elementos, comprobar los números y escaparlo siempre
   al pintarlo. Nunca usarlo como instrucciones para una IA.
 - Copiar una rutina o una receta del otro es siempre un botón, nunca automático.
-- `stats.weeks`, las 12 últimas como mucho. `achievements`, los conseguidos, hasta 200.
+- `stats.weeks`, las 12 últimas como mucho. `achievements`, los conseguidos, hasta 200: los que tienen
+  los dos programas, con el `id` de Weight Tracker, y el de K-Fitness aparte en `kf`.
 - Toda la tarjeta, por debajo de 100 KB.
 
 ### Salud: peso y tensión

@@ -1,7 +1,8 @@
 import { type CSSProperties, type PointerEvent as PE, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { num, puntosDe, type Ruta as R } from "./api";
+import { enVentana, num, puntosDe, type Ruta as R } from "./api";
 import { lugar } from "./Avatares";
 import mapas from "./mapas.json";
+import { acerca, type Caja, cuadros, dentro, enPlano, nivel } from "./teselas";
 
 type Punto = [number, number];
 
@@ -18,6 +19,7 @@ function plano(r: R, alto: number) {
   // Solo lo alto que haga falta: sin franjas vacías.
   const H = Math.max(380, (y1 - y0) * s + 2 * M);
   const a = ([la, lo]: Punto): Punto => [(W - (x1 - x0) * s) / 2 + (lo * k - x0) * s, (H - (y1 - y0) * s) / 2 + (y1 - la) * s];
+  const vuelve = ([x, y]: Punto): Punto => [y1 - (y - (H - (y1 - y0) * s) / 2) / s, ((x - (W - (x1 - x0) * s) / 2) / s + x0) / k];
   const tramos = r.legs.map((l) => l.map(a));
   const largo = (l: Punto[]) => l.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0);
   /** Puntos desde el principio hasta un kilómetro. */
@@ -44,7 +46,9 @@ function plano(r: R, alto: number) {
     }
     return out;
   };
-  return { W, H, a, tramos, hasta, paradas: [tramos[0][0], ...tramos.map((t) => t.at(-1)!)] };
+  /** Metros de una unidad del dibujo. */
+  const m = 111200 / s;
+  return { W, H, a, vuelve, m, tramos, hasta, paradas: [tramos[0][0], ...tramos.map((t) => t.at(-1)!)] };
 }
 
 /** Altura en un kilómetro, entre los dos puntos conocidos más cercanos. */
@@ -68,12 +72,19 @@ export const desnivel = (h: [number, number][], de: number, a: number) => {
 export const metros = (m: number) => `${Math.round(m).toLocaleString("es")} m`;
 type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean; otro?: string };
 
-const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
+const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(3)} ${q[1].toFixed(3)}`).join("");
 
 export type Quien = { id: string; nombre: string; icono: string; km: number; color: string };
-type Caja = { x: number; y: number; w: number; h: number };
 /** El relieve de cada ruta que lo tiene (scripts/relieve_mapa.py): sur, oeste, norte y este de la imagen. */
 const RELIEVE = mapas as Record<string, number[]>;
+/** Las vistas que hay además del relieve (scripts/mapas.py): nombre y de quién es. */
+const VISTAS: Record<string, [string, string]> = {
+  relieve: ["Relieve", ""],
+  satelite: ["Satélite", "Foto, PNOA CC BY 4.0 scne.es. "],
+  topografico: ["Topográfico", "Mapa, CC BY 4.0 ign.es. "],
+  calles: ["Calles", "Mapa, CC BY 4.0 scne.es. "],
+};
+const SITIO = enVentana ? "http://mapa.localhost" : "/mapa";
 export const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Llama en cada fotograma con lo que va de 0 a 1, arrancando y parando despacio. Devuelve cómo cortarlo. */
@@ -87,15 +98,15 @@ export function anima(ms: number, paso: (t: number) => void) {
   return () => cancelAnimationFrame(id);
 }
 
-/** El trozo que se ve, que va poco a poco hasta el nuevo. */
-function useVista(meta: Caja) {
+/** El trozo que se ve, que va poco a poco hasta el nuevo; moviéndolo a mano, de golpe. */
+function useVista(meta: Caja, ya: boolean) {
   const [v, setV] = useState(meta);
   const actual = useRef(meta);
-  const clave = [meta.x, meta.y, meta.w, meta.h].map((n) => n.toFixed(1)).join();
+  const clave = [meta.x, meta.y, meta.w, meta.h].map((n) => n.toFixed(4)).join();
   useEffect(() => {
     const de = actual.current;
     const pon = (c: Caja) => void ((actual.current = c), setV(c));
-    if (Math.abs(de.x - meta.x) + Math.abs(de.y - meta.y) + Math.abs(de.w - meta.w) < 0.5 || quieto()) return pon(meta);
+    if (ya || Math.abs(de.x - meta.x) + Math.abs(de.y - meta.y) + Math.abs(de.w - meta.w) < de.w / 2000 || quieto()) return pon(meta);
     return anima(700, (t) => pon({ x: de.x + (meta.x - de.x) * t, y: de.y + (meta.y - de.y) * t, w: de.w + (meta.w - de.w) * t, h: de.h + (meta.h - de.h) * t }));
   }, [clave]);
   return v;
@@ -117,10 +128,17 @@ export function useAndado(ruta: string, km: number) {
   return v;
 }
 
-/** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos» o a uno. */
-export default function Mapa({ r, places, heights, gente: todos, cerca, mira, setMira, children }: { r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; mira?: number; setMira: (k?: number) => void; children: ReactNode }) {
+/** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos», a uno o «mano», adonde se lleve. */
+export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, mira, setMira, children }: { r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void; children: ReactNode }) {
   const [sobre, setSobre] = useState<Sobre>();
   useEffect(() => setSobre(undefined), [cerca]);
+  const svg = useRef<SVGSVGElement>(null);
+  const [ancho, setAncho] = useState<[number, number]>([0, 0]);
+  // Adonde se ha llevado el mapa con la rueda, los dedos o los botones.
+  const [mano, setMano] = useState<{ c: Caja; ya: boolean }>();
+  const dedos = useRef({ en: new Map<number, Punto>(), movido: false });
+  const [elegida, setElegida] = useState(() => localStorage.getItem("mapa-vista") ?? "relieve");
+  const fondoDe = vistas.includes(elegida) && VISTAS[elegida] ? elegida : "relieve";
   const movil = innerWidth <= 640;
   const p = useMemo(() => plano(r, movil ? 900 : 560), [r.id, movil]);
   const entero = useMemo(() => linea(p.tramos.flat()), [p]);
@@ -133,21 +151,95 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, mira, se
     if (!m) return;
     const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     const d = (x: Punto) => Math.hypot(x[0] - q.x, x[1] - q.y);
-    setMira(muestras.reduce((a, b) => (d(b.en) < d(a.en) ? b : a)).k);
+    if (dedos.current.movido) return;
+    // Primero, la muestra más cercana; luego, fino alrededor: en las rutas largas hay casi 1 km de una a otra.
+    const c = muestras.reduce((a, b) => (d(b.en) < d(a.en) ? b : a));
+    const paso = len / 500;
+    const fino = Array.from({ length: 41 }, (_, i) => Math.max(0, Math.min(len, c.k + paso * (i / 20 - 1)))).map((k) => ({ k, en: p.hasta(k).at(-1)! }));
+    setMira(fino.reduce((a, b) => (d(b.en) < d(a.en) ? b : a)).k);
   };
   const andado = useAndado(r.id, km);
   const gente = todos.map((x) => ({ ...x, en: p.hasta(x.id === "yo" ? andado : x.km).at(-1)! }));
   const foco = cerca === "todos" ? gente : gente.filter((x) => x.id === cerca);
   // Al acercarse, letras y trazos no crecen: se dividen por lo mismo (z).
-  const vista = useVista((() => {
+  const meta = (() => {
+    if (cerca === "mano" && mano) return mano.c;
     if (!foco.length) return { x: 0, y: 0, w: p.W, h: p.H };
     const xs = foco.map((g) => g.en[0]), ys = foco.map((g) => g.en[1]);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const w = Math.min(p.W, Math.max(p.W * 0.3, (x1 - x0) * 1.6, ((y1 - y0) * 1.8 * p.W) / p.H));
     const h = (w * p.H) / p.W;
-    const dentro = (c: number, t: number, max: number) => Math.max(0, Math.min(max - t, c - t / 2));
-    return { x: dentro((x0 + x1) / 2, w, p.W), y: dentro((y0 + y1) / 2, h, p.H), w, h };
-  })());
+    return dentro({ x: (x0 + x1 - w) / 2, y: (y0 + y1 - h) / 2, w, h }, p.W, p.H);
+  })();
+  const vista = useVista(meta, cerca === "mano" && !!mano?.ya);
+  /** Lo último que se ve, para los gestos, que llegan más deprisa de lo que se pinta. */
+  const actual = useRef(vista);
+  actual.current = vista;
+  // El relieve no tiene más detalle; las otras vistas, hasta ver las casas.
+  const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, 1100 / p.m);
+  const lleva = (c: Caja, ya = true) => {
+    const w = Math.max(minimo, Math.min(p.W, c.w));
+    const n = dentro({ ...c, w, h: (w * p.H) / p.W }, p.W, p.H);
+    if (ya) actual.current = n;
+    setSobre(undefined);
+    setMano({ c: n, ya });
+    setCerca(w >= p.W * 0.999 ? "" : "mano");
+  };
+  /** Más cerca (f < 1) o más lejos, sin que se mueva el punto que se señala. */
+  const zoom = (f: number, en?: Punto, ya = true) => {
+    const v = ya ? actual.current : meta;
+    lleva(acerca(v, Math.max(minimo / v.w, Math.min(p.W / v.w, f)), en ?? [v.x + v.w / 2, v.y + v.h / 2]), ya);
+  };
+  const sitio = (x: number, y: number) => enPlano(svg.current!.getBoundingClientRect(), actual.current, x, y);
+  const rueda = useRef<(e: WheelEvent) => void>(undefined);
+  rueda.current = (e) => {
+    // Con la ruta entera, bajar la rueda mueve la página.
+    if (e.deltaY > 0 && actual.current.w >= p.W * 0.999) return;
+    e.preventDefault();
+    zoom(Math.exp(Math.max(-150, Math.min(150, e.deltaMode ? e.deltaY * 33 : e.deltaY)) * 0.0018), sitio(e.clientX, e.clientY));
+  };
+  useEffect(() => {
+    const s = svg.current!;
+    const r = (e: WheelEvent) => rueda.current!(e);
+    // Con dos dedos, el mapa y no la página.
+    const t = (e: TouchEvent) => void (e.touches.length > 1 && e.cancelable && e.preventDefault());
+    s.addEventListener("wheel", r, { passive: false });
+    s.addEventListener("touchmove", t, { passive: false });
+    const o = new ResizeObserver(() => setAncho([s.clientWidth, s.clientHeight]));
+    o.observe(s);
+    return () => (s.removeEventListener("wheel", r), s.removeEventListener("touchmove", t), o.disconnect());
+  }, []);
+  const toca = (e: PE) => {
+    const d = dedos.current;
+    if (!d.en.size) d.movido = false;
+    d.en.set(e.pointerId, [e.clientX, e.clientY]);
+  };
+  const arrastra = (e: PE) => {
+    const d = dedos.current, antes = d.en.get(e.pointerId);
+    if (!antes) return;
+    const ahora: Punto = [e.clientX, e.clientY];
+    if (!d.movido && d.en.size === 1 && Math.hypot(ahora[0] - antes[0], ahora[1] - antes[1]) < 6) return;
+    if (!d.movido) {
+      d.movido = true;
+      setMira(undefined);
+    }
+    svg.current!.setPointerCapture(e.pointerId);
+    const otro = [...d.en].find(([id]) => id !== e.pointerId)?.[1];
+    d.en.set(e.pointerId, ahora);
+    const medio = (a: Punto): Punto => (otro ? [(a[0] + otro[0]) / 2, (a[1] + otro[1]) / 2] : a);
+    const lejos = (a: Punto) => (otro ? Math.max(20, Math.hypot(a[0] - otro[0], a[1] - otro[1])) : 1);
+    const de = sitio(...medio(antes)), a = sitio(...medio(ahora));
+    const v = actual.current;
+    const f = Math.max(minimo / v.w, Math.min(p.W / v.w, lejos(antes) / lejos(ahora)));
+    if (!otro && v.w >= p.W * 0.999) return;
+    lleva(acerca({ ...v, x: v.x + de[0] - a[0], y: v.y + de[1] - a[1] }, f, de));
+  };
+  const suelta = (e: PE) => {
+    const d = dedos.current;
+    d.en.delete(e.pointerId);
+    // Después del clic con que acaba el arrastre, que no cuenta.
+    if (!d.en.size) setTimeout(() => (d.movido = d.en.size > 0 && d.movido));
+  };
   const z = vista.w / p.W;
   const u = z * (movil ? 1.9 : 1);
   // Si dos caen en el mismo sitio, el segundo se aparta y una raya señala dónde está de verdad.
@@ -174,16 +266,25 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, mira, se
   // Al pasar el ratón o al tocar un punto sale su globo.
   const pasa = (x: Sobre) => ({ onPointerEnter: (e: PE) => e.pointerType === "mouse" && setSobre(x), onPointerLeave: (e: PE) => e.pointerType === "mouse" && setSobre(undefined), onClick: () => setSobre(x), style: { cursor: "pointer" } });
   const sig = puntosDe(r, []).find((x) => x.parada && x.k > km)?.n;
-  const fondo = RELIEVE[r.id] && (() => {
+  const teselas = fondoDe !== "relieve" && ancho[0] > 0 ? cuadros(vista, ancho, p, nivel(vista.w, ancho, vista.h, p.m, p.vuelve([0, p.H / 2])[0])) : [];
+  const cambia = (v: string) => {
+    localStorage.setItem("mapa-vista", v);
+    setElegida(v);
+    // Al volver al relieve desde muy cerca, hasta donde se ve bien.
+    if (v === "relieve" && vista.w < p.W * 0.12) lleva(acerca(vista, (p.W * 0.12) / vista.w, [vista.x + vista.w / 2, vista.y + vista.h / 2]));
+  };
+  const fondo = fondoDe === "relieve" && RELIEVE[r.id] && (() => {
     const [s, o, n, e] = RELIEVE[r.id];
     const [x, y] = p.a([n, o]), [x1, y1] = p.a([s, e]);
     return { x, y, width: x1 - x, height: y1 - y };
   })();
   const fin = r.stops.length - 1;
   return (
+    <>
     <div className="mapa-caja" onPointerDown={(e) => !(e.target as Element).closest(".punto") && setSobre(undefined)}>
-      <svg className={`mapa ${fondo ? "con-relieve" : ""}`} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
+      <svg ref={svg} className={`mapa ${fondo || teselas.length ? "con-relieve" : ""} ${teselas.length ? "con-mapa" : ""} ${vista.w < p.W * 0.999 ? "cerca" : ""}`} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} onLostPointerCapture={suelta} onPointerLeave={suelta} onClickCapture={(e) => dedos.current.movido && e.stopPropagation()} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
         {fondo && <g className="relieve"><rect {...fondo} fill="var(--zone)" /><image {...fondo} href={`/mapas/${r.id}.webp`} preserveAspectRatio="none" /></g>}
+        {teselas.length > 0 && <g className="teselas">{teselas.map(({ id, ...q }) => <image key={`${fondoDe}/${id}`} {...q} href={`${SITIO}/${fondoDe}/${id}`} preserveAspectRatio="none" onError={(e) => (e.currentTarget.style.display = "none")} />)}</g>}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           <path d={entero} stroke="var(--deep)" className="suelo" strokeWidth={11 * z} />
           <path d={entero} stroke="var(--paint)" strokeWidth={3.5 * z} strokeDasharray={`${0.1 * z} ${8 * z}`} />
@@ -226,8 +327,15 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, mira, se
         }).reverse()}
       </svg>
       {sobre && <Globo s={sobre} km={km} h={heights} vista={vista} />}
-      {children}
+      <div className="zoom">
+        <button aria-label="Acercar el mapa" title="Acercar" disabled={meta.w <= minimo * 1.001} onClick={() => zoom(0.5, undefined, false)}>+</button>
+        <button aria-label="Alejar el mapa" title="Alejar" disabled={meta.w >= p.W * 0.999} onClick={() => zoom(2, undefined, false)}>−</button>
+        {meta.w < p.W * 0.999 && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => setCerca("")}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
+      </div>
+      <p className="soft fuente">{VISTAS[fondoDe][1]}{children}</p>
     </div>
+    {vistas.length > 0 && <div className="fondos" role="group" aria-label="Vista del mapa">{["relieve", ...vistas].map((v) => VISTAS[v] && <button key={v} aria-pressed={v === fondoDe} onClick={() => cambia(v)}>{VISTAS[v][0]}</button>)}</div>}
+    </>
   );
 }
 

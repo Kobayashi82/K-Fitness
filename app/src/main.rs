@@ -4,6 +4,7 @@
 mod belt;
 mod cameras;
 mod link;
+mod maps;
 mod ia;
 mod pc;
 mod together;
@@ -389,6 +390,7 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
     v["places"] = out(relief::places(&current.id))?;
     v["heights"] = out(relief::heights(&current.id))?;
     v["routes"] = list.into();
+    v["maps"] = maps::views().into();
     Ok(v)
 }
 
@@ -927,6 +929,14 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
+        // Los mapas de la ventana; en la web los da `web.rs`.
+        .register_asynchronous_uri_scheme_protocol("mapa", |_, req, res| {
+            std::thread::spawn(move || {
+                let tile = maps::tile(req.uri().path());
+                let out = tauri::http::Response::builder().status(if tile.is_some() { 200 } else { 204 }).header("content-type", "image/jpeg").header("cache-control", if tile.is_some() { "max-age=604800" } else { "no-store" });
+                res.respond(out.body(tile.unwrap_or_default()).expect("respuesta sin nada raro"));
+            });
+        })
         .setup(|app| {
             // KFITNESS_DATA: otra carpeta de datos, para hacer pruebas.
             let dir = std::env::var_os("KFITNESS_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?;
