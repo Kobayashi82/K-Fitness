@@ -154,7 +154,10 @@ El servidor propio guarda cada tarjeta por separado, así que dos envíos a la v
 - Logros en común, con los mismos `id` en los dos: `both-route`, `both-days-7`, `pal-1`, `cheer-1`, `cheer-25`, `cheer-got-1`, `duel-1`, `duel-5`,
   `team-100`, `team-500`, `fam-dover`, `fam-paris`, `fam-madrid` y `fam-home`. Después, terminar los dos la misma ruta y llegar los dos a la misma
   parada el mismo día; faltan las definiciones.
-- Los trazados de las rutas salen de OpenStreetMap (ODbL): hay que citarlo.
+- **Datos de las rutas**, los mejores que hay y los mismos en los dos: `scripts/routes-geo.json` (trazado y paradas, en el
+  formato de Weight Tracker) y `core/src/relieve.json` (alturas y pueblos). Los Caminos, del IGN y la FEAACS; las demás, de
+  OpenStreetMap (ODbL); las alturas, del IGN; los pueblos, de GeoNames. Hay que citarlos. Los kilómetros de las paradas no
+  se tocan: de ellos depende lo andado.
 
 - La familia de verdad usará `fitness.share.kobayashi82.net`, y Weight Tracker, la licencia MIT.
 - **Avatar:** un emoji en `icon`, de los 16 de Weight Tracker (`ui/src/Avatares.tsx`). Si llega otra cosa, se pone 🚶.

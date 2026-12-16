@@ -55,7 +55,7 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 ## Créditos
 
 Las rutas vienen de [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), con permiso de su autor. Trazado
-© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Alturas: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Lugares: GeoNames. Valores de los alimentos: USDA FoodData Central.
+© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Caminos de Santiago: IGN y Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Alturas: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Lugares: GeoNames. Valores de los alimentos: USDA FoodData Central.
 La detección de personas es de [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) y la de postura, de
 [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). El cuerpo del muñeco parte de la malla de
 [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0).

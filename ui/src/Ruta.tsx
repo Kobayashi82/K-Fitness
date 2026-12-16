@@ -189,7 +189,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
         }).reverse()}
       </svg>
       {sobre && <Globo s={sobre} km={km} h={d.heights} vista={vista} />}
-        <p className="soft fuente">Trazado © OpenStreetMap. Alturas, IGN. Lugares, GeoNames</p>
+        <p className="soft fuente">{/^Camino/.test(r.name) ? "Trazado, IGN y FEAACS" : "Trazado © OpenStreetMap"}. Alturas, IGN. Lugares, GeoNames</p>
       </div>
       <div className="zonas">
         <div className="vistas">
