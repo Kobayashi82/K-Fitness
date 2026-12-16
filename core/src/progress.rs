@@ -35,9 +35,13 @@ pub struct Goal {
 }
 
 impl Goal {
+    pub fn is_secret(&self) -> bool {
+        self.group == SECRET
+    }
+
     /// Un secreto sin conseguir no dice de qué va.
     pub fn veiled(self) -> Self {
-        if self.group == SECRET && self.date.is_none() { Goal { title: "Secreto".into(), icon: "❓", now: 0.0, ..self } } else { self }
+        if self.is_secret() && self.date.is_none() { Goal { title: "Secreto".into(), icon: "❓", now: 0.0, ..self } } else { self }
     }
 }
 

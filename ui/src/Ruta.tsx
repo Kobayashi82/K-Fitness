@@ -1,11 +1,12 @@
 import { type CSSProperties, type FormEvent, type PointerEvent as PE, useEffect, useState } from "react";
-import { type Amigo, type Animado, fechaHora, frase, hace, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
+import { type Amigo, fechaHora, frase, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
 import { Avatar, lugar, OtraRuta } from "./Avatares";
 import Borrar from "./Borrar";
 import Cinta from "./Cinta";
 import { Apuntar } from "./Actividades";
 import Figura from "./Figura";
-import Juntos, { type Mio } from "./Juntos";
+import { COLORES, verGente } from "./Gente";
+import type { Vista } from "./Menu";
 
 type Punto = [number, number];
 
@@ -75,14 +76,12 @@ const metros = (m: number) => `${Math.round(m).toLocaleString("es")} m`;
 type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean; otro?: string };
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
-const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; cheers: number; cheered: Animado[]; error: string; connected: boolean; played: boolean };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; icon: string; error: string; connected: boolean; played: boolean };
 
-export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
+export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
   const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
-  const [quien, setQuien] = useState<string>();
   const [sobre, setSobre] = useState<Sobre>();
   // A quién se acerca el mapa: a nadie (toda la ruta), a todos los que andan por ella o a uno.
   const [cerca, setCerca] = useState("");
@@ -135,7 +134,6 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
     if (libre) tapado.push(libre.caja);
     return libre;
   });
-  const abierto = d.friends.find((f) => f.id === quien);
   // Al pasar el ratón o al tocar un punto sale su globo.
   const pasa = (x: Sobre) => ({ onPointerEnter: (e: PE) => e.pointerType === "mouse" && setSobre(x), onPointerLeave: (e: PE) => e.pointerType === "mouse" && setSobre(undefined), onClick: () => setSobre(x), style: { cursor: "pointer" } });
   const sig = puntos.find((x) => x.k > km);
@@ -207,6 +205,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
             </button>
           );
         })}
+        {d.friends.map((f) => <button key={f.id} className="ver-todo" onClick={() => verGente(f.id, ver)}>Ver todo lo de {f.name}</button>)}
       </div>
 
       <Perfil h={d.heights} len={len} km={km} puntos={puntos} icono={d.icon} otros={gente.slice(1)} />
@@ -223,30 +222,9 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         ))}
       </div>}
 
-      {d.mine && d.friends.length > 0 && <Juntos yo={d.mine} juntados={d.met} icono={d.icon} gente={d.friends} colores={COLORES} />}
-
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 
-      <div className="listas">
-        <div><h2>Apuntar un paseo de fuera</h2><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={pedir} /></div>
-        <div>
-          <h2>Tu gente</h2>
-          {d.error ? <p className="ojo">{frase(d.error)}</p> : d.friends.length === 0 && (
-            <p className="soft">{d.connected ? "Estás conectado. Cuando entre alguien más con el mismo código, saldrá aquí." : "Camina con tu familia, cada uno con su programa."}</p>
-          )}
-          {!d.connected && <div className="fila"><button className="go b" onClick={ajustes}>Configurarlo</button></div>}
-          {d.friends.map((f) => (
-            <div key={f.id} className="linea gente">
-              <button className="enlace dentro" aria-expanded={quien === f.id} onClick={() => setQuien(quien === f.id ? undefined : f.id)}>{f.icon} {f.name}</button>
-              <span className="soft">{f.routeName}, {num(f.km)} km. {hace(f.updated)}</span>
-              <Animo a={f} debe={!!d.cheered.find((c) => c.id === f.id)?.owed} />
-              {d.cheered.filter((c) => c.id === f.id).map((c) => <span key={c.at} className="soft animado">👏 Te ha animado {hace(c.at).toLowerCase()}</span>)}
-            </div>
-          ))}
-          {abierto && <Dia a={abierto} />}
-          {d.cheers > 0 && <p className="soft baja">Te han animado {d.cheers} {d.cheers === 1 ? "vez" : "veces"}.</p>}
-        </div>
-      </div>
+      <section className="bloque andado"><h2>Apuntar un paseo de fuera</h2><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={pedir} /></section>
     </>
   );
 }
@@ -290,23 +268,6 @@ function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; 
       ))}
       {!todos && l.length > 5 && <button className="enlace" onClick={() => setTodos(true)}>Ver los {l.length - 5} anteriores</button>}
     </section>
-  );
-}
-
-function Animo({ a, debe }: { a: Amigo; debe: boolean }) {
-  const [si, setSi] = useState(false);
-  return <button className="go b chico" disabled={si} onClick={() => invoke("cheer", { to: a.id }).then(() => (setSi(true), setTimeout(() => setSi(false), 60000)))}>{si ? "Enviado" : debe ? "Devolvérselo" : "Animar"}</button>;
-}
-
-function Dia({ a }: { a: Amigo }) {
-  const partes = [["Hoy", a.exercise], ["Come", a.food], ["Sus sesiones", a.routines], ["Logros", a.achievements], ["Salud", a.health]] as const;
-  const algo = a.week || partes.some(([, l]) => l.length);
-  return (
-    <div className="ojo">
-      {!algo && <p>{a.name} no comparte nada más por ahora.</p>}
-      {a.week && <p>{frase(a.week)}</p>}
-      {partes.filter(([, l]) => l.length).map(([t, l]) => <div key={t}><h2>{t}</h2>{l.map((x, i) => <p key={i}>{x.name}{x.detail && <span className="soft">: {x.detail}</span>}</p>)}</div>)}
-    </div>
   );
 }
 

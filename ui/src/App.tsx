@@ -8,6 +8,7 @@ import Comer, { ComerDia } from "./Comer";
 import Compra from "./Compra";
 import Dia from "./Dia";
 import Entrenar from "./Entrenar";
+import Gente from "./Gente";
 import Historial from "./Historial";
 import Inicio from "./Inicio";
 import Medirme from "./Medirme";
@@ -99,7 +100,8 @@ export default function App() {
         {vista === "cinta" && <SesionCinta key={user.id} user={user} ver={ver} />}
         {vista === "entrenar" && <Entrenar key={user.id} {...entreno} primero={empieza} />}
         {vista === "ejercicios" && <Entrenar key={`e${user.id}`} {...entreno} catalogo />}
-        {vista === "ruta" && <Ruta key={user.id} user={user} ajustes={() => ver("ajustes", undefined, "compartir")} />}
+        {vista === "ruta" && <Ruta key={user.id} user={user} ver={ver} />}
+        {vista === "gente" && <Gente key={user.id} user={user} ver={ver} ajustes={() => ver("ajustes", undefined, "compartir")} />}
         {vista === "comer" && <ComerDia key={`h${user.id}`} user={user} cual={0} comprar={() => ver("compra")} />}
         {vista === "manana" && <ComerDia key={`m${user.id}`} user={user} cual={1} comprar={() => ver("compra")} />}
         {vista === "semana" && <Comer key={user.id} user={user} comprar={() => ver("compra")} />}

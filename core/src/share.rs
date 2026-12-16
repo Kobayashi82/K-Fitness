@@ -3,7 +3,10 @@
 //! Habla el formato de Weight Tracker. Lo que no está activado no se mete en la tarjeta. Lo que llega es texto ajeno:
 //! aquí se recorta y se comprueba antes de enseñarlo.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
 
 use anyhow::{Result, anyhow};
 use chrono::{DateTime, Days, Local, NaiveDate, SecondsFormat, Utc};
@@ -317,6 +320,118 @@ fn exercise_name(x: &Value, spanish: bool) -> String {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Week {
+    pub from: String,
+    pub km: f64,
+    pub steps: i64,
+    pub minutes: i64,
+    pub sessions: i64,
+}
+
+/// Las 12 últimas semanas, de la más nueva a la más vieja, desde que hay algo apuntado.
+pub fn weeks(all: &[Activity], height_cm: f64, today: NaiveDate) -> Vec<Week> {
+    let Some(first) = all.first().map(|a| menu::monday(walk::day(a.ts))) else { return vec![] };
+    (0..12).map(|w| menu::monday(today) - Days::new(w * 7)).take_while(|from| *from >= first).map(|from| {
+        let of: Vec<_> = all.iter().filter(|a| menu::monday(walk::day(a.ts)) == from).collect();
+        let km: f64 = of.iter().filter(|a| walk::is_walk(a)).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum();
+        Week { from: from.to_string(), km: (km * 100.0).round() / 100.0, steps: steps(km, height_cm), minutes: of.iter().map(|a| a.seconds).sum::<i64>() / 60, sessions: of.len() as i64 }
+    }).collect()
+}
+
+/// Los logros de Weight Tracker: su título en español y el nuestro que es lo mismo, si lo hay.
+static THEIRS: LazyLock<BTreeMap<String, (String, Option<String>)>> = LazyLock::new(|| serde_json::from_str(include_str!("logros-wt.json")).expect("logros-wt.json no es válido"));
+
+/// Un logro de los dos, con el día de cada uno; sin día, aún no.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Both {
+    pub title: String,
+    pub icon: String,
+    pub mine: Option<String>,
+    pub theirs: Option<String>,
+}
+
+fn day_of(v: &Value) -> Option<String> {
+    v.as_str().and_then(|d| d.parse::<NaiveDate>().ok()).map(|d| d.to_string())
+}
+
+/// Los que tenemos los dos, los que solo tiene el otro y los que solo tengo yo. Cada uno, del más nuevo al más viejo.
+fn compare(theirs: &Value, goals: &[progress::Goal]) -> [Vec<Both>; 3] {
+    let mut out = [vec![], vec![], vec![]];
+    let mut used = BTreeSet::new();
+    for a in list(theirs, 200) {
+        let id = text(&a["id"], 60);
+        let known = THEIRS.get(&id);
+        // Sus rutas son las nuestras, con otro principio.
+        let same = known.and_then(|k| k.1.clone()).or_else(|| id.strip_prefix("route-").map(|r| format!("ruta-{r}"))).unwrap_or(id);
+        let goal = goals.iter().find(|g| g.id == same);
+        if goal.is_some() && !used.insert(same) {
+            continue;
+        }
+        let date = day_of(&a["date"]);
+        let mine = goal.and_then(|g| g.date.clone());
+        let (title, icon) = match goal {
+            // Que su logro no me destripe un secreto mío.
+            Some(g) if g.is_secret() && mine.is_none() => ("Un secreto que tú aún no tienes".into(), "❓".into()),
+            Some(g) => (g.title.clone(), g.icon.into()),
+            None => (known.map_or_else(|| text(&a["title"], 80), |k| k.0.clone()), emoji(a["icon"].as_str().unwrap_or("")).unwrap_or("🏅").into()),
+        };
+        out[if mine.is_some() { 0 } else { 1 }].push(Both { title, icon, mine, theirs: date });
+    }
+    for g in goals.iter().filter(|g| g.date.is_some() && !used.contains(&g.id)) {
+        out[2].push(Both { title: g.title.clone(), icon: g.icon.into(), mine: g.date.clone(), theirs: None });
+    }
+    for l in &mut out {
+        l.sort_by(|a, b| b.theirs.as_ref().max(b.mine.as_ref()).cmp(&a.theirs.as_ref().max(a.mine.as_ref())));
+    }
+    out
+}
+
+/// Su rutina con mis ejercicios, para copiarla. Los que no tengo se quedan fuera.
+fn to_copy(r: &Value) -> Vec<train::Item> {
+    list(&r["items"], 30).filter_map(|x| {
+        let name = text(&x["name"], 60).to_lowercase();
+        let id = train::exercises().iter().find(|e| e.name.to_lowercase() == name).map(|e| e.id.as_str()).or(match x["kind"].as_str()? {
+            "squat" => Some("sentadilla"),
+            "pushup" => Some("flexion"),
+            "plank" => Some("plancha"),
+            "lunge" => Some("zancada"),
+            "bridge" => Some("puente"),
+            "crunch" => Some("abdominal"),
+            _ => None,
+        })?;
+        let timed = train::exercise(id)?.unit != "reps";
+        let amount = number(&x[if timed { "seconds" } else { "reps" }], 600.0) as i32;
+        serde_json::from_value(json!({ "exercise": id, "sets": (number(&x["sets"], 10.0) as i32).max(1), "amount": Some(amount).filter(|n| *n > 0).unwrap_or(if timed { 20 } else { 10 }), "rest": 60 })).ok()
+    }).collect()
+}
+
+/// Todo lo que comparte una persona, al lado de lo mío.
+pub fn detail(card: &Value, mine: &[Week], goals: &[progress::Goal], today: NaiveDate) -> Value {
+    let s = &card["share"];
+    let theirs: BTreeMap<String, Week> = list(&s["stats"]["weeks"], 12).filter_map(|w| {
+        let from = day_of(&w["from"])?;
+        Some((from.clone(), Week { from, km: number(&w["km"], 2000.0), steps: number(&w["steps"], 2e6) as i64, minutes: number(&w["minutes"], 10080.0) as i64, sessions: number(&w["sessions"], 500.0) as i64 }))
+    }).collect();
+    // De la más vieja a la más nueva, empezando por la primera en que alguno tiene algo.
+    let mut weeks: Vec<Value> = (0..12).map(|w| (menu::monday(today) - Days::new(w * 7)).to_string())
+        .map(|from| json!({ "mine": mine.iter().find(|w| w.from == from), "theirs": theirs.get(&from), "from": from })).collect();
+    let empty = |w: &Value| w.is_null() || (w["km"] == 0.0 && w["steps"] == 0 && w["minutes"] == 0);
+    while weeks.last().is_some_and(|w| empty(&w["mine"]) && empty(&w["theirs"])) {
+        weeks.pop();
+    }
+    weeks.reverse();
+    let [both, only_theirs, only_mine] = compare(&s["achievements"], goals);
+    let h = &s["health"];
+    json!({
+        "weeks": weeks, "stats": s["stats"].is_object(),
+        "goals": { "shared": s["achievements"].is_array(), "both": both, "theirs": only_theirs, "mine": only_mine },
+        "weight": days(&h["weight"]).into_iter().filter(|(_, v)| v.first().is_some_and(|k| *k >= 20.0)).map(|(d, v)| json!([d.to_string(), v[0]])).collect::<Vec<_>>(),
+        "pressure": days(&h["pressure"]).into_iter().filter(|(_, v)| v.len() >= 2 && v[0] >= 40.0 && v[1] >= 20.0).map(|(d, v)| json!([d.to_string(), v[0], v[1]])).collect::<Vec<_>>(),
+        "copies": list(&s["routines"], 20).map(to_copy).collect::<Vec<_>>(),
+    })
+}
+
 pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &State) -> Result<Value> {
     let all = walk::all(db, user)?;
     let today = Local::now().date_naive();
@@ -366,11 +481,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         }).collect());
     }
     if share.stats {
-        let weeks: Vec<_> = (0..12).map(|w| monday - Days::new(w * 7)).map(|from| {
-            let of: Vec<_> = all.iter().filter(|a| menu::monday(walk::day(a.ts)) == from).collect();
-            let km: f64 = of.iter().filter(|a| walk::is_walk(a)).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum();
-            json!({ "from": from.to_string(), "km": round(km), "steps": steps(km, height_cm), "minutes": of.iter().map(|a| a.seconds).sum::<i64>() / 60, "sessions": of.len() })
-        }).take_while(|w| w["from"].as_str().is_some_and(|d| all.first().is_some_and(|a| d >= menu::monday(walk::day(a.ts)).to_string().as_str()))).collect();
+        let weeks = weeks(&all, height_cm, today);
         extra.insert("stats".into(), json!({ "weeks": weeks }));
     }
     if share.achievements {
@@ -460,13 +571,15 @@ fn comma(n: f64) -> String {
     format!("{n:.1}").replace('.', ",")
 }
 
+/// Medidas con su día, en orden: `[["2027-01-10", 80.1]]`.
+fn days(v: &Value) -> Vec<(NaiveDate, Vec<f64>)> {
+    let mut l: Vec<_> = list(v, 400).filter_map(|x| Some((x[0].as_str()?.parse().ok()?, x.as_array()?.iter().skip(1).take(3).map(|n| number(n, 500.0)).collect()))).collect();
+    l.sort_by_key(|x: &(NaiveDate, Vec<f64>)| x.0);
+    l
+}
+
 /// Lo último que ha compartido de peso y tensión, y cuánto ha cambiado el peso en un mes.
 fn health(h: &Value) -> Vec<Done> {
-    let days = |v: &Value| {
-        let mut l: Vec<(NaiveDate, Vec<f64>)> = list(v, 400).filter_map(|x| Some((x[0].as_str()?.parse().ok()?, x.as_array()?.iter().skip(1).take(3).map(|n| number(n, 500.0)).collect()))).collect();
-        l.sort_by_key(|x| x.0);
-        l
-    };
     let on = |d: NaiveDate| d.format("%d/%m/%Y").to_string();
     let mut out = Vec::new();
     let weight: Vec<_> = days(&h["weight"]).into_iter().filter(|(_, v)| v.first().is_some_and(|k| *k >= 20.0)).collect();
@@ -704,6 +817,42 @@ mod tests {
         assert_eq!(get("fam-home"), (None, 830.0));
         assert!(get("cheer-1").0.is_some() && get("cheer-25") == (None, 1.0));
         assert!(g.iter().all(|x| x.now <= x.target && (x.now >= x.target) == x.date.is_some()));
+    }
+
+    #[test]
+    fn side_by_side() {
+        let c = db::test_db();
+        let now = Local::now();
+        let today = now.date_naive();
+        let a = |ago: i64, km: f64| Activity { kind: "walk".into(), ts: now.timestamp() - ago * 86400, seconds: 1800, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 };
+        for x in [a(7, 2.0), a(0, 9.0)] {
+            activity::add(&c, 1, &x).unwrap();
+        }
+        let all = walk::all(&c, 1).unwrap();
+        let goals = progress::goals(&c, 1, &all, today).unwrap();
+        // Todos los emparejados existen de verdad.
+        for (id, (_, mine)) in THEIRS.iter() {
+            assert!(mine.as_ref().is_none_or(|m| goals.iter().any(|g| g.id == *m)), "{id}: {mine:?}");
+        }
+        let monday = menu::monday(today);
+        let card = json!({ "share": {
+            "stats": { "weeks": [{ "from": monday.to_string(), "km": 5, "steps": 7000, "minutes": 60, "sessions": 2 }, { "from": (monday - Days::new(21)).to_string(), "km": 3 }, { "from": "mal" }] },
+            "achievements": [{ "id": "walked-10", "title": "10 km", "date": "2026-12-01" }, { "id": "walked-50", "title": "50 km", "date": "2026-12-02" }, { "id": "lost-1", "title": "First kilo", "icon": "🌱", "date": "2026-12-03" }, { "id": "secret-xmas", "title": "Christmas walk", "date": "2026-12-25" }, { "id": "nuevo", "title": "Brand new", "icon": "<b>" }],
+            "routines": [{ "name": "R", "items": [{ "kind": "squat", "name": "Squats", "sets": 3, "reps": 10 }, { "kind": "plank", "sets": 2, "seconds": 30 }, { "kind": "row", "name": "Rowing" }] }],
+            "health": { "weight": [["2026-12-02", 80.1], ["2026-12-01", 80.5]] },
+        } });
+        let d = detail(&card, &weeks(&all, 175.0, today), &goals, today);
+        let w = d["weeks"].as_array().unwrap();
+        assert_eq!((w.len(), w[0]["theirs"]["km"].as_f64(), w[0]["mine"].is_null(), w[3]["theirs"]["steps"].as_i64()), (4, Some(3.0), true, Some(7000)));
+        assert!(w[2]["mine"]["km"].as_f64().is_some() && w[3]["mine"]["km"].as_f64().is_some());
+        let titles = |k: &str| d["goals"][k].as_array().unwrap().iter().map(|g| g["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(titles("both"), ["10 km caminados"]);
+        assert_eq!(titles("theirs"), ["Un secreto que tú aún no tienes", "Primer kilo", "50 km caminados", "Brand new"]);
+        assert!(titles("mine").contains(&"Primer kilómetro".to_string()) && !titles("mine").contains(&"10 km caminados".to_string()));
+        assert_eq!(d["copies"][0].as_array().unwrap().iter().map(|i| (i["exercise"].as_str().unwrap(), i["sets"].as_i64().unwrap(), i["amount"].as_i64().unwrap())).collect::<Vec<_>>(), [("sentadilla", 3, 10), ("plancha", 2, 30)]);
+        assert_eq!(d["weight"], json!([["2026-12-01", 80.5], ["2026-12-02", 80.1]]));
+        // Sin nada compartido, o con basura, no falla.
+        assert_eq!(detail(&json!({ "share": [1] }), &[], &goals, today)["weeks"], json!([]));
     }
 
     #[test]

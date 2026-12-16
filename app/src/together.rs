@@ -12,6 +12,7 @@ use anyhow::{Result, anyhow};
 use chrono::{Local, Utc};
 use kfitness_core::{
     db,
+    progress,
     share::{self, Friend, Share},
     walk,
 };
@@ -38,6 +39,9 @@ pub struct Together {
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct View {
     pub friends: Vec<Friend>,
+    /// Las tarjetas como llegaron: lo demás se saca al pedirlo.
+    #[serde(skip)]
+    pub cards: Vec<Value>,
     /// Vacío si todo va bien.
     pub error: String,
     pub connected: bool,
@@ -127,7 +131,7 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
     share::record(&mut state, &mine, walk::progress(&all).values().sum(), &friends, today);
     share::save_state(&db, m.user, &state)?;
     drop(db);
-    *app.together.view.lock().unwrap() = View { friends, error: String::new(), connected: true };
+    *app.together.view.lock().unwrap() = View { friends, cards: reply["members"].as_object().into_iter().flat_map(|m| m.values().cloned()).take(50).collect(), error: String::new(), connected: true };
     Ok(reply["rev"].as_i64())
 }
 
@@ -204,6 +208,15 @@ pub fn close_cheers(app: &App) -> Result<()> {
     let mut state = share::state(&db, user.id);
     share::close_cheers(&mut state);
     share::save_state(&db, user.id, &state)
+}
+
+/// Todo lo que comparte una persona, al lado de lo mío.
+pub fn friend(app: &App, user: i64, id: &str) -> Result<Value> {
+    let card = app.together.view.lock().unwrap().cards.iter().find(|c| c["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case(id))).cloned().ok_or_else(|| anyhow!("esa persona ya no está"))?;
+    let db = app.db.lock().unwrap();
+    let height = db::users(&db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("no hay ningún perfil"))?.height_cm;
+    let (all, today) = (walk::all(&db, user)?, Local::now().date_naive());
+    Ok(share::detail(&card, &share::weeks(&all, height, today), &progress::goals(&db, user, &all, today)?, today))
 }
 
 pub fn info(app: &App, user: i64) -> Value {

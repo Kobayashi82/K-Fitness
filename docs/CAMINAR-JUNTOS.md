@@ -147,6 +147,8 @@ El servidor propio guarda cada tarjeta por separado, así que dos envíos a la v
 - En la ruta, Weight Tracker cuenta los pasos del móvil o la cinta, según elija cada persona. K-Fitness, los paseos
   registrados.
 - Weight Tracker pregunta cada 10 minutos y al volver a la ventana: no usa `rev` ni `wait`.
+- Los logros parecidos se emparejan en K-Fitness con `core/src/logros-wt.json`: si cambia un `id` de Weight Tracker, hay
+  que cambiarlo ahí.
 - Logros en común, con los mismos `id` en los dos: `pal-1`, `cheer-1`, `cheer-25`, `cheer-got-1`, `duel-1`, `duel-5`,
   `team-100`, `team-500`, `fam-dover`, `fam-paris`, `fam-madrid` y `fam-home`. Después, terminar los dos la misma ruta y llegar los dos a la misma
   parada el mismo día; faltan las definiciones.

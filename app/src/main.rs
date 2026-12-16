@@ -637,6 +637,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "get_share" => Ok(together::info(app, arg(v, "userId")?)),
         "set_share" => out(set_share(app, arg(v, "userId")?, arg(v, "share")?)?),
+        "get_friend" => Ok(together::friend(app, arg(v, "userId")?, &arg::<String>(v, "id")?).map_err(err)?),
         "cheer" => {
             let to: String = arg(v, "to")?;
             together::cheer(app, &to).map_err(err)?;

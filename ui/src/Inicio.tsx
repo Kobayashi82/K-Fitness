@@ -3,6 +3,7 @@ import { type Agenda, type Ayer, ahoraMin, type Animado, COMO, type Como, comida
 import { Avatar } from "./Avatares";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
+import { verGente } from "./Gente";
 import type { Vista } from "./Menu";
 import { Primero } from "./Plan";
 
@@ -68,7 +69,7 @@ export default function Inicio(p: Props) {
   return (
     <>
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
-      <Animos user={user} />
+      <Animos user={user} ver={ver} />
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
       <div className="mosaico hoy">
@@ -114,7 +115,7 @@ export default function Inicio(p: Props) {
 }
 
 /** Quién me ha animado hoy, hasta que se lo devuelva o lo cierre. */
-function Animos({ user }: { user: User }) {
+function Animos({ user, ver }: { user: User; ver: (v: Vista) => void }) {
   const { data, pedir } = usar<{ cheered: Animado[] }>("get_share", { userId: user.id }, 10000);
   const l = data?.cheered.filter((a) => a.show) ?? [];
   if (!l.length) return null;
@@ -123,7 +124,7 @@ function Animos({ user }: { user: User }) {
       {l.map((a) => (
         <div key={a.id}>
           <Avatar icono={a.icon} color="var(--cardio)" />
-          <p><b>{a.name} te ha animado 👏</b> <span className="soft">{hace(a.at)}</span></p>
+          <p><b><button className="enlace dentro" onClick={() => verGente(a.id, ver)}>{a.name}</button> te ha animado 👏</b> <span className="soft">{hace(a.at)}</span></p>
           <button className="go" onClick={() => invoke("cheer", { to: a.id }).then(pedir)}>Devolvérselo</button>
         </div>
       ))}
