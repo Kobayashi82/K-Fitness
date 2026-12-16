@@ -227,14 +227,18 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
         {editando === l.id ? (
           <span className="editar-compra">
             {l.unit > 0 && (enGramos ? (
+              // Los gramos se guardan solos: con Intro o al salir de la casilla (si no valen, vuelve lo que había).
               <form className="paso-compra" onSubmit={(e) => {
                 e.preventDefault();
                 const g = numero(gramos);
                 if (!g) return setFalloL("Pon cuántos gramos.");
-                void cambia(l, { packs: g / l.unit, grams: true });
+                if (!(l.grams && Math.round(l.packs * l.unit) === Math.round(g))) void cambia(l, { packs: g / l.unit, grams: true });
               }}>
-                <input inputMode="decimal" aria-label="Gramos" value={gramos} onChange={(e) => setGramos(e.target.value)} /><small>g</small>
-                <button aria-label="Poner esos gramos"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
+                <input inputMode="decimal" aria-label="Gramos" value={gramos} onChange={(e) => setGramos(e.target.value)} onBlur={() => {
+                  const g = numero(gramos);
+                  if (!g) return setGramos(String(Math.round(l.packs * l.unit)));
+                  if (!(l.grams && Math.round(l.packs * l.unit) === Math.round(g))) void cambia(l, { packs: g / l.unit, grams: true });
+                }} /><small>g</small>
               </form>
             ) : (
               <span className="paso-compra">
@@ -356,9 +360,11 @@ export function EnCasaVista() {
   const abrir = (x?: EnCasa) => (setFallo(""), setEd(x
     ? { key: x.key, name: x.name, amount: x.amount, packs: x.grams && x.pack ? String(Math.round((x.grams / x.pack[0]) * 10) / 10).replace(".", ",") : "", bought: x.bought ?? "", expires: x.expires ?? "" }
     : { key: "", name: "", amount: "", packs: "1", bought: hoy, expires: "" }));
-  const guardar = (e: FormEvent) => {
-    e.preventDefault();
+  const guardar = (e?: FormEvent) => {
+    e?.preventDefault();
     if (!ed) return;
+    // Algo nuevo sin escribir qué es: la fila se queda abierta, sin quejarse.
+    if (!e && !ed.key && !ed.name.trim()) return;
     if (ed.packs && !numero(ed.packs) && (ed.key.startsWith("i:") || delLibro(ed.name))) return setFallo("Pon cuánto hay (un número mayor que 0), o «Ya no queda».");
     const f = ed.key.startsWith("i:") ? foods.find((x) => `i:${x.id}` === ed.key) : ed.key ? undefined : delLibro(ed.name);
     const fechas = { bought: ed.bought || null, expires: ed.expires || null };
@@ -378,7 +384,8 @@ export function EnCasaVista() {
   /** La fila abierta para editar (o para añadir algo nuevo, arriba): cada dato en su columna. */
   const editor = (
     ed && (
-      <form className="fila-casa editando" onSubmit={guardar}>
+      // Se guarda sola al salir de la fila (o con Intro); la × cierra sin guardar.
+      <form className="fila-casa editando" onSubmit={guardar} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) guardar(); }}>
         <i className="punto" />
         {ed.key ? <span className="que">{ed.name}</span> : <Buscar required autoFocus maxLength={80} etiqueta="Qué" placeholder="Qué" valor={ed.name} cambia={(v) => setEd({ ...ed, name: v })} opciones={foods.filter((x) => x.pack).map((x) => x.name)} />}
         {f?.pack
@@ -392,7 +399,7 @@ export function EnCasaVista() {
         <input type="date" aria-label="Comprado" value={ed.bought} onChange={(e) => setEd({ ...ed, bought: e.target.value })} />
         <input type="date" aria-label="Caduca" value={ed.expires} onChange={(e) => setEd({ ...ed, expires: e.target.value })} />
         <span className="acciones-casa">
-          <button className="accion con-ayuda principal" aria-label="Guardar"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><Ayuda titulo="Guardar" donde="arriba-dcha" /></button>
+          <button hidden aria-hidden tabIndex={-1} />
           {ed.key && <Accion ico="papelera" titulo="Ya no queda" texto="Sale de la lista" donde="arriba-dcha" onClick={() => void quitar(ed.key)} />}
           <Accion ico="cerrar" titulo="Cerrar" donde="arriba-dcha" onClick={() => setEd(undefined)} />
         </span>
