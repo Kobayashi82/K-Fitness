@@ -1,7 +1,8 @@
 import { type FormEvent, useState } from "react";
+import { AVATARES } from "./Avatares";
 import { type Amigo, type Compartido, frase, invoke, type User, usar } from "./api";
 
-type Datos = { share: Compartido; friends: Amigo[]; error: string; connected: boolean };
+type Datos = { share: Compartido; icon: string; friends: Amigo[]; error: string; connected: boolean };
 const COSAS = [
   ["exercise", "Ejercicio de hoy", "Lo que camines y los ejercicios que hagas"],
   ["routines", "Mis sesiones", "Las que has creado, con series y repeticiones"],
@@ -24,6 +25,8 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
     <>
       <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Todos los de la familia ponen el mismo código. Es como una contraseña: pásalo solo en privado.</p>
       <div className="ajustes">
+        <div className="alto"><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo</p></div>
+          <div className="avatares" role="radiogroup" aria-label="Tu avatar">{AVATARES.map(([i, n]) => <button key={i} type="button" role="radio" aria-checked={i === d.icon} aria-label={n} title={n} onClick={() => guarda({ icon: i })}>{i}</button>)}</div></div>
         <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>
           <div className="campos">
             <label>Código de familia<input className="ancho" required autoComplete="off" spellCheck={false} value={v.code} onChange={(e) => set({ ...v, code: e.target.value.trim() })} /></label>
@@ -33,7 +36,7 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
         </form>
         {on && <p className={d.error ? "error baja" : "soft baja"} role="status">{d.error ? frase(d.error) : d.connected ? `Conectado.${d.friends.length ? ` Con ${d.friends.map((f) => f.name).join(", ")}.` : " Todavía no hay nadie más."}` : "Conectando…"}</p>}
         {on && (
-          <div className="alto"><div><h2>Siempre se ve</h2><p className="soft">Tu nombre, la ruta y sus kilómetros, los pasos aproximados y cuántos logros tienes</p></div></div>
+          <div className="alto"><div><h2>Siempre se ve</h2><p className="soft">Tu nombre y tu avatar, la ruta y sus kilómetros, los pasos aproximados y cuántos logros tienes</p></div></div>
         )}
         {on && COSAS.map(([k, t, p]) => (
           <div key={k} className="alto"><div><h2>{t}</h2><p className="soft">{p}</p></div>

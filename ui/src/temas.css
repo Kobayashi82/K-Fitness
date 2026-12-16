@@ -46,7 +46,7 @@
   & :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]),& .dias [aria-checked=true],& .ajustes [role=switch][aria-checked=true]{background:#17666b;color:#fff}
   & .tramo{border-radius:9px;color:#fff}& .tramo.pend{color:var(--paint)}
   & :is(.avance i,.avanza,.avanza i,.ranking i){border-radius:9px}
-  & .mapa path[stroke-width="22"]{stroke:#fff}
+  & .mapa .suelo{stroke:#fff}
   & .calle.hoyd{border-radius:14px}& .serie .cel i{border-radius:4px}
   & .engrane{border-radius:12px}& .logros>div:not(.si) .icono{filter:grayscale(1) brightness(.75)}
 }

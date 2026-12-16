@@ -154,4 +154,6 @@ El servidor propio guarda cada tarjeta por separado, así que dos envíos a la v
   `"health": { "weight": [["2027-01-10", 80.1]] }`, los 90 últimos días. K-Fitness lo enseña, y también `pressure` si llega
   así. Un `health` con `alg` va cifrado y no se lee.
 
+- **Avatar:** un emoji en `icon`, de los 16 de Weight Tracker (`ui/src/Avatares.tsx`). Si llega otra cosa, se pone 🚶.
+
 Por decidir: si K-Fitness envía el peso y la tensión, y si van cifrados.

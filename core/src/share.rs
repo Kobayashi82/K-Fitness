@@ -24,11 +24,25 @@ pub struct Share {
     pub code: String,
     /// Cómo me ven los demás.
     pub name: String,
+    /// Mi avatar: un emoji de los que ofrece la interfaz.
+    pub icon: String,
     pub exercise: bool,
     pub routines: bool,
     pub food: bool,
     pub stats: bool,
     pub achievements: bool,
+}
+
+/// Un emoji, y nada más: ni letras ni texto largo.
+fn emoji(s: &str) -> Option<&str> {
+    let s = s.trim();
+    (!s.is_empty() && s.chars().count() <= 8 && s.chars().all(|c| c as u32 >= 0x200D)).then_some(s)
+}
+
+impl Share {
+    pub fn avatar(&self) -> &str {
+        emoji(&self.icon).unwrap_or("🏃")
+    }
 }
 
 /// Lo que no decide la persona: quién soy en la familia y los ánimos.
@@ -197,7 +211,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
     let me = mine(&all, height_cm, state, today);
     let got = progress::public(&progress::goals(db, user, &all, today)?);
     let mut c = json!({
-        "app": APP, "v": 1, "id": state.member, "name": share.name.trim(), "icon": "🏃", "lang": "es", "updated": iso(Utc::now()),
+        "app": APP, "v": 1, "id": state.member, "name": share.name.trim(), "icon": share.avatar(), "lang": "es", "updated": iso(Utc::now()),
         "route": { "id": r.id, "name": r.wt, "end": r.end, "km": round(km.get(r.id.as_str()).copied().unwrap_or(0.0)), "len": r.len(), "custom": false, "stops": r.stops },
         "routes": km.iter().map(|(k, v)| (k.to_string(), json!(round(*v)))).collect::<Map<_, _>>(),
         "totalKm": round(km.values().sum()),
@@ -265,6 +279,7 @@ pub struct Done {
 pub struct Friend {
     pub id: String,
     pub name: String,
+    pub icon: String,
     pub updated: String,
     pub route: String,
     pub route_name: String,
@@ -364,6 +379,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
     Some(Friend {
         id: id.to_lowercase(),
         name: Some(text(&c["name"], 40)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Sin nombre".into()),
+        icon: emoji(c["icon"].as_str().unwrap_or("")).unwrap_or("🚶").into(),
         updated: DateTime::parse_from_rfc3339(c["updated"].as_str().unwrap_or("")).map(|d| iso(d.to_utc())).unwrap_or_default(),
         route_name: walk::route(&route).map_or_else(|| text(&r["name"], 80), |x| x.name.clone()),
         km: number(&r["km"], 1e5),
@@ -470,6 +486,18 @@ mod tests {
         let find = |k: &str| v["share"]["exercise"].as_array().unwrap().iter().find(|x| x["kind"] == k).unwrap().clone();
         assert!(find("plank")["seconds"] == json!([20]) && find("plank").get("sets").is_none());
         assert_eq!(find("crunch")["sets"], json!([20]));
+    }
+
+    #[test]
+    fn avatars() {
+        let c = db::test_db();
+        let mut s = Share::default();
+        assert_eq!(card(&c, 1, 175.0, &s, &me()).unwrap()["icon"], "🏃");
+        s.icon = "🚶‍♀️".into();
+        assert_eq!(friend(&card(&c, 1, 175.0, &s, &me()).unwrap()).unwrap().icon, "🚶‍♀️");
+        for bad in [json!("<b>"), json!("hola"), json!(3), json!("🦊".repeat(20)), Value::Null] {
+            assert_eq!(friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "icon": bad })).unwrap().icon, "🚶");
+        }
     }
 
     #[test]

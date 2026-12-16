@@ -45,11 +45,11 @@ export const puntosDe = (r: Ruta, places: [string, number][]) =>
   [...r.stops.map(([n, k]) => ({ n, k, parada: true })), ...places.map(([n, k]) => ({ n, k, parada: false }))].sort((a, b) => a.k - b.k);
 type Cosa = { name: string; detail: string };
 export type Amigo = {
-  id: string; name: string; updated: string; route: string; routeName: string; km: number; routes: Record<string, number>; todaySteps: number;
+  id: string; name: string; icon: string; updated: string; route: string; routeName: string; km: number; len: number; stops: [string, number][]; routes: Record<string, number>; todaySteps: number;
   weekSteps: number | null; lastWeekSteps: number | null; famKm: number;
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
-export type Compartido = { enabled: boolean; code: string; name: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
+export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };

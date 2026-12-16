@@ -182,5 +182,5 @@ pub fn info(app: &App, user: i64) -> Value {
     let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, Local::now().date_naive())));
     drop(db);
     let v = app.together.view();
-    json!({ "mine": mine, "share": share, "cheers": state.cheers, "friends": v.friends, "error": v.error, "connected": v.connected })
+    json!({ "mine": mine, "icon": share.avatar(), "share": share, "cheers": state.cheers, "friends": v.friends, "error": v.error, "connected": v.connected })
 }
