@@ -366,8 +366,12 @@ export class Muneco {
 
   private huesos(gl: WebGL2RenderingContext, u: Programa["u"], h: Huesos) {
     for (let i = 0; i < N; i++) {
-      const q = h.q[i];
+      let q = h.q[i];
       const o = res(h.p[i], gira(q, REPOSO[i]));
+      // Un giro y su opuesto son el mismo, pero al mezclarlos no da igual: cada hueso, con el signo del anterior. Si lo
+      // decidiera cada punto por su cuenta, con el brazo arriba unos irían por un lado y sus vecinos por el otro.
+      const a = ANTES[i] * 4;
+      if (a >= 0 && q[0] * QS[a] + q[1] * QS[a + 1] + q[2] * QS[a + 2] + q[3] * QS[a + 3] < 0) q = q.map((x) => -x);
       QS.set(q, i * 4);
       DS[i * 4] = 0.5 * (o[0] * q[3] + o[1] * q[2] - o[2] * q[1]);
       DS[i * 4 + 1] = 0.5 * (-o[0] * q[2] + o[1] * q[3] + o[2] * q[0]);
@@ -469,6 +473,11 @@ export class Muneco {
   }
 }
 
+/** De qué hueso toma el signo cada uno: de su mitad de arriba, si la tiene, o de su padre. */
+const ANTES = HUESOS.map(([n, padre]) => {
+  const mitad = /[DI]$/.test(n) ? hueso(n.replace(/([DI])$/, "0$1")) : undefined;
+  return mitad ?? padre;
+});
 const QS = new Float32Array(N * 4);
 const DS = new Float32Array(N * 4);
 const MA = new Float32Array(MAX_MUSCULOS * 4);

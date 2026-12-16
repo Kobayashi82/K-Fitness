@@ -56,8 +56,9 @@ void main(){
   vec3 c=(p-vec3(.03,1.27,0.))/vec3(.22,.17,.2);
   float g=exp(-dot(c,c)*1.4)*uAire;
   p+=vec3(max(0.,aN.x)*.017+.002,.004,aN.z*.006)*g;
-  vec4 q0=uQ[aI.x],q=q0*aW.x,d=uD[aI.x]*aW.x;
-  for(int i=1;i<4;i++){uint b=aI[i];float w=aW[i];if(w>0.){if(dot(q0,uQ[b])<0.)w=-w;q+=uQ[b]*w;d+=uD[b]*w;}}
+  // Los signos de los giros ya vienen casados de hueso en hueso (pinta.ts).
+  vec4 q=uQ[aI.x]*aW.x,d=uD[aI.x]*aW.x;
+  for(int i=1;i<4;i++){q+=uQ[aI[i]]*aW[i];d+=uD[aI[i]]*aW[i];}
   float l=length(q);q/=l;d/=l;
   vec3 r=p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p)+2.*(q.w*d.xyz-d.w*q.xyz+cross(q.xyz,d.xyz));
   vec3 n=aN+2.*cross(q.xyz,cross(q.xyz,aN)+q.w*aN);

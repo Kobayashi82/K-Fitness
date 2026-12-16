@@ -235,6 +235,11 @@ w = hereda(v, gruesa)
 m = media(len(v), f)
 for _ in range(6):
     w = w * 0.5 + (m @ w) * 0.5
+# Alrededor de la axila, mucho más: con el brazo arriba, la piel del costado se estira en vez de hacer un pliegue.
+axila = np.array([0.0, 1.33, 0.165])
+k = np.exp(-(((np.stack([v[:, 0], v[:, 1], np.abs(v[:, 2])], 1) - axila) / [0.16, 0.13, 0.085]) ** 2).sum(1))[:, None]
+for _ in range(45):
+    w = w * (1 - 0.6 * k) + (m @ w) * 0.6 * k
 
 # ---------- Ropa y pelo: la superficie, un poco hacia fuera ----------
 # Las mismas medidas las usa el sombreador para pintar cada cosa (ui/src/figura/sombreadores.ts).
