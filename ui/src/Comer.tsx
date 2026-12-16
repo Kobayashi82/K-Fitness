@@ -186,7 +186,12 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
   const { data: foods } = usar<Alimento[]>("get_foods");
   const { data: pronto, pedir: pedirP } = usar<Pronto[]>("get_use_soon", { userId: user.id }, 60000);
   const [abierta, abrir] = useState<string>();
-  const [otro, setOtro] = useState<{ meal: string; name: string; kcal: string; hace: string }>();
+  // «Otra cosa» desde Hoy: viene con el formulario abierto para esa comida.
+  const [otro, setOtro] = useState<{ meal: string; name: string; kcal: string; hace: string } | undefined>(() => {
+    const meal = sessionStorage.getItem("otra-comida");
+    sessionStorage.removeItem("otra-comida");
+    return meal ? { meal, name: "", kcal: "", hace: "0" } : undefined;
+  });
   const [fallo, setFallo] = useState("");
   useAtras(!!abierta || !!otro, () => (abrir(undefined), setOtro(undefined)));
   if (!s || !comido) return null;

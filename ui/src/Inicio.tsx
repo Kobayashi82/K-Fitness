@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
-import { type Agenda, type Ayer, ahoraMin, COMO, type Como, comidaPasada, type Comido, diaDe, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
+import type { CSSProperties, ReactNode } from "react";
+import { type Agenda, type Ayer, ahoraMin, COMO, type Como, comidaPasada, type Comida, type Comido, diaDe, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
 import type { Vista } from "./Menu";
@@ -51,8 +51,8 @@ export default function Inicio(p: Props) {
   const { data: h, pedir } = usar<Hoy>("get_today", undefined, 2000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
-  const { data: menu } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
-  const { data: comido } = usar<Comido[]>("get_eaten", { userId: user.id, day: isoDia(new Date()) }, 60000);
+  const { data: menu, pedir: pedirM } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
+  const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: isoDia(new Date()) }, 60000);
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
   // Todo en minutos completos y a partir del mismo dato: así cambian a la vez y «47 min» + «Aviso en 3 min» suman el límite.
@@ -61,9 +61,6 @@ export default function Inicio(p: Props) {
   // Minutos hasta el siguiente aviso, contados igual que el número grande: 47 min + «Aviso en 3 min» = 50.
   const siguiente = h.nextIn === null ? null : Math.max(1, Math.floor((h.seated + h.nextIn) / 60) - ahoraMins);
   const largo = (h.longest > h.seated ? Math.floor(h.longest / 60) : ahoraMins) * 60;
-  // Las comidas de hoy que quedan: se van quitando al hacerlas o apuntarlas.
-  const quedan = COMIDAS.map(([id, nombre]) => ({ c: menu.meals.find((m) => m.day === menu.today && m.meal === id), nombre }))
-    .filter((x) => x.c && !x.c.done && !x.c.skipped && !comido?.some((e) => e.meal === x.c!.meal));
   const proximo = plan?.days.find((d) => d.date > plan.today && d.tasks.length);
   const haz = (what: string, id = "") => invoke("agenda_do", { userId: user.id, what, id }).then(pedirA);
   const ratos = a?.slots ?? [];
@@ -91,15 +88,7 @@ export default function Inicio(p: Props) {
         : <><button className="enlace dentro" onClick={() => haz("ill")}>No me encuentro bien hoy</button> {a.ill_left > 0 ? `(te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`} de 2 en 14 días sin que cuente en contra)` : "(ya has usado los 2 días de estas dos semanas: contaría como día sin hacer)"}</>}</p>}
 
       <div className="mosaico abajo-hoy">
-        {quedan.length > 0 && (
-          <button className="b-comida lista-comidas" onClick={() => ver("comer")}>
-            <small>Hoy comes</small>
-            {quedan.map(({ c, nombre }) => {
-              const paso = comidaPasada(c!.day, c!.meal, menu.today);
-              return <span key={c!.meal} className={paso ? "paso" : ""}><small>{nombre}{paso ? " · ya pasó" : ""}</small><b>{c!.name}</b><small>{c!.kcal} kcal</small></span>;
-            })}
-          </button>
-        )}
+        <BloqueComida user={user} menu={menu} comido={comido ?? []} ver={ver} cambiado={() => (pedirM(), pedirC())} />
         {a && (
           <button className="b-semana" onClick={() => ver("entrenar")}>
             <small>Racha</small>
@@ -211,6 +200,88 @@ function BloquePeso({ pesos, ver }: { pesos: Peso[]; ver: () => void }) {
 }
 
 const NIVEL = { normal: "Normal", borderline: "Un poco alta", high: "Alta: consúltalo" };
+
+/** Un dibujo sencillo para cada comida. */
+const ICONO: Record<string, ReactNode> = {
+  // Una taza humeante.
+  desayuno: <path d="M4 10h12v4.5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V10zM16 11.5h1.5a2.5 2.5 0 0 1 0 5H15.5M7.5 3.5c-.8 1 .8 2 0 3.2M11.5 3.5c-.8 1 .8 2 0 3.2M3 21.5h14" />,
+  // Plato con tenedor y cuchillo.
+  comida: <><circle cx="12" cy="12.5" r="6" /><circle cx="12" cy="12.5" r="3.4" /><path d="M2.5 4v5a1.5 1.5 0 0 0 1.5 1.5V20M4 4v4M21.5 4c-1.6 1.2-2 3.5-2 6.5h2V20" /></>,
+  // Una manzana.
+  merienda: <path d="M12 8c-1.5-1.3-5.5-1.8-6.8 2-1.200 3.600.8 9 3.800 9.500 1.200.2 2-.6 3-.6s1.800.8 3 .6c3-.5 5-5.900 3.800-9.500C17.500 6.200 13.500 6.700 12 8zM12 8c0-2 .8-3.400 2.500-4.300M12 6.500c-1.200-1.800-3-2-4-1.700" />,
+  // Un cuenco y la luna.
+  cena: <path d="M3 12.5h18a9 9 0 0 1-5.500 7.500h-7A9 9 0 0 1 3 12.5zM17.500 3.200a3.600 3.600 0 1 0 3.300 5.200 3 3 0 0 1-3.300-5.200z" />,
+};
+const PICOTEO = "picoteo";
+
+/** La comida que toca, grande y con sus botones; las demás, en pequeño con cómo van; y las calorías del día. */
+function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu: Semana; comido: Comido[]; ver: (v: Vista) => void; cambiado: () => void }) {
+  const hoy = COMIDAS.map(([id, nombre, hasta]) => {
+    const c = menu.meals.find((m) => m.day === menu.today && m.meal === id);
+    const apuntado = comido.filter((e) => e.meal === id);
+    const estado = apuntado.length || c?.done ? "hecha" : c?.skipped ? "saltada" : c && comidaPasada(c.day, c.meal, menu.today) ? "paso" : "queda";
+    const kcal = apuntado.length ? apuntado.reduce((t, e) => t + (e.kcal ?? 0), 0) : c?.kcal ?? 0;
+    return { id, nombre, hasta, c, apuntado, estado, kcal };
+  }).filter((x) => x.c || x.apuntado.length);
+  const toca = hoy.find((x) => x.estado === "queda");
+  const llevas = comido.reduce((t, e) => t + (e.kcal ?? 0), 0);
+  const pendiente = hoy.filter((x) => x.estado === "queda").reduce((t, x) => t + x.kcal, 0);
+  const picoteo = comido.filter((e) => e.meal === PICOTEO).reduce((t, e) => t + (e.kcal ?? 0), 0);
+  const escala = Math.max(menu.kcal, llevas + pendiente, 1);
+  const pct = (k: number) => `${(k / escala) * 100}%`;
+  const he = (c: Comida) => invoke("eat", { userId: user.id, meal: c.meal, name: c.name, kcal: c.kcal, planned: true, minutesAgo: 0 })
+    .then(() => (c.done ? null : invoke("menu_cook", { userId: user.id, day: c.day, meal: c.meal, on: true })))
+    .then(cambiado);
+  const otra = (meal: string) => (sessionStorage.setItem("otra-comida", meal), ver("comer"));
+  const otraCosa = (x: (typeof hoy)[number]) => x.apuntado.some((e) => !e.planned);
+  const que = (x: (typeof hoy)[number]) => x.estado === "hecha"
+    ? otraCosa(x) ? "✓ Otra cosa" : "✓ Comido"
+    : x.estado === "saltada" ? "Te la saltas" : x.estado === "paso" ? "Ya pasó" : x === toca ? "Ahora" : "Después";
+  return (
+    <div className="b-comida bloque-comida">
+      <div className="kcal-dia">
+        <small>Hoy comes</small>
+        <small className="num"><b>{llevas.toLocaleString("es")}</b> de {menu.kcal.toLocaleString("es")} kcal{pendiente > 0 && ` · con lo que queda, ${(llevas + pendiente).toLocaleString("es")}`}</small>
+        <span className="barra-kcal" role="img" aria-label={`Llevas ${llevas} de ${menu.kcal} kcal`}>
+          {hoy.filter((x) => x.estado === "hecha").map((x) => <i key={x.id} className={`k-${x.id}`} style={{ width: pct(x.kcal) }} title={`${x.nombre}: ${x.kcal} kcal`} />)}
+          {picoteo > 0 && <i className="k-picoteo" style={{ width: pct(picoteo) }} title={`Picoteo: ${picoteo} kcal`} />}
+          {hoy.filter((x) => x.estado === "queda").map((x) => <i key={x.id} className="k-queda" style={{ width: pct(x.kcal) }} title={`${x.nombre}, aún no: ${x.kcal} kcal`} />)}
+          <b style={{ left: pct(menu.kcal) }} title={`Tu referencia: ${menu.kcal} kcal`} />
+        </span>
+      </div>
+      {toca ? (
+        <div className="toca">
+          <svg viewBox="0 0 24 24" aria-hidden>{ICONO[toca.id]}</svg>
+          <div>
+            <small>{toca.nombre} · hasta las {toca.hasta === 24 ? "12 de la noche" : `${toca.hasta}:00`}</small>
+            <button className="plato" onClick={() => ver("comer")}>{toca.c!.name}</button>
+            <small>{toca.c!.kcal} kcal{toca.c!.minutes ? ` · ${toca.c!.minutes} min` : ""}</small>
+            <span className="fila">
+              <button className="go" onClick={() => void he(toca.c!)}>He comido esto</button>
+              <button className="go b" onClick={() => otra(toca.id)}>Otra cosa</button>
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="toca hecho">
+          <svg viewBox="0 0 24 24" aria-hidden>{ICONO.cena}</svg>
+          <div><strong>{hoy.every((x) => x.estado !== "queda") && hoy.some((x) => x.estado === "hecha") ? "Hoy ya está todo" : "Hoy no queda nada por comer"}</strong>
+            <button className="enlace dentro" onClick={() => ver("comer")}>Ver mañana y la semana</button></div>
+        </div>
+      )}
+      <div className="otras">
+        {hoy.filter((x) => x !== toca).map((x) => (
+          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => ver("comer")} title={`${x.nombre}: ${x.c?.name ?? ""}`}>
+            <svg viewBox="0 0 24 24" aria-hidden>{ICONO[x.id]}</svg>
+            <small>{x.nombre}</small>
+            <b>{otraCosa(x) || !x.c ? x.apuntado.map((e) => e.name).join(", ") : x.c.name}</b>
+            <small>{que(x)}{x.estado === "hecha" && x.kcal ? ` · ${x.kcal} kcal` : x.estado === "queda" ? ` · ${x.kcal} kcal` : ""}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Media de la semana, la última toma y lo que toca. */
 function BloqueTension({ t, ver }: { t: Tension; ver: () => void }) {
