@@ -217,6 +217,14 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
     const recetas = [...new Set(todas.flatMap((l) => (l.uses ?? []).filter(([d2, m2]) => d2 === d && m2 === m).map(([, , n]) => n)))];
     return <h2>{cual(d, m)} <small className="soft">{recetas.join(", ")}</small></h2>;
   };
+  /** En piezas, aunque se pusiera en gramos: «150 g» de patatas son 1 patata (lo que se ve y desde donde cuentan − y +). */
+  const piezas = (l: Linea) => (l.grams ? Math.max(1, Math.round(l.packs)) : l.packs);
+  const enPiezas = (l: Linea) => {
+    if (!l.grams) return l.amount;
+    const n = piezas(l);
+    const e = foods?.find((f) => f.id === l.id)?.pack;
+    return e ? `${n} ${n === 1 ? e[1] : e[2]}` : String(n);
+  };
   const linea = (l: Linea) => {
     const si = tachados.some((x) => x.id === l.id);
     return (
@@ -242,9 +250,9 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
               </form>
             ) : (
               <span className="paso-compra">
-                <button aria-label="Uno menos" disabled={l.packs <= 1} onClick={() => void cambia(l, { packs: Math.max(1, Math.ceil(l.packs) - 1) })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12" /></svg></button>
-                <b>{l.amount}</b>
-                <button aria-label="Uno más" onClick={() => void cambia(l, { packs: Math.floor(l.packs) + 1 })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12M12 6v12" /></svg></button>
+                <button aria-label="Uno menos" disabled={piezas(l) <= 1} onClick={() => void cambia(l, { packs: piezas(l) - 1 })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12" /></svg></button>
+                <b>{enPiezas(l)}</b>
+                <button aria-label="Uno más" onClick={() => void cambia(l, { packs: piezas(l) + 1 })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12M12 6v12" /></svg></button>
               </span>
             ))}
             {l.manual && l.unit === 0 && (
