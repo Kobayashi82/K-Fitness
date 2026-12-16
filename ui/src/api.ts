@@ -7,9 +7,12 @@ export type Cuerpo = { weight: number; bmi: number; fat: number; lbm: number; su
 export type Peso = { id: number; timestamp: number; weight: number; composition: Cuerpo | null };
 export type Toma = { ts: number; systolic: number; diastolic: number; pulse: number | null };
 type Par = [number, number];
+/** Una vez que te tomas la tensión: la media de las tomas seguidas (la guía pide dos), y cuáles fueron. */
+export type VezTension = { ts: number; systolic: number; diastolic: number; pulse: number | null; readings: Toma[] };
 export type Tension = {
   due: number;
   readings: Toma[];
+  sessions: VezTension[];
   mean: Par | null;
   level: "normal" | "borderline" | "high" | null;
   current: Par | null;

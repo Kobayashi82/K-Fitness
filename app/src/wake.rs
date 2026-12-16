@@ -30,8 +30,8 @@ pub struct Ring {
     since: Option<i64>,
     /// Volumen y silencio que tenía Windows antes de sonar.
     before: Option<(f32, bool)>,
-    /// Lo que queda por sonar: las canciones de cada carpeta o canción suelta de la lista.
-    songs: Vec<Vec<PathBuf>>,
+    /// Lo que queda por sonar esta vez: todas las canciones de la lista, las de las carpetas y las sueltas.
+    songs: Vec<PathBuf>,
 }
 
 pub type Ringing = Mutex<Ring>;
@@ -156,59 +156,28 @@ fn random(n: usize) -> usize {
     ((x ^ (x >> 31)) % n as u64) as usize
 }
 
-/// Una canción al azar: primero una carpeta o canción de la lista, todas con las mismas posibilidades, y de una carpeta,
-/// cualquiera de dentro. No se repite ninguna hasta que han sonado todas. La ventana la pide al empezar y al acabar cada una.
+/// Una canción al azar entre todas, las de las carpetas y las sueltas, todas con las mismas posibilidades. Mientras suena
+/// no se repite ninguna; otro día puede volver a salir la misma. La ventana la pide al empezar y al acabar cada una.
 pub fn song(app: &AppHandle) -> Result<Vec<u8>> {
     let st = app.state::<App>();
     let list = alarm::load(&st.db.lock().unwrap()).music;
     let mut ring = st.ring.lock().unwrap();
     if ring.songs.is_empty() {
-        ring.songs = list.iter().map(|m| songs_of(m)).filter(|s| !s.is_empty()).collect();
+        ring.songs = all_songs(&list);
     }
     let path = pick(&mut ring.songs).ok_or_else(|| anyhow!("no hay música"))?;
     drop(ring);
     Ok(std::fs::read(path)?)
 }
 
-/// Saca una canción: primero el grupo (una carpeta o una canción suelta), luego una de dentro.
-fn pick(groups: &mut Vec<Vec<PathBuf>>) -> Option<PathBuf> {
-    groups.retain(|g| !g.is_empty());
-    if groups.is_empty() {
-        return None;
-    }
-    let k = random(groups.len());
-    let n = random(groups[k].len());
-    let path = groups[k].swap_remove(n);
-    if groups[k].is_empty() {
-        groups.swap_remove(k);
-    }
-    Some(path)
+/// Todas las canciones de la lista, sin contar dos veces una que esté también dentro de una carpeta de la lista.
+fn all_songs(list: &[String]) -> Vec<PathBuf> {
+    let mut seen = std::collections::HashSet::new();
+    list.iter().flat_map(|m| songs_of(m)).filter(|p| seen.insert(p.to_string_lossy().to_lowercase().replace('/', "\\"))).collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn groups() -> Vec<Vec<PathBuf>> {
-        vec![vec!["sola.mp3".into()], (0..100).map(|i| format!("carpeta/{i}.mp3").into()).collect(), Vec::new()]
-    }
-
-    #[test]
-    fn each_entry_has_the_same_chance() {
-        let alone = (0..4000).filter(|_| pick(&mut groups()).is_some_and(|p| p == Path::new("sola.mp3"))).count();
-        // Una canción suelta junto a una carpeta de 100 sale la mitad de las veces, no una de cada 101.
-        assert!((1700..2300).contains(&alone), "{alone}");
-    }
-
-    #[test]
-    fn no_repeats_until_all_played() {
-        let mut g = groups();
-        let mut seen = std::collections::HashSet::new();
-        while let Some(p) = pick(&mut g) {
-            assert!(seen.insert(p));
-        }
-        assert_eq!(seen.len(), 101);
-    }
+fn pick(songs: &mut Vec<PathBuf>) -> Option<PathBuf> {
+    (!songs.is_empty()).then(|| songs.swap_remove(random(songs.len())))
 }
 
 pub fn start(app: &AppHandle) -> Result<()> {
@@ -307,5 +276,31 @@ fn step(app: &AppHandle) -> Result<()> {
             Ok(())
         }
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn songs() -> Vec<PathBuf> {
+        std::iter::once("sola.mp3".into()).chain((0..100).map(|i| format!("carpeta/{i}.mp3").into())).collect()
+    }
+
+    #[test]
+    fn every_song_has_the_same_chance() {
+        let alone = (0..10_000).filter(|_| pick(&mut songs()).is_some_and(|p| p == Path::new("sola.mp3"))).count();
+        // Una canción suelta junto a una carpeta de 100 sale una vez de cada 101, como las demás.
+        assert!((50..200).contains(&alone), "{alone}");
+    }
+
+    #[test]
+    fn no_repeats_while_ringing() {
+        let mut s = songs();
+        let mut seen = std::collections::HashSet::new();
+        while let Some(p) = pick(&mut s) {
+            assert!(seen.insert(p));
+        }
+        assert_eq!(seen.len(), 101);
     }
 }

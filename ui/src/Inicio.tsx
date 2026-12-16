@@ -214,8 +214,9 @@ const NIVEL = { normal: "Normal", borderline: "Un poco alta", high: "Alta: cons�
 
 /** Media de la semana, la última toma y lo que toca. */
 function BloqueTension({ t, ver }: { t: Tension; ver: () => void }) {
-  const u = t.readings.at(-1);
-  const ult = t.readings.slice(-10);
+  // Las tomas seguidas cuentan como una, con su media.
+  const u = t.sessions.at(-1);
+  const ult = t.sessions.slice(-10);
   return (
     <button className="b-tension chico" onClick={ver}>
       <small>Tensión{t.mean ? " · media" : ""}</small>

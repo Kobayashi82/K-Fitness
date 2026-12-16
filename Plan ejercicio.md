@@ -345,6 +345,8 @@ comparar.
 - **Tensión:** la primera semana, mañana y noche, con dos tomas separadas por un minuto. Después, una mañana a la semana.
   - Sentado, con la espalda apoyada, los pies en el suelo, el brazo a la altura del corazón y sin hablar.
   - Se guardan la alta, la baja y el pulso. Cuenta la media, sin el primer día, no un valor suelto.
+  - Las tomas seguidas (a menos de 15 minutos una de otra) se enseñan como una, con su media: un punto en la gráfica y
+    una línea en la lista, con las tomas debajo. Borrarla borra todas.
   - Media de 135/85 o más en casa: recomendar consultarlo con el médico.
   - 180/110 o más en reposo: ese día no se propone ejercicio. Repetir la toma y, si sigue así, consultarlo.
 - Si se salta una medición, no pasa nada: se espera a la siguiente, sin recuperarla a deshora.
@@ -363,8 +365,12 @@ comparar.
   - PC encendido a mano más de 30 minutos tarde: solo el resumen, cuando haya alguien.
 - Hora, días, saltar mañana, volumen, música y 10 minutos más. Se calla solo a los 30 minutos.
 - Música: una lista de carpetas y canciones sueltas, que se eligen con un explorador de las carpetas del PC (también desde
-  el móvil). Cada vez sale una cosa de la lista al azar, todas con las mismas posibilidades, y de una carpeta, cualquier
-  canción de dentro; no repite hasta que han sonado todas. Sin música, un tono suave.
+  el móvil). Sale una al azar entre todas sus canciones, todas con las mismas posibilidades; mientras suena no repite,
+  y otro día puede volver a salir la misma. Sin música, un tono suave.
+- Arranca con Windows, sin ventana, en el icono de la bandeja (`--oculto`); al activar el despertador se pone solo. La
+  opción está en Ajustes → Avisos y horario, solo en la ventana del PC. Al arrancar, el programa apunta el inicio de
+  Windows a sí mismo, esté donde esté; una copia de pruebas (`KFITNESS_DATA`) no lo toca.
+- Al sonar pone el volumen de Windows elegido y quita el silencio; al pararlo, lo deja como estaba.
 - Dejar la alarma del móvil como respaldo.
 - Falta: el resumen con la voz de Libra, y el ejercicio del día cuando haya plan.
 

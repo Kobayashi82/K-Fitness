@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Bascula, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar } from "./api";
+import { type Bascula, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
@@ -76,7 +76,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
   }
 
   if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar([PESO])} recarga={pedirPesos} />;
-  if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(ts) => invoke("delete_pressure", { userId: user.id, ts }).then(pedir)} />;
+  if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(v) => Promise.all(v.readings.map((r) => invoke("delete_pressure", { userId: user.id, ts: r.ts }))).then(pedir)} />;
   const ultimo = pesos.at(-1);
   return (
     <>
@@ -93,8 +93,9 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
 
 const NIVEL = { normal: "En casa se considera normal.", borderline: "Un poco por encima de lo ideal.", high: "" };
 
-function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; borrar: (ts: number) => void }) {
-  const serie = (nombre: string, color: string, v: "systolic" | "diastolic") => ({ nombre, color, puntos: t.readings.map((r) => ({ ts: r.ts, v: r[v] })) });
+function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; borrar: (v: VezTension) => void }) {
+  // Las tomas seguidas salen como una, con su media.
+  const serie = (nombre: string, color: string, v: "systolic" | "diastolic") => ({ nombre, color, puntos: t.sessions.map((r) => ({ ts: r.ts, v: r[v] })) });
   return (
     <>
       <div className="cab">
@@ -107,7 +108,13 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
         <>
           <Grafica titulo="Evolución de la tensión" series={[serie("Alta", "var(--peso)", "systolic"), serie("Baja", "var(--comida)", "diastolic")]} limites={[{ v: 135, texto: "Alta: 135" }, { v: 85, texto: "Baja: 85" }]} />
           <h2 className="sep">Todas las tomas</h2>
-          <div className="bloque">{[...t.readings].reverse().map((r, k) => <p key={k} className="linea con-borrar"><span>{fechaHora(r.ts)}</span><b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span><Borrar que={`la toma de ${fechaHora(r.ts)}`} si={() => borrar(r.ts)} /></p>)}</div>
+          <div className="bloque">{[...t.sessions].reverse().map((r) => (
+            <p key={r.ts} className="linea con-borrar">
+              <span>{fechaHora(r.ts)}{r.readings.length > 1 && <small className="soft vez">Media de {r.readings.length}: {r.readings.map((x) => `${x.systolic}/${x.diastolic}`).join(", ")}</small>}</span>
+              <b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span>
+              <Borrar que={r.readings.length > 1 ? `las ${r.readings.length} tomas de ${fechaHora(r.ts)}` : `la toma de ${fechaHora(r.ts)}`} si={() => borrar(r)} />
+            </p>
+          ))}</div>
         </>
       )}
     </>

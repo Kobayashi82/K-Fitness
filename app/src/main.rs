@@ -200,6 +200,8 @@ fn add_weight(app: &App, user_id: i64, weight: f64) -> Cmd<()> {
 struct Pressure {
     due: usize,
     readings: Vec<Reading>,
+    /// Las mismas, juntando las seguidas: es lo que se enseña.
+    sessions: Vec<pressure::Session>,
     mean: Option<(i32, i32)>,
     level: Option<Level>,
     /// Media de las tomas de esta misma mañana o noche, y si aconseja no hacer ejercicio.
@@ -216,7 +218,8 @@ fn get_pressure(app: &App, user_id: i64) -> Cmd<Pressure> {
     let week: Vec<_> = readings.iter().filter(|r| r.ts > last - 7 * 86400).copied().collect();
     let mean = pressure::mean(&week);
     let current = pressure::mean(&these);
-    Ok(Pressure { due: pressure::due(&readings, now()), mean, level: mean.map(pressure::level), current, rest: current.is_some_and(pressure::rest_today), readings })
+    let sessions = pressure::sessions(&readings);
+    Ok(Pressure { due: pressure::due(&readings, now()), mean, level: mean.map(pressure::level), current, rest: current.is_some_and(pressure::rest_today), readings, sessions })
 }
 
 fn add_pressure(app: &App, user_id: i64, systolic: i32, diastolic: i32, pulse: Option<i32>) -> Cmd<()> {
@@ -282,10 +285,16 @@ fn get_alarm(app: &App) -> AlarmView {
 fn set_alarm(handle: &AppHandle, app: &App, alarm: Alarm) -> Cmd<()> {
     wake::check_music(&alarm.music).map_err(err)?;
     alarm::save(&app.db.lock().unwrap(), &alarm).map_err(err)?;
-    if alarm.enabled {
+    if alarm.enabled && !test_copy() {
         handle.autolaunch().enable().map_err(err)?;
     }
     Ok(())
+}
+
+/// Una copia de pruebas, con otra carpeta de datos (KFITNESS_DATA): no toca el arranque con Windows, que apunta al
+/// programa con el que se registra.
+fn test_copy() -> bool {
+    std::env::var_os("KFITNESS_DATA").is_some()
 }
 
 fn stop_alarm(handle: &AppHandle, snooze: bool) -> Cmd<()> {
@@ -638,6 +647,9 @@ fn get_autostart(handle: AppHandle) -> Cmd<bool> {
 
 #[tauri::command]
 fn set_autostart(handle: AppHandle, on: bool) -> Cmd<()> {
+    if test_copy() {
+        return Err("es una copia de pruebas: no cambia el arranque con Windows".into());
+    }
     let a = handle.autolaunch();
     if on { a.enable() } else { a.disable() }.map_err(err)
 }
@@ -885,6 +897,12 @@ fn main() {
                 })
                 .build(app)?;
 
+            // Si arranca con Windows, que sea este programa, esté donde esté. Si se ha quitado (también desde el
+            // Administrador de tareas), no se vuelve a poner.
+            let auto = app.autolaunch();
+            if !test_copy() && auto.is_enabled().unwrap_or(false) {
+                auto.enable().inspect_err(|e| eprintln!("arranque con Windows: {e:#}")).ok();
+            }
             if !std::env::args().any(|a| a == HIDDEN) {
                 show_main(app.handle());
             }

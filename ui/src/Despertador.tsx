@@ -187,7 +187,7 @@ export default function Despertador() {
         </div>
         <div className="musica">
           <h2>Música</h2>
-          <p className="soft">Cada vez que suena elige al azar una cosa de la lista, todas con las mismas posibilidades, y de una carpeta, cualquier canción de dentro. Si no hay nada, suena un tono suave.</p>
+          <p className="soft">Cada vez que suena elige al azar entre todas las canciones de la lista, las de las carpetas y las sueltas. Si no hay nada, suena un tono suave.</p>
           {sources.map((m) => (
             <p key={m.path} className="cancion">
               <span><b>{m.folder ? nombre(m.path) : nombre(m.path).replace(/\.\w{2,4}$/, "")}</b><small className="soft">{m.path}</small></span>
