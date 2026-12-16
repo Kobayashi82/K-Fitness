@@ -284,7 +284,7 @@ App de Android en `camara/` (Kotlin, CameraX), porque una página web no puede d
 
 ### 13. Diseño
 
-Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
+Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No debe parecer una plantilla genérica.
 
 - **Idea:** cada pantalla es un mosaico de bloques, con uno lleno de color para lo principal, números grandes y un color
   por disciplina (fuerza, cardio, comida y peso). Está en `ui/src/bloques.css`. El muñeco animado sale en todas partes.
@@ -310,8 +310,17 @@ Maqueta en `docs/maqueta.html`. No debe parecer una plantilla genérica.
 - **Sesión de cinta y bici:** el muñeco camina, corre o pedalea a la velocidad real. En vez de series, un perfil por tramos
   (calentar, ritmo, cuesta, aflojar) que se va pintando. Cinta: velocidad, distancia e inclinación. Bici: pedaladas por
   minuto que ve la cámara y resistencia, que se pone a mano; los metros se apuntan al acabar.
-- **Muñeco:** cada ejercicio se define con unas pocas posturas y el resto se calcula. Añadir uno nuevo no exige dibujarlo
-  entero ni descargar vídeos.
+- **Muñeco:** un cuerpo en 3D con esqueleto, ropa y zapatillas de los colores del tema, y los músculos que trabajan
+  dibujados encima, más encendidos cuanto más se esfuerzan. Cada ejercicio se define con unas pocas posturas y el resto se
+  calcula (rodillas, codos, hombros, dedos y el pie que rueda de talón a puntera), así que añadir uno no exige dibujarlo ni
+  descargar vídeos. Hecho (2026-12-16), en `ui/src/figura/`:
+  - `movimientos.ts` y `andares.ts`, las posturas; `esqueleto.ts`, lo que se calcula; `objetos.ts`, la cinta, la bici, la
+    silla…; `musculos.ts` y `colores.ts`; `pinta.ts` y `sombreadores.ts`, el dibujo (WebGL, todos en un solo lienzo).
+  - En la cinta anda o corre a la velocidad y con la cuesta de verdad, y espera de pie si está parada.
+  - El cuerpo sale de `scripts/cuerpo.py`, a partir de la malla libre de MakeHuman.
+  - Para retocarlo: `npm --prefix ui run dev` y `http://localhost:1421/munecos.html` (opciones, al principio de `hoja.ts`;
+    `lupa=manoD` enseña las manos de cerca). `node ui/test/figura.test.ts ver` mide pies hundidos, brazos que se meten en el
+    cuerpo y tirones; `npm --prefix ui test` no deja pasar ninguno.
 
 ### 14. Mediciones: peso y tensión
 

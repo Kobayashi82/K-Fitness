@@ -38,7 +38,7 @@ export default function Cinta({ user, cambia, anda, abrir }: { user: User; cambi
           <dl>
             {[["Distancia", `${km(w.meters)} km`], ["Tiempo", reloj(w.seconds)], ["Inclinación", `${num(w.incline, 0)} %`], ["Calorías", num(w.kcal, 0)], ...(w.pulse ? [["Pulso aproximado", `${w.pulse}`]] : [])].map(([n, v]) => <div key={n}><dt>{n}</dt><dd className="num">{v}</dd></div>)}
           </dl>
-          <Figura id={w.speed >= 7 ? "correr" : "cinta"} />
+          <Figura id={w.speed >= 7 ? "correr" : "cinta"} vel={d.connected ? w.speed : 0} cuesta={w.incline} />
         </section>
       )}
       {d.done.map((p) => <Hecho key={p.ts} p={p} user={user} listo={() => (pedir(), cambia?.())} />)}

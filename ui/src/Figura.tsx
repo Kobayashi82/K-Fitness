@@ -1,29 +1,30 @@
 import { useEffect, useRef } from "react";
-import { draw, EX } from "./figura-dibujo";
+import { anima, Muneco, type Pedido } from "./figura/pinta";
 
-export default function Figura({ id, marcas, t, grande }: { id: string; marcas?: boolean; t?: () => number; grande?: boolean }) {
+/**
+ * El muñeco, haciendo `id` (figura/movimientos.ts). `t`: en qué momento va, si lo lleva otro. `vel` (km/h) y `cuesta` (%):
+ * los de la cinta; con `vel` a 0, espera de pie. `grande`: el de la sesión.
+ */
+export default function Figura(p: Pedido) {
   const ref = useRef<HTMLCanvasElement>(null);
-  // `t`: en qué momento del movimiento va, si lo lleva otro.
-  const paso = useRef(t);
-  paso.current = t;
+  const m = useRef<Muneco>(undefined);
+  if (m.current) m.current.op = p;
+  const op = useRef(p);
+  op.current = p;
   useEffect(() => {
-    let f = 0;
-    let ultimo = 0;
     const c = ref.current!;
-    const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const pinta = (n: number) => {
-      f = requestAnimationFrame(pinta);
-      if (n - ultimo < (c.clientHeight < 200 ? 32 : 0)) return;
-      ultimo = n;
-      const x = paso.current ? paso.current() : quieto ? 0 : n / 1000 / EX[id as keyof typeof EX].s;
-      draw(c, id, x % 1, false, marcas);
-    };
+    const x = (m.current = new Muneco(c, op.current));
+    let para: (() => void) | undefined;
+    // Solo se mueve lo que se ve.
     const ojo = new IntersectionObserver((e) => {
-      cancelAnimationFrame(f);
-      if (e.at(-1)!.isIntersecting) f = requestAnimationFrame(pinta);
+      para?.();
+      para = e.at(-1)!.isIntersecting ? anima(x) : undefined;
     }, { rootMargin: "60px" });
     ojo.observe(c);
-    return () => (ojo.disconnect(), cancelAnimationFrame(f));
-  }, [id, marcas]);
-  return <canvas ref={ref} id={grande ? "big" : undefined} aria-hidden />;
+    return () => {
+      ojo.disconnect();
+      para?.();
+    };
+  }, []);
+  return <canvas ref={ref} aria-hidden />;
 }

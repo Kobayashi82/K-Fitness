@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type Ejercicio, enVentana, frase, invoke, type Item, reloj, type User, usar } from "./api";
 import { cantidad } from "./Entrenar";
 import Figura from "./Figura";
-import { EX } from "./figura-dibujo";
+import { EX } from "./figura/movimientos";
 import { type AjustesVoz, Locutor } from "./locutor";
 import Ojo from "./Ojo";
 import { ordenar } from "./orden";
@@ -20,7 +20,7 @@ const fallo = (f: string) => (guion as Record<string, string[]>)[`camara-${f}`]?
 /** Sin noticias del móvil durante estos segundos, la serie sigue por tiempo. */
 const PERDIDO = 8;
 const seg = () => performance.now() / 1000;
-const ritmo = (id: string) => EX[id as keyof typeof EX].s;
+const ritmo = (id: string) => EX[id].s as number;
 
 /** Un pitido corto: en una plancha no se mira la pantalla. */
 function pitido(alto: boolean) {

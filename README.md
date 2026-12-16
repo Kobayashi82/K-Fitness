@@ -32,7 +32,7 @@ K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca m
   también los viejos, desde Android 6.
 - **Avisos**: para levantarte cuando llevas mucho rato sentado y para hacer el ejercicio del día.
 - **Material**: el plan usa solo lo que tienes, y al añadir material nuevo se amplían los ejercicios.
-- **Sesión guiada**: animación de cada ejercicio, series y tiempo que faltan, y una voz que indica y anima.
+- **Sesión guiada**: un muñeco en 3D que hace cada ejercicio y enseña los músculos que trabajan, series y tiempo que faltan, y una voz que indica y anima.
 - **Báscula**: peso y composición corporal, a partir del trabajo ya hecho en K-Scale.
 - **Mediciones**: recuerda cuándo pesarse y tomarse la tensión, siempre en las mismas condiciones.
 - **Dieta**: calorías ajustadas a la evolución real del peso, recetas según tus gustos y lista de la compra.
@@ -57,7 +57,8 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 Las rutas vienen de [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), con permiso de su autor. Trazado
 © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Valores de los alimentos: USDA FoodData Central.
 La detección de personas es de [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) y la de postura, de
-[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). El cuerpo del muñeco parte de la malla de
+[MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0).
 
 ## Compilar
 

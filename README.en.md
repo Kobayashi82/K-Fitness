@@ -33,7 +33,7 @@ treadmill, weight and meals will share a single history.
   Android 6.
 - **Reminders**: to stand up after sitting for too long and to do the day's exercise.
 - **Equipment**: the plan only uses what you own, and adding new equipment unlocks more exercises.
-- **Guided session**: an animation of each exercise, sets and time left, and a voice that guides and encourages.
+- **Guided session**: a 3D figure that does each exercise and shows the muscles at work, sets and time left, and a voice that guides and encourages.
 - **Scale**: weight and body composition, building on the work already done in K-Scale.
 - **Measurements**: reminds you when to weigh yourself and take your blood pressure, always under the same conditions.
 - **Diet**: calories adjusted to how weight really changes, recipes to your taste and a shopping list.
@@ -58,7 +58,8 @@ Tauri 2 (Rust and React) with a built-in web server, so the same interface works
 Routes from [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), with its author's permission. Paths ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Food values: USDA FoodData Central.
 Person detection is by [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) and pose detection by
-[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). The figure's body is based on the
+[MakeHuman](https://github.com/makehumancommunity/makehuman) mesh (CC0).
 
 ## Building
 
