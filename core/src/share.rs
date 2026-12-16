@@ -199,8 +199,8 @@ pub fn mine(all: &[Activity], height_cm: f64, state: &State, today: NaiveDate) -
     Mine {
         week_steps: steps(km(monday, NaiveDate::MAX), height_cm),
         last_week_steps: steps(km(monday - Days::new(7), monday), height_cm),
-        week_km: (km(monday, NaiveDate::MAX) * 100.0).round() / 100.0,
-        last_week_km: (km(monday - Days::new(7), monday) * 100.0).round() / 100.0,
+        week_km: (km(monday, NaiveDate::MAX) * 100.0).round() / 100.0 + 0.0, // sin «-0»
+        last_week_km: (km(monday - Days::new(7), monday) * 100.0).round() / 100.0 + 0.0,
         fam_km: state.since.parse().map_or(0.0, |d| (km(d, NaiveDate::MAX) * 100.0).round() / 100.0),
     }
 }
