@@ -150,9 +150,14 @@ const FILTROS: [string, (m: Meta) => boolean, Orden[]][] = [
 function Logros({ user, recien }: { user: User; recien: string[] }) {
   const [filtro, setFiltro] = useState(recien.length ? 1 : 0);
   const [orden, setOrden] = useState<Orden>();
-  const { data: l, error } = usar<Meta[]>("get_goals", { userId: user.id });
+  const { data: todos, error } = usar<Meta[]>("get_goals", { userId: user.id });
   if (error) return <p className="error">{error}</p>;
-  if (!l) return null;
+  if (!todos) return null;
+  // El de tenerlos todos va en el resumen, no en la lista.
+  const corona = todos.find((m) => m.id === "todos");
+  const l = todos.filter((m) => m !== corona);
+  const van = l.filter((m) => m.date).length;
+  const ultimo = l.filter((m) => m.date).sort((a, b) => +recien.includes(b.id) - +recien.includes(a.id) || b.date!.localeCompare(a.date!))[0];
   const valor = (m: Meta, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
   const avance = (m: Meta) => (m.date ? -1 : m.now / m.target);
   const [, vale, ordenes] = FILTROS[filtro];
@@ -171,7 +176,11 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
   );
   return (
     <>
-      <p className="baja">Llevas {l.filter((m) => m.date).length} de {l.length}.</p>
+      <div className={`bloque resumen-logros ${corona?.date ? "si" : ""}`}>
+        <p className="van"><b className="num">{van}</b> de {l.length} logros<span className="soft">{van === l.length ? "100" : Math.min(99, Math.round((van / l.length) * 100))} %</span></p>
+        <div className="linea-logros"><div className="avanza" role="progressbar" aria-label="Logros conseguidos" aria-valuemin={0} aria-valuemax={l.length} aria-valuenow={van}><i style={{ width: `${(van / l.length) * 100}%` }} /></div><span className="icono" title="Todos los logros" aria-hidden>👑</span></div>
+        <p className="pie-logros soft"><span>{ultimo && <>El último: {ultimo.icon} {ultimo.title}</>}</span><span>{corona?.date ? <b>Todos los logros, {diaCorto(corona.date)}</b> : "La corona, al tenerlos todos"}</span></p>
+      </div>
       <div className="preparar">
         <div className="filtros">{FILTROS.map(([n, f], i) => <button key={n} aria-pressed={i === filtro} onClick={() => setFiltro(i)}>{n} ({l.filter(f).length})</button>)}</div>
         <Elegir etiqueta="Orden de los logros" valor={como} opciones={ordenes.map((o) => ({ valor: o, texto: ORDENES[o] }))} cambia={(o) => setOrden(o as Orden)} />

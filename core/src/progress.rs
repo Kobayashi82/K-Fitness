@@ -64,6 +64,7 @@ const HEALTH: &str = "Mediciones";
 const FOOD: &str = "Comida";
 pub const TOGETHER: &str = "Juntos";
 const SECRET: &str = "Secretos";
+const ALL: &str = "Todos";
 
 /// Se consigue o no, sin medias tintas.
 fn once(out: &mut Vec<Goal>, group: &'static str, id: &str, icon: &'static str, title: &str, day: Option<NaiveDate>) {
@@ -329,7 +330,15 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     once(o, SECRET, "secreto-redondo", "🎱", "En el clavo: una pesada de kilos justos", scale.iter().find(|s| s.1 > 0.0 && s.1.fract() == 0.0).map(|s| walk::day(s.0)));
     once(o, SECRET, "secreto-ano", "🥂", "Año nuevo: pesarte el 1 de enero", weigh_days.iter().copied().find(|d| (d.month(), d.day()) == (1, 1)));
     once(o, SECRET, "secreto-vuelta", "🔙", "La vuelta: pesarte tras dos semanas o más sin hacerlo", weigh_days.iter().zip(weigh_days.iter().skip(1)).find(|(a, b)| (**b - **a).num_days() >= 14).map(|(_, b)| *b));
+    out.push(crown(&out));
     Ok(out)
+}
+
+/// El último: tener todos los demás, desde el día en que cayó el que faltaba.
+fn crown(goals: &[Goal]) -> Goal {
+    let got: Vec<_> = goals.iter().filter_map(|g| g.date.clone()).collect();
+    let date = if got.len() == goals.len() { got.iter().max().cloned() } else { None };
+    Goal { id: "todos".into(), group: ALL, title: "Todos los logros".into(), icon: "👑", now: got.len() as f64, target: goals.len() as f64, unit: "logros", date }
 }
 
 /// Los conseguidos, por orden de fecha.
@@ -581,6 +590,14 @@ mod tests {
         let all: BTreeSet<_> = g.iter().map(|x| &x.id).collect();
         assert_eq!(all.len(), g.len(), "identificadores repetidos");
         assert!(earned(&of(&[], 0)).is_empty());
+    }
+
+    #[test]
+    fn the_crown_needs_all_the_others() {
+        let g = |date: Option<&str>| Goal { id: "x".into(), group: WALK, title: String::new(), icon: "", now: 0.0, target: 1.0, unit: "", date: date.map(String::from) };
+        let c = crown(&[g(Some("2027-02-01")), g(None)]);
+        assert_eq!((c.now, c.target, c.date), (1.0, 2.0, None));
+        assert_eq!(crown(&[g(Some("2027-02-01")), g(Some("2026-12-01"))]).date.as_deref(), Some("2027-02-01"));
     }
 
     #[test]
