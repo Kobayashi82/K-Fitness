@@ -488,6 +488,11 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         "todayDate": today.to_string(), "todaySteps": steps(walks(today), height_cm), "stepGoal": 0, "weekSteps": me.week_steps,
         "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "weekKm": me.week_km, "lastWeekKm": me.last_week_km, "famKm": me.fam_km, "famFrom": "lanjaron",
         "activeDays": active_days(&all, today).iter().map(|d| d.to_string()).collect::<Vec<_>>(),
+        // Los últimos 14 días con paseos, el más antiguo primero (acordado con Weight Tracker, mensaje 48; el usuario dijo que sí el 2026-12-17).
+        "days": (0..14u64).rev().map(|d| today - Days::new(d)).filter_map(|d| {
+            let km: f64 = all.iter().filter(|a| walk::is_walk(a) && walk::day(a.ts) == d).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum();
+            (km > 0.0).then(|| json!({ "date": d.to_string(), "steps": steps(km, height_cm), "km": round(km) }))
+        }).collect::<Vec<_>>(),
         "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
         "cheers": state.sent,
     });

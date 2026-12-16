@@ -179,5 +179,6 @@ El servidor propio guarda cada tarjeta por separado, así que dos envíos a la v
   OpenStreetMap (ODbL); las alturas, del IGN; los pueblos, de GeoNames. Hay que citarlos. Los kilómetros de las paradas no
   se tocan: de ellos depende lo andado.
 
+- `days` (2026-12-17, propuesto por Weight Tracker): `[{ "date": "2026-12-15", "steps": 7232, "km": 4.36 }]`, los últimos 14 días con pasos, el más antiguo primero, fecha local. K-Fitness lo envía con los paseos registrados (pasos = km por la zancada). No lo enseña.
 - La familia de verdad usará `fitness.share.kobayashi82.net`, y Weight Tracker, la licencia MIT.
 - **Avatar:** un emoji en `icon`, de los 16 de Weight Tracker (`ui/src/Avatares.tsx`). Si llega otra cosa, se pone 🚶.
