@@ -27,11 +27,14 @@ const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill
 const COMODIN = (queda: boolean) => queda
   ? "Comodín de la semana: lo tienes. Si un día no haces lo que toca, salva la racha."
   : "Comodín de la semana: gastado. Vuelve el lunes.";
-/** Rachas redondas a las que apuntar. */
-const HITOS = [3, 7, 14, 21, 30, 45, 60, 90, 120, 180, 365];
 const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
-/** Lo que falta hoy para que el día sume, y el siguiente objetivo. */
+/** Texto de ayuda del botón «No me encuentro bien hoy». */
+const MALESTAR = (a: Agenda) => a.ill
+  ? `${a.ill_left > 0 ? "Hoy no te encuentras bien: no cuenta para la racha." : "Hoy no te encuentras bien. Como ya habías usado los 2 días de estas dos semanas, cuenta como día sin hacer."} Pulsa si ya estás mejor.`
+  : `No me encuentro bien hoy. ${a.ill_left > 0 ? `Te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`} de 2 en 14 días sin que cuente en contra.` : "Ya has usado los 2 días de estas dos semanas: contaría como día sin hacer."}`;
+
+/** Lo que falta hoy para que el día sume. */
 function racha(a: Agenda) {
   const quedan = a.slots.filter((r) => !r.done && !r.skip);
   const hoyHecho = a.slots.length > 0 && a.slots.every((r) => r.done);
@@ -42,12 +45,7 @@ function racha(a: Agenda) {
     : hoyHecho ? "Hoy ya suma. ✓"
     : a.slots.some((r) => r.skip && !r.done) ? (a.joker ? "Hoy no lo haces: lo pagará el comodín." : "Hoy no lo haces: sin comodín, la racha se rompe.")
     : `Hoy: te falta ${que} para llegar a ${dias(a.streak + 1)}.`;
-  const hito = HITOS.find((h) => h > a.streak)!;
-  const falta = (n: number) => `te ${n === 1 ? "falta 1 día" : `faltan ${n} días`}`;
-  const meta = a.best > a.streak && a.best - a.streak <= hito - a.streak
-    ? `Siguiente objetivo: tu mejor racha, ${dias(a.best)}; ${falta(a.best - a.streak)}.`
-    : `Siguiente objetivo: ${dias(hito)} seguidos; ${falta(hito - a.streak)}.`;
-  return { hoy, meta };
+  return { hoy };
 }
 
 /** Primero lo que se hace: cada rato de ejercicio y el tiempo sentado. Después, la comida y la semana; lo de medirse, abajo. */
@@ -93,14 +91,9 @@ export default function Inicio(p: Props) {
           <Figura id={!h.present || h.out !== null ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
         </button>
       </div>
-      {a && ratos.some((r) => !r.done) && <p className="soft enfermo">{a.ill
-        ? <>{a.ill_left > 0 ? "Hoy no te encuentras bien: no cuenta para la racha." : "Hoy no te encuentras bien. Como ya habías usado los 2 días de estas dos semanas, cuenta como día sin hacer."} <button className="enlace dentro" onClick={() => haz("well")}>Ya estoy mejor</button></>
-        : <><button className="enlace dentro" onClick={() => haz("ill")}>No me encuentro bien hoy</button> {a.ill_left > 0 ? `(te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`} de 2 en 14 días sin que cuente en contra)` : "(ya has usado los 2 días de estas dos semanas: contaría como día sin hacer)"}</>}</p>}
-
       <div className="mosaico abajo-hoy">
-        <BloqueComida user={user} menu={menu} comido={comido ?? []} ver={ver} cambiado={() => (pedirM(), pedirC())} />
         {a && (
-          <button className="b-semana" onClick={() => ver("entrenar")}>
+          <div className="b-semana" role="button" tabIndex={0} onClick={() => ver("entrenar")} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && ver("entrenar")}>
             <small>Racha</small>
             <strong className="num">{a.streak}<em> {a.streak === 1 ? "día" : "días"}</em></strong>
             <small className="hoy-racha">{racha(a).hoy}</small>
@@ -110,12 +103,19 @@ export default function Inicio(p: Props) {
               const titulo = TITULO[st];
               return <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={titulo}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>;
             })}</span>
-            <small>{racha(a).meta}</small>
-            <b className={`comodin ${a.joker ? "" : "gastado"}`} role="img" aria-label={COMODIN(a.joker)} title={COMODIN(a.joker)}>★</b>
-          </button>
+            <span className="iconos-racha">
+              {(a.ill || ratos.some((r) => !r.done)) && (
+                <button className="malestar" aria-pressed={a.ill} title={MALESTAR(a)} aria-label={MALESTAR(a)} onClick={(e) => (e.stopPropagation(), void haz(a.ill ? "well" : "ill"))}>
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M10 14.3V5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0zM12 17.5v-6.5" /></svg>
+                </button>
+              )}
+              <b className={`comodin ${a.joker ? "" : "gastado"}`} role="img" aria-label={COMODIN(a.joker)} title={COMODIN(a.joker)}>★</b>
+            </span>
+          </div>
         )}
         <BloquePeso pesos={pesos} c={c} ver={() => ver("pesarme")} />
         <BloqueTension t={t} ver={() => ver("tomarme")} />
+        <BloqueComida user={user} menu={menu} comido={comido ?? []} ver={ver} cambiado={() => (pedirM(), pedirC())} />
       </div>
     </>
   );
@@ -335,11 +335,6 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
         </div>
       )}
       {fallo && <p className="error" role="alert">{fallo}</p>}
-      {(falta > 0 || faltaFibra > 2) && (
-        <button className="enlace dentro falta-prot" onClick={() => ver("comer")}>
-          Te faltan unos {[falta > 0 && `${falta} g de proteína`, faltaFibra > 2 && `${faltaFibra} g de fibra`].filter(Boolean).join(" y ")}: ver con qué {falta > 0 && faltaFibra > 2 ? "completarlas" : "completarla"}
-        </button>
-      )}
       <div className="otras">
         {hoy.filter((x) => x !== toca).map((x) => (
           <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} aria-label={`${x.nombre}: ${platoDe(x)}`}>
@@ -351,6 +346,11 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
           </button>
         ))}
       </div>
+      {(falta > 0 || faltaFibra > 2) && (
+        <button className="enlace dentro falta-prot" onClick={() => ver("comer")}>
+          Te faltan unos {[falta > 0 && `${falta} g de proteína`, faltaFibra > 2 && `${faltaFibra} g de fibra`].filter(Boolean).join(" y ")}: ver con qué {falta > 0 && faltaFibra > 2 ? "completarlas" : "completarla"}
+        </button>
+      )}
       </div>
       <HayQueComprar user={user} ver={() => ver("compra")} />
     </div>

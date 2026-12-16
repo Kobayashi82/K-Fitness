@@ -654,11 +654,25 @@ pub fn basket(db: &Connection, now: NaiveDateTime) -> Result<Vec<InBasket>> {
 /// Lo que piden las comidas marcadas, desde `today`, de todos los perfiles: la compra es de la casa. Con `days` o
 /// `meals` no vacíos, solo esos días o esas comidas.
 pub fn shopping(db: &Connection, now: NaiveDateTime, days: &[String], meals: &[String]) -> Result<Vec<Line>> {
+    lines(db, now, |day, meal, chosen| chosen && (days.is_empty() || days.iter().any(|d| d == day)) && (meals.is_empty() || meals.iter().any(|m| m == meal)))
+}
+
+/// La lista de la compra de verdad: lo de la cesta y lo que piden las comidas hasta `last` (incluido), salvo las de
+/// `skip` («día», «comida»: ya comidas). Solo lo que falta.
+pub fn to_buy(db: &Connection, now: NaiveDateTime, last: NaiveDate, skip: &[(String, String)]) -> Result<Vec<Line>> {
+    let last = last.to_string();
+    let l = lines(db, now, |day, meal, chosen| (chosen || day <= last.as_str()) && !skip.iter().any(|(d, m)| d == day && m == meal))?;
+    Ok(l.into_iter().filter(|l| l.missing).collect())
+}
+
+/// Lo que piden las comidas por hacer desde `now` que deja pasar `pick(día, comida, en la cesta)`.
+fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) -> bool) -> Result<Vec<Line>> {
     let mut need: BTreeMap<&str, f64> = BTreeMap::new();
-    let mut st = db.prepare("SELECT day, meal, recipe, portions FROM menu WHERE chosen AND NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
-    let rows: Vec<(String, String, String, f64)> = st.query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
-    for (day, meal, id, portions) in rows {
-        if passed(&day, &meal, now) || (!days.is_empty() && !days.contains(&day)) || (!meals.is_empty() && !meals.contains(&meal)) {
+    let mut st = db.prepare("SELECT day, meal, recipe, portions, chosen FROM menu WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
+    let rows: Vec<(String, String, String, f64, bool)> =
+        st.query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
+    for (day, meal, id, portions, chosen) in rows {
+        if passed(&day, &meal, now) || !pick(&day, &meal, chosen) {
             continue;
         }
         if let Some(r) = recipe(&id) {
@@ -927,6 +941,25 @@ mod tests {
         }
         let r = recipe("avena_platano").unwrap();
         assert!(more(r)[2] > 5.0, "la avena con plátano lleva fibra");
+    }
+
+    #[test]
+    fn to_buy_is_the_real_list() {
+        let (c, u) = mem();
+        week(&c, u, mon(), 1900.0).unwrap();
+        let d0 = mon().to_string();
+        c.execute("UPDATE menu SET recipe='garbanzos_espinacas' WHERE meal='comida' AND day=?1", [&d0]).unwrap();
+        let has = |skip: &[(String, String)], id: &str| to_buy(&c, at9(mon()), mon(), skip).unwrap().iter().any(|l| l.id == id);
+        assert!(has(&[], "garbanzos"), "sin estar en la cesta, lo de hoy hay que comprarlo");
+        assert!(!has(&[(d0.clone(), "comida".into())], "garbanzos"), "lo ya comido, no");
+        set_have(&c, "garbanzos", 1000.0, mon()).unwrap();
+        assert!(!has(&[], "garbanzos"), "lo que hay en casa, no");
+        // Lo de la cesta de otro día, aunque quede lejos, sí.
+        let d5 = (mon() + Days::new(5)).to_string();
+        c.execute("UPDATE menu SET recipe='lentejas_verduras', chosen=1 WHERE meal='comida' AND day=?1", [&d5]).unwrap();
+        assert!(has(&[], "zanahoria"));
+        choose(&c, u, &d5, "comida", false).unwrap();
+        assert!(!has(&[], "zanahoria") || week(&c, u, mon(), 1900.0).unwrap().iter().any(|m| m.day == d0 && m.recipe.con.contains_key("zanahoria")), "fuera de la cesta y lejos, no");
     }
 
     #[test]

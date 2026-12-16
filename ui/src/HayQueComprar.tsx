@@ -1,71 +1,51 @@
 import { useState } from "react";
-import { type Comida, diaDe, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
-import { NOMBRES } from "./platos";
+import { frase, invoke, type Linea, type User, usar } from "./api";
 
 /** Días que mira: hoy y los dos siguientes. */
 const DIAS = 3;
 
-const cuando = (day: string) => {
-  const hoy = isoDia(new Date());
-  const manana = isoDia(new Date(Date.now() + 86400000));
-  return day === hoy ? "hoy" : day === manana ? "mañana" : `el ${diaDe(day).toLowerCase()}`;
-};
-
 /**
- * En Hoy, al lado de lo que se come: lo de la cesta que aún falta (se tacha al comprarlo, como en la tienda) y, debajo,
- * las comidas de los próximos días a las que les falta algo en casa y no están en la cesta, para añadirlas.
+ * En Hoy, al lado de lo que se come: la lista de la compra. Lo que falta en casa para las comidas de hoy y los dos días
+ * siguientes, más lo que haya en la cesta, por pasillos. Se tacha al comprarlo, como en la tienda.
  * Solo acierta si «En casa» está al día.
  */
 export default function HayQueComprar({ user, ver }: { user: User; ver: () => void }) {
-  const { data: lista, pedir: pedirL } = usar<Linea[]>("get_shopping", { days: [], meals: [] }, 30000);
-  const { data: proximas, pedir: pedirP } = usar<Comida[]>("get_upcoming", { userId: user.id, days: DIAS }, 60000);
-  // Lo tachado ahora: se ve tachado (y se puede destachar) hasta salir de la pantalla.
-  const [tachado, setTachado] = useState<Record<string, number>>({});
+  const { data: lista, pedir } = usar<Linea[]>("get_to_buy", { userId: user.id, days: DIAS }, 30000);
+  // Lo tachado ahora: se queda tachado (y se puede destachar) hasta salir de la pantalla.
+  const [tachado, setTachado] = useState<Record<string, Linea>>({});
   const [fallo, setFallo] = useState("");
-  if (!lista || !proximas) return null;
-  const todo = () => (setFallo(""), pedirL(), pedirP());
+  if (!lista) return null;
   const err = (e: unknown) => setFallo(frase(String(e)));
   const marcar = (l: Linea) => {
-    const antes = tachado[l.id];
-    if (antes !== undefined) {
+    if (tachado[l.id]) {
       // Destachar: vuelve lo que había.
       const { [l.id]: _, ...resto } = tachado;
       setTachado(resto);
-      return void invoke("set_have", { item: l.id, grams: antes }).then(todo, err);
+      return void invoke("set_have", { item: l.id, grams: l.have }).then(() => (setFallo(""), pedir()), err);
     }
-    setTachado({ ...tachado, [l.id]: l.have });
-    void invoke("set_have", { item: l.id, grams: l.after }).then(todo, err);
+    setTachado({ ...tachado, [l.id]: l });
+    void invoke("set_have", { item: l.id, grams: l.after }).then(() => (setFallo(""), pedir()), err);
   };
-  const faltan = lista.filter((l) => l.missing || tachado[l.id] !== undefined);
-  const sinCesta = proximas.filter((m) => !m.chosen && m.missing && m.missing.length > 0);
-  const cesta = (m: Comida) => void invoke("menu_choose", { userId: user.id, day: m.day, meal: m.meal, on: true }).then(todo, err);
+  const todas = [...lista.filter((l) => !tachado[l.id]), ...Object.values(tachado)];
+  const pasillos = [...new Set(lista.map((l) => l.aisle)), ...Object.values(tachado).map((l) => l.aisle)].filter((x, i, a) => a.indexOf(x) === i);
   return (
     <section className="hay-que-comprar">
       <div className="cab-comprar">
-        <small>Hay que comprar</small>
-        <button className="enlace dentro" onClick={ver}>Ir a la cesta</button>
+        <small>Hay que comprar <span>· para hoy y los dos próximos días</span></small>
+        <button className="enlace dentro" onClick={ver}>Cesta y «En casa»</button>
       </div>
       <div className="lista-comprar">
-        {faltan.length > 0 && <>
-          <p className="titulo-comprar">En la cesta</p>
-          {faltan.map((l) => (
-            <button key={l.id} className={`producto ${tachado[l.id] !== undefined ? "si" : ""}`} role="checkbox" aria-checked={tachado[l.id] !== undefined} onClick={() => marcar(l)} title={tachado[l.id] !== undefined ? "Comprado. Toca para deshacerlo" : "Toca al comprarlo"}>
-              <i className="casilla" /><span>{l.name}</span><span className="cuanto">{l.amount}</span>
-            </button>
-          ))}
-        </>}
-        {sinCesta.length > 0 && <>
-          <p className="titulo-comprar">Te falta para los próximos días</p>
-          {sinCesta.map((m) => (
-            <div key={m.day + m.meal} className="falta-para">
-              <p><b>{NOMBRES[m.meal]} {cuando(m.day)}</b>: {m.name.toLowerCase()}.<br /><span>Falta: {m.missing!.map((x) => x.toLowerCase()).join(", ")}.</span></p>
-              <button className="go b" onClick={() => cesta(m)} title="Añadir esta comida a la cesta">A la cesta</button>
-            </div>
-          ))}
-        </>}
-        {faltan.length === 0 && sinCesta.length === 0 && (
-          <p className="nada-comprar">Para hoy y los dos próximos días tienes todo en casa, según lo que hay apuntado en «En casa».</p>
-        )}
+        {pasillos.map((p) => (
+          <div key={p}>
+            <p className="titulo-comprar">{p}</p>
+            {todas.filter((l) => l.aisle === p).map((l) => (
+              <button key={l.id} className={`producto ${tachado[l.id] ? "si" : ""}`} role="checkbox" aria-checked={!!tachado[l.id]} onClick={() => marcar(l)} title={tachado[l.id] ? "Comprado. Toca para deshacerlo" : "Toca al comprarlo"}>
+                <i className="casilla" /><span>{l.name}</span><span className="cuanto">{l.amount}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+        {todas.length === 0 && <p className="nada-comprar">No hace falta comprar nada: tienes todo en casa, según lo que hay apuntado en «En casa».</p>}
       </div>
       {fallo && <p className="error" role="alert">{fallo}</p>}
     </section>

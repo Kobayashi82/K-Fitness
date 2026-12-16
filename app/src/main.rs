@@ -327,30 +327,14 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
     Ok(Week { today: today.to_string(), monday: monday.to_string(), kcal: kcal as i64, protein: protein as i64, meals })
 }
 
-/// Las comidas por hacer de hoy y los `days` - 1 días siguientes (pueden ser ya la semana que viene), con lo que les falta.
-fn get_upcoming(app: &App, user_id: i64, days: u64) -> Cmd<Vec<menu::Meal>> {
+/// Lo que hay que comprar: lo de la cesta y lo que falta para las comidas de hoy y los `days` - 1 días siguientes, sin
+/// lo ya comido hoy.
+fn get_to_buy(app: &App, user_id: i64, days: u64) -> Cmd<Vec<Line>> {
     let db = app.db.lock().unwrap();
     let now = Local::now().naive_local();
     let today = now.date();
-    let last = today + Days::new(days.clamp(1, 7) - 1);
-    let (kcal, _) = day_target(&db, user_id).map_err(err)?;
-    let missing = menu::missing(&db, now).map_err(err)?;
-    // Lo ya comido hoy, sea la receta u otra cosa, no hay que comprarlo.
-    let eaten: Vec<String> = agenda::eaten(&db, user_id, today).map_err(err)?.into_iter().map(|e| e.meal).collect();
-    let mut out = Vec::new();
-    let mut monday = menu::monday(today);
-    while monday <= last {
-        for mut m in menu::week(&db, user_id, monday, kcal).map_err(err)? {
-            let day: NaiveDate = m.day.parse().map_err(err)?;
-            if day < today || day > last || (day == today && eaten.contains(&m.recipe.comida)) || m.done || m.skipped || m.custom.is_some() || m.leftover_of.is_some() || menu::passed(&m.day, &m.recipe.comida, now) {
-                continue;
-            }
-            m.missing = missing.get(&(m.day.clone(), m.recipe.comida.clone(), user_id)).cloned();
-            out.push(m);
-        }
-        monday = monday + Days::new(7);
-    }
-    Ok(out)
+    let skip: Vec<(String, String)> = agenda::eaten(&db, user_id, today).map_err(err)?.into_iter().map(|e| (today.to_string(), e.meal)).collect();
+    menu::to_buy(&db, now, today + Days::new(days.clamp(1, 7) - 1), &skip).map_err(err)
 }
 
 fn get_shopping(app: &App, days: Option<Vec<String>>, meals: Option<Vec<String>>) -> Cmd<Vec<Line>> {
@@ -661,7 +645,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "food_guess" => out(ia::GUESSES.start(arg(v, "text")?)?),
         "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
-        "get_upcoming" => out(get_upcoming(app, arg(v, "userId")?, arg::<Option<u64>>(v, "days")?.unwrap_or(3))?),
+        "get_to_buy" => out(get_to_buy(app, arg(v, "userId")?, arg::<Option<u64>>(v, "days")?.unwrap_or(3))?),
         "get_basket" => out(menu::basket(&app.db.lock().unwrap(), Local::now().naive_local()).map_err(err)?),
         "set_have" => {
             let (item, grams): (String, f64) = (arg(v, "item")?, arg(v, "grams")?);
