@@ -7,3 +7,7 @@ bin/
 app/gen/
 __pycache__/
 pose/modelos/
+
+# Báscula: material de Rowenta/Yolanda (APK, librerías, descompilados) y logs con datos personales
+research/bascula/private/
+research/**/__pycache__/
