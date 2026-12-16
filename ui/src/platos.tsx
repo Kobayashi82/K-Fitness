@@ -212,7 +212,7 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
   const g = (v: number | null) => (v === null ? "—" : `${Math.round(v)} g`);
   return (
     <form className={`otra-cosa ${className}`} onSubmit={enviar}>
-      <Accion ico="cerrar" className="cerrar-form" titulo="Cerrar" onClick={cancelar} donde="abajo-dcha" />
+      <Accion ico="cerrar" className="cerrar-form" titulo="Cerrar" onClick={cancelar} donde="abajo-dcha" sinAyuda={!en} />
       <h2>{en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
       {sobras.length > 0 && (
         <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
