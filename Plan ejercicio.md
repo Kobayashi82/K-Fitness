@@ -85,7 +85,7 @@ K-Fitness/
   equivocado.
 - **Hecho:** «Progreso» (`core/src/progress.rs`), todo calculado del historial. Estadísticas por mes, año o siempre: lo más
   hecho, reparto por zonas, récords, calendario, racha, silla y comparación con el periodo anterior si hay datos para ello.
-  133 logros (también los de Weight Tracker, los de ir juntos y 9 secretos) con lo que falta para cada uno, y aviso de los nuevos hasta que se cierra. Las rachas van por semanas, con 3
+  135 logros (también los de Weight Tracker, los de ir juntos y 9 secretos) con lo que falta para cada uno, y aviso de los nuevos hasta que se cierra. Las rachas van por semanas, con 3
   días activos, para que un descanso no las rompa. No se premia bajar de peso. Los de la silla, las mediciones y la comida no se comparten.
 
 ### 4. Báscula

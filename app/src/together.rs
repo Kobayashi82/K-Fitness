@@ -128,7 +128,7 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
     let all = walk::all(&db, m.user)?;
     let mine = share::mine(&all, m.height_cm, &state, today);
     share::meet(&mut state, mine.fam_km, &friends, today);
-    share::record(&mut state, &mine, walk::progress(&all).values().sum(), &friends, today);
+    share::record(&mut state, &mine, &walk::progress(&all), &share::active_days(&all, today), &friends, today);
     share::save_state(&db, m.user, &state)?;
     drop(db);
     *app.together.view.lock().unwrap() = View { friends, cards: reply["members"].as_object().into_iter().flat_map(|m| m.values().cloned()).take(50).collect(), error: String::new(), connected: true };

@@ -77,11 +77,13 @@ pub struct State {
 }
 
 /// Logros de «Juntos»: identificador (los de Weight Tracker), de qué dependen, meta, icono, título y unidad.
-const TOGETHER: [(&str, &str, f64, &str, &str, &str); 12] = [
+const TOGETHER: [(&str, &str, f64, &str, &str, &str); 14] = [
     ("pal-1", "pals", 1.0, "👫", "Caminar con alguien", "persona"),
     ("cheer-1", "sent", 1.0, "👏", "Primer ánimo enviado", "ánimos"),
     ("cheer-25", "sent", 25.0, "🎉", "25 ánimos enviados", "ánimos"),
     ("cheer-got-1", "got", 1.0, "📣", "Alguien te anima", "ánimos"),
+    ("both-route", "route", 1.0, "🎌", "Terminar los dos la misma ruta", "rutas"),
+    ("both-days-7", "days", 7.0, "🤜", "Moveros los dos 7 días seguidos, los mismos", "días"),
     ("duel-1", "duel", 1.0, "🏆", "Ganar el duelo de una semana", "duelos"),
     ("duel-5", "duel", 5.0, "🥊", "Ganar 5 duelos", "duelos"),
     ("team-100", "team", 100.0, "🤝", "100 km de rutas entre todos", "km"),
@@ -102,14 +104,34 @@ impl State {
     }
 }
 
-/// Apunta lo conseguido con lo que acaba de llegar. `total_km`, lo mío en todas las rutas.
-pub fn record(state: &mut State, me: &Mine, total_km: f64, friends: &[Friend], today: NaiveDate) {
+/// Los días con algo de ejercicio de las dos últimas semanas.
+pub fn active_days(all: &[Activity], today: NaiveDate) -> BTreeSet<NaiveDate> {
+    all.iter().map(|a| walk::day(a.ts)).filter(|d| *d > today - Days::new(14) && *d <= today).collect()
+}
+
+/// Los que coinciden, los más seguidos.
+fn together_in_a_row(mine: &BTreeSet<NaiveDate>, theirs: &BTreeSet<NaiveDate>) -> usize {
+    let (mut best, mut run, mut last) = (0, 0, None);
+    for d in mine.intersection(theirs) {
+        run = if last.is_some_and(|l: NaiveDate| l + Days::new(1) == *d) { run + 1 } else { 1 };
+        last = Some(*d);
+        best = best.max(run);
+    }
+    best
+}
+
+/// Apunta lo conseguido con lo que acaba de llegar. `routes`, lo mío en cada ruta; `active`, mis días con ejercicio.
+pub fn record(state: &mut State, me: &Mine, routes: &BTreeMap<&str, f64>, active: &BTreeSet<NaiveDate>, friends: &[Friend], today: NaiveDate) {
     state.reach("got", state.cheers as f64, today);
     if friends.is_empty() {
         return;
     }
     state.reach("pals", friends.len() as f64, today);
-    state.reach("team", total_km + friends.iter().map(|f| f.total_km).sum::<f64>(), today);
+    let ended = |id: &str, km: f64| walk::route(id).is_some_and(|r| km >= r.len() - 0.05);
+    let both = routes.iter().filter(|(id, km)| ended(id, **km) && friends.iter().any(|f| ended(id, f.routes.get(**id).copied().unwrap_or(0.0)))).count();
+    state.reach("route", both as f64, today);
+    state.reach("days", friends.iter().map(|f| together_in_a_row(active, &f.active)).max().unwrap_or(0) as f64, today);
+    state.reach("team", routes.values().sum::<f64>() + friends.iter().map(|f| f.total_km).sum::<f64>(), today);
     if let Some(best) = friends.iter().filter_map(|f| f.last_week_steps).max() {
         state.duels.insert((menu::monday(today) - Days::new(7)).to_string(), me.last_week_steps > best);
         state.reach("duel", state.duels.values().filter(|w| **w).count() as f64, today);
@@ -449,6 +471,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         "totalKm": round(km.values().sum()),
         "todayDate": today.to_string(), "todaySteps": steps(walks(today), height_cm), "stepGoal": 0, "weekSteps": me.week_steps,
         "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "famKm": me.fam_km, "famFrom": "lanjaron",
+        "activeDays": active_days(&all, today).iter().map(|d| d.to_string()).collect::<Vec<_>>(),
         "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
         "cheers": state.sent,
     });
@@ -542,6 +565,9 @@ pub struct Friend {
     pub last_week_steps: Option<i64>,
     /// Lo que pone en el camino de la familia.
     pub fam_km: f64,
+    /// Sus días con ejercicio de las dos últimas semanas.
+    #[serde(skip)]
+    pub active: BTreeSet<NaiveDate>,
     /// Por qué punta del camino empezó.
     pub from_lanjaron: bool,
     pub badges: i64,
@@ -642,6 +668,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
         week_steps: week_of(monday),
         last_week_steps: week_of(monday - Days::new(7)),
         fam_km: number(&c["famKm"], 1e5),
+        active: list(&c["activeDays"], 31).filter_map(|d| d.as_str()?.parse().ok()).collect(),
         // Si no lo dice, por el idioma: así lo hace también Weight Tracker.
         from_lanjaron: c["famFrom"].as_str().map_or(c["lang"] == "es", |f| f == "lanjaron"),
         badges: number(&c["badges"], 1e4) as i64,
@@ -799,12 +826,21 @@ mod tests {
         let other = |steps: i64, fam: f64, total: f64| Friend { last_week_steps: Some(steps), ..friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "famKm": fam, "totalKm": total })).unwrap() };
         let me = |steps, fam| Mine { week_steps: 0, last_week_steps: steps, fam_km: fam };
         let mut st = State::default();
-        record(&mut st, &me(900, 10.0), 40.0, &[], one);
+        let mine = BTreeMap::from([("mulhacen", 20.8), ("ingles", 19.2)]);
+        let week: BTreeSet<_> = (0..8).map(|n| one - Days::new(n)).collect();
+        record(&mut st, &me(900, 10.0), &mine, &week, &[], one);
         assert!(st.won.is_empty(), "solo no hay nada que ganar");
-        record(&mut st, &me(900, 10.0), 40.0, &[other(800, 130.0, 50.0)], one);
+        record(&mut st, &me(900, 10.0), &mine, &week, &[other(800, 130.0, 50.0)], one);
         // La misma semana no cuenta dos veces.
-        record(&mut st, &me(900, 10.0), 40.0, &[other(800, 130.0, 50.0)], one);
-        record(&mut st, &me(700, 700.0), 60.0, &[other(800, 130.0, 50.0)], two);
+        record(&mut st, &me(900, 10.0), &mine, &week, &[other(800, 130.0, 50.0)], one);
+        record(&mut st, &me(700, 700.0), &BTreeMap::from([("ingles", 60.0)]), &week, &[other(800, 130.0, 50.0)], two);
+        assert!(!st.won.contains_key("both-route") && !st.won.contains_key("both-days-7"));
+        let with = |days: BTreeSet<NaiveDate>| Friend { routes: BTreeMap::from([("mulhacen".into(), 20.76), ("ingles".into(), 90.0)]), active: days, ..other(800, 130.0, 50.0) };
+        // Siete días, pero con un hueco en medio.
+        record(&mut st, &me(700, 700.0), &mine, &week, &[with(week.iter().copied().filter(|d| *d != one - Days::new(3)).collect())], two);
+        assert!(st.won.contains_key("both-route") && !st.won.contains_key("both-days-7"));
+        record(&mut st, &me(700, 700.0), &mine, &week, &[with(week.iter().copied().skip(1).collect())], two);
+        assert!(st.won.contains_key("both-days-7"));
         cheer(&mut st, "aaaaaaaaaaaa");
         save_state(&c, 1, &st).unwrap();
         let g = together(&c, 1);

@@ -149,7 +149,9 @@ El servidor propio guarda cada tarjeta por separado, así que dos envíos a la v
 - Weight Tracker pregunta cada 10 minutos y al volver a la ventana: no usa `rev` ni `wait`.
 - Los logros parecidos se emparejan en K-Fitness con `core/src/logros-wt.json`: si cambia un `id` de Weight Tracker, hay
   que cambiarlo ahí.
-- Logros en común, con los mismos `id` en los dos: `pal-1`, `cheer-1`, `cheer-25`, `cheer-got-1`, `duel-1`, `duel-5`,
+- `activeDays`: los días con ejercicio de las dos últimas semanas, en fecha local (31 fechas como mucho). Sirve para
+  `both-days-7`, 7 días seguidos en los que se han movido los dos. `both-route` sale de `routes`.
+- Logros en común, con los mismos `id` en los dos: `both-route`, `both-days-7`, `pal-1`, `cheer-1`, `cheer-25`, `cheer-got-1`, `duel-1`, `duel-5`,
   `team-100`, `team-500`, `fam-dover`, `fam-paris`, `fam-madrid` y `fam-home`. Después, terminar los dos la misma ruta y llegar los dos a la misma
   parada el mismo día; faltan las definiciones.
 - Los trazados de las rutas salen de OpenStreetMap (ODbL): hay que citarlo.
