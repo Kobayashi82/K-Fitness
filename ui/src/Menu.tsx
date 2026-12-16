@@ -18,25 +18,30 @@ const seccionDe = (v: Vista) => SECCIONES.find((s) => s.vistas.some(([x]) => x =
 
 export const esVista = (v: string): v is Vista => v in DENTRO || v === "ajustes" || SECCIONES.some((s) => s.vistas.some(([x]) => x === v));
 
+const TROFEO = <svg viewBox="0 0 24 24" aria-hidden><path d="M8 4h8v5.5a4 4 0 0 1-8 0V4zM8 6.5H5v.8a3.2 3.2 0 0 0 3.2 3.2M16 6.5h3v.8a3.2 3.2 0 0 1-3.2 3.2M12 13.5V17M8.5 20h7M10 17h4" /></svg>;
+
+/** En el PC, solo iconos, con su nombre al pasar el ratón. En el móvil, las secciones van abajo con su nombre, y los logros, arriba. */
 export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void }) {
-  const aqui = seccionDe(vista);
+  // Los logros tienen su propio icono: no se marca además Ejercicio.
+  const aqui = vista === "logros" ? undefined : seccionDe(vista);
   return (
     <header>
       <button className="logo" onClick={() => ver("hoy")} aria-label="K-Fitness, ir a Hoy"><strong>K-Fitness</strong></button>
       <nav aria-label="Secciones">
         {SECCIONES.map((s) => (
-          <button key={s.nombre} className={s === aqui ? "on" : ""} aria-current={s === aqui ? "page" : undefined} onClick={() => ver(s.vistas[0][0])}>
-            <svg viewBox="0 0 24 24" aria-hidden>{s.icono}</svg>{s.nombre}
+          <button key={s.nombre} title={s.nombre} className={s === aqui ? "on" : ""} aria-current={s === aqui ? "page" : undefined} onClick={() => ver(s.vistas[0][0])}>
+            <svg viewBox="0 0 24 24" aria-hidden>{s.icono}</svg><span>{s.nombre}</span>
           </button>
         ))}
+        <button className={`de-pc ${vista === "logros" ? "on" : ""}`} aria-label="Logros" title="Logros" aria-current={vista === "logros" ? "page" : undefined} onClick={() => ver("logros")}>{TROFEO}</button>
       </nav>
       {enVentana && (
         <button className="engrane completa" aria-label="Pantalla completa" title="Pantalla completa (F11)" onClick={() => invoke("toggle_fullscreen")}>
           <svg viewBox="0 0 24 24" aria-hidden><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
         </button>
       )}
-      <button className={`engrane trofeo ${vista === "logros" ? "on" : ""}`} aria-label="Logros" title="Logros" onClick={() => ver("logros")}>
-        <svg viewBox="0 0 24 24" aria-hidden><path d="M8 4h8v5.5a4 4 0 0 1-8 0V4zM8 6.5H5v.8a3.2 3.2 0 0 0 3.2 3.2M16 6.5h3v.8a3.2 3.2 0 0 1-3.2 3.2M12 13.5V17M8.5 20h7M10 17h4" /></svg>
+      <button className={`engrane trofeo ${vista === "logros" ? "on" : ""}`} aria-label="Logros" onClick={() => ver("logros")}>
+        {TROFEO}
       </button>
       <button className={`engrane ${vista === "ajustes" ? "on" : ""}`} aria-label="Ajustes" title="Ajustes" onClick={() => ver("ajustes")}>
         <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.3" /><circle cx="9" cy="17" r="2.3" /></svg>
