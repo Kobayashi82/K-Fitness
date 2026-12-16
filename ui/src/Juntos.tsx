@@ -36,7 +36,7 @@ export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mi
       </section>
       <section>
         <h2>Entre Londres y Lanjarón</h2>
-        <p className="soft">{juntados ? `¡Os habéis juntado cerca de ${cerca(juntados[1])}! Fue el ${new Date(`${juntados[0]}T12:00`).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" })}.` : `Cada uno sale de una punta. Os faltan ${falta.toLocaleString("es", { maximumFractionDigits: 1 })} km para juntaros.`}</p>
+        <p className="soft">{juntados ? `¡Os habéis juntado cerca de ${cerca(juntados[1])}! Fue el ${new Date(`${juntados[0]}T12:00`).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" })}.` : `Os faltan ${falta.toLocaleString("es", { maximumFractionDigits: 1 })} km para juntaros.`}</p>
         <div className="londres" role="img" aria-label={`Desde Londres, ${num(suma(norte))} km; desde Lanjarón, ${num(suma(sur))} km`}>
           <i style={{ left: 0, width: pos(kmNorte), background: norte[0]?.color }} /><i style={{ left: "auto", right: 0, width: pos(LARGO - kmSur), background: "var(--cardio)" }} />
           {CAMINO.map(([n, k]) => <u key={n} title={n} className={k <= kmNorte || k >= kmSur ? "si" : ""} style={{ left: pos(k) }} />)}
