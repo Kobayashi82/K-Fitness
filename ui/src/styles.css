@@ -117,7 +117,7 @@ input,select,textarea,.combo-boton{font:inherit;font-size:calc(24px*var(--e));co
 .opciones{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 8px}.marca{display:flex;align-items:center;gap:12px;margin-top:12px;color:var(--paint);cursor:pointer}.marca input{width:24px;height:24px;flex:none;accent-color:var(--cardio)}
 .grado{display:flex;align-items:center;gap:18px}.barras{display:flex;gap:3px}.barras i{width:14px;height:26px;box-shadow:inset 0 0 0 2px var(--line)}.barras .si{background:var(--fuerza);box-shadow:none}
 
-.marcas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;margin:-6px 0 22px}.marcas .marca{margin:0}.marcas .soft{margin-left:auto}
+.buscador{width:100%!important;max-width:440px;margin:16px 0 2px}.editor .buscador{max-width:none;margin:0 0 12px}.nada{margin:18px 0 30px}.marcas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;margin:-6px 0 22px}.marcas .marca{margin:0}.marcas .soft{margin-left:auto}
 
 .dato{display:flex;flex-wrap:wrap;align-items:center;gap:4px 30px;margin-top:20px}.dato .crono.azul{color:var(--peso)}.dato p:last-child{max-width:46ch}
 .grafica{margin-top:26px}.grafica svg{width:100%;height:auto;border-block:var(--l) solid var(--raya);margin-top:4px}.grafica text{fill:var(--soft);font-size:calc(19px*var(--e))}.grafica .leyenda{margin:0}.leyenda span{display:flex;align-items:center;gap:8px}.leyenda span i{margin:0!important}.grafica .filtros{margin:0 0 10px}

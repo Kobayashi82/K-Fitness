@@ -49,7 +49,7 @@ Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz e
 - [x] Pruebas físicas y plan semanal
 - [x] Dieta
 - [x] Cámaras: la cinta solo cuenta si andas, y saber si estás en la silla
-- [ ] Detección de ejercicios: 18 de 28, por afinar
+- [ ] Detección de ejercicios: los 28 y sus fallos, probados con los muñecos; falta con gente de verdad
 - [ ] Extras: recorridos con Street View o en 3D
 
 ## Créditos

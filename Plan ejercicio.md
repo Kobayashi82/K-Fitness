@@ -58,7 +58,9 @@ K-Fitness/
   nada. Da un escalón por zona: piernas, brazos, abdomen y espalda. Sube con cada semana cumplida, baja o sube según se
   diga que la sesión fue dura o fácil, y cada cuarta semana es más suave. Los ejercicios parecidos se van alternando.
   Si alguna respuesta de salud lo aconseja, plan muy suave hasta consultarlo. Las pruebas se repiten a las 4 semanas.
-- **Hecho:** catálogo de 28 ejercicios animados en su propia página, para hacerlos sueltos, y sesiones a medida.
+- **Hecho:** catálogo de 28 ejercicios animados en su propia página, para hacerlos sueltos, y sesiones a medida. Con
+  buscador (2026-12-16, `ui/src/busca.ts`): sin acentos, por nombre, músculo, material, «suelo» o «de pie» y otros nombres
+  (squat, plank…); también al montar una sesión.
 - **Voz:** Aliya y Sam, de Libra, estilo alegre (`cheerful`) y sin efectos. En Ajustes se elige una, o «Al azar» (una
   distinta o no en cada sesión). Guion en `ui/src/voz-guion.json`, cuándo habla en `ui/src/voz-logica.ts` y grabador en `scripts/voz.py`:
   `python scripts/voz.py grabar Sam --voz sam --estilo cheerful` graba el guion entero (si cambia una frase, borrar antes su WAV y su JSON de `voz-obra`, y repetirlo
@@ -237,17 +239,21 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **La silla:** la cámara del escritorio se enciende al dejar de tocar el PC 4 segundos y mira una vez por segundo si hay
   alguien, sin esqueleto (también a oscuras). Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde la
   cama; viéndole ahí, sigue sentado aunque no toque nada (`Chair` en `core/src/sitting.rs`).
-- **Los ejercicios (18 de 28, `core/src/coach.rs`):** cuenta las repeticiones bien hechas (sentadillas, levantarse de la
-  silla, zancadas, paso atrás, flexiones, fondos, puente y elevación de piernas) o para el reloj si se deja la postura
-  (planchas, pared, rodillas arriba, escalador, boxeo), y dice los fallos en voz alta. Con cámara solo cuenta lo que ve: si
-  no ve a nadie, espera. Por tiempo, los demás, si se pide, o si se pierde el móvil.
+- **Los ejercicios (los 28, `core/src/coach.rs`, desde el 2026-12-16):** cuenta las repeticiones bien hechas o para el
+  reloj si se deja la postura (planchas, pared, rodillas arriba, escalador, boxeo), y dice los fallos en voz alta: unos 35
+  distintos (bajar más, la cadera hundida o alta, las rodillas hacia dentro, los talones despegados, la rodilla que pasa del
+  pie, el tronco echado, sin subir del todo, demasiado deprisa, brazo y pierna del mismo lado…). Lo de cada repetición se
+  juzga entero al acabarla, para no corregir por un instante raro. Con cámara solo cuenta lo que ve: si no ve a nadie,
+  espera. Por tiempo, si se pide o si se pierde el móvil.
+- **Cómo se ha afinado:** `node ui/test/entrenador.ts` filma a los muñecos con una cámara imaginaria (`ui/test/filma.ts`:
+  los 33 puntos de MediaPipe, con ruido, desde cinco sitios y cuatro alturas), haciendo cada ejercicio bien y con cada fallo,
+  y lo pasa por el entrenador de verdad. Bien hecho, tiene que contar todas y no quejarse desde ningún sitio; mal hecho,
+  decirlo desde la mayoría. 105 casos y 452 tomas, todos bien.
 - **En la sesión** sale en pequeño lo que ve la cámara, con el esqueleto, y se puede ocultar.
 
 Falta:
 - Afinar cada ejercicio con grabaciones de verdad. Solo las sentadillas se han probado con una persona; el resto, con
-  movimientos simulados. Se graban los puntos y se pasan con `cargo run -p kfitness-core --example repeticiones`.
-- Los 10 que van por tiempo: elevación de talones, escalón, pierna atrás, patada, abdominales, superman, brazo y pierna
-  (los dos), bicicleta en el suelo y puente con una pierna.
+  los muñecos. Se graban los puntos y se pasan con `cargo run -p kfitness-core --example repeticiones`.
 - Repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara. Si se anda en la cinta ya
   lo manda (`steps`, `docs/enlace.md`).
 
@@ -277,7 +283,12 @@ App de Android en `camara/` (Kotlin, CameraX), porque una página web no puede d
   lleva los descansos.
 - Las frases se graban por adelantado con Libra, pidiendo turno en GPU Swap, y se guardan como audio. Al entrenar solo
   se reproducen: suenan al momento, no ocupan la gráfica y funcionan aunque haya un juego o un modelo cargado.
-- Muchas variantes de cada frase, sin repetir las recientes, para que no canse.
+- Muchas variantes de cada frase, sin repetir las recientes, para que no canse: unas 770 por voz desde el 2026-12-16. Cada
+  ejercicio tiene su presentación, sus consejos (se dicen al empezar la serie) y sus propias correcciones, además de las
+  generales (`camara-baja:sentadilla` y `camara-baja` se mezclan). También: qué serie es («Vamos con la tercera»), el
+  ejercicio que viene en el descanso, lo que queda de sesión, los segundos que quedan en las largas, «Ahora sí» al corregir
+  un fallo y «Te están saliendo perfectas» tras varias seguidas bien. En la cinta: los kilómetros, la mitad, los minutos que
+  quedan y, de vez en cuando, un ánimo o un consejo de postura.
 - Habla poco: los números y lo importante. Una corrección tiene prioridad sobre un ánimo.
 - Baja el volumen de la música o del vídeo mientras habla.
 - Ajustes: cuánto anima (nada, normal, mucho) y si cuenta en voz alta. Lo que dice sale también escrito.

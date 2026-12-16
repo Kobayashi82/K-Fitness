@@ -33,6 +33,12 @@ pub struct Squats {
     pub n: u32,
     /// Intentos que se han quedado cortos.
     pub short: u32,
+    /// Veces que ha vuelto a bajar sin haber subido del todo.
+    pub half: u32,
+    /// Lo que está bajado ahora, en troncos.
+    pub drop: f32,
+    /// Lo más que ha subido después de llegar abajo.
+    rise: f32,
     /// Cuánto hay que bajar, en troncos, para que cuente. Con el muslo horizontal se baja unos 0,8; a media sentadilla, 0,35.
     down: f32,
     /// De pie: dónde está, la altura de la cadera y la de los hombros, y cuánto mide el tronco.
@@ -51,7 +57,7 @@ pub struct Squats {
 
 impl Squats {
     pub fn to(down: f32) -> Self {
-        Self { down, n: 0, short: 0, stand: None, still: None, y: 0.0, up: 0.0, low: 0.0, since: None, seen: None }
+        Self { down, n: 0, short: 0, half: 0, drop: 0.0, rise: f32::MAX, stand: None, still: None, y: 0.0, up: 0.0, low: 0.0, since: None, seen: None }
     }
 
     /// `t`, en segundos. Sin `count` solo aprende cómo es estar de pie.
@@ -88,7 +94,14 @@ impl Squats {
         }
         // Bajan los dos a la vez. Si solo se mueve la cadera, es un tropiezo del detector; si solo los hombros, se agacha.
         let drop = (self.y - top).min(self.up - head) / size;
+        self.drop = drop;
         if drop > UP {
+            if self.low >= self.down && count {
+                self.rise = self.rise.min(drop);
+                if drop > self.rise + 0.3 && self.rise < self.low * 0.5 {
+                    (self.half, self.rise) = (self.half + 1, f32::MAX);
+                }
+            }
             self.low = self.low.max(drop);
             let from = *self.since.get_or_insert(t);
             // Tanto rato abajo no es una repetición: se ha sentado, o se ha movido hacia otro sitio.
@@ -100,14 +113,14 @@ impl Squats {
         if self.since.take().is_some_and(|f| t - f > 0.25) && count {
             if self.low >= self.down { self.n += 1 } else if self.low >= TRY { self.short += 1 }
         }
-        self.low = 0.0;
+        (self.low, self.rise) = (0.0, f32::MAX);
         // De pie se mueve uno un poco: lo sigue despacio. Si de pronto está más alto, aún no estaba de pie del todo.
         let near = |old: f32, new: f32| old + (new - old) * if drop < -0.1 { 0.3 } else if drop.abs() < 0.08 { 0.02 } else { 0.0 };
         self.stand = Some((x + (hip.0 - x) * 0.02, near(top, self.y), near(head, self.up), size + (trunk - size) * 0.02));
     }
 
     fn lost(&mut self) {
-        *self = Self { n: self.n, short: self.short, seen: self.seen, ..Self::to(self.down) };
+        *self = Self { n: self.n, short: self.short, half: self.half, seen: self.seen, ..Self::to(self.down) };
     }
 
     /// Ya sabe a qué altura está de pie: puede contar.

@@ -3,6 +3,8 @@ import { type AjustesEj, type Cinta, enVentana, frase, type Guiada, invoke, num,
 import Etapa from "./Etapa";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
+import guion from "./voz-guion.json";
+import { pasea } from "./voz-logica";
 import type { Vista } from "./Menu";
 import Ojo from "./Ojo";
 
@@ -97,13 +99,15 @@ function dice(a: Guiada | undefined, g: Guiada): string | null {
   return Math.abs(sig.speed - este.speed) < 0.3 ? null : sig.speed > este.speed ? "cinta-rapido" : "cinta-suave";
 }
 
-const CLAVES = ["cinta-lista", "cinta-empieza", "cinta-rapido", "cinta-suave", "cinta-cuesta", "cinta-baja", "cinta-aflojar", "cinta-ajuste", "cinta-pausa", "cinta-no-andas", "fin"];
+const CLAVES = [...Object.keys(guion).filter((k) => k.startsWith("cinta-")), "fin"];
 
 function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiada; pedir: () => void; salir: () => void }) {
   const { data: voz } = usar<AjustesVoz>("get_voice");
   const { data: ajustes } = usar<AjustesEj>("get_exercise");
   const locutor = useRef<Locutor>(undefined);
   const antes = useRef<Guiada>(undefined);
+  // Cuándo habló por última vez.
+  const callada = useRef(0);
   const [dicho, setDicho] = useState("");
   const [seguro, setSeguro] = useState(false);
   const [msg, setMsg] = useState("");
@@ -117,9 +121,14 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
   }, [voz]);
   useEffect(() => {
     if (!voz) return;
-    const c = dice(antes.current, g);
+    const a = antes.current;
+    const en = (x: Guiada) => ({ seconds: x.seconds, meters: x.meters, km: x.goal.km, amount: x.goal.amount });
+    const manda = dice(a, g);
     antes.current = g;
-    const t = c && locutor.current?.decir({ clave: c, prioridad: 3 });
+    if (a?.state !== "going") callada.current = performance.now();
+    const c = manda ?? (g.state === "going" && a?.state === "going" ? pasea(en(a), en(g), voz.nivel, (performance.now() - callada.current) / 1000) : null);
+    if (c) callada.current = performance.now();
+    const t = c && locutor.current?.decir({ clave: c, prioridad: manda ? 3 : 2 });
     if (t) setDicho(t);
   }, [g, voz]);
   // La cámara ve que la cinta va sola.

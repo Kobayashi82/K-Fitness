@@ -1,19 +1,26 @@
 import { invoke as tauri } from "@tauri-apps/api/core";
 import { enVentana } from "./api";
 import guion from "./voz-guion.json";
-import { archivo, type Dicho, variante, vozDeSesion } from "./voz-logica";
+import { archivo, type Dicho, elige, opciones, recuerda, vozDeSesion } from "./voz-logica";
 
 /** `voz`: la carpeta grabada que se usa, o `AL_AZAR`; vacía, solo se escribe. */
 export type AjustesVoz = { voz: string; voces: string[]; nivel: 0 | 1 | 2; contar: boolean; volumen: number };
 
 const GUION: Record<string, string[]> = guion;
 const RECIENTES = "voz-recientes";
+/** El ejercicio, si esa clave tiene frases propias de él; si no, nada: valen las de todos. */
+const propio = (clave: string, ejercicio: string) => (GUION[`${clave}:${ejercicio}`] ? ejercicio : "");
+/** Entre una frase y la que va detrás, en segundos. */
+const SEGUIDO = 0.18;
 
 /** Dice frases grabadas. Si falta alguna, o no hay voz, devuelve igualmente el texto para enseñarlo. */
 export class Locutor {
   private ctx?: AudioContext;
-  private suena?: { nodo: AudioBufferSourceNode; prioridad: number };
-  private sonidos = new Map<string, Promise<AudioBuffer | null>>();
+  private suena?: { nodos: AudioBufferSourceNode[]; prioridad: number };
+  /** Lo bajado, sin descomprimir: son muchas frases y casi todas cortas. */
+  private sonidos = new Map<string, Promise<ArrayBuffer | null>>();
+  /** La próxima variante de cada cosa, ya elegida para tenerla cargada. */
+  private listas = new Map<string, number>();
   private recientes: Record<string, number[]>;
   private turno = 0;
   private a: AjustesVoz;
@@ -32,7 +39,7 @@ export class Locutor {
   private carga(nombre: string) {
     let p = this.sonidos.get(nombre);
     if (!p) {
-      p = this.baja(nombre).then((d) => this.ctx!.decodeAudioData(d)).catch(() => null);
+      p = this.baja(nombre).catch(() => null);
       this.sonidos.set(nombre, p);
     }
     return p;
@@ -45,46 +52,79 @@ export class Locutor {
     return r.arrayBuffer();
   }
 
-  /** Deja cargadas las frases de una sesión, para que ninguna llegue tarde. */
-  prepara(claves: string[]) {
-    if (!this.ctx) return;
-    for (const c of claves) GUION[c]?.forEach((_, i) => void this.carga(archivo(c, i)));
-    if (this.a.contar) for (let n = 1; n <= 30; n++) void this.carga(archivo(`numero:${n}`, 0));
+  /** Elige la próxima variante y la deja cargada. */
+  private alista(clave: string, para: string) {
+    const ejercicio = propio(clave, para);
+    const l = opciones(GUION, clave, ejercicio);
+    if (!l.length) return;
+    const de = `${clave}|${ejercicio}`;
+    const i = elige(de, l.length, this.recientes);
+    this.listas.set(de, i);
+    if (this.ctx) void this.carga(archivo(...l[i]));
+  }
+
+  /** Deja cargada una frase de cada cosa que se vaya a decir, para que ninguna llegue tarde. */
+  prepara(claves: string[], ejercicios: string[] = []) {
+    for (const c of claves) for (const e of new Set(["", ...ejercicios].map((x) => propio(c, x)))) this.alista(c, e);
+    if (this.ctx && this.a.contar) for (let n = 1; n <= 30; n++) void this.carga(archivo(`numero:${n}`, 0));
   }
 
   /** Texto para la pantalla, o `null` si es solo un número. */
-  decir(d: Dicho): string | null {
-    const textos = GUION[d.clave];
-    const i = textos ? variante(d.clave, textos.length, this.recientes) : 0;
+  decir(d: Dicho, para = ""): string | null {
+    const textos: string[] = [];
+    const nombres: string[] = [];
+    for (const c of d.luego ? [d.clave, d.luego] : [d.clave]) {
+      const ejercicio = propio(c, para);
+      const l = opciones(GUION, c, ejercicio);
+      if (!l.length) {
+        nombres.push(archivo(c, 0));
+        continue;
+      }
+      const de = `${c}|${ejercicio}`;
+      const i = this.listas.get(de) ?? elige(de, l.length, this.recientes);
+      recuerda(de, i, l.length, this.recientes);
+      const [clave, k] = l[i] ?? l[0];
+      textos.push(GUION[clave][k]);
+      nombres.push(archivo(clave, k));
+      this.alista(c, ejercicio);
+    }
     localStorage.setItem(RECIENTES, JSON.stringify(this.recientes));
-    void this.reproduce(archivo(d.clave, i), d.prioridad);
-    return textos?.[i] ?? null;
+    void this.reproduce(nombres, d.prioridad);
+    return textos.join(" ") || null;
   }
 
-  private async reproduce(nombre: string, prioridad: number) {
-    if (!this.ctx) return;
+  private async reproduce(nombres: string[], prioridad: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
     // Lo menos importante no pisa a lo que ya se está diciendo.
     if (this.suena && prioridad < this.suena.prioridad) return;
     const mio = ++this.turno;
-    const b = await this.carga(nombre);
-    if (!b || mio !== this.turno) return;
-    if (this.ctx.state === "suspended") await this.ctx.resume();
+    // Se descomprime una copia: lo bajado sirve para otra vez.
+    const sonidos = (await Promise.all(nombres.map((n) => this.carga(n).then((b) => (b ? ctx.decodeAudioData(b.slice(0)) : null)).catch(() => null)))).filter((b) => b !== null);
+    if (!sonidos.length || mio !== this.turno) return;
+    if (ctx.state === "suspended") await ctx.resume();
     this.calla();
-    const nodo = this.ctx.createBufferSource();
-    const g = this.ctx.createGain();
+    const g = ctx.createGain();
     g.gain.value = this.a.volumen / 100;
-    nodo.buffer = b;
-    nodo.connect(g).connect(this.ctx.destination);
-    const esta = { nodo, prioridad };
-    nodo.onended = () => {
+    g.connect(ctx.destination);
+    let cuando = ctx.currentTime;
+    const nodos = sonidos.map((b) => {
+      const nodo = ctx.createBufferSource();
+      nodo.buffer = b;
+      nodo.connect(g);
+      nodo.start(cuando);
+      cuando += b.duration + SEGUIDO;
+      return nodo;
+    });
+    const esta = { nodos, prioridad };
+    nodos[nodos.length - 1].onended = () => {
       if (this.suena === esta) this.suena = undefined;
     };
     this.suena = esta;
-    nodo.start();
   }
 
   calla() {
-    this.suena?.nodo.stop();
+    this.suena?.nodos.forEach((n) => n.stop());
     this.suena = undefined;
   }
 

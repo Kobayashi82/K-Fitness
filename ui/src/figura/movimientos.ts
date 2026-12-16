@@ -262,10 +262,10 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   flexion_pared: {
-    n: "En la pared", s: 3.2, on: ["tri", "pec"], camara: [12, 8], objetos: [["muro", [0.895, 0, 0], 180]], modo: { puesta: true, mano: EN_PARED },
+    n: "En la pared", s: 3.2, on: ["tri", "pec"], camara: [12, 8], objetos: [["muro", [0.929, 0, 0], 180]], modo: { puesta: true, mano: EN_PARED },
     f: (() => {
-      const g = pistas({ mx: 0.816, my: 1.31, mz: 0.235, pz: 0.09, pg: 2, puno: 0.05, esp: 2, cab: 5, ade: 4 }, [
-        [0, { g: 78, cod: 22, esf: 0.25, res: 0.2 }], [0.06, { res: 1 }], [0.42, { g: 66, cod: 42, esf: 0.9, res: 0.7 }], [0.49, { g: 65.9, cod: 42, esf: 0.95 }], [0.7, { g: 73, esf: 0.95, res: 0.2 }], [0.86, { g: 78.1, cod: 22, esf: 0.35, res: 0 }],
+      const g = pistas({ mx: 0.85, my: 1.31, mz: 0.235, pz: 0.09, pg: 2, puno: 0.05, esp: 2, cab: 5, ade: 4 }, [
+        [0, { g: 78, cod: 22, esf: 0.25, res: 0.2 }], [0.06, { res: 1 }], [0.42, { g: 64, cod: 42, esf: 0.9, res: 0.7 }], [0.49, { g: 63.9, cod: 42, esf: 0.95 }], [0.7, { g: 72.5, esf: 0.95, res: 0.2 }], [0.86, { g: 78.1, cod: 22, esf: 0.35, res: 0 }],
       ]);
       return (t: number) => {
         const p = g(t);
@@ -304,7 +304,7 @@ export const EX: Record<string, Movimiento> = {
     n: "Con rodillas", s: 3.2, on: ["tri", "pec", "del"], camara: [22, 12], objetos: ESTERILLA, suelo: M, modo: { suelta: true, puesta: true, mano: PLANA },
     f: (() => {
       const g = pistas({ mx: 0.32, my: 0.058 + M, mz: 0.25, puno: 0.02, esp: 0, ade: 5 }, [
-        [0, { g: 34.5, cod: 24, esf: 0.35, res: 0.2 }], [0.06, { res: 1 }], [0.42, { g: 11.5, cod: 44, esf: 0.95, res: 0.7 }], [0.49, { g: 11.3, cod: 44, esf: 1 }], [0.7, { g: 25, esf: 1, res: 0.2 }], [0.86, { g: 34.7, cod: 24, esf: 0.45, res: 0 }],
+        [0, { g: 35.6, cod: 24, esf: 0.35, res: 0.2 }], [0.06, { res: 1 }], [0.42, { g: 11.5, cod: 44, esf: 0.95, res: 0.7 }], [0.49, { g: 11.3, cod: 44, esf: 1 }], [0.7, { g: 25, esf: 1, res: 0.2 }], [0.86, { g: 35.8, cod: 24, esf: 0.45, res: 0 }],
       ]);
       return (t: number) => {
         const p = g(t);
@@ -327,12 +327,12 @@ export const EX: Record<string, Movimiento> = {
   fondos: {
     n: "Fondos", s: 3.2, on: ["tri", "pec"], camara: [26, 9], objetos: [["banco", [-0.2, 0, 0]]], modo: { puesta: true, mano: { dedos: [0.78, -0.62, 0.05], palma: [-0.6, -0.8, 0] } },
     f: pistas({ ...PIE, px: 0.6, pg: 4, mx: -0.06, my: 0.508, mz: 0.215, puno: 0.2 }, [
-      [0, { x: 0.065, y: 0.515, inc: 3, esp: 4, cab: 3, cod: 4, hom: -5, esf: 0.4, res: 0.2 }],
+      [0, { x: 0.06, y: 0.538, inc: 3, esp: 3, cab: 3, cod: 4, hom: -6, esf: 0.4, res: 0.2 }],
       [0.06, { res: 1 }],
       [0.42, { x: 0.085, y: 0.31, inc: 0, esp: 7, cab: 4, cod: 8, hom: 5, esf: 0.95, res: 0.7 }],
       [0.49, { x: 0.085, y: 0.308, inc: 0, hom: 5, cod: 8, esf: 1 }],
       [0.7, { x: 0.07, y: 0.43, esf: 1, res: 0.2 }],
-      [0.86, { x: 0.065, y: 0.518, inc: 3, esp: 4, cab: 3, cod: 4, hom: -6, esf: 0.5, res: 0 }],
+      [0.86, { x: 0.06, y: 0.54, inc: 3, esp: 3, cab: 3, cod: 4, hom: -7, esf: 0.5, res: 0 }],
     ]),
   },
 

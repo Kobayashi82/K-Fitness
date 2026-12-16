@@ -1,10 +1,15 @@
 //! Cada ejercicio, visto por una cámara: cuenta las repeticiones bien hechas, o dice si se aguanta la postura, y avisa de
-//! los fallos. Los números están puestos a ojo con movimientos simulados; se afinan con gente de verdad, uno a uno.
+//! los fallos. Los números salen de filmar a los muñecos desde varios sitios, haciéndolo bien y mal (ui/test/entrenador.ts);
+//! se terminan de afinar con gente de verdad, uno a uno.
 
 use crate::moves::{ANKLES, Body, HIPS, KNEES, SHOULDERS, Squats, at, dist};
 
+const NOSE: [usize; 2] = [0, 0];
+const EARS: [usize; 2] = [7, 8];
 const ELBOWS: [usize; 2] = [13, 14];
 const WRISTS: [usize; 2] = [15, 16];
+const HEELS: [usize; 2] = [29, 30];
+const TOES: [usize; 2] = [31, 32];
 
 type P = (f32, f32);
 
@@ -14,15 +19,19 @@ fn angle(a: P, b: P, c: P) -> f32 {
     (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1).to_degrees().abs()
 }
 
-/// Inclinación del tronco: 0, tumbado; 90, de pie.
+/// Inclinación del tronco: 0, tumbado; 90, de pie. Negativa, con los hombros más abajo que la cadera.
 fn slope(hip: P, shoulder: P) -> f32 {
-    (hip.1 - shoulder.1).abs().atan2((hip.0 - shoulder.0).abs()).to_degrees()
+    (hip.1 - shoulder.1).atan2((hip.0 - shoulder.0).abs()).to_degrees()
 }
 
 /// Los mismos puntos del lado que mejor se ve.
 fn side<const N: usize>(b: &Body, joints: [[usize; 2]; N], wide: f32) -> Option<[P; N]> {
     let seen = |k: usize| joints.iter().map(|j| b[j[k]][2]).fold(1.0f32, f32::min);
-    let k = if seen(0) >= seen(1) { 0 } else { 1 };
+    one(b, joints, if seen(0) >= seen(1) { 0 } else { 1 }, wide)
+}
+
+/// Los de un lado: 0, el izquierdo.
+fn one<const N: usize>(b: &Body, joints: [[usize; 2]; N], k: usize, wide: f32) -> Option<[P; N]> {
     let mut out = [(0.0, 0.0); N];
     for (o, j) in out.iter_mut().zip(joints) {
         *o = at(b, j[k], wide)?;
@@ -33,8 +42,23 @@ fn side<const N: usize>(b: &Body, joints: [[usize; 2]; N], wide: f32) -> Option<
 /// Cuánto se sale la cadera de la recta entre el hombro y el pie (o la rodilla): ángulo, y si cuelga hacia el suelo.
 fn line(b: &Body, knees: bool, wide: f32) -> Option<(f32, bool)> {
     let [s, h, f] = if knees { side(b, [SHOULDERS, HIPS, KNEES], wide)? } else { side(b, [SHOULDERS, HIPS, ANKLES], wide).or_else(|| side(b, [SHOULDERS, HIPS, KNEES], wide))? };
+    Some(bent(s, h, f))
+}
+
+fn bent(s: P, h: P, f: P) -> (f32, bool) {
     let there = if (f.0 - s.0).abs() < 0.01 { s.1 } else { s.1 + (f.1 - s.1) * (h.0 - s.0) / (f.0 - s.0) };
-    Some((angle(s, h, f), h.1 > there))
+    (angle(s, h, f), h.1 > there)
+}
+
+/// Qué decir de la cadera si no está en la recta. Hundida se nota antes que levantada, y es peor para la espalda.
+fn hips(a: f32, low: bool) -> Option<&'static str> {
+    if low && a < 165.5 { Some("cadera-baja") } else if !low && a < 154.0 { Some("cadera-alta") } else { None }
+}
+
+/// La cabeza metida hacia el pecho: la nariz queda por detrás de la oreja, hacia los pies. Solo si es muy claro, que según
+/// desde dónde se mire cambia bastante.
+fn hanging(b: &Body, along: impl Fn(P, P) -> f32, wide: f32) -> bool {
+    side(b, [NOSE, EARS], wide).is_some_and(|[n, e]| along(n, e) < -0.15)
 }
 
 /// Una articulación que se dobla y se estira.
@@ -52,34 +76,70 @@ struct Bend {
     straight: Option<bool>,
 }
 
+/// Una pierna que va y viene, a veces con el brazo contrario.
+#[derive(Clone, Copy, PartialEq)]
+enum Limb {
+    /// Boca arriba: se alejan la pierna y el brazo contrario.
+    Bug,
+    /// A cuatro patas, lo mismo.
+    Dog,
+    /// A cuatro patas, la pierna doblada hacia el techo.
+    Kick,
+    /// De pie, la pierna hacia atrás.
+    Back,
+}
+
 enum Kind {
-    Squat { lean: bool },
+    Squat { split: bool },
+    /// Subir el cuerpo entero: de puntillas o a un escalón. Lo que hay que subir, en troncos, y qué decir si no llega.
+    Rise { goal: f32, short: &'static str, lean: bool },
     Bend(Bend),
-    Plank { knees: bool },
+    /// El puente con una pierna: manda la que apoya.
+    OneLegBridge,
+    Crunch,
+    Plank { knees: bool, arms: bool },
     Wall,
     Knees,
     Climber,
+    Pedal,
+    Limb(Limb),
+    Superman,
     Box,
 }
 
-fn kind(exercise: &str) -> Option<Kind> {
-    let push = |goal, trunk, straight| Kind::Bend(Bend { joints: [SHOULDERS, ELBOWS, WRISTS], rest: 150.0, goal, trunk, short: "pecho", back: Some("estira"), straight });
+/// Cómo se mira cada uno, y los segundos que debería durar una repetición como poco: más seguidas, van demasiado rápido.
+fn kind(exercise: &str) -> Option<(Kind, f64)> {
+    let push = |goal, trunk, straight| Kind::Bend(Bend { joints: [SHOULDERS, ELBOWS, WRISTS], rest: 142.0, goal, trunk, short: "pecho", back: Some("estira"), straight });
+    let legs = |rest, goal, trunk, short| Kind::Bend(Bend { joints: [SHOULDERS, HIPS, KNEES], rest, goal, trunk, short, back: None, straight: None });
     Some(match exercise {
-        "sentadilla" | "sentarse" => Kind::Squat { lean: false },
-        "zancada" | "paso_atras" => Kind::Squat { lean: true },
-        "flexion" => push(100.0, (0.0, 45.0), Some(false)),
-        "flexion_rodillas" => push(105.0, (0.0, 55.0), Some(true)),
-        "flexion_mesa" => push(110.0, (20.0, 75.0), Some(false)),
-        "flexion_pared" => push(110.0, (50.0, 90.0), None),
-        "fondos" => Kind::Bend(Bend { joints: [SHOULDERS, ELBOWS, WRISTS], rest: 148.0, goal: 110.0, trunk: (50.0, 90.0), short: "baja", back: Some("estira"), straight: None }),
-        "puente" => Kind::Bend(Bend { joints: [SHOULDERS, HIPS, KNEES], rest: 142.0, goal: 160.0, trunk: (0.0, 50.0), short: "sube-cadera", back: None, straight: None }),
-        "piernas" => Kind::Bend(Bend { joints: [SHOULDERS, HIPS, KNEES], rest: 150.0, goal: 115.0, trunk: (0.0, 30.0), short: "sube-piernas", back: None, straight: None }),
-        "plancha" | "plancha_alta" => Kind::Plank { knees: false },
-        "plancha_rodillas" => Kind::Plank { knees: true },
-        "pared" => Kind::Wall,
-        "marcha" => Kind::Knees,
-        "escalador" => Kind::Climber,
-        "boxeo" => Kind::Box,
+        "sentadilla" => (Kind::Squat { split: false }, 1.4),
+        "sentarse" => (Kind::Squat { split: false }, 1.6),
+        "zancada" => (Kind::Squat { split: true }, 1.4),
+        "paso_atras" => (Kind::Squat { split: true }, 1.6),
+        "talones" => (Kind::Rise { goal: 0.11, short: "sube-talones", lean: false }, 0.8),
+        "escalon" => (Kind::Rise { goal: 0.32, short: "sube-escalon", lean: true }, 1.6),
+        "flexion" => (push(100.0, (-40.0, 45.0), Some(false)), 1.2),
+        "flexion_rodillas" => (push(105.0, (-40.0, 55.0), Some(true)), 1.2),
+        "flexion_mesa" => (push(110.0, (20.0, 75.0), Some(false)), 1.2),
+        "flexion_pared" => (push(100.0, (45.0, 90.0), None), 1.2),
+        "fondos" => (Kind::Bend(Bend { joints: [SHOULDERS, ELBOWS, WRISTS], rest: 140.0, goal: 112.0, trunk: (50.0, 90.0), short: "baja", back: Some("estira"), straight: None }), 1.2),
+        "puente" => (legs(142.0, 160.0, (-60.0, 50.0), "sube-cadera"), 1.2),
+        "puente_una" => (Kind::OneLegBridge, 1.2),
+        "piernas" => (legs(150.0, 115.0, (-25.0, 30.0), "sube-piernas"), 1.6),
+        "abdominal" => (Kind::Crunch, 1.2),
+        "plancha" => (Kind::Plank { knees: false, arms: false }, 0.0),
+        "plancha_alta" => (Kind::Plank { knees: false, arms: true }, 0.0),
+        "plancha_rodillas" => (Kind::Plank { knees: true, arms: false }, 0.0),
+        "pared" => (Kind::Wall, 0.0),
+        "marcha" => (Kind::Knees, 0.0),
+        "escalador" => (Kind::Climber, 0.0),
+        "bici_suelo" => (Kind::Pedal, 1.1),
+        "bicho" => (Kind::Limb(Limb::Bug), 1.6),
+        "cuadrupedia" => (Kind::Limb(Limb::Dog), 1.6),
+        "patada" => (Kind::Limb(Limb::Kick), 1.1),
+        "pierna_atras" => (Kind::Limb(Limb::Back), 1.1),
+        "superman" => (Kind::Superman, 1.2),
+        "boxeo" => (Kind::Box, 0.0),
         _ => return None,
     })
 }
@@ -89,9 +149,74 @@ pub fn knows(exercise: &str) -> bool {
     kind(exercise).is_some()
 }
 
+/// Todos los fallos que se pueden decir: cada uno tiene su frase en ui/src/voz-guion.json, como `camara-…`.
+pub const FAULTS: [&str; 35] = [
+    "baja", "sube-del-todo", "rapido", "tronco", "rodillas-dentro", "talones-suelo", "rodilla-pasa", "sube-talones", "sube-escalon", "pecho", "estira", "cadera-baja", "cadera-alta",
+    "cabeza", "no-tanto", "banco", "sube-cadera", "sube-piernas", "rodillas-rectas", "estira-pierna", "sube-hombros", "solo-hombros", "codos", "demasiado-baja", "rodillas-altas",
+    "rodilla-pecho", "sube-pierna", "sube-brazo", "contrario", "pierna-atras", "sube-mas", "a-la-vez", "guardia", "postura", "mueve",
+];
+
 /// Un fallo se dice cuando dura esto, en segundos, y no se repite hasta pasado un rato.
 const LASTS: f64 = 1.0;
 const AGAIN: f64 = 6.0;
+
+/// Lo que va y vuelve: 0 o menos, en reposo; 1 o más, del todo.
+struct Swing {
+    /// Lo más lejos que ha llegado y cuándo salió del reposo.
+    peak: f32,
+    since: Option<f64>,
+    /// Lo más que ha vuelto desde que llegó del todo.
+    valley: f32,
+}
+
+#[derive(PartialEq)]
+enum Rep {
+    Full,
+    Short,
+    /// Ha llegado, ha vuelto solo a medias y va otra vez.
+    Half,
+}
+
+impl Default for Swing {
+    fn default() -> Self {
+        Self { peak: 0.0, since: None, valley: 1.0 }
+    }
+}
+
+impl Swing {
+    fn feed(&mut self, t: f64, p: f32) -> Option<Rep> {
+        if p > 0.0 {
+            self.since.get_or_insert(t);
+            let mut half = false;
+            if self.peak >= 1.0 {
+                self.valley = self.valley.min(p);
+                if p >= 1.0 {
+                    half = self.valley < 0.6;
+                    self.valley = 1.0;
+                }
+            }
+            self.peak = self.peak.max(p);
+            return half.then_some(Rep::Half);
+        }
+        let old = std::mem::take(self);
+        // Menos de un tercio de segundo es un tropiezo del detector.
+        (t - old.since? > 0.3).then_some(())?;
+        if old.peak >= 1.0 { Some(Rep::Full) } else { (old.peak > 0.33).then_some(Rep::Short) }
+    }
+}
+
+/// Lo que se está en reposo, para medir desde ahí: baja enseguida hasta el reposo y se aleja de él muy despacio.
+#[derive(Default)]
+struct Base(Option<f32>);
+
+impl Base {
+    /// `v` crece al alejarse del reposo. Devuelve lo que se ha alejado.
+    fn off(&mut self, v: f32) -> f32 {
+        let b = self.0.get_or_insert(v);
+        *b += (v - *b) * if v < *b { 0.25 } else { 0.004 };
+        v - *b
+    }
+}
 
 pub struct Coach {
     kind: Kind,
@@ -105,21 +230,35 @@ pub struct Coach {
     pub faults: u32,
     pub seen: Option<f64>,
     squats: Squats,
-    /// Ángulo suavizado, lo más lejos que ha llegado (1, del todo) y cuándo salió del reposo.
+    /// Ángulo suavizado, y lo que va y vuelve (en algunos, uno por pierna).
     now: Option<f32>,
-    peak: f32,
-    since: Option<f64>,
-    /// Lo más que ha vuelto desde que llegó del todo.
-    valley: f32,
+    /// La recta del cuerpo, muy suavizada: hundirse un poco son pocos grados.
+    flat: Option<f32>,
+    /// Lo que mide el tronco en la imagen, y el medio entre las dos piernas.
+    size: Option<f32>,
+    mid: f32,
+    swing: [Swing; 2],
+    /// El reposo de lo que se mide.
+    base: [Base; 2],
     /// Desde cuándo dura cada cosa.
     bad: Option<(&'static str, f64)>,
     told: Option<(&'static str, f64)>,
     good: Option<f64>,
     last_good: f64,
-    /// Qué pierna va delante y cuándo cambió.
+    /// En lo más hondo de esta repetición: cuántas imágenes, y en cuántas se ha visto cada fallo.
+    deep: u32,
+    marks: Vec<(&'static str, u32)>,
+    /// Cuánto debería durar una, cuándo acabó la anterior y cuántas van demasiado seguidas.
+    least: f64,
+    ended: Option<f64>,
+    hurry: u32,
+    /// Qué pierna va delante, cuándo cambió y cuántas veces.
     lead: i8,
     turned: Option<f64>,
+    turns: u32,
     reach: f32,
+    /// Lo más lejos que han llegado los brazos y las piernas en esta repetición.
+    far: [f32; 2],
     /// Lo que se han movido las manos hace poco.
     hands: Vec<(f64, f32)>,
     old: Option<[P; 2]>,
@@ -127,17 +266,27 @@ pub struct Coach {
 
 impl Coach {
     pub fn new(exercise: &str) -> Option<Self> {
-        let kind = kind(exercise)?;
+        let (kind, least) = kind(exercise)?;
         // En una zancada se baja algo menos que en una sentadilla.
-        let squats = Squats::to(if matches!(kind, Kind::Squat { lean: true }) { 0.45 } else { 0.6 });
-        Some(Self { kind, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, squats, now: None, peak: 0.0, since: None, valley: 1.0, bad: None, told: None, good: None, last_good: f64::MIN, lead: 0, turned: None, reach: 0.0, hands: vec![], old: None })
+        let squats = Squats::to(if matches!(kind, Kind::Squat { split: true }) { 0.45 } else { 0.6 });
+        Some(Self {
+            kind, least, squats, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, now: None, flat: None, size: None, mid: 0.0, swing: Default::default(), base: Default::default(), bad: None, told: None, good: None,
+            last_good: f64::MIN, deep: 0, marks: vec![], ended: None, hurry: 0, lead: 0, turned: None, turns: 0, reach: 0.0, far: [0.0; 2], hands: vec![], old: None,
+        })
     }
 
     /// Otra serie: lo que ya sabe de la persona, vale.
     pub fn restart(&mut self) {
         (self.n, self.faults, self.fault) = (0, 0, "");
-        (self.peak, self.since, self.valley, self.bad, self.told) = (0.0, None, 1.0, None, None);
-        (self.squats.n, self.squats.short) = (0, 0);
+        (self.bad, self.told, self.ended, self.hurry, self.turns) = (None, None, None, 0, 0);
+        (self.squats.n, self.squats.short, self.squats.half) = (0, 0, 0);
+        self.rest();
+    }
+
+    /// No hay ninguna repetición a medias.
+    fn rest(&mut self) {
+        (self.swing, self.deep, self.far) = (Default::default(), 0, [0.0; 2]);
+        self.marks.clear();
     }
 
     fn say(&mut self, t: f64, what: &'static str) {
@@ -162,6 +311,33 @@ impl Coach {
         }
     }
 
+    /// Una imagen de lo más hondo, con los fallos que se ven en ella. Se juzgan juntas al acabar la repetición.
+    fn watch(&mut self, what: &[(&'static str, bool)]) {
+        self.deep += 1;
+        for &(w, _) in what.iter().filter(|x| x.1) {
+            match self.marks.iter_mut().find(|m| m.0 == w) {
+                Some(m) => m.1 += 1,
+                None => self.marks.push((w, 1)),
+            }
+        }
+    }
+
+    /// Acaba una repetición: cuenta, y se dice lo que más se ha hecho mal en ella.
+    fn done(&mut self, t: f64) {
+        self.n += 1;
+        let quick = self.ended.replace(t).is_some_and(|e| t - e < self.least);
+        self.hurry = if quick { self.hurry + 1 } else { 0 };
+        let worst = self.marks.iter().filter(|m| m.1 >= 3 && m.1 * 5 >= self.deep * 2).max_by_key(|m| m.1).map(|m| m.0);
+        if let Some(w) = worst {
+            self.say(t, w);
+        } else if self.hurry >= 2 {
+            self.hurry = 0;
+            self.say(t, "rapido");
+        }
+        self.deep = 0;
+        self.marks.clear();
+    }
+
     /// La postura, sin que un tropiezo del detector pare el reloj.
     fn holding(&mut self, t: f64, ok: bool) {
         if ok {
@@ -173,6 +349,34 @@ impl Coach {
         } else if t - self.last_good > LASTS {
             (self.hold, self.good) = (false, None);
         }
+    }
+
+    /// Lo que va y vuelve, con lo que se dice si se queda corto o no vuelve del todo.
+    fn count(&mut self, t: f64, p: f32, short: &'static str, back: Option<&'static str>) {
+        match self.swing[0].feed(t, p) {
+            Some(Rep::Full) => self.done(t),
+            Some(Rep::Short) => self.say(t, short),
+            Some(Rep::Half) => {
+                if let Some(w) = back {
+                    self.say(t, w);
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn smooth(&mut self, v: f32) -> f32 {
+        let v = self.now.map_or(v, |o| o + (v - o) * 0.6);
+        self.now = Some(v);
+        v
+    }
+
+    /// La cadera respecto a la recta del cuerpo. Los dos lados de la recta, con signo: si no, en el medio no promedia.
+    fn straight(&mut self, (a, low): (f32, bool)) -> (f32, bool) {
+        let v = if low { a - 180.0 } else { 180.0 - a };
+        let v = self.flat.map_or(v, |o| o + (v - o) * 0.2);
+        self.flat = Some(v);
+        (180.0 - v.abs(), v < 0.0)
     }
 
     /// `t`, en segundos. Sin `run` solo mira, sin contar.
@@ -188,51 +392,142 @@ impl Coach {
             return;
         }
         let lean = slope(hip, shoulder);
+        // Lo lejos que queda un punto de otro a lo largo del cuerpo, hacia la cabeza, en troncos.
+        let up = ((shoulder.0 - hip.0) / trunk, (shoulder.1 - hip.1) / trunk);
+        let along = |p: P, o: P| ((p.0 - o.0) * up.0 + (p.1 - o.1) * up.1) / trunk;
+        // De frente, los hombros se ven separados.
+        let front = match (at(b, SHOULDERS[0], wide), at(b, SHOULDERS[1], wide)) {
+            (Some(l), Some(r)) => (l.0 - r.0).abs() / trunk,
+            _ => 0.0,
+        };
+        if !run {
+            self.rest();
+        }
         match &self.kind {
-            Kind::Squat { lean: check } => {
-                let check = *check;
-                let short = self.squats.short;
+            Kind::Squat { split } => {
+                let split = *split;
+                let (n, short, half) = (self.squats.n, self.squats.short, self.squats.half);
                 self.squats.feed(t, Some(b), wide, run);
-                (self.seen, self.n, self.ready) = (self.squats.seen, self.squats.n, self.squats.ready());
+                (self.seen, self.ready) = (self.squats.seen, self.squats.ready());
+                let drop = self.squats.drop;
+                let lift = side(b, [HEELS, TOES], wide).map(|[h, f]| (f.1 - h.1) / trunk);
+                if drop < 0.08 && let Some(l) = lift {
+                    let b = self.base[0].0.get_or_insert(l);
+                    *b += (l - *b) * 0.1;
+                }
+                if run && drop > 0.35 {
+                    let apart = |j: [usize; 2]| Some((at(b, j[0], wide)?.0 - at(b, j[1], wide)?.0).abs());
+                    let knees_in = !split && front > 0.5 && matches!((apart(KNEES), apart(ANKLES)), (Some(k), Some(a)) if k < a * 0.8);
+                    let heels = !split && front < 0.5 && matches!((lift, self.base[0].0), (Some(l), Some(o)) if l - o > 0.10);
+                    self.watch(&[("tronco", lean < if split { 60.0 } else { 37.0 }), ("rodillas-dentro", knees_in), ("talones-suelo", heels), ("rodilla-pasa", split && front < 0.5 && knee_over(b, trunk, wide))]);
+                }
                 if self.squats.short > short {
                     self.say(t, "baja");
+                    self.rest();
                 }
-                if run {
-                    self.wrong(t, (check && lean < 50.0).then_some("tronco"));
+                if self.squats.half > half {
+                    self.say(t, "sube-del-todo");
                 }
+                if self.squats.n > n {
+                    self.done(t);
+                }
+            }
+            Kind::Rise { goal, short, lean: check } => {
+                let (goal, short, check) = (*goal, *short, *check);
+                self.seen = Some(t);
+                // La altura de todo el cuerpo: al subir, en la imagen baja el número.
+                let size = *self.size.get_or_insert(trunk);
+                self.size = Some(size + (trunk - size) * 0.03);
+                let y = self.smooth((shoulder.1 + hip.1) / 2.0 / size);
+                let d = self.base[0].off(-y);
+                self.ready = lean > 45.0;
+                if !run || !self.ready {
+                    return;
+                }
+                let p = (d - goal * 0.35) / (goal * 0.65);
+                if p > 0.3 {
+                    self.watch(&[("tronco", check && lean < 57.0)]);
+                }
+                self.count(t, p, short, None);
             }
             Kind::Bend(x) => {
                 let Some([a, j, c]) = side(b, x.joints, wide) else { return };
                 self.seen = Some(t);
-                let (trunk_ok, short, back, straight, legs) = ((x.trunk.0..=x.trunk.1).contains(&lean), x.short, x.back, x.straight, x.short == "sube-piernas");
+                let (trunk_ok, short, back, straight) = ((x.trunk.0..=x.trunk.1).contains(&lean), x.short, x.back, x.straight);
                 let (rest, goal) = (x.rest, x.goal);
-                let now = angle(a, j, c);
-                let now = self.now.map_or(now, |o| o + (now - o) * 0.6);
-                self.now = Some(now);
-                self.ready = trunk_ok || self.since.is_some();
+                let now = self.smooth(angle(a, j, c));
+                self.ready = trunk_ok || self.swing[0].since.is_some();
                 if !run {
-                    (self.peak, self.since) = (0.0, None);
                     return;
                 }
                 if !self.ready {
                     return self.wrong(t, Some("postura"));
                 }
                 let p = (now - rest) / (goal - rest);
-                self.swing(t, p, short, back);
-                let wrong = match straight {
-                    Some(knees) => line(b, knees, wide).filter(|l| l.0 < 155.0).map(|(_, low)| if low { "cadera-baja" } else { "cadera-alta" }),
-                    None if legs && p > 0.5 => side(b, [HIPS, KNEES, ANKLES], wide).filter(|[h, k, a]| angle(*h, *k, *a) < 135.0).map(|_| "rodillas-rectas"),
-                    None => None,
+                if p > 0.5 {
+                    let knee = side(b, [HIPS, KNEES, ANKLES], wide).is_some_and(|[h, k, a]| angle(h, k, a) < 135.0);
+                    match short {
+                        "sube-piernas" => self.watch(&[("rodillas-rectas", knee)]),
+                        // En el banco, tan abajo sufre el hombro.
+                        "baja" if now < 92.0 => self.watch(&[("no-tanto", now < 64.0)]),
+                        _ => {}
+                    }
+                }
+                self.count(t, p, short, back);
+                let wrong = if short == "baja" {
+                    ((hip.0 - c.0).abs() / trunk > 0.58).then_some("banco")
+                } else {
+                    let l = straight.and_then(|knees| line(b, knees, wide)).map(|l| self.straight(l));
+                    l.and_then(|(a, low)| hips(a, low)).or_else(|| (straight == Some(false) && lean < 45.0 && hanging(b, along, wide)).then_some("cabeza"))
                 };
                 self.wrong(t, wrong);
             }
-            Kind::Plank { knees } => {
-                let Some((a, low)) = line(b, *knees, wide) else { return };
+            Kind::OneLegBridge => {
+                let [Some(l), Some(r)] = [0, 1].map(|k| one(b, [SHOULDERS, HIPS, KNEES, ANKLES], k, wide)) else { return };
+                self.seen = Some(t);
+                self.ready = lean < 50.0;
+                let knee = |x: &[P; 4]| angle(x[1], x[2], x[3]);
+                let (on, off) = if knee(&l) < knee(&r) { (l, r) } else { (r, l) };
+                let now = self.smooth(angle(on[0], on[1], on[2]));
+                if !run {
+                    return;
+                }
+                self.count(t, (now - 142.0) / 18.0, "sube-cadera", None);
+                self.wrong(t, (knee(&off) < 140.0).then_some("estira-pierna"));
+            }
+            Kind::Crunch => {
+                self.seen = Some(t);
+                let now = self.smooth(lean);
+                let d = self.base[0].off(now);
+                self.ready = lean < 60.0;
+                if !run {
+                    return;
+                }
+                let p = (d - 6.0) / 10.0;
+                if p > 0.8 {
+                    self.watch(&[("solo-hombros", d > 50.0)]);
+                }
+                self.count(t, p, "sube-hombros", None);
+            }
+            Kind::Plank { knees, arms } => {
+                let (knees, arms) = (*knees, *arms);
+                let Some(l) = line(b, knees, wide) else { return };
+                let (a, low) = self.straight(l);
                 self.seen = Some(t);
                 let flat = lean < 40.0;
                 self.holding(t, flat && a > 145.0);
                 if run {
-                    self.wrong(t, if !flat { Some("postura") } else if a < 160.0 { Some(if low { "cadera-baja" } else { "cadera-alta" }) } else { None });
+                    let elbow = side(b, [SHOULDERS, ELBOWS, WRISTS], wide);
+                    let wrong = if flat {
+                        hips(a, low).or_else(|| match elbow {
+                            Some([s, e, w]) if arms && angle(s, e, w) < 127.0 => Some("estira"),
+                            Some([s, e, _]) if !arms && (e.0 - s.0).abs() / trunk > 0.28 => Some("codos"),
+                            _ => hanging(b, along, wide).then_some("cabeza"),
+                        })
+                    } else {
+                        Some("postura")
+                    };
+                    self.wrong(t, wrong);
                 }
             }
             Kind::Wall => {
@@ -242,36 +537,93 @@ impl Coach {
                 let high = (k.1 - h.1) / trunk;
                 self.holding(t, lean > 60.0 && high < 0.55);
                 if run {
-                    self.wrong(t, if lean <= 60.0 { Some("tronco") } else if high > 0.4 { Some("baja") } else { None });
+                    // De frente, las rodillas están más cerca de la cámara y parecen más bajas.
+                    self.wrong(t, if lean <= 60.0 { Some("tronco") } else if high > if front > 0.5 { 0.5 } else { 0.24 } { Some("baja") } else if high < -0.28 { Some("demasiado-baja") } else { None });
                 }
             }
             Kind::Knees => {
                 let (Some(l), Some(r)) = (at(b, KNEES[0], wide), at(b, KNEES[1], wide)) else { return };
                 self.seen = Some(t);
+                // Con la cámara algo girada, una pierna se ve siempre más baja: se cuenta desde el medio.
                 let gap = (r.1 - l.1) / trunk;
-                // Lo alto que llega la rodilla: 0, a la altura de la cadera.
+                self.mid += (gap - self.mid) * if run { 0.04 } else { 0.3 };
+                let gap = gap - self.mid;
+                // Lo alto que llega la rodilla: 1, a la altura de la cadera.
                 self.reach = self.reach.max(1.0 - (l.1.min(r.1) - hip.1) / trunk);
-                let low = self.turn(t, gap, 0.22).filter(|_| run).is_some_and(|reach| reach < 0.55);
+                let low = self.turn(t, gap, 0.15).filter(|_| run).is_some_and(|reach| reach < 0.55);
                 if low {
                     self.say(t, "rodillas-altas");
                 }
-                self.moving(t, run);
+                self.moving(t, run, (lean < 60.0).then_some("tronco"));
             }
             Kind::Climber => {
                 let (Some(l), Some(r)) = (at(b, KNEES[0], wide), at(b, KNEES[1], wide)) else { return };
                 self.seen = Some(t);
-                // Cuánto se separan las rodillas a lo largo del cuerpo.
-                let d = ((shoulder.0 - hip.0) / trunk, (shoulder.1 - hip.1) / trunk);
-                let gap = ((l.0 - r.0) * d.0 + (l.1 - r.1) * d.1) / trunk;
-                self.turn(t, gap, 0.25);
+                // Cuánto se separan las rodillas a lo largo del cuerpo, y hasta dónde llega la que va al pecho.
+                let (kl, kr) = (along(l, hip), along(r, hip));
+                self.reach = self.reach.max(1.0 + kl.max(kr));
+                let short = self.turn(t, kl - kr, 0.25).filter(|_| run).is_some_and(|reach| reach < 1.2);
                 if lean > 50.0 {
                     self.turned = None;
                     self.holding(t, false);
                     if run {
                         self.wrong(t, Some("postura"));
                     }
-                } else {
-                    self.moving(t, run);
+                    return;
+                }
+                if short {
+                    self.say(t, "rodilla-pecho");
+                }
+                // La recta, con la pierna que está estirada.
+                let far = [0, 1].into_iter().filter_map(|k| at(b, ANKLES[k], wide)).min_by(|a, b| along(*a, hip).total_cmp(&along(*b, hip)));
+                let high = far.map(|f| bent(shoulder, hip, f)).is_some_and(|(a, low)| !low && a < 143.0);
+                self.moving(t, run, high.then_some("cadera-alta"));
+            }
+            Kind::Pedal => {
+                let [Some(l), Some(r)] = [0, 1].map(|k| one(b, [HIPS, KNEES, ANKLES], k, wide)) else { return };
+                (self.seen, self.ready) = (Some(t), lean < 60.0);
+                // La que se aleja tiene que estirarse: se guarda lo más recta que ha estado alguna.
+                self.reach = self.reach.max(angle(l[0], l[1], l[2])).max(angle(r[0], r[1], r[2]));
+                let turned = self.turn(t, along(l[1], l[0]) - along(r[1], r[0]), 0.4);
+                if !run {
+                    return;
+                }
+                self.wrong(t, (lean < 9.0).then_some("sube-hombros"));
+                let Some(reach) = turned else { return };
+                if reach < 140.0 {
+                    self.say(t, "estira-pierna");
+                }
+                // Una repetición es una vez con cada pierna.
+                self.turns += 1;
+                if self.turns.is_multiple_of(2) {
+                    self.done(t);
+                }
+            }
+            Kind::Limb(how) => {
+                let how = *how;
+                self.limbs(t, b, wide, run, how, (hip, trunk, lean), along);
+            }
+            Kind::Superman => {
+                let (Some([w]), Some([a])) = (side(b, [WRISTS], wide), side(b, [ANKLES], wide)) else { return };
+                (self.seen, self.ready) = (Some(t), lean < 45.0);
+                // Lo que suben las manos y los pies desde que estaban en el suelo.
+                let (arms, legs) = (self.base[0].off((hip.1 - w.1) / trunk), self.base[1].off((hip.1 - a.1) / trunk));
+                if !run {
+                    return;
+                }
+                let p = [(arms - 0.10) / 0.28, (legs - 0.07) / 0.18];
+                self.far = [self.far[0].max(p[0]), self.far[1].max(p[1])];
+                let rep = self.swing[0].feed(t, p[0].max(p[1]));
+                if rep.is_none() && self.swing[0].since.is_some() || rep == Some(Rep::Half) {
+                    return;
+                }
+                let [arms, legs] = std::mem::take(&mut self.far);
+                if rep.is_some() {
+                    if arms >= 1.0 && legs >= 1.0 {
+                        self.done(t);
+                    } else {
+                        self.say(t, if arms.max(legs) >= 1.0 && arms.min(legs) < 0.5 { "a-la-vez" } else { "sube-mas" });
+                    }
                 }
             }
             Kind::Box => {
@@ -285,33 +637,62 @@ impl Coach {
                 let busy = self.hands.iter().map(|h| h.1).sum::<f32>() > 1.8;
                 self.holding(t, busy);
                 if run {
-                    self.wrong(t, (!busy).then_some("mueve"));
+                    let down = (l.1.min(r.1) - shoulder.1) / trunk > 0.5;
+                    self.wrong(t, if busy { down.then_some("guardia") } else { Some("mueve") });
                 }
             }
         }
     }
 
-    /// Va y vuelve. `p`: 0 o menos, en reposo; 1 o más, del todo.
-    fn swing(&mut self, t: f64, p: f32, short: &'static str, back: Option<&'static str>) {
-        if p > 0.0 {
-            self.since.get_or_insert(t);
-            if self.peak >= 1.0 {
-                self.valley = self.valley.min(p);
-                // Ha llegado, ha vuelto solo a medias y va otra vez.
-                if p >= 1.0 && self.valley < 0.6 && let Some(w) = back {
-                    self.say(t, w);
-                }
-                if p >= 1.0 {
-                    self.valley = 1.0;
-                }
-            }
-            self.peak = self.peak.max(p);
+    /// Una pierna, y a veces el brazo contrario, que van y vuelven.
+    #[allow(clippy::too_many_arguments)]
+    fn limbs(&mut self, t: f64, b: &Body, wide: f32, run: bool, how: Limb, (hip, trunk, lean): (P, f32, f32), along: impl Fn(P, P) -> f32) {
+        let legs = [0, 1].map(|k| one(b, [SHOULDERS, HIPS, KNEES, ANKLES], k, wide));
+        let wrists = [0, 1].map(|k| one(b, [SHOULDERS, WRISTS], k, wide));
+        if legs.iter().all(Option::is_none) {
             return;
         }
-        if let Some(from) = self.since.take() && t - from > 0.35 {
-            if self.peak >= 1.0 { self.n += 1 } else if self.peak > 0.4 { self.say(t, short) }
+        self.seen = Some(t);
+        self.ready = if how == Limb::Back { lean > 45.0 } else { lean < 50.0 };
+        if !run {
+            return;
         }
-        (self.peak, self.valley) = (0.0, 1.0);
+        if !self.ready && self.swing.iter().all(|s| s.since.is_none()) {
+            return self.wrong(t, Some("postura"));
+        }
+        self.wrong(t, None);
+        // Hacia dónde mira: las manos están en la pared.
+        let ahead = side(b, [WRISTS], wide).map_or(1.0, |[w]| (w.0 - hip.0).signum());
+        for k in 0..2 {
+            let Some([s, h, n, a]) = legs[k] else { continue };
+            let p = match how {
+                Limb::Bug => ((-along(a, h) - 1.02) / 0.3).min((angle(h, n, a) - 105.0) / 45.0),
+                Limb::Dog => (-along(a, h) - 1.02) / 0.25,
+                Limb::Kick => (angle(s, h, n) - 114.0) / 38.0,
+                Limb::Back => ((h.0 - a.0) * ahead / trunk - 0.2) / 0.42,
+            };
+            let other = self.swing[1 - k].peak;
+            if p > 0.6 && p >= self.swing[k].peak * 0.7 && other < p {
+                let reach = |i: usize| wrists[i].is_some_and(|[s, w]| along(w, s) > if how == Limb::Bug { 0.62 } else { 0.45 });
+                // Con el brazo de este lado, o con ninguno.
+                let (right, wrong) = (reach(1 - k), reach(k));
+                let arm = matches!(how, Limb::Bug | Limb::Dog) && wrists.iter().all(Option::is_some);
+                self.watch(&[
+                    ("contrario", arm && wrong && !right), ("sube-brazo", arm && !wrong && !right), ("sube-pierna", how == Limb::Dog && (a.1 - h.1) / trunk > 0.42),
+                    ("tronco", how == Limb::Back && lean < 60.0), ("rodillas-rectas", how == Limb::Back && angle(h, n, a) < 138.0),
+                ]);
+            }
+            let short = match how {
+                Limb::Bug | Limb::Dog => "estira-pierna",
+                Limb::Kick => "sube-pierna",
+                Limb::Back => "pierna-atras",
+            };
+            match self.swing[k].feed(t, p) {
+                Some(Rep::Full) => self.done(t),
+                Some(Rep::Short) if other < 0.4 => self.say(t, short),
+                _ => {}
+            }
+        }
     }
 
     /// Las piernas se turnan. Al cambiar, devuelve lo alto que llegó la anterior.
@@ -320,19 +701,29 @@ impl Coach {
         if lead == self.lead {
             return None;
         }
-        let first = self.lead == 0;
+        // Un cambio y otro enseguida es un tropiezo del detector: no dice hasta dónde ha llegado la pierna.
+        let whole = self.lead != 0 && self.turned.is_none_or(|x| t - x > 0.25);
         (self.lead, self.turned) = (lead, Some(t));
         let reach = std::mem::take(&mut self.reach);
-        (!first).then_some(reach)
+        whole.then_some(reach)
     }
 
-    fn moving(&mut self, t: f64, run: bool) {
+    /// Sin parar; y, si se mueve, lo que haga mal.
+    fn moving(&mut self, t: f64, run: bool, what: Option<&'static str>) {
         let busy = self.turned.is_some_and(|x| t - x < 1.8);
         self.holding(t, busy);
         if run {
-            self.wrong(t, (!busy).then_some("mueve"));
+            self.wrong(t, if busy { what } else { Some("mueve") });
         }
     }
+}
+
+/// En una zancada, la rodilla de delante más allá de la punta del pie.
+fn knee_over(b: &Body, trunk: f32, wide: f32) -> bool {
+    let Some([heel, toe]) = side(b, [HEELS, TOES], wide) else { return false };
+    let ahead = (toe.0 - heel.0).signum();
+    let legs = [0, 1].map(|k| one(b, [KNEES, ANKLES, TOES], k, wide));
+    legs.into_iter().flatten().max_by(|a, b| (a[1].0 * ahead).total_cmp(&(b[1].0 * ahead))).is_some_and(|[k, a, t]| dist(a, t) < trunk * 0.7 && (k.0 - t.0) * ahead / trunk > 0.07)
 }
 
 #[cfg(test)]
@@ -487,7 +878,7 @@ mod tests {
         let climb = |t: f32, i: usize| {
             let mut b = push(172.0, 0.0, i);
             for k in 0..2 {
-                b[KNEES[k]][0] -= 0.2 * (t / 1.2 * TAU + k as f32 * PI).sin().max(0.0);
+                b[KNEES[k]][0] -= 0.36 * (t / 1.2 * TAU + k as f32 * PI).sin().max(0.0);
             }
             b
         };
@@ -530,6 +921,31 @@ mod tests {
     #[test]
     fn every_known_exercise_exists() {
         let all: Vec<serde_json::Value> = serde_json::from_str(include_str!("ejercicios.json")).unwrap();
-        assert_eq!(all.iter().filter(|e| knows(e["id"].as_str().unwrap())).count(), 18);
+        assert!(all.iter().all(|e| knows(e["id"].as_str().unwrap())));
+    }
+
+    #[test]
+    fn every_fault_can_be_said() {
+        let said: serde_json::Map<String, serde_json::Value> = serde_json::from_str(include_str!("../../ui/src/voz-guion.json")).unwrap();
+        for f in FAULTS {
+            let any = said.keys().any(|k| k == &format!("camara-{f}") || k.starts_with(&format!("camara-{f}:")));
+            assert!(any, "falta la frase de «{f}»");
+        }
+    }
+
+    #[test]
+    fn half_way_back_and_hurried() {
+        // De cuclillas a medio subir y otra vez abajo.
+        let squat = |drop: f32, i: usize| body(&[(SHOULDERS, (0.5, 0.25 + drop)), (HIPS, (0.5, 0.5 + drop)), (KNEES, (0.6, 0.72)), (ANKLES, (0.5, 0.95)), (HEELS, (0.48, 0.97)), (TOES, (0.6, 0.97))], i);
+        let mut c = Coach::new("sentadilla").unwrap();
+        run(&mut c, 0.0, 1.5, |_, i| squat(0.0, i));
+        run(&mut c, 1.5, 1.5, |t, i| squat(0.2 * (t / 1.5), i));
+        run(&mut c, 3.0, 8.0, |t, i| squat(0.2 - 0.14 * wave(t, 2.5), i));
+        assert_eq!((c.n, c.fault), (0, "sube-del-todo"));
+        let mut c = Coach::new("sentadilla").unwrap();
+        run(&mut c, 0.0, 1.5, |_, i| squat(0.0, i));
+        run(&mut c, 1.5, 6.0, |t, i| squat(0.2 * wave(t, 1.0), i));
+        assert!(c.n >= 4, "deprisa también cuentan: {}", c.n);
+        assert_eq!(c.fault, "rapido");
     }
 }

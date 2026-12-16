@@ -50,7 +50,7 @@ Tauri 2 (Rust and React) with a built-in web server, so the same interface works
 - [x] Fitness tests and weekly plan
 - [x] Diet
 - [x] Cameras: the treadmill only counts while you walk, and knowing whether you are in the chair
-- [ ] Exercise detection: 18 of 28, still to be tuned
+- [ ] Exercise detection: all 28 and their mistakes, tested on the figures; real people still to come
 - [ ] Extras: Street View or 3D routes
 
 ## Credits
