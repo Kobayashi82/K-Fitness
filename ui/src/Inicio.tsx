@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
-import { type Agenda, type Ayer, ahoraMin, COMO, type Como, comidaPasada, type Comida, type Comido, diaDe, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
+import { type Agenda, type Ayer, ahoraMin, type Animado, COMO, type Como, comidaPasada, type Comida, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type Rato, type Semana, type Tension, type User, usar } from "./api";
+import { Avatar } from "./Avatares";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
 import type { Vista } from "./Menu";
@@ -67,6 +68,7 @@ export default function Inicio(p: Props) {
   return (
     <>
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
+      <Animos user={user} />
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
       <div className="mosaico hoy">
@@ -108,6 +110,25 @@ export default function Inicio(p: Props) {
         <BloqueTension t={t} ver={() => ver("tomarme")} />
       </div>
     </>
+  );
+}
+
+/** Quién me ha animado hoy, hasta que se lo devuelva o lo cierre. */
+function Animos({ user }: { user: User }) {
+  const { data, pedir } = usar<{ cheered: Animado[] }>("get_share", { userId: user.id }, 10000);
+  const l = data?.cheered.filter((a) => a.show) ?? [];
+  if (!l.length) return null;
+  return (
+    <div className="bloque animos">
+      {l.map((a) => (
+        <div key={a.id}>
+          <Avatar icono={a.icon} color="var(--cardio)" />
+          <p><b>{a.name} te ha animado 👏</b> <span className="soft">{hace(a.at)}</span></p>
+          <button className="go" onClick={() => invoke("cheer", { to: a.id }).then(pedir)}>Devolvérselo</button>
+        </div>
+      ))}
+      <button className="enlace dentro" onClick={() => invoke("cheer_seen").then(pedir)}>Cerrar</button>
+    </div>
   );
 }
 

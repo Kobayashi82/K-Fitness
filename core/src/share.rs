@@ -61,6 +61,8 @@ pub struct State {
     since: String,
     /// El día que los dos lados del camino se juntaron, y en qué kilómetro desde Londres. Ya no cambia.
     pub met: Option<(String, f64)>,
+    /// Hasta qué ánimo he cerrado en Hoy.
+    closed: String,
 }
 
 impl State {
@@ -153,6 +155,36 @@ pub fn address(code: &str) -> Result<String> {
 
 fn iso(t: DateTime<Utc>) -> String {
     t.to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+/// El último ánimo de alguien.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Cheered {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    pub at: String,
+    /// Aún no se lo he devuelto.
+    pub owed: bool,
+    /// Reciente, sin devolver y sin cerrar: sale en Hoy.
+    pub show: bool,
+}
+
+/// Quién me ha animado, del más reciente al más antiguo.
+pub fn cheered(state: &State, friends: &[Friend], now: DateTime<Utc>) -> Vec<Cheered> {
+    let day_ago = iso(now - chrono::Duration::hours(24));
+    let mut list: Vec<_> = friends.iter().filter_map(|f| {
+        let at = state.seen.get(&f.id)?.clone();
+        let owed = !state.sent.iter().any(|c| c.to == f.id && c.at > at);
+        Some(Cheered { id: f.id.clone(), name: f.name.clone(), icon: f.icon.clone(), owed, show: owed && at > day_ago && at > state.closed, at })
+    }).collect();
+    list.sort_by(|a, b| b.at.cmp(&a.at));
+    list
+}
+
+/// Visto: no vuelve a salir en Hoy hasta el siguiente.
+pub fn close_cheers(state: &mut State) {
+    state.closed = state.seen.values().max().cloned().unwrap_or_default();
 }
 
 pub fn cheer(state: &mut State, to: &str) {
@@ -638,6 +670,18 @@ mod tests {
         other["cheers"].as_array_mut().unwrap().push(json!({ "to": "0123456789ab", "at": "2027-01-11T10:00:00.000Z" }));
         receive(&all(&other), &mut st);
         assert_eq!(st.cheers, 2);
+        // El último es el que sale en Hoy, hasta cerrarlo o devolverlo.
+        let friends = receive(&all(&other), &mut st);
+        let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        let soon = at("2027-01-11T12:00:00Z");
+        let c = cheered(&st, &friends, soon).remove(0);
+        assert_eq!((c.name.as_str(), c.at.as_str(), c.owed, c.show), ("B", "2027-01-11T10:00:00.000Z", true, true));
+        assert!(!cheered(&st, &friends, at("2027-01-13T12:00:00Z"))[0].show, "de hace dos días");
+        let mut closed = st.clone();
+        close_cheers(&mut closed);
+        assert_eq!(cheered(&closed, &friends, soon).iter().map(|c| (c.owed, c.show)).collect::<Vec<_>>(), [(true, false)]);
+        st.sent.push(Cheer { to: "aaaaaaaaaaaa".into(), at: "2027-01-11T11:00:00.000Z".into() });
+        assert_eq!(cheered(&st, &friends, soon).iter().map(|c| (c.owed, c.show)).collect::<Vec<_>>(), [(false, false)]);
         for _ in 0..25 {
             cheer(&mut st, "aaaaaaaaaaaa");
         }

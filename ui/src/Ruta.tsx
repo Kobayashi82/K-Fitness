@@ -1,5 +1,5 @@
 import { type CSSProperties, type FormEvent, type PointerEvent as PE, useEffect, useState } from "react";
-import { type Amigo, fechaHora, frase, hace, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
+import { type Amigo, type Animado, fechaHora, frase, hace, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
 import { Avatar, lugar, OtraRuta } from "./Avatares";
 import Borrar from "./Borrar";
 import Cinta from "./Cinta";
@@ -76,7 +76,7 @@ type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?:
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
 const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; cheers: number; error: string; connected: boolean; played: boolean };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; cheers: number; cheered: Animado[]; error: string; connected: boolean; played: boolean };
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
@@ -239,7 +239,8 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
             <div key={f.id} className="linea gente">
               <button className="enlace dentro" aria-expanded={quien === f.id} onClick={() => setQuien(quien === f.id ? undefined : f.id)}>{f.icon} {f.name}</button>
               <span className="soft">{f.routeName}, {num(f.km)} km. {hace(f.updated)}</span>
-              <Animo a={f} />
+              <Animo a={f} debe={!!d.cheered.find((c) => c.id === f.id)?.owed} />
+              {d.cheered.filter((c) => c.id === f.id).map((c) => <span key={c.at} className="soft animado">👏 Te ha animado {hace(c.at).toLowerCase()}</span>)}
             </div>
           ))}
           {abierto && <Dia a={abierto} />}
@@ -292,9 +293,9 @@ function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; 
   );
 }
 
-function Animo({ a }: { a: Amigo }) {
+function Animo({ a, debe }: { a: Amigo; debe: boolean }) {
   const [si, setSi] = useState(false);
-  return <button className="go b chico" disabled={si} onClick={() => invoke("cheer", { to: a.id }).then(() => (setSi(true), setTimeout(() => setSi(false), 60000)))}>{si ? "Enviado" : "Animar"}</button>;
+  return <button className="go b chico" disabled={si} onClick={() => invoke("cheer", { to: a.id }).then(() => (setSi(true), setTimeout(() => setSi(false), 60000)))}>{si ? "Enviado" : debe ? "Devolvérselo" : "Animar"}</button>;
 }
 
 function Dia({ a }: { a: Amigo }) {

@@ -49,6 +49,8 @@ export type Amigo = {
   weekSteps: number | null; lastWeekSteps: number | null; famKm: number; fromLanjaron: boolean;
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
+/** El último ánimo de alguien. `owed`: sin devolver; `show`: sale en Hoy. */
+export type Animado = { id: string; name: string; icon: string; at: string; owed: boolean; show: boolean };
 export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */

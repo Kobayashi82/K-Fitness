@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { type Agenda, ahoraMin, hora, invoke, type User, usar } from "./api";
+import { type Agenda, ahoraMin, type Animado, hace, hora, invoke, type User, usar } from "./api";
+import { Avatar } from "./Avatares";
 import Figura from "./Figura";
 
 const TEXTOS = [
@@ -13,7 +14,7 @@ const TEXTOS = [
 const DURA = [0, 60, 120, 300];
 
 /** Cierra el aviso a los `segundos` (0, nunca), sin contar los que pasa el ratón encima. Cuenta como ignorado. */
-function useOcultar(segundos: number) {
+function useOcultar(segundos: number, cerrar = () => void invoke("open_measure", { go: false })) {
   useEffect(() => {
     if (!segundos) return;
     const raiz = document.documentElement;
@@ -26,7 +27,7 @@ function useOcultar(segundos: number) {
     const t = setInterval(() => {
       if (encima || --quedan > 0) return;
       clearInterval(t);
-      void invoke("open_measure", { go: false });
+      cerrar();
     }, 1000);
     return () => {
       clearInterval(t);
@@ -36,8 +37,12 @@ function useOcultar(segundos: number) {
   }, [segundos]);
 }
 
-/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio. */
+/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio; 5, alguien me anima. */
 export default function Aviso({ nivel }: { nivel: number }) {
+  return nivel === 5 ? <AvisoAnimo /> : <AvisoNivel nivel={nivel} />;
+}
+
+function AvisoNivel({ nivel }: { nivel: number }) {
   useOcultar(DURA[nivel] ?? 0);
   if (nivel === 4) return <AvisoRato />;
   const [titulo, texto] = TEXTOS[nivel];
@@ -52,6 +57,31 @@ export default function Aviso({ nivel }: { nivel: number }) {
         <div className="fila">
           <button className="go" onClick={() => fin(true)}>{medir ? "Vamos" : "Me levanto"}</button>
           <button className="go b" onClick={() => fin(false)}>{medir ? "Ahora no" : "En 10 minutos"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Alguien me anima. Se va solo; en Hoy sigue hasta que se cierre o se devuelva. */
+function AvisoAnimo() {
+  useOcultar(15, () => void invoke("cheer_hide"));
+  const { data: users } = usar<User[]>("get_users");
+  const yo = users?.[0]?.id;
+  const [a, setA] = useState<Animado>();
+  useEffect(() => {
+    if (yo !== undefined) void invoke<{ cheered: Animado[] }>("get_share", { userId: yo }).then((d) => setA(d.cheered[0]));
+  }, [yo]);
+  if (!a) return null;
+  return (
+    <div className="aviso n5">
+      <Avatar icono={a.icon} color="var(--cardio)" />
+      <div>
+        <h1>{a.name} te anima 👏</h1>
+        <p className="soft">{hace(a.at)}</p>
+        <div className="fila">
+          <button className="go" onClick={() => invoke("cheer", { to: a.id })}>Devolvérselo</button>
+          <button className="go b" onClick={() => invoke("cheer_seen")}>Cerrar</button>
         </div>
       </div>
     </div>

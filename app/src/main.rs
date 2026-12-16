@@ -639,7 +639,19 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "set_share" => out(set_share(app, arg(v, "userId")?, arg(v, "share")?)?),
         "cheer" => {
             let to: String = arg(v, "to")?;
-            out(together::cheer(app, &to).map_err(err)?)
+            together::cheer(app, &to).map_err(err)?;
+            close_cheer_window(handle);
+            out(())
+        }
+        "cheer_seen" => {
+            together::close_cheers(app).map_err(err)?;
+            close_cheer_window(handle);
+            out(())
+        }
+        // El aviso se va solo: sigue en Hoy.
+        "cheer_hide" => {
+            close_cheer_window(handle);
+            out(())
         }
         "set_alarm" => out(set_alarm(handle, app, arg(v, "alarm")?)?),
         "test_alarm" => out(wake::start(handle).map_err(err)?),
@@ -784,6 +796,37 @@ fn show_alert(app: &AppHandle, level: u8) -> Result<()> {
     Ok(())
 }
 
+/// Alguien me anima: una ventana aparte, arriba a la derecha, para no tapar ni quitar los demás avisos.
+fn show_cheer(app: &AppHandle) -> Result<()> {
+    if app.get_webview_window("animo").is_some() {
+        return Ok(());
+    }
+    let (w, h) = (430.0, 150.0);
+    let mut b = WebviewWindowBuilder::new(app, "animo", WebviewUrl::App("index.html#aviso-5".into()))
+        .title("K-Fitness")
+        .inner_size(w, h)
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .additional_browser_args(BROWSER_ARGS)
+        .background_color(tauri::window::Color(16, 54, 57, 255));
+    if let Some(m) = app.primary_monitor()? {
+        let k = m.scale_factor();
+        let area = m.work_area();
+        b = b.position((area.position.x as f64 + area.size.width as f64) / k - w - 20.0, area.position.y as f64 / k + 20.0);
+    }
+    b.build()?;
+    Ok(())
+}
+
+fn close_cheer_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("animo") {
+        let _ = w.close();
+    }
+}
+
 /// Cuenta el tiempo sentado mientras el programa esté abierto.
 fn watch_sitting(app: AppHandle) {
     restore_sitting(app.state::<App>().inner());
@@ -816,6 +859,11 @@ fn watch_sitting(app: AppHandle) {
             eprintln!("no se pudo mostrar el aviso: {e:#}");
         }
         if measure && let Err(e) = show_alert(&app, 0) {
+            eprintln!("no se pudo mostrar el aviso: {e:#}");
+        }
+        if !quiet && !busy && !playing && idle < 300 && st.together.take_cheer()
+            && let Err(e) = show_cheer(&app)
+        {
             eprintln!("no se pudo mostrar el aviso: {e:#}");
         }
         let chair = cameras::chair(st.inner());
@@ -925,7 +973,7 @@ fn main() {
             }
             // Para ver un aviso sin esperar: K-Fitness.exe --aviso=2
             if let Some(level) = std::env::args().find_map(|a| a.strip_prefix("--aviso=").and_then(|n| n.parse().ok())) {
-                show_alert(app.handle(), level)?;
+                if level == 5 { show_cheer(app.handle())? } else { show_alert(app.handle(), level)? }
             }
             let handle = app.handle().clone();
             std::thread::spawn(move || watch_sitting(handle));

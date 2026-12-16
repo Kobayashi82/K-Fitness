@@ -10,6 +10,6 @@ import "./bloques.css";
 
 ponTema(temaGuardado());
 
-const aviso = location.hash.match(/^#aviso-([0-4])$/);
+const aviso = location.hash.match(/^#aviso-([0-5])$/);
 createRoot(document.getElementById("root")!).render(aviso ? <Aviso nivel={+aviso[1]} /> : location.hash === "#despertador" ? <Sonando /> : <App />);
 if (!enVentana) navigator.serviceWorker?.register("/sw.js").catch(() => {});

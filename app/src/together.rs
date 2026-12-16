@@ -1,9 +1,15 @@
 //! Caminar juntos: envía la tarjeta cuando cambia algo y se queda esperando las de los demás.
 
-use std::{sync::Mutex, time::Duration};
+use std::{
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use anyhow::{Result, anyhow};
-use chrono::Local;
+use chrono::{Local, Utc};
 use kfitness_core::{
     db,
     share::{self, Friend, Share},
@@ -25,6 +31,8 @@ pub struct Together {
     /// Algo ha cambiado: hay que volver a enviar la tarjeta.
     changed: Notify,
     view: Mutex<View>,
+    /// Me han animado y aún no ha salido el aviso.
+    cheered: AtomicBool,
 }
 
 #[derive(Debug, Default, Clone, Serialize)]
@@ -42,6 +50,11 @@ impl Together {
 
     pub fn view(&self) -> View {
         self.view.lock().unwrap().clone()
+    }
+
+    /// ¿Hay que avisar de un ánimo? Solo lo dice una vez.
+    pub fn take_cheer(&self) -> bool {
+        self.cheered.swap(false, Ordering::Relaxed)
     }
 
     fn fail(&self, e: &anyhow::Error) {
@@ -102,7 +115,11 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
     let db = app.db.lock().unwrap();
     // Se relee: un ánimo enviado mientras tanto no se puede perder.
     let mut state = share::state(&db, m.user);
+    let before = state.cheers;
     let friends = share::receive(&reply["members"], &mut state);
+    if state.cheers > before && share::cheered(&state, &friends, Utc::now()).iter().any(|c| c.show) {
+        app.together.cheered.store(true, Ordering::Relaxed);
+    }
     let today = Local::now().date_naive();
     let km = share::mine(&walk::all(&db, m.user)?, m.height_cm, &state, today).fam_km;
     share::meet(&mut state, km, &friends, today);
@@ -179,6 +196,14 @@ pub fn cheer(app: &App, to: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn close_cheers(app: &App) -> Result<()> {
+    let db = app.db.lock().unwrap();
+    let user = crate::active_user(&db)?.ok_or_else(|| anyhow!("no hay ningún perfil"))?;
+    let mut state = share::state(&db, user.id);
+    share::close_cheers(&mut state);
+    share::save_state(&db, user.id, &state)
+}
+
 pub fn info(app: &App, user: i64) -> Value {
     let db = app.db.lock().unwrap();
     let (share, state) = (share::load(&db, user), share::state(&db, user));
@@ -186,5 +211,5 @@ pub fn info(app: &App, user: i64) -> Value {
     let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, Local::now().date_naive())));
     drop(db);
     let v = app.together.view();
-    json!({ "mine": mine, "met": state.met, "icon": share.avatar(), "share": share, "cheers": state.cheers, "friends": v.friends, "error": v.error, "connected": v.connected })
+    json!({ "mine": mine, "met": state.met, "icon": share.avatar(), "share": share, "cheers": state.cheers, "cheered": share::cheered(&state, &v.friends, Utc::now()), "friends": v.friends, "error": v.error, "connected": v.connected })
 }
