@@ -1,6 +1,8 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
+import { guardarOtra, LineaNutri } from "./Comer";
+import { Accion, type Apunte, cifras, comer, OtraCosa, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
-import { type Agenda, type Ayer, ahoraMin, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
+import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
 import Ofertas from "./Ofertas";
 import { Avatar } from "./Avatares";
 import Cinta from "./Cinta";
@@ -244,11 +246,19 @@ const PICOTEO = "picoteo";
 
 /** La comida que toca, grande y con sus botones; las demás, en pequeño con cómo van; y las calorías del día. */
 function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu: Semana; comido: Comido[]; ver: (v: Vista) => void; cambiado: () => void }) {
+  // La comida que se está cambiando por otra cosa, aquí mismo.
+  const [cambia, setCambia] = useState<string>();
+  // Lo último que se ha cambiado o saltado, para poder deshacerlo aquí mismo.
+  const [hecho, setHecho] = useState<{ texto: string; deshacer: () => void }>();
+  const [fallo, setFallo] = useState("");
+  const { data: foods } = usar<Alimento[]>("get_foods");
+  // Las comidas, las calorías y, debajo, la proteína y la fibra del día.
+  const { data: prot, pedir: pedirP } = usar<ProteinaDia>("get_day_protein", { userId: user.id, n: comido.length }, 120000);
   const hoy = COMIDAS.map(([id, nombre, hasta]) => {
     const c = menu.meals.find((m) => m.day === menu.today && m.meal === id);
     const apuntado = comido.filter((e) => e.meal === id);
     const estado = apuntado.length || c?.done ? "hecha" : c?.skipped ? "saltada" : c && comidaPasada(c.day, c.meal, menu.today) ? "paso" : "queda";
-    const kcal = apuntado.length ? apuntado.reduce((t, e) => t + (e.kcal ?? 0), 0) : c?.kcal ?? 0;
+    const kcal = apuntado.length ? apuntado.reduce((t, e) => t + (e.kcal ?? 0), 0) : c ? plato(c).kcal ?? 0 : 0;
     return { id, nombre, hasta, c, apuntado, estado, kcal };
   }).filter((x) => x.c || x.apuntado.length);
   const toca = hoy.find((x) => x.estado === "queda");
@@ -257,18 +267,27 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
   const picoteo = comido.filter((e) => e.meal === PICOTEO).reduce((t, e) => t + (e.kcal ?? 0), 0);
   const escala = Math.max(menu.kcal, llevas + pendiente, 1);
   const pct = (k: number) => `${(k / escala) * 100}%`;
-  const he = (c: Comida) => invoke("eat", { userId: user.id, meal: c.meal, name: c.name, kcal: c.kcal, planned: true, minutesAgo: 0 })
-    .then(() => (c.done ? null : invoke("menu_cook", { userId: user.id, day: c.day, meal: c.meal, on: true })))
-    .then(cambiado);
-  const otra = (meal: string) => (sessionStorage.setItem("otra-comida", meal), ver("comer"));
+  const listo = () => (setFallo(""), cambiado(), pedirP());
+  const err = (e: unknown) => setFallo(frase(String(e)));
+  const he = (c: Comida) => void comer(user, c).then(() => (setHecho(undefined), listo()), err);
+  const volver = (meal: string) => void invoke("menu_restore", { userId: user.id, day: menu.today, meal }).then(() => (setHecho(undefined), listo()), err);
+  const saltar = (c: Comida, on = true) => void invoke("menu_skip", { userId: user.id, day: c.day, meal: c.meal, on }).then(() => {
+    setHecho(on ? { texto: `Te saltas ${c.meal === "comida" ? "la comida" : `la ${c.meal}`}.`, deshacer: () => saltar(c, false) } : undefined);
+    listo();
+  }, err);
+  const otra = (c: Comida, a: Apunte) => guardarOtra(user, a, c).then(() => {
+    setCambia(undefined);
+    setHecho(a.hace !== null ? { texto: `Apuntado: ${a.name}, en vez de ${c.name.toLowerCase()}.`, deshacer: () => volver(c.meal) } : undefined);
+    listo();
+  });
   const receta = (meal: string) => (sessionStorage.setItem("abrir-comida", meal), ver("comer"));
   // Por la tarde, si falta proteína aun con lo que queda, se dice (y en Comida están las ideas).
-  const { data: prot } = usar<ProteinaDia>("get_day_protein", { userId: user.id, n: comido.length }, 120000);
   const falta = new Date().getHours() >= 17 && prot && prot.left > 5 ? Math.round(prot.left) : 0;
-  const otraCosa = (x: (typeof hoy)[number]) => x.apuntado.some((e) => !e.planned);
+  const otraCosa = (x: (typeof hoy)[number]) => !!x.c?.custom || x.apuntado.some((e) => !e.planned);
   const que = (x: (typeof hoy)[number]) => x.estado === "hecha"
     ? otraCosa(x) ? "✓ Otra cosa" : "✓ Comido"
-    : x.estado === "saltada" ? "Te la saltas" : x.estado === "paso" ? "Ya pasó" : x === toca ? "Ahora" : "Después";
+    : x.estado === "saltada" ? "Te la saltas" : x.estado === "paso" ? "Ya pasó" : x === toca ? "Ahora" : x.c?.custom ? "Después · otra cosa" : "Después";
+  const p = toca?.c && plato(toca.c);
   return (
     <div className="b-comida bloque-comida">
       <div className="kcal-dia">
@@ -280,17 +299,26 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
           {hoy.filter((x) => x.estado === "queda").map((x) => <i key={x.id} className="k-queda" style={{ width: pct(x.kcal) }} title={`${x.nombre}, aún no: ${x.kcal} kcal`} />)}
           <b style={{ left: pct(menu.kcal) }} title={`Tu referencia: ${menu.kcal} kcal`} />
         </span>
+        <LineaNutri p={prot} />
       </div>
-      {toca ? (
+      {hecho && (
+        <p className="recien">{hecho.texto} <button className="enlace dentro" onClick={hecho.deshacer}>Deshacer</button></p>
+      )}
+      {toca && p && cambia === toca.id ? (
+        <OtraCosa className="en-panel" en={toca.c} foods={foods ?? []} guardar={(a) => otra(toca.c!, a)} cancelar={() => setCambia(undefined)} />
+      ) : toca && p ? (
         <div className="toca">
           <svg viewBox="0 0 24 24" aria-hidden>{ICONO[toca.id]}</svg>
           <div>
-            <small>{toca.nombre} · hasta las {toca.hasta === 24 ? "12 de la noche" : `${toca.hasta}:00`}</small>
-            <button className="plato" onClick={() => receta(toca.id)} title="Ver la receta">{toca.c!.name}</button>
-            <small>{toca.c!.kcal} kcal{toca.c!.minutes ? ` · ${toca.c!.minutes} min` : ""}</small>
-            <span className="fila">
-              <button className="go" onClick={() => void he(toca.c!)}>He comido esto</button>
-              <button className="go b" onClick={() => otra(toca.id)}>Otra cosa</button>
+            <small>{toca.nombre} · hasta las {toca.hasta === 24 ? "12 de la noche" : `${toca.hasta}:00`}{p.otra ? " · otra cosa" : ""}</small>
+            <button className="plato" onClick={() => receta(toca.id)} title={p.otra ? `En vez de ${toca.c!.name}` : "Ver la receta"}>{p.name}</button>
+            {p.otra && <small>En vez de {toca.c!.name.toLowerCase()}</small>}
+            <small>{[cifras(p), !p.otra && toca.c!.minutes ? `${toca.c!.minutes} min` : ""].filter(Boolean).join(" · ")}</small>
+            <span className="fila acciones">
+              <Accion ico="comido" principal titulo={p.otra ? `He comido esto: ${p.name}` : "He comido esto"} onClick={() => he(toca.c!)} />
+              <Accion ico="otra" titulo={p.otra ? "Cambiarla por otra cosa distinta" : "Otra cosa: comes algo distinto (o ya lo has comido)"} onClick={() => setCambia(toca.id)} />
+              <Accion ico="saltar" titulo="Me la salto: ni se compra ni se cocina" onClick={() => saltar(toca.c!)} />
+              {p.otra && <Accion ico="volver" titulo={`Volver a ${toca.c!.name.toLowerCase()}`} onClick={() => volver(toca.id)} />}
             </span>
           </div>
         </div>
@@ -301,14 +329,15 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
             <button className="enlace dentro" onClick={() => ver("comer")}>Ver mañana y la semana</button></div>
         </div>
       )}
+      {fallo && <p className="error" role="alert">{fallo}</p>}
       {falta > 0 && <button className="enlace dentro falta-prot" onClick={() => ver("comer")}>Te faltan unos {falta} g de proteína: ver con qué completarla</button>}
       <div className="otras">
         {hoy.filter((x) => x !== toca).map((x) => (
-          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} title={`${x.nombre}: ${x.c?.name ?? ""}`}>
+          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} title={`${x.nombre}: ${x.c ? plato(x.c).name : ""}`}>
             <svg viewBox="0 0 24 24" aria-hidden>{ICONO[x.id]}</svg>
             <small>{x.nombre}</small>
-            <b>{otraCosa(x) || !x.c ? x.apuntado.map((e) => e.name).join(", ") : x.c.name}</b>
-            <small>{que(x)}{x.estado === "hecha" && x.kcal ? ` · ${x.kcal} kcal` : x.estado === "queda" ? ` · ${x.kcal} kcal` : ""}</small>
+            <b>{x.apuntado.length && otraCosa(x) ? x.apuntado.map((e) => e.name).join(", ") : x.c ? plato(x.c).name : x.apuntado.map((e) => e.name).join(", ")}</b>
+            <small>{que(x)}{(x.estado === "hecha" || x.estado === "queda") && x.kcal ? ` · ${x.kcal} kcal` : ""}</small>
           </button>
         ))}
       </div>

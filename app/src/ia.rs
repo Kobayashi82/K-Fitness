@@ -31,6 +31,9 @@ pub struct Bite {
     pub grams: f64,
     pub kcal100: f64,
     pub protein100: f64,
+    pub carbs100: f64,
+    pub fat100: f64,
+    pub fiber100: f64,
     /// Si se come por piezas: cómo se llama una, y varias, y lo que pesa cada una.
     pub unit: Option<Unit>,
 }
@@ -208,6 +211,12 @@ struct RawBite {
     kcal100: f64,
     protein100: f64,
     #[serde(default)]
+    carbs100: f64,
+    #[serde(default)]
+    fat100: f64,
+    #[serde(default)]
+    fiber100: f64,
+    #[serde(default)]
     unit: String,
     #[serde(default)]
     units: String,
@@ -223,7 +232,8 @@ fn prompt() -> String {
          - name: el alimento en minúscula y en pocas palabras (\"huevos fritos\", \"aceite del rebozado\").\n\
          - food: el identificador de la lista de abajo si es ese mismo alimento tal como se come; si no está o no es igual, \"\".\n\
          - grams: los gramos que se ha comido. Si da la cantidad (2 huevos, un plato, media lata), conviértela; si no, una ración normal en España.\n\
-         - kcal100 y protein100: kilocalorías y gramos de proteína por 100 g del alimento tal como se come.\n\
+         - kcal100, protein100, carbs100, fat100 y fiber100: kilocalorías y gramos de proteína, hidratos de carbono \
+         (con la fibra), grasa y fibra por 100 g del alimento tal como se come.\n\
          - unit, units y unitGrams: si se come por piezas (huevos, yogures, tostadas, rebanadas, latas, frutas, galletas), \
          una pieza en singular y en plural (\"huevo\", \"huevos\") y los gramos de una, sin cáscara ni hueso. Si no se cuenta \
          por piezas (arroz, aceite, patatas fritas, un plato de lentejas), \"\", \"\" y 0.\n\
@@ -242,9 +252,10 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
             "properties": {
                 "name": { "type": "string" }, "food": { "type": "string" }, "grams": { "type": "number" },
                 "kcal100": { "type": "number" }, "protein100": { "type": "number" },
+                "carbs100": { "type": "number" }, "fat100": { "type": "number" }, "fiber100": { "type": "number" },
                 "unit": { "type": "string" }, "units": { "type": "string" }, "unitGrams": { "type": "number" }
             },
-            "required": ["name", "food", "grams", "kcal100", "protein100", "unit", "units", "unitGrams"]
+            "required": ["name", "food", "grams", "kcal100", "protein100", "carbs100", "fat100", "fiber100", "unit", "units", "unitGrams"]
         } } },
         "required": ["items"]
     });
@@ -252,7 +263,7 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
         "model": MODEL,
         "messages": [{ "role": "system", "content": prompt() }, { "role": "user", "content": text }],
         "response_format": { "type": "json_schema", "json_schema": { "name": "comida", "schema": schema } },
-        "max_tokens": 1500,
+        "max_tokens": 2000,
         "temperature": 0.2,
     });
     let mut last = anyhow!("el modelo no ha contestado");
@@ -296,6 +307,9 @@ fn fix(a: Answer) -> Vec<Bite> {
                 grams: b.grams.clamp(1.0, 2000.0).round(),
                 kcal100: known.map_or(b.kcal100.clamp(0.0, 900.0), |f| f.kcal),
                 protein100: known.map_or(b.protein100.clamp(0.0, 100.0), |f| f.protein),
+                carbs100: known.map_or(b.carbs100.clamp(0.0, 100.0), |f| f.carbs),
+                fat100: known.map_or(b.fat100.clamp(0.0, 100.0), |f| f.fat),
+                fiber100: known.map_or(b.fiber100.clamp(0.0, 100.0).min(b.carbs100.max(0.0)), |f| f.fiber),
                 unit: {
                     let one: String = b.unit.trim().to_lowercase().chars().take(30).collect();
                     let many: String = b.units.trim().to_lowercase().chars().take(30).collect();
@@ -314,16 +328,18 @@ mod tests {
     fn the_book_wins() {
         let a = Answer {
             items: vec![
-                RawBite { name: "huevos".into(), food: "huevo".into(), grams: 110.0, kcal100: 999.0, protein100: 1.0, unit: " Huevo".into(), units: "huevos".into(), unit_grams: 55.0 },
-                RawBite { name: "calabacín rebozado".into(), food: "".into(), grams: 150.0, kcal100: 120.0, protein100: 3.0, unit: "".into(), units: "".into(), unit_grams: 0.0 },
-                RawBite { name: "nada".into(), food: "".into(), grams: 0.0, kcal100: 1.0, protein100: 1.0, unit: "".into(), units: "".into(), unit_grams: 0.0 },
-                RawBite { name: "raro".into(), food: "no_existe".into(), grams: 9999.0, kcal100: 5000.0, protein100: 1.0, unit: "pieza".into(), units: "".into(), unit_grams: 0.0 },
+                RawBite { name: "huevos".into(), food: "huevo".into(), grams: 110.0, kcal100: 999.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: " Huevo".into(), units: "huevos".into(), unit_grams: 55.0 },
+                RawBite { name: "calabacín rebozado".into(), food: "".into(), grams: 150.0, kcal100: 120.0, protein100: 3.0, carbs100: 12.0, fat100: 7.0, fiber100: 20.0, unit: "".into(), units: "".into(), unit_grams: 0.0 },
+                RawBite { name: "nada".into(), food: "".into(), grams: 0.0, kcal100: 1.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "".into(), units: "".into(), unit_grams: 0.0 },
+                RawBite { name: "raro".into(), food: "no_existe".into(), grams: 9999.0, kcal100: 5000.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "pieza".into(), units: "".into(), unit_grams: 0.0 },
             ],
         };
         let b = fix(a);
         assert_eq!(b.len(), 3);
         assert_eq!((b[0].food.as_deref(), b[0].kcal100), (Some("huevo"), 143.0));
         assert_eq!((b[1].food.as_deref(), b[1].kcal100), (None, 120.0));
+        assert_eq!((b[1].fat100, b[1].fiber100), (7.0, 12.0), "nunca más fibra que hidratos");
+        assert_eq!(b[0].fat100, 9.5, "la grasa del huevo, de la tabla");
         assert_eq!((b[2].grams, b[2].kcal100), (2000.0, 900.0));
         assert_eq!(b[0].unit, Some(Unit { one: "huevo".into(), many: "huevos".into(), grams: 55.0 }));
         assert_eq!((b[1].unit.as_ref(), b[2].unit.as_ref()), (None, None), "sin piezas, o una pieza sin peso");

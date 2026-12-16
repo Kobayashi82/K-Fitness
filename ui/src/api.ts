@@ -10,7 +10,14 @@ type Par = [number, number];
 /** Una vez que te tomas la tensión: la media de las tomas seguidas (la guía pide dos), y cuáles fueron. */
 export type VezTension = { ts: number; systolic: number; diastolic: number; pulse: number | null; readings: Toma[] };
 /** Cerrar el día (protein.rs). */
-export type ProteinaDia = { target: number; eaten: number; unknown: number; pending: number; pendingMeals: string[]; left: number; ideas: { text: string; protein: number; kcal: number; home: boolean }[] };
+export type ProteinaDia = {
+  target: number; eaten: number; unknown: number; pending: number; pendingMeals: string[]; left: number; ideas: { text: string; protein: number; kcal: number; home: boolean }[];
+  fiber: number; fiberPending: number; fiberTarget: number;
+};
+/** Lo que lleva algo: kcal y gramos. Lo que no se sabe, `null`. */
+export type Nutri = { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
+/** Otra cosa en lugar de la receta. */
+export type Otro = Nutri & { name: string };
 /** Hacia dónde va el peso (forecast.rs). */
 export type Tendencia = { goal: number | null; trend: { perWeek: number; inFour: number; now: number; stalled: boolean; fast: boolean; eta: string | null } | null };
 /** Una medida de la cintura, en cm. */
@@ -27,8 +34,10 @@ export type Tension = {
 };
 export type Comida = {
   day: string; id: string; name: string; meal: string; minutes: number; steps: string[];
-  kcal: number; protein: number; chosen: boolean; done: boolean; needs: string[];
+  kcal: number; protein: number; carbs: number; fat: number; fiber: number; chosen: boolean; done: boolean; needs: string[];
   portions: number; leftover_of: string | null; skipped: boolean; items: [string, string][]; missing: string[] | null;
+  /** Otra cosa en lugar de la receta: ni se compra ni se cocina. */
+  custom: Otro | null;
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
@@ -83,7 +92,7 @@ export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
 export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; ill_left: number; yesterday: Ayer | null };
-export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean };
+export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
 export const ahoraMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {
@@ -190,11 +199,11 @@ export type EnCesta = { day: string; meal: string; name: string };
 export type Envase = [number, string, string];
 export type EnCasa = { key: string; name: string; amount: string; grams: number | null; pack: Envase | null; bought: string | null; expires: string | null; left: number | null };
 export type Pronto = { item: string; name: string; left: number; recipes: [string, string, string][] };
-export type Alimento = { id: string; name: string; aisle: string; kcal: number; protein: number; pack: Envase | null };
+export type Alimento = { id: string; name: string; aisle: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; pack: Envase | null };
 /** Una pieza de algo que se come por piezas: «huevo», «huevos» y lo que pesa una. */
 export type Pieza = { one: string; many: string; grams: number };
 /** `cuantas`: si se cuenta por piezas, lo escrito («2», «1,5»); sin esto, va en gramos. */
-export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number; unit?: Pieza | null; cuantas?: string };
+export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number; carbs100: number; fat100: number; fiber100: number; unit?: Pieza | null; cuantas?: string };
 export type Calculo = { state: "working"; step: string } | { state: "done"; items: Bocado[] } | { state: "error"; error: string };
 export type NoGusta = { recipes: [string, string][]; ingredients: [string, string][] };
 /** AAAA-MM-DD de una fecha local. */

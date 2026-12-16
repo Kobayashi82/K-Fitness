@@ -270,10 +270,11 @@ fn get_waist(app: &App, user_id: i64) -> Cmd<WaistView> {
     })
 }
 
-/// La proteína del plato del menú de esa comida, ese día.
-fn planned_protein(db: &Connection, user: i64, day: NaiveDate, meal: &str) -> Option<f64> {
+/// Lo que lleva el plato del menú de esa comida, ese día (sin las calorías, que las manda quien lo apunta).
+fn planned_amounts(db: &Connection, user: i64, day: NaiveDate, meal: &str) -> Option<agenda::Amounts> {
     let (kcal, _) = day_target(db, user).ok()?;
-    menu::week(db, user, menu::monday(day), kcal).ok()?.into_iter().find(|m| m.day == day.to_string() && m.recipe.comida == meal).map(|m| m.protein as f64)
+    let m = menu::week(db, user, menu::monday(day), kcal).ok()?.into_iter().find(|m| m.day == day.to_string() && m.recipe.comida == meal)?;
+    Some(agenda::Amounts { kcal: None, protein: Some(m.protein as f64), carbs: Some(m.carbs as f64), fat: Some(m.fat as f64), fiber: Some(m.fiber as f64) })
 }
 
 /// El peso objetivo, si se ha puesto.
@@ -684,13 +685,48 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             }
             let db = app.db.lock().unwrap();
             let ts = now() - ago * 60;
-            // El plato del menú: la proteína sale de su receta.
-            let protein = match arg::<Option<f64>>(v, "protein")? {
-                Some(p) => Some(p),
-                None if planned => planned_protein(&db, user, walk::day(ts), &meal),
-                None => None,
-            };
-            out(agenda::eat(&db, user, ts, &meal, &name, kcal, protein, planned).map_err(err)?)
+            let mut n = agenda::Amounts { kcal, protein: arg(v, "protein")?, carbs: arg(v, "carbs")?, fat: arg(v, "fat")?, fiber: arg(v, "fiber")? };
+            // El plato del menú: lo que lleva sale de su receta.
+            if planned && n.protein.is_none() {
+                n = agenda::Amounts { kcal, ..planned_amounts(&db, user, walk::day(ts), &meal).unwrap_or_default() };
+            }
+            out(agenda::eat(&db, user, ts, &meal, &name, n, planned).map_err(err)?)
+        }
+        // Otra cosa en lugar de la receta: ya comida (`minutesAgo`) o por comer (sin él).
+        "menu_other" => {
+            let (user, day, meal, custom): (i64, String, String, menu::Custom) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "custom")?);
+            let ago: Option<i64> = arg(v, "minutesAgo")?;
+            if ago.is_some_and(|a| !(0..=24 * 60).contains(&a)) {
+                return Err("¿cuándo?".into());
+            }
+            let custom = custom.clean().map_err(err)?;
+            let db = app.db.lock().unwrap();
+            let tx = db.unchecked_transaction().map_err(err)?;
+            menu::set_custom(&tx, user, &day, &meal, Some(custom.clone())).map_err(err)?;
+            if let Some(ago) = ago {
+                let ts = now() - ago * 60;
+                if walk::day(ts).to_string() != day {
+                    return Err("solo se apunta como comido lo de hoy".into());
+                }
+                let n = agenda::Amounts { kcal: custom.kcal, protein: custom.protein, carbs: custom.carbs, fat: custom.fat, fiber: custom.fiber };
+                agenda::eat(&tx, user, ts, &meal, &custom.name, n, false).map_err(err)?;
+            }
+            tx.commit().map_err(err)?;
+            drop(db);
+            app.together.changed();
+            out(())
+        }
+        // Vuelve a la receta: quita la otra cosa y lo apuntado de ella.
+        "menu_restore" => {
+            let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
+            let db = app.db.lock().unwrap();
+            let tx = db.unchecked_transaction().map_err(err)?;
+            menu::set_custom(&tx, user, &day, &meal, None).map_err(err)?;
+            agenda::uneat_other(&tx, user, day.parse().map_err(err)?, &meal).map_err(err)?;
+            tx.commit().map_err(err)?;
+            drop(db);
+            app.together.changed();
+            out(())
         }
         "uneat" => out(agenda::uneat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),

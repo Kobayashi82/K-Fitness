@@ -490,12 +490,21 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
         let eaten = agenda::eaten(db, user, today)?;
         let mut s = String::new();
         for m in meals.iter().filter(|m| m.day == today.to_string()) {
-            let st = if m.skipped { "se la salta" } else if eaten.iter().any(|e| e.meal == m.recipe.comida && e.planned) { "comida" } else { "pendiente" };
-            s += &format!("- {}: {} ({} kcal), {st}.\n", m.recipe.comida, m.recipe.nombre, m.kcal);
+            let st = if m.skipped { "se la salta" } else if eaten.iter().any(|e| e.meal == m.recipe.comida) { "comida" } else { "pendiente" };
+            match &m.custom {
+                Some(c) => s += &format!("- {}: {} en vez de {}{}, {st}.\n", m.recipe.comida, c.name, m.recipe.nombre, c.kcal.map_or(String::new(), |k| format!(" ({k} kcal)"))),
+                None => s += &format!("- {}: {} ({} kcal, {} g de proteína, {} g de fibra), {st}.\n", m.recipe.comida, m.recipe.nombre, m.kcal, m.protein, m.fiber),
+            }
         }
         let total: i64 = eaten.iter().filter_map(|e| e.kcal).sum();
+        let (prot, fib): (f64, f64) = (eaten.iter().filter_map(|e| e.protein).sum(), eaten.iter().filter_map(|e| e.fiber).sum());
         let l: Vec<String> = eaten.iter().map(|e| format!("{} ({}){}", e.name, e.meal, e.kcal.map_or(String::new(), |k| format!(" {k} kcal"))).to_string()).collect();
-        s += &format!("Apuntado hoy: {}. Total: {total} de {kcal:.0} kcal.", if l.is_empty() { "nada".to_string() } else { l.join("; ") });
+        let (_, ptarget) = crate::day_target(db, user)?;
+        s += &format!(
+            "Apuntado hoy: {}. Total: {total} de {kcal:.0} kcal; proteína {prot:.0} de {ptarget:.0} g; fibra {fib:.0} de {:.0} g (de lo que se sabe).",
+            if l.is_empty() { "nada".to_string() } else { l.join("; ") },
+            menu::FIBER
+        );
         let mut week = Vec::new();
         for i in (1..=7).rev() {
             let d = today - Days::new(i);
@@ -509,7 +518,7 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
         }
         let tomorrow = (today + Days::new(1)).to_string();
         let next = if today.weekday().num_days_from_monday() == 6 { menu::week(db, user, menu::monday(today + Days::new(1)), kcal).unwrap_or_default() } else { meals };
-        let t: Vec<String> = next.iter().filter(|m| m.day == tomorrow && !m.skipped).map(|m| format!("{}: {}", m.recipe.comida, m.recipe.nombre)).collect();
+        let t: Vec<String> = next.iter().filter(|m| m.day == tomorrow && !m.skipped).map(|m| format!("{}: {}", m.recipe.comida, m.custom.as_ref().map_or(&m.recipe.nombre, |c| &c.name))).collect();
         if !t.is_empty() {
             s += &format!("\nMenú de mañana: {}.", t.join("; "));
         }

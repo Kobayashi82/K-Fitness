@@ -442,28 +442,63 @@ pub struct Eaten {
     pub planned: bool,
     /// Gramos de proteína, si se saben (lo apuntado antes del 2026-12-16 no la tiene).
     pub protein: Option<f64>,
+    /// Gramos de hidratos, grasa y fibra, si se saben (desde el 2026-12-16).
+    pub carbs: Option<f64>,
+    pub fat: Option<f64>,
+    pub fiber: Option<f64>,
 }
 
-pub fn eat(db: &Connection, user: i64, ts: i64, meal: &str, name: &str, kcal: Option<i64>, protein: Option<f64>, planned: bool) -> Result<()> {
+/// Lo que lleva algo comido. Lo que no se sabe, `None`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+pub struct Amounts {
+    pub kcal: Option<i64>,
+    pub protein: Option<f64>,
+    pub carbs: Option<f64>,
+    pub fat: Option<f64>,
+    pub fiber: Option<f64>,
+}
+
+impl Amounts {
+    pub fn kcal(kcal: Option<i64>, protein: Option<f64>) -> Amounts {
+        Amounts { kcal, protein, ..Default::default() }
+    }
+}
+
+pub fn eat(db: &Connection, user: i64, ts: i64, meal: &str, name: &str, n: Amounts, planned: bool) -> Result<i64> {
     let name = name.trim();
+    let grams = [n.protein, n.carbs, n.fat, n.fiber];
     // El picoteo va aparte: no cuenta como haber comido o cenado.
-    if !(MEALS.contains(&meal) || meal == "picoteo") || name.is_empty() || name.chars().count() > 200 || kcal.is_some_and(|k| !(0..=5000).contains(&k)) || protein.is_some_and(|p| !(0.0..=400.0).contains(&p)) {
+    if !(MEALS.contains(&meal) || meal == "picoteo") || name.is_empty() || name.chars().count() > 200 || n.kcal.is_some_and(|k| !(0..=5000).contains(&k)) || grams.iter().flatten().any(|g| !(0.0..=1000.0).contains(g)) {
         return Err(anyhow!("revisa lo que has comido"));
     }
-    db.execute("INSERT INTO eaten (user_id, ts, meal, name, kcal, planned, protein) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)", params![user, ts, meal, name, kcal, planned, protein.map(|p| (p * 10.0).round() / 10.0)])?;
-    Ok(())
+    let r1 = |g: Option<f64>| g.map(|g| (g * 10.0).round() / 10.0);
+    db.execute(
+        "INSERT INTO eaten (user_id, ts, meal, name, kcal, planned, protein, carbs, fat, fiber) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![user, ts, meal, name, n.kcal, planned, r1(n.protein), r1(n.carbs), r1(n.fat), r1(n.fiber)],
+    )?;
+    Ok(db.last_insert_rowid())
 }
 
 pub fn eaten(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<Eaten>> {
-    let mut st = db.prepare("SELECT id, ts, meal, name, kcal, planned, protein FROM eaten WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id")?;
+    let mut st = db.prepare("SELECT id, ts, meal, name, kcal, planned, protein, carbs, fat, fiber FROM eaten WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id")?;
     // Margen de un día por cada lado; el día de verdad lo dice la hora local.
     let t = day.and_hms_opt(0, 0, 0).expect("hora válida").and_utc().timestamp();
-    let rows = st.query_map(params![user, t - 86_400, t + 2 * 86_400], |r| Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)? }))?;
+    let rows = st.query_map(params![user, t - 86_400, t + 2 * 86_400], |r| {
+        Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)?, carbs: r.get(7)?, fat: r.get(8)?, fiber: r.get(9)? })
+    })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter(|e| walk::day(e.ts) == day).collect())
 }
 
 pub fn uneat(db: &Connection, user: i64, id: i64) -> Result<()> {
     db.execute("DELETE FROM eaten WHERE id=?1 AND user_id=?2", params![id, user])?;
+    Ok(())
+}
+
+/// Quita lo apuntado de una comida de un día que no era el plato del menú (al volver a la receta).
+pub fn uneat_other(db: &Connection, user: i64, day: NaiveDate, meal: &str) -> Result<()> {
+    for e in eaten(db, user, day)?.iter().filter(|e| !e.planned && e.meal == meal) {
+        uneat(db, user, e.id)?;
+    }
     Ok(())
 }
 
@@ -523,12 +558,12 @@ mod tests {
         assert_eq!(slots(&db, at(1, 11, 0)), [("cinta", 1140)], "los martes, solo andar");
         assert!(slots(&db, at(6, 11, 0)).is_empty(), "el domingo se descansa");
         // Come a las 12:10: la fuerza espera dos horas. Un café, menos.
-        eat(&db, 1, ts(at(0, 12, 10)), "comida", "Lentejas", Some(500), Some(25.0), false).unwrap();
+        eat(&db, 1, ts(at(0, 12, 10)), "comida", "Lentejas", Amounts::kcal(Some(500), Some(25.0)), false).unwrap();
         assert_eq!(slots(&db, at(0, 12, 15))[0], ("fuerza", 14 * 60 + 15));
         let e = eaten(&db, 1, day(0)).unwrap();
         assert_eq!((e.len(), eaten(&db, 1, day(1)).unwrap().len()), (1, 0));
         uneat(&db, 1, e[0].id).unwrap();
-        eat(&db, 1, ts(at(0, 12, 10)), "desayuno", "Café", None, None, false).unwrap();
+        eat(&db, 1, ts(at(0, 12, 10)), "desayuno", "Café", Amounts::default(), false).unwrap();
         assert_eq!(slots(&db, at(0, 12, 15))[0], ("fuerza", 13 * 60));
         // Elegida a mano, manda la persona.
         move_to(&db, 1, at(0, 12, 15), "fuerza", 12 * 60 + 40).unwrap();

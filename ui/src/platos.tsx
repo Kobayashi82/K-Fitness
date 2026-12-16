@@ -1,0 +1,204 @@
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Buscar, Elegir } from "./Combo";
+import { piezaDe } from "./Picoteo";
+import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, type Nutri, type User } from "./api";
+
+export const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
+
+/** Lo que se come en una comida del menú: la receta o, si se ha cambiado, la otra cosa. */
+export const plato = (c: Comida) => (c.custom
+  ? { name: c.custom.name, kcal: c.custom.kcal, protein: c.custom.protein, fiber: c.custom.fiber, otra: true }
+  : { name: c.name, kcal: c.kcal as number | null, protein: c.protein as number | null, fiber: c.fiber as number | null, otra: false });
+
+/** «520 kcal · 28 g de proteína · 9 g de fibra», con lo que se sepa. `corto`: «28 g prot.». */
+export function cifras(n: { kcal: number | null; protein: number | null; fiber: number | null }, corto = false) {
+  const g = (v: number) => Math.round(v);
+  return [
+    n.kcal !== null && `${n.kcal.toLocaleString("es")} kcal`,
+    n.protein !== null && (corto ? `${g(n.protein)} g prot.` : `${g(n.protein)} g de proteína`),
+    n.fiber !== null && (corto ? `${g(n.fiber)} g fibra` : `${g(n.fiber)} g de fibra`),
+  ].filter(Boolean).join(" · ");
+}
+
+/** «He comido esto»: la receta del menú (con lo que lleva) o la otra cosa que se puso en su lugar. */
+export function comer(user: User, c: Comida, minutesAgo = 0) {
+  if (c.custom) {
+    const { name, ...n } = c.custom;
+    return invoke("eat", { userId: user.id, meal: c.meal, name, ...n, planned: false, minutesAgo });
+  }
+  return invoke("eat", { userId: user.id, meal: c.meal, name: c.name, kcal: c.kcal, planned: true, minutesAgo })
+    .then(() => (c.done ? null : invoke("menu_cook", { userId: user.id, day: c.day, meal: c.meal, on: true })));
+}
+
+/** Iconos de las acciones de una comida. */
+const ICONOS: Record<string, ReactNode> = {
+  // Un plato con una marca: comido.
+  comido: <><circle cx="12" cy="12" r="9" /><path d="M7.8 12.3l2.9 2.9 5.6-6" /></>,
+  // Dos flechas que se cruzan: otra cosa en su lugar.
+  otra: <path d="M4 7.5h13M13.5 4l3.5 3.5-3.5 3.5M20 16.5H7M10.5 13L7 16.5l3.5 3.5" />,
+  // Saltar: hacia delante, a la siguiente.
+  saltar: <path d="M5 6l7 6-7 6zM13 6l7 6-7 6zM20.5 5.5v13" />,
+  // Volver atrás.
+  volver: <path d="M4.5 9.5h10a5 5 0 0 1 0 10H9M8 5.5L4 9.5l4 4" />,
+};
+
+/** Un botón de icono con su texto de ayuda (al pasar el ratón y para los lectores de pantalla). */
+export function Accion({ ico, titulo, onClick, principal, pulsado }: { ico: keyof typeof ICONOS; titulo: string; onClick: () => void; principal?: boolean; pulsado?: boolean }) {
+  return (
+    <button type="button" className={`accion ${principal ? "principal" : ""}`} title={titulo} aria-label={titulo} aria-pressed={pulsado} onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg>
+    </button>
+  );
+}
+
+/** «1,5» → 1.5. */
+const numero = (t: string) => +t.replace(",", ".") || 0;
+/** Lo que se ha comido de una cosa, para apuntarlo: «2 huevos» o «120 g». */
+const cantidad = (b: Bocado) => (b.unit && b.cuantas !== undefined ? `${b.cuantas} ${numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}` : `${b.grams} g`);
+
+/** Gramos de una ración al elegir un alimento de la lista: una pieza si se cuenta por piezas; si no, 100 g. */
+function racion(f: Alimento) {
+  if (f.id === "aceite") return 10;
+  if (f.id === "leche" || f.id === "leche_entera") return 200;
+  return f.pack && f.pack[0] <= 200 ? f.pack[0] : 100;
+}
+
+const CUANDO = [["0", "Ahora"], ["30", "Hace media hora"], ["60", "Hace una hora"], ["120", "Hace dos horas"], ["240", "Hace cuatro horas"]].map(([valor, texto]) => ({ valor, texto }));
+
+/** Lo que se apunta: para qué comida, qué, lo que lleva y, si ya se ha comido, hace cuántos minutos (`null`: aún no). */
+export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null };
+
+/**
+ * Escribir o elegir lo que se come (con el cálculo del modelo del PC o la tabla) y lo que lleva.
+ * `en`: en lugar de esa comida del menú (se elige si ya se ha comido o aún no). Sin él, algo más (se elige la comida).
+ */
+export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "" }: {
+  en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string;
+}) {
+  const [meal, setMeal] = useState(en?.meal ?? meal0);
+  const [name, setName] = useState("");
+  const [kcal, setKcal] = useState("");
+  // Con «en», por defecto aún no comido (si su hora no ha pasado); elegir «Ya lo he comido» pide cuándo.
+  const [hace, setHace] = useState<string | null>(en && !pasada ? null : "0");
+  const [calc, setCalc] = useState<Calculo>();
+  const [bocados, setBocados] = useState<Bocado[]>([]);
+  const [busca, setBusca] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [sobra, setSobra] = useState<Comido>();
+  const [enviando, setEnviando] = useState(false);
+  const vivo = useRef(true);
+  useEffect(() => () => void (vivo.current = false), []);
+  const total = (b: Bocado[], k: "kcal100" | "protein100" | "carbs100" | "fat100" | "fiber100") => b.reduce((t, x) => t + (x[k] * x.grams) / 100, 0);
+  const pon = (b: Bocado[]) => (setBocados(b), setSobra(undefined), setKcal(b.length ? String(Math.round(total(b, "kcal100"))) : ""));
+  const calcular = async () => {
+    setCalc({ state: "working", step: "Preparando" });
+    try {
+      const id = await invoke<number>("food_guess", { text: name });
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1200));
+        if (!vivo.current) return;
+        const r = await invoke<Calculo>("food_guess_result", { id });
+        setCalc(r);
+        if (r.state === "done") {
+          // Lo que ya se había elegido de la lista se queda. Lo que va por piezas sale en piezas.
+          const nuevos = r.items.map((x) => (x.unit ? { ...x, cuantas: String(Math.round((x.grams / x.unit.grams) * 2) / 2 || 1).replace(".", ","), grams: x.grams } : x));
+          pon([...bocados.filter((x) => x.food && !r.items.some((y) => y.food === x.food)), ...nuevos]);
+        }
+        if (r.state !== "working") return;
+      }
+    } catch (e) {
+      setCalc({ state: "error", error: String(e) });
+    }
+  };
+  const cambia = (i: number, g: string) => pon(bocados.map((x, j) => (j === i ? { ...x, grams: Math.max(0, +g.replace(/\D/g, "")) } : x)));
+  const cambiaPiezas = (i: number, t: string) => {
+    const c = t.replace(/[^\d.,]/g, "").slice(0, 5);
+    pon(bocados.map((x, j) => (j === i && x.unit ? { ...x, cuantas: c, grams: Math.round(numero(c) * x.unit.grams) } : x)));
+  };
+  /** Pasa de piezas a gramos o al revés, con lo mismo comido. */
+  const otraMedida = (i: number) => pon(bocados.map((x, j) => (j !== i || !x.unit ? x : x.cuantas !== undefined
+    ? { ...x, cuantas: undefined }
+    : { ...x, cuantas: String(Math.round((x.grams / x.unit.grams) * 2) / 2 || 1).replace(".", ","), grams: Math.round((Math.round((x.grams / x.unit.grams) * 2) / 2 || 1) * x.unit.grams) })));
+  const elegir = (nombre: string) => {
+    const f = foods.find((x) => x.name.toLowerCase() === nombre.trim().toLowerCase());
+    if (!f) return setAviso("Elige uno de la lista.");
+    setAviso("");
+    setBusca("");
+    const unit = piezaDe(f);
+    pon([...bocados, { name: f.name.toLowerCase(), food: f.id, grams: unit ? unit.grams : racion(f), kcal100: f.kcal, protein100: f.protein, carbs100: f.carbs, fat100: f.fat, fiber100: f.fiber, unit, cuantas: unit ? "1" : undefined }]);
+  };
+  // Lo que lleva: de lo calculado o elegido; de unas sobras, lo que se apuntó entonces; si no, solo las calorías escritas.
+  const gramos = (k: "protein100" | "carbs100" | "fat100" | "fiber100", s: number | null | undefined) =>
+    bocados.length ? Math.round(total(bocados, k) * 10) / 10 : sobra ? s ?? null : null;
+  const n: Nutri = {
+    kcal: kcal ? Math.round(+kcal.replace(",", ".")) : null,
+    protein: gramos("protein100", sobra?.protein), carbs: gramos("carbs100", sobra?.carbs), fat: gramos("fat100", sobra?.fat), fiber: gramos("fiber100", sobra?.fiber),
+  };
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    const escrito = name.trim() || bocados.map((b) => `${b.name} (${cantidad(b)})`).join(", ");
+    const texto = escrito.charAt(0).toUpperCase() + escrito.slice(1);
+    if (!texto) return setAviso("Escribe qué es o elígelo de la lista.");
+    setEnviando(true);
+    guardar({ meal, name: texto.slice(0, 200), n, hace: hace === null ? null : +hace }).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
+  };
+  return (
+    <form className={`otra-cosa ${className}`} onSubmit={enviar}>
+      <h2>{en ? `En vez de ${en.name.toLowerCase()}` : "Has comido otra cosa"}</h2>
+      {sobras.length > 0 && (
+        <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
+          <button type="button" key={x.id} className="go b" onClick={() => (setName(`Sobras: ${x.name}`), setKcal(String(x.kcal ?? "")), setBocados([]), setSobra(x), setCalc(undefined))}>{x.name}</button>
+        ))}</div>
+      )}
+      <div className="campos">
+        {!en && <label>Qué comida<Elegir etiqueta="Qué comida" valor={meal} cambia={setMeal} opciones={Object.keys(NOMBRES).map((k) => ({ valor: k, texto: NOMBRES[k] }))} /></label>}
+        <label className="ancho">{en ? "Qué es, escrito" : "Qué has comido, escrito"}<textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} /></label>
+      </div>
+      <div className="fila calcular">
+        <button type="button" className="go b" disabled={!name.trim() || calc?.state === "working"} onClick={calcular}>Calcular lo que lleva</button>
+        {calc?.state === "working" && <span className="soft">{calc.step}… El modelo del PC tarda unos segundos.</span>}
+        {calc?.state === "error" && <span className="error">{frase(calc.error)}</span>}
+      </div>
+      {calc?.state === "done" && calc.items.length === 0 && <p className="soft">No ha sacado ningún alimento: escríbelo de otra forma, elígelo de la lista o pon las calorías a mano.</p>}
+      <div className="fila elegir">
+        <Buscar className="ancho" valor={busca} cambia={setBusca} alElegir={(v) => elegir(v)} placeholder="O elige de la lista" etiqueta="Alimento de la lista" opciones={[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.name)} />
+        <button type="button" className="go b" onClick={() => elegir(busca)}>Añadir</button>
+      </div>
+      {bocados.length > 0 && (
+        <div className="bocados">
+          {bocados.map((b, i) => (
+            <label key={i}>
+              <span>{b.name}{b.food ? "" : " *"}</span>
+              {b.unit && b.cuantas !== undefined
+                ? <span className="cuantas"><input className="mini" inputMode="decimal" value={b.cuantas} onChange={(e) => cambiaPiezas(i, e.target.value)} aria-label={`Cuántos: ${b.unit.many}`} />
+                  <button type="button" className="enlace dentro" title={`Ponerlo en gramos (ahora ${b.grams} g)`} onClick={() => otraMedida(i)}>{numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}</button></span>
+                : <span className="cuantas"><input className="mini" inputMode="numeric" value={b.grams || ""} onChange={(e) => cambia(i, e.target.value)} aria-label={`Gramos de ${b.name}`} />
+                  {b.unit ? <button type="button" className="enlace dentro" title={`Ponerlo en ${b.unit.many}`} onClick={() => otraMedida(i)}>g</button> : "g"}</span>}
+              <b className="num">{Math.round((b.kcal100 * b.grams) / 100)} kcal</b>
+              <button type="button" className="enlace dentro" aria-label={`Quitar ${b.name}`} onClick={() => pon(bocados.filter((_, j) => j !== i))}>×</button>
+            </label>
+          ))}
+          <p className="soft">Corrige las cantidades si no cuadran. Lo que va por piezas se puede poner en gramos tocando la unidad, y al revés. {bocados.some((b) => !b.food) && "* No está en la tabla: lo que lleva es lo que calcula el modelo."}</p>
+        </div>
+      )}
+      {(bocados.length > 0 || sobra) && (
+        <p className="lleva">{n.protein === null ? "No se sabe lo que lleva: solo cuentan las calorías." : `Lleva ${Math.round(n.protein)} g de proteína${n.carbs !== null && n.fat !== null ? `, ${Math.round(n.carbs)} g de hidratos${n.fiber ? ` (${Math.round(n.fiber)} de fibra)` : ""} y ${Math.round(n.fat)} g de grasa` : n.fiber !== null ? ` y ${Math.round(n.fiber)} g de fibra` : ""}.`}</p>
+      )}
+      <div className="campos">
+        <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} /></label>
+        {en && !pasada && (
+          <div className="dos ya-o-no" role="radiogroup" aria-label="¿Ya lo has comido?">
+            <button type="button" role="radio" aria-checked={hace === null} onClick={() => setHace(null)}>Aún no</button>
+            <button type="button" role="radio" aria-checked={hace !== null} onClick={() => setHace("0")}>Ya lo he comido</button>
+          </div>
+        )}
+        {hace !== null && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={CUANDO} /></label>}
+      </div>
+      {aviso && <p className="error" role="alert">{aviso}</p>}
+      <div className="fila">
+        <button className="go" disabled={enviando}>{en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Apuntar"}</button>
+        <button type="button" className="enlace dentro" onClick={cancelar}>Cancelar</button>
+      </div>
+    </form>
+  );
+}

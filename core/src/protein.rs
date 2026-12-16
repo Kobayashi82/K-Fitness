@@ -46,6 +46,10 @@ pub struct Day {
     /// Lo que faltaría aun comiendo lo que queda.
     pub left: f64,
     pub ideas: Vec<Idea>,
+    /// La fibra: lo comido que se sabe, lo que traerá lo que queda y la de referencia.
+    pub fiber: f64,
+    pub fiber_pending: f64,
+    pub fiber_target: f64,
 }
 
 fn r1(x: f64) -> f64 {
@@ -56,13 +60,17 @@ pub fn day(db: &Connection, user: i64, now: NaiveDateTime, target: f64, kcal: f6
     let today = now.date();
     let eaten = agenda::eaten(db, user, today)?;
     let got: f64 = eaten.iter().filter_map(|e| e.protein).sum();
+    let fiber: f64 = eaten.iter().filter_map(|e| e.fiber).sum();
     let unknown = eaten.iter().filter(|e| e.protein.is_none()).count();
-    let mut pending = 0.0;
+    let (mut pending, mut fiber_pending) = (0.0, 0.0);
     let mut pending_meals = Vec::new();
     for m in menu::week(db, user, menu::monday(today), kcal)?.into_iter().filter(|m| m.day == today.to_string()) {
         let done = eaten.iter().any(|e| e.meal == m.recipe.comida);
         if !m.skipped && !done && !menu::passed(&m.day, &m.recipe.comida, now) {
-            pending += m.protein as f64;
+            // Si en lugar de la receta va otra cosa, lo de esa otra cosa (lo que se sepa).
+            let (p, f) = m.custom.as_ref().map_or((m.protein as f64, m.fiber as f64), |c| (c.protein.unwrap_or(0.0), c.fiber.unwrap_or(0.0)));
+            pending += p;
+            fiber_pending += f;
             pending_meals.push(m.recipe.comida.clone());
         }
     }
@@ -81,7 +89,7 @@ pub fn day(db: &Connection, user: i64, now: NaiveDateTime, target: f64, kcal: f6
     // Primero lo que hay en casa; luego, lo que más proteína da por caloría.
     ideas.sort_by(|a, b| b.home.cmp(&a.home).then((b.protein / b.kcal).total_cmp(&(a.protein / a.kcal))));
     ideas.truncate(3);
-    Ok(Day { target: target.round(), eaten: r1(got), unknown, pending: r1(pending), pending_meals, left: r1(left), ideas })
+    Ok(Day { target: target.round(), eaten: r1(got), unknown, pending: r1(pending), pending_meals, left: r1(left), ideas, fiber: r1(fiber), fiber_pending: r1(fiber_pending), fiber_target: menu::FIBER })
 }
 
 #[cfg(test)]
@@ -94,11 +102,16 @@ mod tests {
         let c = crate::db::test_db();
         let now = NaiveDate::from_ymd_opt(2027, 3, 3).unwrap().and_hms_opt(18, 0, 0).unwrap();
         let ts = now.and_local_timezone(chrono::Local).unwrap().timestamp();
-        agenda::eat(&c, 1, ts - 3600, "comida", "Lentejas", Some(500), Some(25.0), false).unwrap();
-        agenda::eat(&c, 1, ts - 600, "picoteo", "Galletas", Some(200), None, false).unwrap();
+        agenda::eat(&c, 1, ts - 3600, "comida", "Lentejas", agenda::Amounts { kcal: Some(500), protein: Some(25.0), fiber: Some(9.0), ..Default::default() }, false).unwrap();
+        agenda::eat(&c, 1, ts - 600, "picoteo", "Galletas", agenda::Amounts::kcal(Some(200), None), false).unwrap();
         menu::dislike(&c, 1, "ingredient", "atun", true, now.date()).unwrap();
         let d = day(&c, 1, now, 90.0, 1800.0).unwrap();
-        assert_eq!((d.eaten, d.unknown), (25.0, 1));
+        assert_eq!((d.eaten, d.unknown, d.fiber), (25.0, 1, 9.0));
+        let before = d.pending;
+        let cena = menu::Custom { name: "Pizza".into(), kcal: Some(800), protein: Some(1.0), carbs: None, fat: None, fiber: None };
+        menu::set_custom(&c, 1, &now.date().to_string(), "cena", Some(cena)).unwrap();
+        let d2 = day(&c, 1, now, 90.0, 1800.0).unwrap();
+        assert!(d2.pending < before, "la cena la cuenta con lo que lleva la pizza");
         // A las 18:00 quedan la merienda (hasta las 20) y la cena.
         assert_eq!(d.pending_meals, ["merienda", "cena"]);
         assert!((d.left - (90.0 - 25.0 - d.pending)).abs() < 0.11 || d.left == 0.0);

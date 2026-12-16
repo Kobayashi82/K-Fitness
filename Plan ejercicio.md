@@ -203,6 +203,13 @@ K-Fitness/
     fruta) sale en piezas, con el peso de una que da el modelo, y se puede pasar a gramos y al revés tocando la unidad.
     De la lista, salen en piezas los que tienen una pieza para comer (huevo, yogur, lata de atún…), no los envases de
     compra (bolsa, paquete, tarrina…).
+  - Hecho (2026-12-16): «Otra cosa» en lugar de una comida del menú, en el mismo panel (Hoy y su tarjeta en Comida → Hoy):
+    se escribe o se elige, la IA o la tabla dicen lo que lleva, y se elige «Aún no» (solo la cambia: ni se compra ni se
+    cocina la receta) o «Ya lo he comido» con la hora. Un botón vuelve a la receta y quita lo apuntado (`menu.custom`,
+    órdenes `menu_other` y `menu_restore`). Las acciones de cada comida son iconos con su texto de ayuda.
+  - Hecho (2026-12-16): hidratos, grasa y fibra por 100 g de toda la tabla (`nutrientes` en `recetas.json`, USDA
+    aproximado) además de kcal y proteína; la IA también los estima. Cada comida dice kcal, proteína y fibra; la receta,
+    también hidratos y grasa. Lo comido guarda los cuatro (`eaten.carbs/fat/fiber`). Fibra de referencia: 25 g (EFSA).
   - Hecho: elegir alimentos de una lista con sus gramos, sin el modelo (por si el PC está con un juego). La tabla tiene
     los ingredientes del recetario y unos 30 alimentos comunes que no salen en las recetas (`alimentos` en
     `core/src/recetas.json`), que también usa el modelo.
@@ -408,7 +415,7 @@ el usuario, 2026-12-13).
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX. Mapa en `ui/src/Mapa.tsx`, con el relieve del IGN de fondo (`scripts/relieve_mapa.py <ruta>`; de momento, La Alpujarra).
 - **Caminar juntos** (hecho y en uso con Weight Tracker desde el 2026-12-16): sección «Ruta» del menú, con «Mapa» y «Tu gente» (todo lo que comparte cada uno al lado de lo mío); misma ruta, ánimos y un interruptor para cada
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Peso y tensión incluidos, sin cifrar.
-- **Hecho (2026-12-16): cerrar el día** (`core/src/protein.rs`). En Comida → Hoy, la proteína que llevas, la que traerán las comidas que quedan y, desde las 17:00, tres ideas sin cocinar (primero lo que hay en casa, nunca lo que no gusta); en Hoy, una línea si falta. Lo comido guarda su proteína desde ese día (`eaten.protein`).
+- **Hecho (2026-12-16): cerrar el día** (`core/src/protein.rs`). En Comida → Hoy, la proteína que llevas, la que traerán las comidas que quedan y, desde las 17:00, tres ideas sin cocinar (primero lo que hay en casa, nunca lo que no gusta); en Hoy, una línea si falta. Lo comido guarda su proteína desde ese día (`eaten.protein`). Desde el mismo día, también la fibra del día con su barra, y en Hoy y Comida → Hoy una línea «Proteína X de Y g · Fibra X de 25 g» bajo las calorías.
 - **Hecho (2026-12-16): previsión del peso** (`core/src/forecast.rs`, Salud → Peso): ritmo por la recta de 4 semanas, dónde estarás en 4, cuándo llegarías al peso objetivo (opcional, Ajustes → Perfil), aviso de estancamiento (3 semanas) y de bajar demasiado deprisa (más del 1 % a la semana). También va al coach.
 - **Hecho (2026-12-16): resumen de los lunes** (`app/src/weekly.rs`, `ui/src/ResumenSemana.tsx`): arriba en Hoy, la semana pasada al lado de la anterior (ejercicio, km y ruta, tabla, peso medio, tensión, silla, comida apuntada, logros), lo mejor y qué mejorar; hasta «Entendido» (texto `weekly-seen:<perfil>`, en todos los aparatos). También va al coach.
 - **Hecho (2026-12-16): informe para el médico** (Salud → Informe, `app/src/report.rs`, `ui/src/Informe.tsx`): asistente (periodo, qué incluir, notas) y hoja de papel. «Guardar en PDF» la hace el PC sin diálogo de imprimir (`app/src/pdf.rs`: ventana oculta `informe-pdf` + `PrintToPdf` de WebView2, A4, sin cabecera ni pie): en la ventana se elige dónde; en la web se descarga de `/informe.pdf?s=`. «Imprimir» sigue al lado.

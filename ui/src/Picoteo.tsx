@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { type Alimento, type Calculo, frase, invoke, type Pieza, usar } from "./api";
+import { type Alimento, type Calculo, frase, invoke, type Nutri, type Pieza, usar } from "./api";
 import { Buscar } from "./Combo";
 
 /** Un botón de «Picoteo y café». De la tabla (con sus gramos) o, si no está, con las calorías a mano o de la IA. */
@@ -13,10 +13,11 @@ const enMl = (id: string) => id.startsWith("leche");
 /** Calorías de un botón. */
 export const kcalAtajo = (a: Atajo, foods: Alimento[]) =>
   a.food ? Math.round(((foods.find((f) => f.id === a.food)?.kcal ?? 0) * a.grams) / 100) : Math.round(a.kcal ?? 0);
-/** Proteína de un botón, si es de la tabla. */
-export const protAtajo = (a: Atajo, foods: Alimento[]) => {
+/** Todo lo que lleva un botón: lo de la tabla, o solo las calorías si van a mano. */
+export const nutriAtajo = (a: Atajo, foods: Alimento[]): Nutri => {
   const f = a.food ? foods.find((x) => x.id === a.food) : undefined;
-  return f ? (f.protein * a.grams) / 100 : null;
+  const g = (v: number) => Math.round(v * a.grams) / 100;
+  return f ? { kcal: kcalAtajo(a, foods), protein: g(f.protein), carbs: g(f.carbs), fat: g(f.fat), fiber: g(f.fiber) } : { kcal: kcalAtajo(a, foods), protein: null, carbs: null, fat: null, fiber: null };
 };
 const num = (t: string) => +t.replace(",", ".") || 0;
 
