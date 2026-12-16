@@ -205,15 +205,15 @@ struct Colors {
 }
 
 const LIGHT: Colors = Colors {
-    land: "#f6f3ea", wood: "#cfe3c0", grass: "#e1edd0", farm: "#f1eedb", bare: "#e4dfd5", town: "#ece6dc", building: "#d9cfc3", water: "#a9d3e6", water_text: "#2f6f93",
+    land: "#f6f3ea", wood: "#cfe3c0", grass: "#e1edd0", farm: "#f1eedb", bare: "#e4dfd5", town: "#ece6dc", building: "#d9cfc3", water: "#9fcfe8", water_text: "#1f5f86",
     edge: "#b9ab98", roads: ["#f2a65a", "#f7cf6b", "#fbe9a6", "#ffffff"], path: "#a5532a", rail: "#8d8a86", border: "#9a6fb0", text: "#2d3a3c", halo: "#fbf9f3", contour: "#b98a5a",
 };
 const COURT: Colors = Colors {
-    land: "#1c5357", wood: "#1f6350", grass: "#22625a", farm: "#205a5a", bare: "#2b5f61", town: "#28666a", building: "#34787b", water: "#103f52", water_text: "#8fd0e6",
+    land: "#1c5357", wood: "#1f6350", grass: "#22625a", farm: "#205a5a", bare: "#2b5f61", town: "#28666a", building: "#34787b", water: "#2a7393", water_text: "#bfeaf7",
     edge: "#103639", roads: ["#f7b24a", "#f7cb4d", "#d9cf9c", "#8fb5b1"], path: "#ffb08a", rail: "#7a9a98", border: "#c9a3dd", text: "#f5f1e4", halo: "#123d40", contour: "#5d9a90",
 };
 const POOL: Colors = Colors {
-    land: "#142a52", wood: "#173a55", grass: "#1a3a5c", farm: "#182f58", bare: "#21375f", town: "#1e3868", building: "#2b4a82", water: "#0b1a36", water_text: "#8fc4ff",
+    land: "#142a52", wood: "#173a55", grass: "#1a3a5c", farm: "#182f58", bare: "#21375f", town: "#1e3868", building: "#2b4a82", water: "#2d5c9c", water_text: "#c4e0ff",
     edge: "#0b1a36", roads: ["#ffa06b", "#f4c26a", "#b9c9e6", "#6f8cbd"], path: "#ff9d8d", rail: "#6a7fa6", border: "#b79be0", text: "#eaf4ff", halo: "#0c1c3b", contour: "#4a73ad",
 };
 
@@ -230,6 +230,7 @@ fn colors(theme: &str) -> &'static Colors {
 /// Un cuadro sobre el que se dibuja: de dónde salen sus datos y cómo se pasa de unos a otro.
 struct View {
     z: f64,
+    from: At,
     /// Cuánto se amplía y dónde empieza, en unidades del SVG.
     k: f64,
     off: (f64, f64),
@@ -260,7 +261,7 @@ impl View {
     fn new(at: At, from: At) -> Self {
         let up = at.0 - from.0;
         let n = f64::from(1u32 << up);
-        Self { z: f64::from(at.0), k: n * SIDE / 4096.0, off: ((f64::from(at.1) - f64::from(from.1) * n) * SIDE, (f64::from(at.2) - f64::from(from.2) * n) * SIDE) }
+        Self { z: f64::from(at.0), from, k: n * SIDE / 4096.0, off: ((f64::from(at.1) - f64::from(from.1) * n) * SIDE, (f64::from(at.2) - f64::from(from.2) * n) * SIDE) }
     }
 
     fn to(&self, p: (i32, i32)) -> (f64, f64) {
@@ -328,6 +329,8 @@ struct Label {
     rank: f64,
     /// Un dibujo debajo: el triángulo de una cumbre.
     peak: bool,
+    /// De qué cuadro de datos sale; `None`, de ninguno (las curvas de nivel).
+    from: Option<At>,
 }
 
 impl Label {
@@ -361,7 +364,7 @@ fn labels(t: &Tile, v: &View, topo: bool, c: &Colors, out: &mut Vec<Label>) {
         let small = matches!(f.get("class"), "country" | "state") && v.z > 8.0;
         if let Some(at) = dot(f).filter(|_| v.z >= from && !small && !f.name().is_empty()) {
             let rank = from * 10.0 + f.get("rank").parse().unwrap_or(20.0);
-            out.push(Label { text: f.name().into(), at, size: size * grow(v.z, (8.0, 0.85), (15.0, 1.12)), turn: 0.0, color: c.text, style, rank, peak: false });
+            out.push(Label { text: f.name().into(), at, size: size * grow(v.z, (8.0, 0.85), (15.0, 1.12)), turn: 0.0, color: c.text, style, rank, peak: false, from: Some(v.from) });
         }
     }
     for f in layer("mountain_peak") {
@@ -371,14 +374,14 @@ fn labels(t: &Tile, v: &View, topo: bool, c: &Colors, out: &mut Vec<Label>) {
         let ele: f64 = f.get("ele").parse().unwrap_or(0.0);
         let text = if ele > 0.0 { format!("{} {ele:.0}", f.name()) } else { f.name().into() };
         if let Some(at) = dot(f) {
-            out.push(Label { text, at: (at.0, at.1 + 11.0), size: 11.5, turn: 0.0, color: c.text, style: "font-weight:600", rank: 110.0 + f.get("rank").parse().unwrap_or(9.0) - ele / 1e4, peak: true });
+            out.push(Label { text, at: (at.0, at.1 + 11.0), size: 11.5, turn: 0.0, color: c.text, style: "font-weight:600", rank: 110.0 + f.get("rank").parse().unwrap_or(9.0) - ele / 1e4, peak: true, from: Some(v.from) });
         }
     }
     for f in layer("water_name") {
         if v.z >= 10.0 && !f.name().is_empty() {
             let r = f.parts.first().map(Vec::as_slice).unwrap_or_default();
             if let Some(p) = r.get(r.len() / 2) {
-                out.push(Label { text: f.name().into(), at: v.to(*p), size: 12.0, turn: 0.0, color: c.water_text, style: "font-style:italic", rank: 130.0, peak: false });
+                out.push(Label { text: f.name().into(), at: v.to(*p), size: if f.get("class") == "ocean" || f.get("class") == "sea" { 15.0 } else { 13.5 }, turn: 0.0, color: c.water_text, style: "font-style:italic;font-weight:600", rank: 130.0, peak: false, from: Some(v.from) });
             }
         }
     }
@@ -393,7 +396,7 @@ fn labels(t: &Tile, v: &View, topo: bool, c: &Colors, out: &mut Vec<Label>) {
         if turn.abs() > 90.0 {
             turn -= 180.0 * turn.signum();
         }
-        out.push(Label { text: text.into(), at: ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0), size, turn: if flat { 0.0 } else { turn }, color, style, rank, peak: false });
+        out.push(Label { text: text.into(), at: ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0), size, turn: if flat { 0.0 } else { turn }, color, style, rank, peak: false, from: Some(v.from) });
     };
     for f in layer("transportation_name") {
         let (class, name, number) = (f.get("class"), f.name(), f.get("ref"));
@@ -465,7 +468,7 @@ fn contours(at: At, dem: &Patch, c: &Colors, svg: &mut String, names: &mut Vec<L
                 if turn.abs() > 90.0 {
                     turn -= 180.0 * turn.signum();
                 }
-                names.push(Label { text: format!("{level:.0}"), at: cuts[0], size: 9.5, turn, color: c.contour, style: "", rank: 900.0, peak: false });
+                names.push(Label { text: format!("{level:.0}"), at: cuts[0], size: 9.5, turn, color: c.contour, style: "", rank: 900.0, peak: false, from: None });
             }
         }
     }
@@ -503,6 +506,11 @@ pub fn draw(at: At, topo: bool, theme: &str, dem: Option<&Patch>, get: &dyn Fn(A
         contours(at, d, c, &mut s, &mut names);
     }
     fill(&mut s, layer("water"), &|_| Some(c.water), 1.0);
+    // La orilla, para que se vea dónde acaba.
+    let shore: String = layer("water").iter().filter(|f| f.shape == Shape::Area).map(|f| v.path(f, 0.0)).collect();
+    if !shore.is_empty() {
+        let _ = write!(s, r#"<path fill="none" stroke="{}" stroke-width=".9" opacity=".45" d="{shore}"/>"#, c.water_text);
+    }
     let line = |s: &mut String, d: &str, color: &str, w: f64, more: &str| {
         if !d.is_empty() {
             let _ = write!(s, r#"<path fill="none" stroke="{color}" stroke-width="{w:.2}" stroke-linecap="round" stroke-linejoin="round" {more} d="{d}"/>"#);
@@ -575,6 +583,10 @@ pub fn draw(at: At, topo: bool, theme: &str, dem: Option<&Patch>, get: &dyn Fn(A
             (t.0.0 - l.at.0).abs() < t.1.0 + w + gap && (t.0.1 - l.at.1).abs() < t.1.1 + h + gap.min(60.0)
         };
         if taken.iter().any(near) {
+            continue;
+        }
+        // Solo los que caben enteros: el cuadro de al lado no siempre ve los mismos, y saldrían cortados.
+        if l.from.is_some() && (l.at.0 - w < 1.0 || l.at.0 + w > SIDE - 1.0 || l.at.1 - h < 1.0 || l.at.1 + h > SIDE - 1.0) {
             continue;
         }
         taken.push((l.at, (w, h), i));

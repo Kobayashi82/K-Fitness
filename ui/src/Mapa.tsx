@@ -89,6 +89,8 @@ const ICONOS: Record<string, ReactNode> = {
 };
 /** Una ruta hecha en el programa: el sitio de su relieve, si ya está, y las veces que se ha cambiado. */
 export type Propia = { id: string; rev: number; relief: number[] | null };
+/** Sube al cambiar cómo se dibujan los mapas de fuera: si no, el navegador seguiría con los que guardó. */
+const DIBUJO = 2;
 export const SITIO = enVentana ? "http://mapa.localhost" : "/mapa";
 export const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -280,7 +282,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   // Los dibujados aquí ya tapan lo que falta: basta el que toca, sobre el de la ruta entera mientras llega.
   const dibujado = fuera && fondoDe !== "satelite";
   const teselas = fondoDe !== "relieve" && ancho[0] > 0 ? cuadros(vista, ancho, p, z1, dibujado ? [...new Set([detalle(p.W, p.H), z1])] : undefined) : [];
-  const cuadro = (id: string) => (fuera ? `${SITIO}/mundo/${fondoDe}/${id}?t=${tema()}&r=${r.id}.${propia?.rev ?? 0}` : `${SITIO}/${fondoDe}/${id}`);
+  const cuadro = (id: string) => (fuera ? `${SITIO}/mundo/${fondoDe}/${id}?t=${tema()}&r=${r.id}.${propia?.rev ?? 0}&d=${DIBUJO}` : `${SITIO}/${fondoDe}/${id}`);
   const cambia = (v: string) => {
     localStorage.setItem("mapa-vista", v);
     setElegida(v);

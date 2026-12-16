@@ -655,7 +655,7 @@ async fn tiles(app: &App, m: &Made) -> Result<bool> {
         all.retain(|t| t.0 <= vector::DEEPEST);
     }
     let total = all.len() * views.len();
-    let mut done = 0;
+    let (mut done, mut missing) = (0, 0);
     for &view in views {
         let have = tokio::task::spawn_blocking(move || maps::have(view)).await??;
         let want: Vec<_> = all.iter().filter(|t| !have.contains(t)).copied().collect();
@@ -680,15 +680,19 @@ async fn tiles(app: &App, m: &Made) -> Result<bool> {
                 match r? {
                     (_, Ok((403 | 429, _))) => bail!("el servidor de los mapas pide parar un rato; se seguirá luego"),
                     (t, Ok((200, d))) if view == "mundo" || d.starts_with(b"\xff\xd8") && d.ends_with(b"\xff\xd9") => got.push((t, d)),
-                    // Alguno suelto que falte no estropea nada: queda el de menos detalle.
-                    _ => {}
+                    // Ese sitio no tiene cuadro (el mar, lejos de todo): no falta nada.
+                    (_, Ok((204 | 404, _))) => {}
+                    // Un corte: se vuelve a pedir luego, para que no quede con menos detalle.
+                    _ => missing += 1,
                 }
             }
-            // Si no llega ninguno, el servidor no está: se sigue luego. Alguno suelto que falte, lo tapa el de menos detalle.
-            ensure!(!got.is_empty(), "el servidor de los mapas no contesta; se seguirá luego");
+            // Si no llega ninguno, el servidor no está: se sigue luego.
+            ensure!(!got.is_empty() || part.len() < 5, "el servidor de los mapas no contesta; se seguirá luego");
             done += part.len();
             tokio::task::spawn_blocking(move || maps::keep(view, &got)).await??;
         }
     }
+    // Hasta que estén todos: lo que hay se ve ya, y los huecos se vuelven a pedir dentro de un rato.
+    ensure!(missing == 0, "faltan {missing} trozos de los mapas; se vuelven a pedir dentro de un rato");
     Ok(true)
 }
