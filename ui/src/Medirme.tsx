@@ -80,7 +80,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
   const ultimo = pesos.at(-1);
   return (
     <>
-      <h1>Medirme</h1>
+      <h1>Resumen</h1>
       <p className="soft baja">{t.due > 0 ? "Tienes pendiente la tensión." : "La tensión no toca ahora."} El peso, cada mañana antes de desayunar.</p>
       <Mensajes t={t} />
       <div className="pie">

@@ -32,7 +32,7 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
         <section>
           <h2>{t.due > 0 ? "Primero, la tensión y el peso" : pesado ? "Ya te has medido" : "Primero, el peso"}</h2>
           <p className="soft">{t.due > 0 || !pesado ? "Después de ir al baño y antes de desayunar." : "Por hoy no hay más que medir."}</p>
-          {(t.due > 0 || !pesado) && <button className="go" onClick={medir}>Medirme</button>}
+          {(t.due > 0 || !pesado) && <button className="go" onClick={medir}>Peso y tensión</button>}
         </section>
         <section>
           <h2>{!plan ? "Tu plan de ejercicio" : toca?.tasks.length ? `Hoy toca: ${toca.title.toLowerCase()}` : "Hoy, descanso"}</h2>
