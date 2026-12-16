@@ -29,12 +29,15 @@ export default function App() {
   const [empieza, setEmpieza] = useState<Item[]>();
   // El apartado de Ajustes que se abre, cuando se llega desde otra pantalla.
   const [grupo, setGrupo] = useState<string>();
+  // Cada vez que se elige una pantalla, aunque sea la misma (salir de una guía de medirse tocando su pestaña).
+  const [vez, setVez] = useState(0);
   // Cada pantalla es un paso del historial, para que «atrás» vuelva a la anterior, también dentro de KobaNet.
   const ver = (v: Vista, items?: Item[], apartado?: string) => {
     if (v !== deLaRuta()) history.pushState(null, "", `#${v}`);
     setEmpieza(items);
     setGrupo(apartado);
     setAsiste(false);
+    setVez((n) => n + 1);
     setVista(v);
     scrollTo(0, 0);
   };
@@ -117,7 +120,7 @@ export default function App() {
         {vista === "semana" && <Comer key={user.id} user={user} />}
         {vista === "compra" && <Compra user={user} menu={() => ver("semana")} />}
         {vista === "encasa" && <EnCasaVista />}
-        {(vista === "medirme" || vista === "tension" || vista === "peso" || vista === "cintura") && <Medirme key={vista + user.id} user={user} solo={vista === "medirme" ? undefined : vista} />}
+        {(vista === "medirme" || vista === "tension" || vista === "peso" || vista === "cintura") && <Medirme key={vista + user.id + vez} user={user} solo={vista === "medirme" ? undefined : vista} />}
         {(vista === "pesarme" || vista === "tomarme" || vista === "medircintura") && <Medirme key={vista + user.id} user={user} empezar={vista === "pesarme" ? "peso" : vista === "tomarme" ? "tension" : "cintura"} />}
         {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} recien={recien} ver={ver} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}

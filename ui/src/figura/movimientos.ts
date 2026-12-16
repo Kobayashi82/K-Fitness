@@ -542,7 +542,7 @@ export const EX: Record<string, Movimiento> = {
   peso: {
     n: "Peso", s: 5, on: [], camara: [38, 9], objetos: [["bascula"]], modo: { descalzo: true },
     f: pistas({ ...PIE, px: 0, py: 0.031, pz: 0.085, pg: 6, y: 0.967, x: 0.01, ba: 8 }, [[0, { res: 0, z: -0.003, cab: 0 }], [0.42, { res: 1, z: 0.003, cab: -1 }], [0.55, { res: 0.95 }]]),
-    marcas: [["cabeza", [0.14, 1.68, 0]], ["pecho", [0.14, 1.3, 0.06]], ["punteraD", [0.17, 0.05, 0.2]]],
+    marcas: [["cabeza", [-0.17, 1.72, 0]], ["pecho", [0.14, 1.3, 0.06]], ["punteraD", [0.17, 0.05, 0.2]]],
   },
 
   // ================= La silla =================

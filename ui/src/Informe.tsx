@@ -52,16 +52,17 @@ export default function Informe({ user }: { user: User }) {
       </div>}
       {paso === 1 && <div className="bloque">
         <h2>¿Qué incluyo?</h2>
-        <div className="casillas">{PARTES.map(([k, t]) => (
-          <label key={k}><input type="checkbox" checked={partes.includes(k)} onChange={() => cambia(k)} /> {t}</label>
+        <div className="opciones marcar">{PARTES.map(([k, t]) => (
+          <button key={k} role="checkbox" aria-checked={partes.includes(k)} onClick={() => cambia(k)}>
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{t}
+          </button>
         ))}</div>
-        <p className="soft">Para la tensión, lo que más le sirve son las tomas de varios días seguidos.</p>
         <div className="fila"><button className="go b" onClick={() => setPaso(0)}>Atrás</button><button className="go" disabled={!partes.length} onClick={() => setPaso(2)}>Seguir</button></div>
       </div>}
       {paso === 2 && <div className="bloque">
         <h2>¿Algo que quieras contarle?</h2>
         <p className="soft">Síntomas (mareos, dolor de cabeza…), medicación que tomas o dudas. Sale al final de la hoja. Se guarda para la próxima vez.</p>
-        <textarea rows={5} value={notas ?? ""} maxLength={3000} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" aria-label="Notas para el médico" />
+        <textarea rows={7} value={notas ?? ""} maxLength={3000} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" aria-label="Notas para el médico" />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="fila"><button className="go b" onClick={() => setPaso(1)}>Atrás</button><button className="go" onClick={generar}>Hacer el informe</button></div>
       </div>}

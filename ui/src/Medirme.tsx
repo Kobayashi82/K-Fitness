@@ -6,6 +6,8 @@ import Grafica from "./Grafica";
 import PaginaPeso from "./PaginaPeso";
 import Figura from "./Figura";
 import { DatosCintura, DatosPeso, DatosTension } from "./DatosSalud";
+import { Accion } from "./platos";
+import { useVerMas } from "./VerMas";
 
 type Paso = {
   fig: string; titulo: string; puntos: string[]; nota?: string;
@@ -74,6 +76,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
       <div className="guia">
         <div className="escena"><Figura key={p.fig} id={p.fig} marcas={!p.fin} /></div>
         <div className="texto">
+          <Accion ico="cerrar" className="cerrar-guia" titulo="Cerrar" onClick={() => setGuia(undefined)} sinAyuda />
           {!p.fin && <p className="soft">Paso {i + 1} de {guia.length - 1}</p>}
           <h1>{p.titulo}</h1>
           {p.puntos.length > 0 && <ol>{p.puntos.map((x) => <li key={x}>{x}</li>)}</ol>}
@@ -86,7 +89,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
           {p.fin && !conTension && <p className="num crono">{[guia.some((x) => x.peso) && pesos.length > 0 && `${num(pesos.at(-1)!.weight, 2)} kg`, guia.some((x) => x.cintura) && c.list.length > 0 && `${num(c.list.at(-1)!.cm)} cm`].filter(Boolean).join(" · ")}</p>}
           {p.fin && conTension && <Mensajes t={t} />}
           {!p.espera && !p.toma && !p.peso && !p.cintura && !p.fin && <button className="go" onClick={seguir}>Listo</button>}
-          <button className="enlace" onClick={() => setGuia(undefined)}>{p.fin ? "Volver" : "Dejarlo"}</button>
+          {p.fin && <button className="go" onClick={() => setGuia(undefined)}>Hecho</button>}
         </div>
       </div>
     );
@@ -111,6 +114,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
 const NIVEL = { normal: "En casa se considera normal.", borderline: "Un poco por encima de lo ideal.", high: "" };
 
 function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; borrar: (v: VezTension) => void }) {
+  const [tomas, mas] = useVerMas([...t.sessions].reverse());
   // Las tomas seguidas salen como una, con su media.
   const serie = (nombre: string, color: string, v: "systolic" | "diastolic") => ({ nombre, color, puntos: t.sessions.map((r) => ({ ts: r.ts, v: r[v] })) });
   return (
@@ -127,13 +131,13 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
             limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]}
             ayuda={{ titulo: "La raya de cada color es su límite", texto: "En casa, desde 135 la alta o 85 la baja ya se considera alta. La zona sombreada es la de la alta." }} />
           <h2 className="sep">Todas las tomas</h2>
-          <div className="bloque">{[...t.sessions].reverse().map((r) => (
+          <div className="bloque">{tomas.map((r) => (
             <p key={r.ts} className="linea con-borrar">
               <span>{fechaHora(r.ts)}{r.readings.length > 1 && <small className="soft vez">Media de {r.readings.length}: {r.readings.map((x) => `${x.systolic}/${x.diastolic}`).join(", ")}</small>}</span>
               <b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span>
               <Borrar icono que={r.readings.length > 1 ? `las ${r.readings.length} tomas de ${fechaHora(r.ts)}` : `la toma de ${fechaHora(r.ts)}`} si={() => borrar(r)} />
             </p>
-          ))}</div>
+          ))}</div>{mas}
         </>
       )}
     </>
@@ -143,6 +147,7 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
 const NIVEL_CINTURA = { normal: "Menos de la mitad de tu altura: lo recomendado.", borderline: "Más de la mitad de tu altura: conviene bajarla.", high: "Bastante más de la mitad de tu altura: coméntalo con tu médico." };
 
 function PaginaCintura({ c, medir, borrar }: { c: Cintura; medir: () => void; borrar: (id: number) => void }) {
+  const [medidas, mas] = useVerMas([...c.list].reverse());
   const u = c.list.at(-1);
   const primera = c.list[0];
   const dif = u && primera && u !== primera ? Math.round((u.cm - primera.cm) * 10) / 10 : null;
@@ -163,12 +168,12 @@ function PaginaCintura({ c, medir, borrar }: { c: Cintura; medir: () => void; bo
           <Grafica titulo="Evolución de la cintura" decimales={1} unidad="cm" ayuda={{ titulo: `La raya es la mitad de tu altura: ${num(c.height / 2)} cm`, texto: `Lo recomendado es no pasar de ahí. La OMS da además ${riesgo} cm, desde donde el riesgo sube, y ${mucho}, desde donde sube mucho.` }} series={[{ nombre: "Cintura", color: "var(--peso)", puntos: c.list.map((x) => ({ ts: x.ts, v: x.cm })) }]}
             limites={[{ v: Math.round(c.height / 2), texto: String(Math.round(c.height / 2)), color: "var(--comida)" }]} />
           <h2 className="sep">Todas las medidas</h2>
-          <div className="bloque">{[...c.list].reverse().map((x) => (
+          <div className="bloque">{medidas.map((x) => (
             <p key={x.id} className="linea con-borrar">
               <span>{fechaHora(x.ts)}</span><b>{num(x.cm)} cm</b><span className="soft">{num(x.cm / c.height, 2)}</span>
               <Borrar icono que={`la medida de ${fechaHora(x.ts)}`} si={() => borrar(x.id)} />
             </p>
-          ))}</div>
+          ))}</div>{mas}
         </>
       )}
     </>
@@ -203,8 +208,7 @@ function Espera({ segundos, fin }: { segundos: number; fin: () => void }) {
   }, [quedan === 0]);
   return (
     <>
-      <p className="num crono">{reloj(quedan)}</p>
-      <button className="enlace" onClick={fin}>Ya está, seguir</button>
+      <div className="espera"><p className="num crono">{reloj(quedan)}</p><Accion ico="saltar" titulo="Ya está, seguir" texto="Sin esperar a que acabe" onClick={fin} /></div>
     </>
   );
 }

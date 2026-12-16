@@ -4,6 +4,7 @@ import Borrar from "./Borrar";
 import { tendencia } from "./Dia";
 import Grafica from "./Grafica";
 import { Info } from "./platos";
+import { useVerMas } from "./VerMas";
 import { GRUPOS, type Medida, NIVELES, nivelDe, persona, type Rango } from "./medidas";
 
 const con = (p?: Peso) => !!p?.composition && p.composition.fat > 0;
@@ -12,6 +13,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
   const [cual, setCual] = useState<number>();
   const [abierta, abrir] = useState<string>();
   const { data: tr } = usar<Tendencia>("get_trend", { userId: user.id });
+  const [lista, mas] = useVerMas([...pesos].reverse());
   if (!pesos.length)
     return <><div className="cab con-boton"><h1>Peso</h1><button className="go" onClick={pesarme}>Pesarme</button></div><p className="baja">Aún no hay ninguna pesada.</p></>;
 
@@ -54,7 +56,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
     <>
       <div className="cab con-boton">
         <div><h1>{num(p.weight, 2)} kg</h1>
-          <p className="soft baja">{esUltima ? "Última pesada" : "Pesada"}, {fechaHora(p.timestamp)}. {esUltima && (ten === null ? "Con un par de semanas de pesadas te diré hacia dónde va." : Math.abs(ten) < 0.1 ? "Igual que la semana anterior, de media." : `${num(Math.abs(ten))} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`)}</p></div>
+          <p className="soft baja">{esUltima ? "Última pesada" : "Pesada"}, {fechaHora(p.timestamp)}. {esUltima && (ten === null ? "Con un par de semanas de pesadas te diré hacia dónde va." : Math.abs(ten) < 0.1 ? "Igual que la semana anterior, de media." : `${num(Math.abs(ten), 2)} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`)}</p></div>
         <div className="fila">{!esUltima && <button className="go b" onClick={() => setCual(undefined)}>Ver la última</button>}<button className="go" onClick={pesarme}>Pesarme</button></div>
       </div>
       <Grafica titulo="Evolución del peso" decimales={2} unidad="kg" series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: pesos.map((x) => ({ ts: x.timestamp, v: x.weight })) }]}
@@ -69,13 +71,13 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
       })}
 
       <h2 className="sep">Todas las pesadas</h2>
-      <div className="bloque">{[...pesos].reverse().map((x) => (
+      <div className="bloque">{lista.map((x) => (
         <p key={x.id} className="linea con-borrar">
           <button className="enlace dentro" aria-current={x.id === p.id} onClick={() => (setCual(x.id), scrollTo({ top: 0, behavior: "smooth" }))}>{fechaHora(x.timestamp)}</button>
           <b>{num(x.weight, 2)} kg</b><span className="soft">{con(x) ? `${num(x.composition!.fat)} % de grasa` : ""}</span>
           <Borrar icono que={`la pesada del ${fechaCorta(x.timestamp)}`} si={() => invoke("delete_weight", { id: x.id }).then(recarga)} />
         </p>
-      ))}</div>
+      ))}</div>{mas}
     </>
   );
 }
