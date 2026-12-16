@@ -50,7 +50,7 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo }:
         {ven.map((s) => (
           <g key={s.nombre}>
             <path d={s.linea.map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)} ${y(p.v).toFixed(1)}`).join("")} fill="none" stroke={s.color} strokeWidth={chico ? 9 : 6} strokeLinejoin="round" strokeLinecap="round" />
-            {s.puntos.map((p, i) => <circle key={i} cx={x(p.ts)} cy={y(p.v)} r={(s.media ? 5 : 7) * (chico ? 1.7 : 1)} fill={s.color} opacity={s.media ? 0.55 : 1}><title>{`${fechaHora(p.ts)}: ${num(p.v, decimales)}`}</title></circle>)}
+            {s.puntos.map((p, i) => <circle key={i} cx={x(p.ts)} cy={y(p.v)} r={(s.media ? 5 : 7) * (chico ? 1.7 : 1)} fill={s.color} opacity={s.media ? 0.55 : 1} data-consejo={`${fechaHora(p.ts)}: ${num(p.v, decimales)}`} />)}
           </g>
         ))}
         {dias.map((t, i) => <g key={t}><path d={`M${x(t)} ${A}V${H - B}`} stroke="var(--paint)" strokeWidth="2" opacity=".14" /><text x={x(t + DIA / 2)} y={H - 8} textAnchor="middle">{i ? new Date(t * 1000).toLocaleDateString("es", { weekday: "short" }) : "Hoy"}</text></g>)}
