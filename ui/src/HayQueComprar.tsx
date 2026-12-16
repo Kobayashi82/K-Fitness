@@ -23,15 +23,19 @@ export default function HayQueComprar({ user, ver }: { user: User; ver: () => vo
   const [fallo, setFallo] = useState("");
   if (!lista) return null;
   const err = (e: unknown) => setFallo(frase(String(e)));
+  /** Lo apuntado a mano en la cesta: al destacharlo se vuelve a apuntar. Lo que no es un alimento solo sale de la lista. */
+  const mano = (l: Linea) => (l.id.startsWith("x:") ? { name: l.name, amount: l.amount } : { item: l.id, packs: l.packs, grams: l.grams, amount: l.amount });
   const marcar = (l: Linea) => {
+    const libre = l.id.startsWith("x:");
     if (tachado[l.id]) {
       // Destachar: vuelve lo que había.
       const { [l.id]: _, ...resto } = tachado;
       setTachado(resto);
-      return void invoke("set_have", { item: l.id, grams: l.have }).then(() => (setFallo(""), pedir()), err);
+      const p = libre ? Promise.resolve() : invoke("set_have", { item: l.id, grams: l.have });
+      return void p.then(() => (l.manual ? invoke("add_buy", mano(l)) : undefined)).then(() => (setFallo(""), pedir()), err);
     }
     setTachado({ ...tachado, [l.id]: l });
-    void invoke("set_have", { item: l.id, grams: l.after }).then(() => (setFallo(""), pedir()), err);
+    void (libre ? invoke("drop_buy", { key: l.id }) : invoke("set_have", { item: l.id, grams: l.after })).then(() => (setFallo(""), pedir()), err);
   };
   const todas = [...lista.filter((l) => !l.skip && !tachado[l.id]), ...Object.values(tachado)];
   const pasillos = [...new Set(lista.map((l) => l.aisle)), ...Object.values(tachado).map((l) => l.aisle)].filter((x, i, a) => a.indexOf(x) === i);

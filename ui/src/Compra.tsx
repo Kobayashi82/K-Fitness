@@ -8,6 +8,14 @@ import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, isoDia, type 
 // conexión se envía cuando vuelva.
 const LISTA = "compra-lista";
 const COLA = "compra-cola";
+/** Lo apuntado a mano que se quita (`null`) o se vuelve a poner al tachar o destachar sin conexión. */
+const COLA_X = "compra-cola-mano";
+type Mano = { item?: string; name?: string; packs?: number; grams?: boolean; amount?: string } | null;
+/** Lo que hay que mandar al PC para volver a apuntar a mano una línea. */
+const mano = (l: Linea): Mano => (l.id.startsWith("x:") ? { name: l.name, amount: l.amount } : { item: l.id, packs: l.packs, grams: l.grams, amount: l.amount });
+const COMIDAS = ["desayuno", "comida", "merienda", "cena"];
+/** Lo que se está apuntando con +: qué, cuánto (envases o gramos, o escrito si no es un alimento con envase). */
+type Nueva = { name: string; packs: string; enG: boolean; amount: string };
 
 /** En pantallas anchas, las listas llevan su propia barra y ocupan lo que queda de ventana: lo de arriba (filtros,
  * pestañas) se queda siempre a la vista. En el móvil no: una lista que se desplaza dentro de otra confunde al dedo. */
@@ -71,9 +79,16 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
     setEditandoYa(id);
     const l = lista?.find((x) => x.id === id);
     setEnGramos(!!l?.grams);
+    setTexto(l?.amount ?? "");
     setGramos(l ? String(Math.round(l.packs * l.unit)) : "");
   };
   const [falloL, setFalloL] = useState("");
+  const [texto, setTexto] = useState("");
+  const [orden, setOrdenYa] = useState<"pasillo" | "comida">(() => (localStorage.getItem("compra-orden") === "comida" ? "comida" : "pasillo"));
+  const ordena = (o: "pasillo" | "comida") => (setOrdenYa(o), localStorage.setItem("compra-orden", o));
+  const [nueva, setNueva] = useState<Nueva>();
+  const [falloN, setFalloN] = useState("");
+  const { data: foods } = usar<Alimento[]>("get_foods");
   const ocupado = useRef(false);
   const alto = useAlto();
   const hoy = isoDia(new Date());
@@ -99,9 +114,19 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
         if (ahora[item] === cola[item]) delete ahora[item];
         localStorage.setItem(COLA, JSON.stringify(ahora));
       }
+      for (;;) {
+        const cola = leer<Record<string, Mano>>(COLA_X, {});
+        const key = Object.keys(cola)[0];
+        if (!key) break;
+        const v = cola[key];
+        await (v ? invoke("add_buy", v) : invoke("drop_buy", { key }));
+        const ahora = leer<Record<string, Mano>>(COLA_X, {});
+        if (JSON.stringify(ahora[key]) === JSON.stringify(v)) delete ahora[key];
+        localStorage.setItem(COLA_X, JSON.stringify(ahora));
+      }
       const d = actual.current;
-      const nueva = await invoke<Linea[]>("get_to_buy", { userId: user?.id ?? 1, days: d });
-      if (Object.keys(leer(COLA, {})).length === 0 && d === actual.current) guardar(nueva);
+      const otra = await invoke<Linea[]>("get_to_buy", { userId: user?.id ?? 1, days: d });
+      if (Object.keys(leer(COLA, {})).length === 0 && Object.keys(leer(COLA_X, {})).length === 0 && d === actual.current) guardar(otra);
       setSin(false);
     } catch {
       setSin(true);
@@ -126,14 +151,19 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
     sincroniza();
   };
   const encola = (id: string, grams: number) => localStorage.setItem(COLA, JSON.stringify({ ...leer(COLA, {}), [id]: grams }));
+  const encolaX = (id: string, v: Mano) => localStorage.setItem(COLA_X, JSON.stringify({ ...leer(COLA_X, {}), [id]: v }));
+  /** Lo que no es un alimento no se apunta en «En casa»: al comprarlo, solo sale de la lista. */
+  const libre = (l: Linea) => l.id.startsWith("x:");
   const marcar = (l: Linea) => {
     if (tachados.some((x) => x.id === l.id)) {
-      // Destachar: vuelve lo que había y vuelve a la lista.
-      encola(l.id, l.have);
+      // Destachar: vuelve lo que había y vuelve a la lista (y lo apuntado a mano, apuntado otra vez).
+      if (!libre(l)) encola(l.id, l.have);
+      if (l.manual) encolaX(l.id, mano(l));
       setTachado(tachados.filter((x) => x.id !== l.id));
       guardar([...lista.filter((x) => x.id !== l.id), l]);
     } else {
-      encola(l.id, l.after);
+      if (libre(l)) encolaX(l.id, null);
+      else encola(l.id, l.after);
       setTachado([...tachados, l]);
       guardar(lista.filter((x) => x.id !== l.id));
     }
@@ -141,24 +171,58 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
   };
   /** Ya lo tengo en casa: se apunta en «En casa» y sale de la lista. */
   const yaLoTengo = (l: Linea) => {
-    encola(l.id, l.after);
+    if (libre(l)) encolaX(l.id, null);
+    else encola(l.id, l.after);
     setEditando(undefined);
     guardar(lista.filter((x) => x.id !== l.id));
     sincroniza();
   };
   /** Otra cantidad, quitarlo de la lista (sin decir que lo tengo) o volver a lo que pide el menú. Necesita al PC. */
-  const cambia = (l: Linea, x: { packs?: number | null; clear?: boolean; grams?: boolean }) =>
-    invoke("set_buy", { item: l.id, packs: x.packs ?? null, grams: !!x.grams, clear: !!x.clear }).then(() => (setFalloL(""), sincroniza()), (e) => setFalloL(frase(String(e))));
+  const cambia = (l: Linea, x: { packs?: number | null; clear?: boolean; grams?: boolean; amount?: string }) =>
+    (l.manual
+      // Lo apuntado a mano: otra cantidad, o quitarlo del todo (no hay «lo que pide el menú» al que volver).
+      ? x.packs === null ? invoke("drop_buy", { key: l.id }) : invoke("add_buy", { ...mano(l), packs: x.packs ?? l.packs, grams: !!x.grams, amount: x.amount ?? l.amount })
+      : invoke("set_buy", { item: l.id, packs: x.packs ?? null, grams: !!x.grams, clear: !!x.clear }))
+      .then(() => (setFalloL(""), sincroniza()), (e) => setFalloL(frase(String(e))));
+  /** El alimento que se está apuntando con +, si lo escrito es uno de la lista. */
+  const elegido = nueva && foods?.find((f) => f.name.toLowerCase() === nueva.name.trim().toLowerCase());
+  const apuntar = (e: FormEvent) => {
+    e.preventDefault();
+    if (!nueva) return;
+    const f = elegido;
+    let v: Mano;
+    if (f?.pack) {
+      const n = numero(nueva.packs);
+      if (!n) return setFalloN(nueva.enG ? "Pon cuántos gramos." : `Pon cuántos (${f.pack[2]}).`);
+      v = { item: f.id, packs: nueva.enG ? n / f.pack[0] : n, grams: nueva.enG };
+    } else v = f ? { item: f.id, amount: nueva.amount } : { name: nueva.name, amount: nueva.amount };
+    invoke("add_buy", v).then(() => (setNueva(undefined), setFalloN(""), sincroniza()), (x) => setFalloN(frase(String(x))));
+  };
   const falta = lista.filter((l) => !l.skip && !tachados.some((x) => x.id === l.id));
   const quitados = lista.filter((l) => l.skip);
   const todas = [...falta, ...tachados];
-  const orden = [...new Set(todas.map((l) => l.aisle))];
+  /** Por comida: cada cosa va con la primera comida que la pide (en su ayuda se ven todas); lo apuntado a mano, aparte. */
+  const deComida = (l: Linea) => (l.uses && l.uses.length ? `${l.uses[0][0]}|${l.uses[0][1]}` : l.manual ? "~mano" : "~otras");
+  const clave = orden === "comida" ? deComida : (l: Linea) => l.aisle;
+  const grupos = [...new Set(todas.map(clave))];
+  if (orden === "comida") grupos.sort((a, b) => {
+    const [da, ma] = a.split("|"), [db, mb] = b.split("|");
+    return da.localeCompare(db) || COMIDAS.indexOf(ma) - COMIDAS.indexOf(mb);
+  });
+  const titulo = (g: string) => {
+    if (orden === "pasillo") return <h2>{g}</h2>;
+    if (g === "~mano") return <h2>Apuntado a mano</h2>;
+    if (g === "~otras") return <h2>Otras cosas</h2>;
+    const [d, m] = g.split("|");
+    const recetas = [...new Set(todas.flatMap((l) => (l.uses ?? []).filter(([d2, m2]) => d2 === d && m2 === m).map(([, , n]) => n)))];
+    return <h2>{cual(d, m)} <small className="soft">{recetas.join(", ")}</small></h2>;
+  };
   const linea = (l: Linea) => {
     const si = tachados.some((x) => x.id === l.id);
     return (
       <div key={l.id} className={`fila-compra ${editando === l.id ? "editando" : ""}`}>
         <button className={`producto ${si ? "si" : ""}`} role="checkbox" aria-checked={si} onClick={() => marcar(l)}>
-          <i className="casilla" /><span>{l.name}</span>{si && <span className="soft">{l.amount}</span>}
+          <i className="casilla" /><span>{l.name}{l.manual && <svg className="a-mano" viewBox="0 0 24 24" aria-label="Apuntado a mano"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>}</span>{si && <span className="soft">{l.amount}</span>}
         </button>
         {editando === l.id ? (
           <span className="editar-compra">
@@ -179,10 +243,16 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
                 <button aria-label="Uno más" onClick={() => void cambia(l, { packs: Math.floor(l.packs) + 1 })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12M12 6v12" /></svg></button>
               </span>
             ))}
+            {l.manual && l.unit === 0 && (
+              <form className="paso-compra" onSubmit={(e) => (e.preventDefault(), void cambia(l, { amount: texto }))}>
+                <input maxLength={40} aria-label="Cantidad" placeholder="Cantidad" value={texto} onChange={(e) => setTexto(e.target.value)} />
+                <button aria-label="Poner esa cantidad"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
+              </form>
+            )}
             {l.unit > 0 && <button className="unidad-compra" onClick={() => (setEnGramos(!enGramos), setGramos(String(Math.round(l.packs * l.unit))))}>{enGramos ? "piezas" : "gramos"}</button>}
             <span className="acciones-casa">
-              <Accion ico="casa" titulo="Ya lo tengo" texto="Pasa a En casa" donde="arriba-dcha" onClick={() => yaLoTengo(l)} />
-              <Accion ico="papelera" titulo="Quitar de la lista" texto="Esta vez no" donde="arriba-dcha" onClick={() => void cambia(l, { packs: null }).then(() => setEditando(undefined))} />
+              <Accion ico="casa" titulo="Ya lo tengo" texto={libre(l) ? "Sale de la lista" : "Pasa a En casa"} donde="arriba-dcha" onClick={() => yaLoTengo(l)} />
+              <Accion ico="papelera" titulo="Quitar de la lista" texto={l.manual ? undefined : "Esta vez no"} donde="arriba-dcha" onClick={() => void cambia(l, { packs: null }).then(() => setEditando(undefined))} />
               {l.fixed && <Accion ico="volver" titulo="Lo que pide el menú" donde="arriba-dcha" onClick={() => void cambia(l, { clear: true })} />}
               <Accion ico="cerrar" titulo="Cerrar" donde="arriba-dcha" onClick={() => setEditando(undefined)} />
             </span>
@@ -207,12 +277,41 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
         {DIAS.map(([d, t]) => <button key={d} role="radio" aria-checked={dias === d} aria-pressed={dias === d} onClick={() => setDias(d)}>{t}</button>)}
       </div>
       <p className="soft baja">
-        {falta.length ? "Lo que falta en casa para esas comidas, y lo de las que tengas en la cesta. Tacha lo que eches al carro." : tachados.length ? "Ya lo tienes todo." : "No hace falta comprar nada: según «En casa», lo tienes todo."}
+        {falta.length ? "Lo que falta en casa para esas comidas, lo de las que tengas en la cesta y lo que apuntes con +. Tacha lo que eches al carro." : tachados.length ? "Ya lo tienes todo." : "No hace falta comprar nada: según «En casa», lo tienes todo."}
         {sin && " Sin conexión con el PC: lo que taches se guardará aquí y se enviará después."}
       </p>
+      <div className="barra-casa cesta">
+        <div className="filtros orden-casa" role="radiogroup" aria-label="Orden">
+          <button role="radio" aria-checked={orden === "pasillo"} aria-pressed={orden === "pasillo"} onClick={() => ordena("pasillo")}>Por pasillos</button>
+          <button role="radio" aria-checked={orden === "comida"} aria-pressed={orden === "comida"} onClick={() => ordena("comida")}>Por comida</button>
+        </div>
+        <button className="accion anadir" aria-label="Apuntar algo" onClick={() => (setFalloN(""), setNueva({ name: "", packs: "1", enG: false, amount: "" }))}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12M12 6v12" /></svg></button>
+      </div>
       <div className="compra propia" ref={alto}>
         <div>
-          {orden.map((p) => <section key={p}><h2>{p}</h2>{todas.filter((l) => l.aisle === p).map(linea)}</section>)}
+          {nueva && (
+            <section>
+              <form className="fila-compra editando nueva" onSubmit={apuntar}>
+                <Buscar required autoFocus maxLength={80} etiqueta="Qué" placeholder="Qué hay que comprar" valor={nueva.name} cambia={(v) => setNueva({ ...nueva, name: v })} opciones={(foods ?? []).map((f) => f.name)} />
+                <span className="editar-compra">
+                  {elegido?.pack
+                    ? <span className="con-unidad"><input inputMode="decimal" aria-label={nueva.enG ? "Gramos" : `Cuántos (${elegido.pack[2]})`} value={nueva.packs} onChange={(e) => setNueva({ ...nueva, packs: e.target.value })} />
+                      <button type="button" className="unidad" aria-label={nueva.enG ? `Ponerlo en ${elegido.pack[2]}` : "Ponerlo en gramos"} onClick={() => {
+                        const n = numero(nueva.packs) ?? 0;
+                        const v = nueva.enG ? Math.round((n / elegido.pack![0]) * 10) / 10 : Math.round(n * elegido.pack![0]);
+                        setNueva({ ...nueva, enG: !nueva.enG, packs: String(v).replace(".", ",") });
+                      }}>{nueva.enG ? "g" : elegido.pack[2]}</button></span>
+                    : <input maxLength={40} aria-label="Cantidad" placeholder="Cantidad" value={nueva.amount} onChange={(e) => setNueva({ ...nueva, amount: e.target.value })} />}
+                  <span className="acciones-casa">
+                    <button className="accion con-ayuda principal" aria-label="Añadir"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><Ayuda titulo="Añadir" donde="arriba-dcha" /></button>
+                    <Accion ico="cerrar" titulo="Cerrar" donde="arriba-dcha" onClick={() => setNueva(undefined)} />
+                  </span>
+                </span>
+                {falloN && <p className="error fallo-compra" role="alert">{falloN}</p>}
+              </form>
+            </section>
+          )}
+          {grupos.map((g) => <section key={g}>{titulo(g)}{todas.filter((l) => clave(l) === g).map(linea)}</section>)}
           {quitados.length > 0 && (
             <section className="quitados"><h2>Quitado de la lista</h2>
               {quitados.map((l) => (

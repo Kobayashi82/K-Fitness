@@ -650,6 +650,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
         // Cambiar lo que se compra de algo en la lista: `packs` envases, `null` para quitarlo, o `clear` para volver a lo que diga el menú.
         "set_buy" => out(menu::set_buy(&app.db.lock().unwrap(), &arg::<String>(v, "item")?, arg(v, "packs")?, arg::<Option<bool>>(v, "grams")?.unwrap_or(false), arg::<Option<bool>>(v, "clear")?.unwrap_or(false), Local::now().date_naive()).map_err(err)?),
+        // Apuntar algo a mano en la cesta: un alimento (`item`, en `packs` envases o, con `grams`, en gramos) o cualquier
+        // otra cosa (`name` y `amount` escrita). `drop_buy` lo quita.
+        "add_buy" => out(menu::add_buy(&app.db.lock().unwrap(), arg::<Option<String>>(v, "item")?.as_deref(), &arg::<Option<String>>(v, "name")?.unwrap_or_default(), arg::<Option<f64>>(v, "packs")?.unwrap_or(0.0), arg::<Option<bool>>(v, "grams")?.unwrap_or(false), &arg::<Option<String>>(v, "amount")?.unwrap_or_default()).map_err(err)?),
+        "drop_buy" => out(menu::drop_buy(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
         "get_to_buy" => out(get_to_buy(app, arg(v, "userId")?, arg::<Option<u64>>(v, "days")?.unwrap_or(3))?),
         "get_basket" => out(menu::basket(&app.db.lock().unwrap(), Local::now().naive_local()).map_err(err)?),
         "set_have" => {
