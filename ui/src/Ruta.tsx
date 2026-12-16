@@ -22,6 +22,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
   const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
+  const [apunta, setApunta] = useState(false);
   // Crear una ruta, o la mía que se está cambiando.
   const [edita, setEdita] = useState<Hecha | "nueva">();
   const [creada, setCreada] = useState("");
@@ -117,7 +118,10 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
 
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 
-      <section className="bloque andado"><h2>Apuntar un paseo de fuera</h2><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={pedir} /></section>
+      <section className="bloque andado">
+        <div className="cab"><h2>Apuntar un paseo de fuera</h2><button className="go b" aria-expanded={apunta} onClick={() => setApunta(!apunta)}>{apunta ? "Cerrar" : "Apuntar"}</button></div>
+        {apunta && <><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={() => (setApunta(false), pedir())} /></>}
+      </section>
     </>
   );
 }
