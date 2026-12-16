@@ -1,5 +1,5 @@
 //! El terreno de las rutas: la altura en cada kilómetro y los pueblos por los que se pasa, además de las paradas.
-//! Lo prepara scripts/alturas.py. Alturas: EU-DEM, de Copernicus. Pueblos: GeoNames y © OpenStreetMap.
+//! Lo prepara scripts/alturas.py. Alturas: Instituto Geográfico Nacional, CC BY 4.0 scne.es. Pueblos: GeoNames y © OpenStreetMap.
 
 use std::{collections::BTreeMap, sync::LazyLock};
 

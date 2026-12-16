@@ -1,11 +1,14 @@
 """Alturas y pueblos de las rutas (core/src/rutas.json) -> core/src/relieve.json. Se hace una vez; la app no usa internet.
 
-    python scripts/alturas.py ES.zip
+    python scripts/alturas.py alturas routes-geo.json     las alturas, por el trazado sin simplificar de Weight Tracker
+    python scripts/alturas.py pueblos ES.zip              los pueblos por los que se pasa
 
 ES.zip son los lugares de España de GeoNames: https://download.geonames.org/export/dump/ES.zip (3 MB).
-Alturas: EU-DEM (Copernicus), por opentopodata.org. Lugares: GeoNames, CC BY 4.0.
+Alturas: modelo del terreno de 25 m del Instituto Geográfico Nacional, CC BY 4.0 scne.es. Lugares: GeoNames, CC BY 4.0.
+Antes eran de EU-DEM: 4 a 9 m de error medio en las rutas de Granada, frente a las del IGN (2026-12-16).
 Las paradas de rutas.json no se tocan: las comparte Weight Tracker.
 """
+import io
 import json
 import math
 import sys
@@ -13,6 +16,9 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
+
+import numpy as np
+from PIL import Image
 
 CORE = Path(__file__).resolve().parent.parent / "core/src"
 CERCA = 500  # metros del camino a los que se da un pueblo por pasado
@@ -26,12 +32,6 @@ DE_OSM = {
     "costa": [("Las Barreras", 6.2), ("Órgiva", 7.8), ("Barranco del Muerto", 13.5), ("Los Hoyos", 20.3), ("Bernardilla", 34.9)],
 }
 REPETIDOS = {"Puertomarín"}  # otra forma de escribir una parada
-
-
-def pide(url, datos=None):
-    r = urllib.request.Request(url, data=datos, headers={"User-Agent": "rutas-relieve/1.0", "Content-Type": "application/json" if datos and datos[:1] == b"{" else "application/x-www-form-urlencoded"})
-    with urllib.request.urlopen(r, timeout=45) as x:
-        return json.load(x)
 
 
 def metros(a, b):
@@ -50,14 +50,50 @@ def con_km(r):
     return out
 
 
-def alturas(puntos):
+IGN = "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&request=GetCoverage&version=2.0.1&coverageId=Elevacion4258_25&format=image/tiff"
+
+
+def trozo(pts):
+    """Altura en cada punto de un trozo corto del camino, entre las cuatro casillas de alrededor."""
+    m = 0.003
+    a, b = min(p[0] for p in pts) - m, max(p[0] for p in pts) + m
+    c, d = min(p[1] for p in pts) - m, max(p[1] for p in pts) + m
+    q = urllib.request.Request(f"{IGN}&subset=Lat({a:.5f},{b:.5f})&subset=Long({c:.5f},{d:.5f})", headers={"User-Agent": "rutas-relieve/1.0"})
+    with urllib.request.urlopen(q, timeout=60) as x:
+        g = np.array(Image.open(io.BytesIO(x.read()))).astype(float)
+    time.sleep(0.4)
+    h, w = g.shape
     out = []
-    for i in range(0, len(puntos), 100):
-        loc = "|".join(f"{p[0]:.6f},{p[1]:.6f}" for p in puntos[i : i + 100])
-        r = pide("https://api.opentopodata.org/v1/eudem25m", json.dumps({"locations": loc, "interpolation": "bilinear"}).encode())
-        out += [x["elevation"] or 0 for x in r["results"]]  # sin dato: el mar
-        time.sleep(1.2)
-    return out
+    for la, lo in pts:
+        y = min(max((b - la) / (b - a) * h - 0.5, 0), h - 1.001)
+        x = min(max((lo - c) / (d - c) * w - 0.5, 0), w - 1.001)
+        i, j = int(y), int(x)
+        out.append(float((g[i, j] * (1 - x + j) + g[i, j + 1] * (x - j)) * (1 - y + i) + (g[i + 1, j] * (1 - x + j) + g[i + 1, j + 1] * (x - j)) * (y - i)))
+    return [max(0, v) for v in out]  # sin dato: el mar
+
+
+def perfil(pts, largo):
+    """(kilómetro, altura) cada 50 m, y solo los puntos que hacen falta para no desviarse más de 2 m."""
+    ks = [k / 20 for k in range(int(largo * 20) + 1)]
+    if largo - ks[-1] > 0.001:
+        ks.append(largo)
+    km = [k for k, _ in pts]
+    xy = list(zip(np.interp(ks, km, [p[0] for _, p in pts]), np.interp(ks, km, [p[1] for _, p in pts])))
+    h, i = [], 0
+    while i < len(xy):
+        j = i + 1
+        while j < len(xy) and all(max(p[e] for p in xy[i : j + 1]) - min(p[e] for p in xy[i : j + 1]) < 0.09 for e in (0, 1)):
+            j += 1
+        h += trozo(xy[i:j])
+        i = j
+    quedan, pila = {0, len(ks) - 1}, [(0, len(ks) - 1)]
+    while pila:
+        a, b = pila.pop()
+        lejos, n = max(((abs(h[n] - (h[a] + (h[b] - h[a]) * (ks[n] - ks[a]) / (ks[b] - ks[a]))), n) for n in range(a + 1, b)), default=(0, 0))
+        if lejos > 2:
+            quedan.add(n)
+            pila += [(a, n), (n, b)]
+    return [[ks[n], round(h[n])] for n in sorted(quedan)]
 
 
 def cerca(p, pts):
@@ -98,21 +134,25 @@ def pueblos(r, pts):
 
 
 SALIDA = CORE / "relieve.json"
+que, archivo = sys.argv[1:]
 LUGARES = []
-with zipfile.ZipFile(sys.argv[1]) as z, z.open("ES.txt") as f:
-    for linea in f:
-        c = linea.decode("utf8").rstrip("\n").split("\t")
-        # Poblaciones, cortijos, puertos, ermitas y parajes.
-        if c[6] == "P" or c[7] in ("FRM", "FRMT", "PASS", "CH", "MSTY", "LCTY", "HSE", "HSEC", "RUIN", "CSTL", "BDG"):
-            LUGARES.append((c[1], float(c[4]), float(c[5]), c[7], int(c[14] or 0)))
-res = json.loads(SALIDA.read_text(encoding="utf8")) if SALIDA.exists() else {}
+if que == "pueblos":
+    with zipfile.ZipFile(archivo) as z, z.open("ES.txt") as f:
+        for linea in f:
+            c = linea.decode("utf8").rstrip("\n").split("\t")
+            # Poblaciones, cortijos, puertos, ermitas y parajes.
+            if c[6] == "P" or c[7] in ("FRM", "FRMT", "PASS", "CH", "MSTY", "LCTY", "HSE", "HSEC", "RUIN", "CSTL", "BDG"):
+                LUGARES.append((c[1], float(c[4]), float(c[5]), c[7], int(c[14] or 0)))
+GEO = json.loads(Path(archivo).read_text(encoding="utf8")) if que == "alturas" else {}
+res = json.loads(SALIDA.read_text(encoding="utf8"))
 for r in json.loads((CORE / "rutas.json").read_text(encoding="utf8")):
-    pts = con_km(r)
-    # Las alturas ya bajadas no se vuelven a pedir: para repetirlas, borrar el archivo.
-    h = [x for _, x in res[r["id"]]["heights"]] if r["id"] in res else alturas([p for _, p in pts])
-    assert len(h) == len(pts) and all(x is not None for x in h), r["id"]
-    sitios = DE_OSM.get(r["id"]) or pueblos(r, pts)
-    res[r["id"]] = {"heights": [[round(k, 3), round(x)] for (k, _), x in zip(pts, h)], "places": sitios}
+    v = res.setdefault(r["id"], {"heights": [], "places": []})
+    if que == "alturas":
+        v["heights"] = perfil(con_km({"legs": GEO[r["id"]]["legs"], "stops": r["stops"]}), r["stops"][-1][1])
+        h = [x for _, x in v["heights"]]
+        print(r["id"], f"{min(h)}-{max(h)} m, {len(h)} puntos", flush=True)
+    else:
+        v["places"] = DE_OSM.get(r["id"]) or pueblos(r, con_km(r))
+        paradas = sorted([s[1] for s in r["stops"]] + [k for _, k in v["places"]])
+        print(r["id"], f"tramo más largo, {max(b - a for a, b in zip(paradas, paradas[1:])):.1f} km; {len(v['places'])}:", ", ".join(f"{n} {k}" for n, k in v["places"]), flush=True)
     SALIDA.write_text("{\n" + ",\n".join(f'"{k}":{json.dumps(v, ensure_ascii=False, separators=(",", ":"))}' for k, v in res.items()) + "\n}\n", encoding="utf8", newline="\n")
-    paradas = sorted([s[1] for s in r["stops"]] + [k for _, k in sitios])
-    print(r["id"], f"{min(h):.0f}-{max(h):.0f} m; tramo más largo, {max(b - a for a, b in zip(paradas, paradas[1:])):.1f} km; {len(sitios)}:", ", ".join(f"{n} {k}" for n, k in sitios), flush=True)

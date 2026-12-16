@@ -2,10 +2,9 @@ import { type FormEvent, useState } from "react";
 import { type Amigo, type Animado, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
 import { Avatar, lugar } from "./Avatares";
 import Grafica from "./Grafica";
-import Juntos, { type Mio } from "./Juntos";
 import type { Vista } from "./Menu";
 
-type Datos = { friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; cheers: number; cheered: Animado[]; error: string; connected: boolean };
+type Datos = { friends: Amigo[]; cheered: Animado[]; error: string; connected: boolean };
 type Sem = { km: number; steps: number; minutes: number; sessions: number };
 type DeLosDos = { title: string; icon: string; mine: string | null; theirs: string | null };
 type Copia = { exercise: string; sets: number; amount: number; rest: number };
@@ -39,7 +38,6 @@ export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vis
       {d.error && <p className="error">{frase(d.error)}</p>}
       {d.friends.length > 1 && <div className="filtros">{d.friends.map((f) => <button key={f.id} aria-pressed={f === a} onClick={() => elige(f.id)}>{f.icon} {f.name}</button>)}</div>}
       <Persona key={a.id} a={a} user={user} color={COLORES[i % COLORES.length]} animado={d.cheered.find((c) => c.id === a.id)} ver={ver} />
-      {d.mine && <Juntos yo={d.mine} juntados={d.met} icono={d.icon} gente={d.friends} colores={COLORES} />}
       <Detalle key={`d${a.id}`} a={a} user={user} color={COLORES[i % COLORES.length]} />
     </>
   );
