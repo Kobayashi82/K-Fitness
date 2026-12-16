@@ -45,8 +45,13 @@ Son de Weight Tracker (1.19.0) y K-Fitness los envía y los enseña igual:
 
 - `week` y `lastWeek`: los lunes de esta semana y de la anterior, en fecha local. `weekSteps` y `lastWeekSteps`, los pasos
   de cada una. Gana quien más pasos da de lunes a domingo.
-- `famKm`: los kilómetros propios desde el día en que apareció la primera persona. La suma de todos avanza de Londres a
-  Lanjarón (2.415 km).
+- `famKm`: los kilómetros propios desde el día en que apareció la primera persona.
+- `famFrom`: por qué punta del camino empieza cada uno, `london` o `lanjaron`. Si no viene, `lanjaron` con `lang` en
+  `es` y `london` con lo demás. Son 2.415 km y Londres es el 0:
+  quien sale de Londres está en `famKm`, y quien sale de Lanjarón, en `2415 - famKm`. Si hay varios en un lado, se suman.
+- El camino termina cuando entre todos llegan a 2.415: se han juntado en `2415 · A / (A + B)`, siendo A lo
+  andado desde Londres y B desde Lanjarón. Cada programa guarda ese día y ese punto la primera vez que lo ve. En K-Fitness
+  el camino queda terminado; Weight Tracker empieza otro desde ahí.
 - Los pasos de K-Fitness se calculan con los kilómetros andados y la altura: no cuenta los que se dan sin registrarlos.
 
 ## Paso 2. Compartir el día

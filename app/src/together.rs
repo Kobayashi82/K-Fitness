@@ -54,6 +54,7 @@ impl Together {
 /// Quién usa este PC: su id, su altura y lo que comparte, con su tarjeta ya hecha.
 struct Mine {
     user: i64,
+    height_cm: f64,
     share: Share,
     member: String,
     card: Value,
@@ -75,7 +76,7 @@ fn mine(app: &App) -> Result<Option<Mine>> {
         share::save_state(&db, user.id, &state)?;
     }
     let card = share::card(&db, user.id, user.height_cm, &share, &state)?;
-    Ok(Some(Mine { user: user.id, share, member: state.member, card }))
+    Ok(Some(Mine { user: user.id, height_cm: user.height_cm, share, member: state.member, card }))
 }
 
 async fn call(http: &reqwest::Client, req: reqwest::RequestBuilder) -> Result<Value> {
@@ -102,6 +103,9 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
     // Se relee: un ánimo enviado mientras tanto no se puede perder.
     let mut state = share::state(&db, m.user);
     let friends = share::receive(&reply["members"], &mut state);
+    let today = Local::now().date_naive();
+    let km = share::mine(&walk::all(&db, m.user)?, m.height_cm, &state, today).fam_km;
+    share::meet(&mut state, km, &friends, today);
     share::save_state(&db, m.user, &state)?;
     drop(db);
     *app.together.view.lock().unwrap() = View { friends, error: String::new(), connected: true };
@@ -182,5 +186,5 @@ pub fn info(app: &App, user: i64) -> Value {
     let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, Local::now().date_naive())));
     drop(db);
     let v = app.together.view();
-    json!({ "mine": mine, "icon": share.avatar(), "share": share, "cheers": state.cheers, "friends": v.friends, "error": v.error, "connected": v.connected })
+    json!({ "mine": mine, "met": state.met, "icon": share.avatar(), "share": share, "cheers": state.cheers, "friends": v.friends, "error": v.error, "connected": v.connected })
 }

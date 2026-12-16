@@ -72,11 +72,11 @@ const desnivel = (h: [number, number][], de: number, a: number) => {
 /** Que un texto centrado en un punto no se salga por los lados. */
 const borde = (f: number) => (f < 0.08 ? "0%" : f > 0.92 ? "-100%" : "-50%");
 const metros = (m: number) => `${Math.round(m).toLocaleString("es")} m`;
-type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean };
+type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean; otro?: string };
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
 const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; icon: string; cheers: number; error: string; connected: boolean; played: boolean };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; cheers: number; error: string; connected: boolean; played: boolean };
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
@@ -97,7 +97,6 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
   const i = puntos.findIndex((x) => x.k > km);
   // En mi ruta, aunque ahora anden por otra, si alguna vez han pasado por aquí.
   const aqui = d.friends.map((f, i) => ({ f, color: COLORES[i % COLORES.length], km: f.route === r.id ? f.km : f.routes[r.id] })).filter((x) => x.km !== undefined) as { f: Amigo; color: string; km: number }[];
-  const yo = p.hasta(km).at(-1)!;
   const gente = [{ id: "yo", nombre: "Tú", icono: d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: x.f.icon, km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))]
     .map((x) => ({ ...x, en: p.hasta(x.km).at(-1)! }));
   const fuera = d.friends.map((f, i) => ({ f, color: COLORES[i % COLORES.length] })).filter((x) => x.f.route !== r.id);
@@ -183,7 +182,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         {gente.map((x, i) => {
           const { x: a, y: b } = caras[i];
           return (
-            <g key={x.id} {...(x.id === "yo" ? { className: "punto", ...pasa({ n: "Tú", k: km, parada: false, x: yo[0], y: yo[1], yo: true }) } : {})}>
+            <g key={x.id} className="punto" {...pasa({ n: x.nombre, k: x.km, parada: false, x: a, y: b - 14 * u, ...(x.id === "yo" ? { yo: true } : { otro: lugar(r.stops, x.km) }) })}>
               {(a !== x.en[0] || b !== x.en[1]) && <><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={3 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={5 * u} fill={x.color} /></>}
               <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="25" fill="var(--floor)" stroke={x.color} strokeWidth="5" /><text className="cara" textAnchor="middle" dominantBaseline="central">{x.icono}</text><text className="quien" y="46" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
             </g>
@@ -224,7 +223,7 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
         ))}
       </div>}
 
-      {d.mine && d.friends.length > 0 && <Juntos yo={d.mine} icono={d.icon} gente={d.friends} colores={COLORES} />}
+      {d.mine && d.friends.length > 0 && <Juntos yo={d.mine} juntados={d.met} icono={d.icon} gente={d.friends} colores={COLORES} />}
 
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 
@@ -319,8 +318,9 @@ function Globo({ s, km, h, vista }: { s: Sobre; km: number; h: [number, number][
   return (
     <div className={`globo ${y < 0.3 ? "debajo" : ""}`} role="tooltip" style={{ left: `${x * 100}%`, top: `${y * 100}%`, "--tx": x < 0.2 ? "-12%" : x > 0.8 ? "-88%" : "-50%" } as CSSProperties}>
       <b>{s.yo ? "Vas por aquí" : s.n}</b>
-      <small>{s.yo ? `Kilómetro ${num(km, 2)}` : `${s.parada ? "Parada" : "De paso"}, en el km ${num(s.k)}`}{alt !== null && ` · ${metros(alt)} de altura`}</small>
-      {!s.yo && <small>{falta <= 0.01 ? "Ya has pasado por aquí." : `Te faltan ${num(falta, falta < 10 ? 2 : 1)} km${tramo && (tramo.sube > 5 || tramo.baja > 5) ? `: subes ${metros(tramo.sube)} y bajas ${metros(tramo.baja)}` : ""}.`}</small>}
+      <small>{s.yo || s.otro !== undefined ? `Kilómetro ${num(s.k, 2)}` : `${s.parada ? "Parada" : "De paso"}, en el km ${num(s.k)}`}{alt !== null && ` · ${metros(alt)} de altura`}</small>
+      {s.otro !== undefined && <><small className="lugar">{s.otro}</small><small>{Math.abs(falta) < 0.05 ? "Va a tu lado." : falta > 0 ? `Te lleva ${num(falta)} km.` : `Le llevas ${num(-falta)} km.`}</small></>}
+      {!s.yo && s.otro === undefined && <small>{falta <= 0.01 ? "Ya has pasado por aquí." : `Te faltan ${num(falta, falta < 10 ? 2 : 1)} km${tramo && (tramo.sube > 5 || tramo.baja > 5) ? `: subes ${metros(tramo.sube)} y bajas ${metros(tramo.baja)}` : ""}.`}</small>}
     </div>
   );
 }

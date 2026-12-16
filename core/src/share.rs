@@ -59,6 +59,8 @@ pub struct State {
     /// Con qué código camino y desde qué día hay alguien más: de ahí cuenta el camino de la familia.
     family: String,
     since: String,
+    /// El día que los dos lados del camino se juntaron, y en qué kilómetro desde Londres. Ya no cambia.
+    pub met: Option<(String, f64)>,
 }
 
 impl State {
@@ -68,8 +70,22 @@ impl State {
         if new {
             self.family = code.into();
             self.since.clear();
+            self.met = None;
         }
         new
+    }
+}
+
+/// De Londres a Lanjarón, en kilómetros. Lo mismo que en Weight Tracker.
+const FAMILY_ROAD: f64 = 2415.0;
+
+/// Yo salgo de Lanjarón. Cuando entre todos se completa, se han juntado: el punto se reparte según lo que ha andado cada
+/// lado, igual que en Weight Tracker, para que lo que sobre del último día no lo mueva.
+pub fn meet(state: &mut State, my_km: f64, friends: &[Friend], today: NaiveDate) {
+    let from_london: f64 = friends.iter().filter(|f| !f.from_lanjaron).map(|f| f.fam_km).sum();
+    let total = my_km + friends.iter().map(|f| f.fam_km).sum::<f64>();
+    if state.met.is_none() && from_london > 0.0 && total >= FAMILY_ROAD {
+        state.met = Some((today.to_string(), (FAMILY_ROAD * from_london / total * 10.0).round() / 10.0));
     }
 }
 
@@ -218,7 +234,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         "routes": km.iter().map(|(k, v)| (k.to_string(), json!(round(*v)))).collect::<Map<_, _>>(),
         "totalKm": round(km.values().sum()),
         "todayDate": today.to_string(), "todaySteps": steps(walks(today), height_cm), "stepGoal": 0, "weekSteps": me.week_steps,
-        "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "famKm": me.fam_km,
+        "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "famKm": me.fam_km, "famFrom": "lanjaron",
         "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
         "cheers": state.sent,
     });
@@ -316,6 +332,8 @@ pub struct Friend {
     pub last_week_steps: Option<i64>,
     /// Lo que pone en el camino de la familia.
     pub fam_km: f64,
+    /// Por qué punta del camino empezó.
+    pub from_lanjaron: bool,
     pub badges: i64,
     pub last_badge: Option<String>,
     pub exercise: Vec<Done>,
@@ -412,6 +430,8 @@ pub fn friend(c: &Value) -> Option<Friend> {
         week_steps: week_of(monday),
         last_week_steps: week_of(monday - Days::new(7)),
         fam_km: number(&c["famKm"], 1e5),
+        // Si no lo dice, por el idioma: así lo hace también Weight Tracker.
+        from_lanjaron: c["famFrom"].as_str().map_or(c["lang"] == "es", |f| f == "lanjaron"),
         badges: number(&c["badges"], 1e4) as i64,
         last_badge: Some(text(&c["lastBadge"]["title"], 80)).filter(|t| !t.is_empty()),
         exercise: list(&fresh["exercise"], 30).map(|x| Done { name: exercise_name(x, spanish), detail: amount(x) }).collect(),
@@ -535,6 +555,28 @@ mod tests {
         // Lo de hace más de 90 días y lo que no es mío no sale.
         assert_eq!(health(true, false), json!({ "weight": [[(today - Days::new(30)).to_string(), 81.0], [today.to_string(), 80.1]] }));
         assert_eq!(health(false, true), json!({ "pressure": [[today.to_string(), 121, 77, 62]] }));
+    }
+
+    #[test]
+    fn family_road_ends_when_they_meet() {
+        let other = |km: f64| friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "famKm": km })).unwrap();
+        let day = |d: &str| d.parse::<NaiveDate>().unwrap();
+        let mut st = me();
+        meet(&mut st, 1000.0, &[other(1414.9)], day("2027-05-01"));
+        assert_eq!(st.met, None);
+        meet(&mut st, 1005.0, &[other(1415.0)], day("2027-05-02"));
+        assert_eq!(st.met, Some(("2027-05-02".into(), 1412.1)));
+        // Ni se mueve ni se deshace.
+        meet(&mut st, 10.0, &[other(1500.0)], day("2027-06-01"));
+        assert_eq!(st.met, Some(("2027-05-02".into(), 1412.1)));
+        assert!(st.join("otra") && st.met.is_none());
+        let from = |v: Value| friend(&v).unwrap().from_lanjaron;
+        assert!(from(json!({ "app": APP, "id": "aaaaaaaaaaaa", "lang": "es" })) && !from(json!({ "app": APP, "id": "aaaaaaaaaaaa", "lang": "es", "famFrom": "london" })));
+        // Solo, o todos por la misma punta, no hay encuentro.
+        meet(&mut st, 3000.0, &[], day("2027-06-01"));
+        let same = friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "famKm": 3000, "famFrom": "lanjaron" })).unwrap();
+        meet(&mut st, 3000.0, &[same], day("2027-06-01"));
+        assert_eq!(st.met, None);
     }
 
     #[test]
