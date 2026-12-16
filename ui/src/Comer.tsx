@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtras } from "./atras";
 import { type Atajo, kcalAtajo, nutriAtajo } from "./Picoteo";
-import { Accion, type Apunte, cifras, comer, NOMBRES, OtraCosa, plato } from "./platos";
+import { Accion, type Apunte, Ayuda, cifras, comer, NOMBRES, OtraCosa, plato } from "./platos";
 import {
   type Alimento, caduca, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar,
 } from "./api";
@@ -125,7 +125,7 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
       <div className="cab">
         <div>
           <h1>{offset ? "La semana que viene" : "Esta semana"}</h1>
-          <p className="soft baja">Pulsa una comida para ver la receta. Marca las que vas a hacer y en la cesta saldrá lo que hay que comprar.</p>
+          <p className="soft baja">Pulsa una comida para ver la receta. La cesta ya cuenta con lo que falta para los próximos días; el carrito añade una comida que quede más lejos.</p>
         </div>
         <div className="fila">
           <button className="go b" onClick={() => (setOffset(offset ? 0 : 1), abrir(undefined))}>{offset ? "Esta semana" : "La que viene"}</button>
@@ -143,17 +143,18 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
             const pasado = d < s.today;
             const kcal = suyas.reduce((a, m) => a + (plato(m).kcal ?? 0), 0);
             const prot = suyas.reduce((a, m) => a + (plato(m).protein ?? 0), 0);
+            const fibra = suyas.reduce((a, m) => a + (plato(m).fiber ?? 0), 0);
             return (
               <section key={d} className={`calle ${d === s.today ? "hoyd" : ""} ${pasado ? "pasado" : ""}`}>
                 <div className="dia">
                   <b className="num">{i + 1}</b>
                   <div>
                     <h2>{diaDe(d)}</h2>
-                    <p className="soft">{kcal.toLocaleString("es")} kcal · {Math.round(prot)} g prot.</p>
+                    <p className="soft cifras-dia">{kcal.toLocaleString("es")} kcal<br />{Math.round(prot)} g prot.<br />{Math.round(fibra)} g fibra</p>
                   </div>
                   {!pasado && libres.length > 0 && (
                     <button className="enlace" onClick={() => Promise.all(libres.filter((m) => m.chosen === todas).map((m) => orden("menu_choose", m, !todas)))}>
-                      {todas ? "Quitar todo" : "Marcar todo"}
+                      {todas ? "Quitar de la cesta" : "Todo a la cesta"}
                     </button>
                   )}
                 </div>
@@ -164,10 +165,12 @@ export default function Comer({ user, comprar }: { user: User; comprar: () => vo
                     <div key={m.meal} className={`plato ${m.chosen && !paso ? "si" : ""} ${m.done ? "hecho" : ""} ${paso && !m.done ? "ya-paso" : ""} ${abierta === d + m.meal ? "ver" : ""}`}>
                       <button className="nombre" aria-expanded={abierta === d + m.meal} onClick={() => abrir(abierta === d + m.meal ? undefined : d + m.meal)}>
                         <span>{NOMBRES[m.meal]}{nota}</span>{plato(m).name}
-                        {m.missing && !m.custom && <em className={m.missing.length ? "falta" : "lo-hay"}>{m.missing.length ? `Falta${m.missing.length > 1 ? `n ${m.missing.length} cosas` : `: ${m.missing[0].toLowerCase()}`}` : "Lo tienes todo"}</em>}
+                        {m.missing && !m.custom && m.missing.length > 0 && (
+                          <i className="falta-punto con-ayuda" aria-label={falta(m.missing)}><Ayuda titulo={m.missing.length === 1 ? "Falta 1 cosa en casa" : `Faltan ${m.missing.length} cosas en casa`} texto={m.missing.map((x) => x.toLowerCase()).join(", ")} donde="abajo" /></i>
+                        )}
                       </button>
                       {!paso && !m.done && !m.leftover_of && !m.skipped && !m.custom && (
-                        <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} onClick={() => orden("menu_choose", m, !m.chosen)} />
+                        <span className="accion-plato"><Accion ico="cesta" pulsado={m.chosen} titulo={m.chosen ? "Está en la cesta" : "A la cesta"} texto={m.chosen ? "Toca para quitarla" : "Su compra sale en la lista aunque quede lejos"} onClick={() => void orden("menu_choose", m, !m.chosen)} /></span>
                       )}
                     </div>
                   );
@@ -291,7 +294,6 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
                     <span className="soft">{[!p.otra && `${m.minutes} min`, cifras(p, true)].filter(Boolean).join(" · ")}</span>
                     {m.missing && !m.custom && !ya.length && <span className={m.missing.length ? "falta" : "lo-hay"}>{falta(m.missing)}</span>}
                   </button>
-                  {!paso && !m.done && !m.leftover_of && !m.skipped && !m.custom && !ya.length && <button className="casilla" role="checkbox" aria-checked={m.chosen} aria-label={`A la cesta: ${m.name}`} title="A la cesta" onClick={() => invoke("menu_choose", { userId: user.id, day: m.day, meal: m.meal, on: !m.chosen }).then(pedir, err)} />}
                 </div>
                 {ya.map((x) => <p key={x.id} className="soft comido">Comido a las {horaDe(x.ts)}{x.planned || otraYa || (m.custom && x.name === m.custom.name) ? "" : `: ${x.name}${x.kcal ? `, ${x.kcal} kcal` : ""}`} <button className="enlace dentro" onClick={() => invoke("uneat", { userId: user.id, id: x.id }).then(todo, err)}>Quitar</button></p>)}
                 {cambiando ? (
@@ -301,6 +303,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
                     {!ya.length && !m.done && !m.skipped && hoy && <Accion ico="comido" principal titulo="He comido esto" texto={p.otra ? p.name : undefined} onClick={() => void comer(user, m).then(todo, err)} />}
                     {!ya.length && !m.done && !m.skipped && (hoy || !paso) && <Accion ico="otra" titulo="Comes algo distinto" texto={p.otra ? "Cambiarla por otra cosa" : undefined} onClick={() => setOtro(m.meal)} />}
                     {!ya.length && !m.done && !paso && <Accion ico="saltar" pulsado={m.skipped} titulo={m.skipped ? "Ya no me la salto" : "Me la salto"} texto={m.skipped ? undefined : "Ni se compra ni se cocina"} onClick={() => void saltar(m, !m.skipped)} />}
+                    {!paso && !m.done && !m.leftover_of && !m.skipped && !m.custom && !ya.length && <Accion ico="cesta" pulsado={m.chosen} titulo={m.chosen ? "Está en la cesta" : "A la cesta"} texto={m.chosen ? "Toca para quitarla" : "Su compra sale en la lista aunque quede lejos"} onClick={() => void invoke("menu_choose", { userId: user.id, day: m.day, meal: m.meal, on: !m.chosen }).then(pedir, err)} />}
                     {(m.custom || otraYa) && <Accion ico="volver" titulo="Volver a la receta" texto={m.name} onClick={() => void volver(m)} />}
                   </span>
                 )}
@@ -313,7 +316,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
       {hoy && <Proteina p={prot} />}
       {hoy && (
         <div className="bloque picoteo">
-          <h2>Picoteo y café</h2>
+          <div className="cab-picoteo"><h2>Picoteo y café</h2><button className="go b" aria-expanded={otro === "extra"} onClick={() => setOtro(otro === "extra" ? undefined : "extra")}>He comido algo más</button></div>
           <p className="soft">Lo que se toma sin pensar también cuenta. Un toque y queda apuntado.</p>
           <span className="fila">{(atajos ?? []).map((x, i) => {
             const k = kcalAtajo(x, foods ?? []);
@@ -323,9 +326,9 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
           {picoteo.map((x) => <p key={x.id} className="soft comido">{horaDe(x.ts)}: {x.name}{x.kcal ? `, ${x.kcal} kcal` : ""} <button className="enlace dentro" onClick={() => invoke("uneat", { userId: user.id, id: x.id }).then(todo, err)}>Quitar</button></p>)}
         </div>
       )}
-      {hoy && (otro === "extra" ? (
+      {hoy && otro === "extra" && (
         <OtraCosa className="bloque" meal={ahoraToca()} foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
-      ) : <button className="enlace" onClick={() => setOtro("extra")}>He comido algo más, que no está en el menú</button>)}
+      )}
       {hoy && <p className="soft nota ancha">Lo que comas, y cuándo, sirve para proponer la hora de los ejercicios: la tabla, mejor un par de horas después de comer.</p>}
     </>
   );
@@ -333,24 +336,25 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
 
 /** Cerrar el día: la proteína que llevas, la que traerá lo que queda y, por la tarde, con qué completarla. */
 function Proteina({ p }: { p?: ProteinaDia }) {
+  const [ideas, setIdeas] = useState(false);
   if (!p) return null;
-  const tarde = new Date().getHours() >= 17;
   const pc = (g: number, de: number) => `${Math.min(100, (g / Math.max(de, 1)) * 100)}%`;
   const fibraFalta = Math.max(0, p.fiberTarget - p.fiber - p.fiberPending);
   return (
-    <div className="bloque proteina">
-      <h2>Proteína y fibra de hoy</h2>
-      <p><b>Proteína: {num(p.eaten, 0)} de {p.target} g.</b> {p.pending > 0 && `Con ${y(p.pendingMeals)} sumarás unos ${num(p.pending, 0)} g más. `}
-        {p.left <= 5 ? "Con eso llegas." : `${p.pending > 0 ? "Aun así te faltarían" : "Te faltan"} unos ${num(p.left, 0)} g.`}
-        {p.unknown > 0 && <span className="soft"> {p.unknown === 1 ? "Hay 1 cosa apuntada" : `Hay ${p.unknown} cosas apuntadas`} sin proteína conocida.</span>}</p>
-      <span className="barra-prot" role="img" aria-label={`${num(p.eaten, 0)} de ${p.target} g`}><i style={{ width: pc(p.eaten, p.target) }} /><i className="viene" style={{ width: pc(p.pending, p.target) }} /></span>
-      {tarde && p.left > 5 && p.ideas.length > 0 && <>
-        <p className="soft">Para completarla, sin cocinar:</p>
-        <div className="ideas-prot">{p.ideas.map((i) => <p key={i.text}>{i.text}: <b>{num(i.protein, 0)} g</b> <span className="soft">({i.kcal} kcal{i.home ? ", lo tienes en casa" : ""})</span></p>)}</div>
-      </>}
-      <p className="fibra"><b>Fibra: {num(p.fiber, 0)} de {p.fiberTarget} g.</b> {p.fiberPending > 0 && `Con lo que queda, unos ${num(p.fiberPending, 0)} g más. `}
-        {fibraFalta <= 2 ? "Con eso llegas." : "Fruta, verdura, legumbres, pan integral y frutos secos la suben."}</p>
-      <span className="barra-prot fibra" role="img" aria-label={`${num(p.fiber, 0)} de ${p.fiberTarget} g de fibra`}><i style={{ width: pc(p.fiber, p.fiberTarget) }} /><i className="viene" style={{ width: pc(p.fiberPending, p.fiberTarget) }} /></span>
+    <div className="bloque proteina compacta">
+      <div>
+        <p><b>Proteína</b> <span className="num">{num(p.eaten, 0)} de {p.target} g</span></p>
+        <span className="barra-prot" role="img" aria-label={`${num(p.eaten, 0)} de ${p.target} g`}><i style={{ width: pc(p.eaten, p.target) }} /><i className="viene" style={{ width: pc(p.pending, p.target) }} /></span>
+        <p className="soft">{p.pending > 0 && `Con ${y(p.pendingMeals)}, unos ${num(p.pending, 0)} g más. `}{p.left <= 5 ? "Con eso llegas." : `${p.pending > 0 ? "Aun así faltarían" : "Faltan"} unos ${num(p.left, 0)} g.`}
+          {p.left > 5 && p.ideas.length > 0 && <> <button className="enlace dentro" aria-expanded={ideas} onClick={() => setIdeas(!ideas)}>{ideas ? "Ocultar ideas" : "Ideas sin cocinar"}</button></>}</p>
+        {ideas && <div className="ideas-prot">{p.ideas.map((i) => <p key={i.text}>{i.text}: <b>{num(i.protein, 0)} g</b> <span className="soft">({i.kcal} kcal{i.home ? ", lo tienes en casa" : ""})</span></p>)}</div>}
+        {p.unknown > 0 && <p className="soft">{p.unknown === 1 ? "Hay 1 cosa apuntada" : `Hay ${p.unknown} cosas apuntadas`} sin proteína conocida.</p>}
+      </div>
+      <div>
+        <p><b>Fibra</b> <span className="num">{num(p.fiber, 0)} de {p.fiberTarget} g</span></p>
+        <span className="barra-prot fibra" role="img" aria-label={`${num(p.fiber, 0)} de ${p.fiberTarget} g de fibra`}><i style={{ width: pc(p.fiber, p.fiberTarget) }} /><i className="viene" style={{ width: pc(p.fiberPending, p.fiberTarget) }} /></span>
+        <p className="soft">{p.fiberPending > 0 && `Con lo que queda, unos ${num(p.fiberPending, 0)} g más. `}{fibraFalta <= 2 ? "Con eso llegas." : "La suben la fruta, la verdura, las legumbres y el pan integral."}</p>
+      </div>
     </div>
   );
 }

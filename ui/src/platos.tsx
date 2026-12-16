@@ -40,6 +40,8 @@ const ICONOS: Record<string, ReactNode> = {
   saltar: <path d="M5 6l7 6-7 6zM13 6l7 6-7 6zM20.5 5.5v13" />,
   // Volver atrás.
   volver: <path d="M4.5 9.5h10a5 5 0 0 1 0 10H9M8 5.5L4 9.5l4 4" />,
+  // Un carrito: a la cesta.
+  cesta: <><path d="M3 4.5h2.5l2.2 10.5h10.3l2-7.5H6.6" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /></>,
   // Empezar.
   empezar: <path d="M8 5.5v13l10.5-6.5z" />,
   // Hoy no: un círculo tachado.

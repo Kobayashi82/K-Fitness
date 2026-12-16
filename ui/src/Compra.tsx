@@ -1,14 +1,12 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Buscar } from "./Combo";
-import { type Alimento, caduca, diaDe, type EnCasa, type EnCesta, frase, invoke, isoDia, type Linea, usar } from "./api";
+import { Ayuda } from "./platos";
+import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
 // conexión se envía cuando vuelva.
 const LISTA = "compra-lista";
 const COLA = "compra-cola";
-const FILTRO = "compra-filtro";
-const COMIDAS: [string, string][] = [["desayuno", "Desayunos"], ["comida", "Comidas"], ["merienda", "Meriendas"], ["cena", "Cenas"]];
-type Filtro = { days: string[]; meals: string[] };
 
 /** En pantallas anchas, las listas llevan su propia barra y ocupan lo que queda de ventana: lo de arriba (filtros,
  * pestañas) se queda siempre a la vista. En el móvil no: una lista que se desplaza dentro de otra confunde al dedo. */
@@ -35,7 +33,8 @@ function leer<T>(clave: string, si: T): T {
   }
 }
 
-export default function Compra({ menu }: { menu: () => void }) {
+/** Sin conexión con el PC no se sabe el perfil: la lista guardada sirve igual. */
+export default function Compra({ user, menu }: { user?: User; menu: () => void }) {
   const [vista, setVista] = useState<"comprar" | "casa">("comprar");
   return (
     <>
@@ -43,20 +42,45 @@ export default function Compra({ menu }: { menu: () => void }) {
         <button role="tab" aria-pressed={vista === "comprar"} onClick={() => setVista("comprar")}>La cesta</button>
         <button role="tab" aria-pressed={vista === "casa"} onClick={() => setVista("casa")}>En casa</button>
       </div>
-      {vista === "comprar" ? <Comprar menu={menu} /> : <EnCasaVista />}
+      {vista === "comprar" ? <Comprar user={user} menu={menu} /> : <EnCasaVista />}
     </>
   );
 }
 
-function Comprar({ menu }: { menu: () => void }) {
+/** Cuántos días mira la lista: hoy y los siguientes. */
+const DIAS: [number, string][] = [[2, "Hoy y mañana"], [3, "3 días"], [7, "La semana"]];
+const DIAS_K = "compra-dias";
+/** Lo tachado en la tienda: se queda a la vista, tachado, hasta que se limpia (o al día siguiente). */
+const TACHADO = "compra-tachado";
+
+/** «Cena de hoy», «Comida del jueves». */
+function cual(day: string, meal: string) {
+  const hoy = isoDia(new Date());
+  const manana = isoDia(new Date(Date.now() + 86400000));
+  const nombre = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena" }[meal] ?? meal;
+  return day === hoy ? `${nombre} de hoy` : day === manana ? `${nombre} de mañana` : `${nombre} del ${diaDe(day).toLowerCase()}`;
+}
+
+/**
+ * La lista de la compra: lo que falta en casa para las comidas de los próximos días (y las que estén en la cesta, aunque
+ * queden más lejos), por pasillos. Se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado.
+ * Lo que se tache sin conexión se envía cuando vuelva.
+ */
+function Comprar({ user, menu }: { user?: User; menu: () => void }) {
   const [lista, setLista] = useState<Linea[] | null>(() => leer<Linea[] | null>(LISTA, null));
-  const [cesta, setCesta] = useState<EnCesta[]>([]);
-  const [filtro, setFiltroYa] = useState<Filtro>(() => leer<Filtro>(FILTRO, { days: [], meals: [] }));
-  const actual = useRef(filtro);
+  const [dias, setDiasYa] = useState<number>(() => leer<number>(DIAS_K, 3));
+  const actual = useRef(dias);
+  const [tachado, setTachadoYa] = useState<{ dia: string; l: Linea[] }>(() => leer(TACHADO, { dia: isoDia(new Date()), l: [] as Linea[] }));
   const [sin, setSin] = useState(false);
   const ocupado = useRef(false);
   const alto = useAlto();
-
+  const hoy = isoDia(new Date());
+  const tachados = tachado.dia === hoy ? tachado.l : [];
+  const setTachado = (l: Linea[]) => {
+    const v = { dia: hoy, l };
+    setTachadoYa(v);
+    localStorage.setItem(TACHADO, JSON.stringify(v));
+  };
   const guardar = (l: Linea[]) => (setLista(l), localStorage.setItem(LISTA, JSON.stringify(l)));
 
   const sincroniza = useCallback(async () => {
@@ -73,17 +97,16 @@ function Comprar({ menu }: { menu: () => void }) {
         if (ahora[item] === cola[item]) delete ahora[item];
         localStorage.setItem(COLA, JSON.stringify(ahora));
       }
-      const f = actual.current;
-      const [nueva, hay] = await Promise.all([invoke<Linea[]>("get_shopping", f), invoke<EnCesta[]>("get_basket")]);
-      if (Object.keys(leer(COLA, {})).length === 0 && f === actual.current) guardar(nueva);
-      setCesta(hay);
+      const d = actual.current;
+      const nueva = await invoke<Linea[]>("get_to_buy", { userId: user?.id ?? 1, days: d });
+      if (Object.keys(leer(COLA, {})).length === 0 && d === actual.current) guardar(nueva);
       setSin(false);
     } catch {
       setSin(true);
     } finally {
       ocupado.current = false;
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     sincroniza();
@@ -92,64 +115,63 @@ function Comprar({ menu }: { menu: () => void }) {
     return () => (clearInterval(t), removeEventListener("online", sincroniza));
   }, [sincroniza]);
 
-  const setFiltro = (f: Filtro) => {
-    actual.current = f;
-    setFiltroYa(f);
-    localStorage.setItem(FILTRO, JSON.stringify(f));
-    sincroniza();
-  };
-  const cambia = (k: keyof Filtro, v: string) => setFiltro({ ...filtro, [k]: filtro[k].includes(v) ? filtro[k].filter((x) => x !== v) : [...filtro[k], v] });
-
   if (!lista) return sin ? <p className="error">No hay conexión con el PC y aún no hay ninguna lista guardada aquí.</p> : null;
 
-  const marcar = (l: Linea) => {
-    const have = l.missing ? l.after : 0;
-    localStorage.setItem(COLA, JSON.stringify({ ...leer(COLA, {}), [l.id]: have }));
-    // Al desmarcar se vuelve a pedir el dato al PC, que calcula cuánto falta.
-    guardar(lista.map((x) => (x.id === l.id ? { ...x, have, missing: !l.missing } : x)));
+  const setDias = (d: number) => {
+    actual.current = d;
+    setDiasYa(d);
+    localStorage.setItem(DIAS_K, JSON.stringify(d));
     sincroniza();
   };
-  const falta = lista.filter((l) => l.missing);
-  const tengo = lista.filter((l) => !l.missing);
-  const pasillos = [...new Set(falta.map((l) => l.aisle))];
-  const linea = (l: Linea) => (
-    <button key={l.id} className={`producto ${l.missing ? "" : "si"}`} role="checkbox" aria-checked={!l.missing} onClick={() => marcar(l)}>
-      <i className="casilla" /><span>{l.name}</span><span className="soft">{l.amount}</span>
-    </button>
-  );
-
+  const encola = (id: string, grams: number) => localStorage.setItem(COLA, JSON.stringify({ ...leer(COLA, {}), [id]: grams }));
+  const marcar = (l: Linea) => {
+    if (tachados.some((x) => x.id === l.id)) {
+      // Destachar: vuelve lo que había y vuelve a la lista.
+      encola(l.id, l.have);
+      setTachado(tachados.filter((x) => x.id !== l.id));
+      guardar([...lista.filter((x) => x.id !== l.id), l]);
+    } else {
+      encola(l.id, l.after);
+      setTachado([...tachados, l]);
+      guardar(lista.filter((x) => x.id !== l.id));
+    }
+    sincroniza();
+  };
+  const falta = lista.filter((l) => !tachados.some((x) => x.id === l.id));
+  const todas = [...falta, ...tachados];
+  const orden = [...new Set(todas.map((l) => l.aisle))];
+  const linea = (l: Linea) => {
+    const si = tachados.some((x) => x.id === l.id);
+    return (
+      <div key={l.id} className="fila-compra">
+        <button className={`producto ${si ? "si" : ""}`} role="checkbox" aria-checked={si} onClick={() => marcar(l)}>
+          <i className="casilla" /><span>{l.name}</span><span className="soft">{l.amount}</span>
+        </button>
+        {l.uses && l.uses.length > 0 && (
+          <span className="para-que" tabIndex={0} aria-label={`Para: ${l.uses.map(([d, m, n]) => `${cual(d, m)}, ${n}`).join("; ")}`}>
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11.5h18a9 9 0 0 1-5.5 8.3h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.2-1.5 1.2-3M12 8c0-1.5 1.2-1.5 1.2-3M16 8c0-1.5 1.2-1.5 1.2-3" /></svg>
+            <span className="globo" aria-hidden><b>Para</b>{l.uses.map(([d, m, n]) => <span key={d + m}>{cual(d, m)}: {n}</span>)}</span>
+          </span>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       <h1>La cesta</h1>
-      {cesta.length > 0 && (
-        <div className="bloque filtro-cesta">
-          <div className="filtros">
-            <button aria-pressed={!filtro.meals.length} onClick={() => setFiltro({ ...filtro, meals: [] })}>Todo</button>
-            {COMIDAS.filter(([m]) => cesta.some((c) => c.meal === m)).map(([m, t]) => <button key={m} aria-pressed={filtro.meals.includes(m)} onClick={() => cambia("meals", m)}>{t}</button>)}
-          </div>
-          <div className="filtros">
-            <button aria-pressed={!filtro.days.length} onClick={() => setFiltro({ ...filtro, days: [] })}>Todos los días</button>
-            {[...new Set(cesta.map((c) => c.day))].map((d) => <button key={d} aria-pressed={filtro.days.includes(d)} onClick={() => cambia("days", d)}>{diaDe(d)} {+d.slice(8)}</button>)}
-          </div>
-          <p className="soft">Para: {cesta.filter((c) => (!filtro.days.length || filtro.days.includes(c.day)) && (!filtro.meals.length || filtro.meals.includes(c.meal))).map((c) => `${c.name.toLowerCase()} (${diaDe(c.day).toLowerCase()})`).join(", ") || "nada con este filtro"}.</p>
-        </div>
-      )}
-      {lista.length === 0 ? (
-        <>
-          <p className="soft baja">{cesta.length ? "Con este filtro no hace falta nada." : "Marca en Comida las comidas que vas a hacer y aquí saldrá lo que necesitas."}</p>
-          <div className="fila"><button className="go" onClick={menu}>Ir al menú</button></div>
-        </>
-      ) : (
-        <p className="soft baja">
-          {falta.length ? "Marca lo que ya tienes en casa y lo que vayas echando al carro." : "Lo tienes todo."}
-          {sin && " Sin conexión con el PC: lo que marques se guardará aquí y se enviará después."}
-        </p>
-      )}
+      <div className="filtros dias-compra" role="radiogroup" aria-label="Para cuántos días">
+        {DIAS.map(([d, t]) => <button key={d} role="radio" aria-checked={dias === d} aria-pressed={dias === d} onClick={() => setDias(d)}>{t}</button>)}
+      </div>
+      <p className="soft baja">
+        {falta.length ? "Lo que falta en casa para esas comidas, y lo de las que tengas en la cesta. Tacha lo que eches al carro." : tachados.length ? "Ya lo tienes todo." : "No hace falta comprar nada: según «En casa», lo tienes todo."}
+        {sin && " Sin conexión con el PC: lo que taches se guardará aquí y se enviará después."}
+      </p>
       <div className="compra propia" ref={alto}>
         <div>
-          {pasillos.map((p) => <section key={p}><h2>{p}</h2>{falta.filter((l) => l.aisle === p).map(linea)}</section>)}
+          {orden.map((p) => <section key={p}><h2>{p}</h2>{todas.filter((l) => l.aisle === p).map(linea)}</section>)}
+          {tachados.length > 0 && <button className="enlace" onClick={() => setTachado([])}>Quitar lo tachado de la lista</button>}
+          {falta.length === 0 && <div className="fila"><button className="go b" onClick={menu}>Ver el menú</button></div>}
         </div>
-        {tengo.length > 0 && <div><section className="tengo"><h2>Ya lo tienes</h2>{tengo.map(linea)}</section></div>}
       </div>
     </>
   );
@@ -181,6 +203,12 @@ function EnCasaVista() {
       : invoke("set_stock", { key: ed.key || "x:", name: ed.name, amount: ed.amount, ...fechas });
     p.then(() => (setEd(undefined), setFallo(""), pedir()), (x) => setFallo(frase(String(x))));
   };
+  /** Uno más o uno menos del envase o la pieza con que se compra; si no queda nada, sale de la lista. */
+  const mueve = (x: EnCasa, n: number) => {
+    const g = Math.max(0, (x.grams ?? 0) + n * x.pack![0]);
+    const p = g <= 0 ? invoke("drop_stock", { key: x.key }) : invoke("set_stock", { key: x.key, grams: g, bought: x.bought, expires: x.expires });
+    p.then(() => (setFallo(""), pedir()), (e) => setFallo(frase(String(e))));
+  };
   const quitar = (key: string) => invoke("drop_stock", { key }).then(() => (setEd(undefined), pedir()), (x) => setFallo(frase(String(x))));
   const f = ed && (ed.key.startsWith("i:") ? foods.find((x) => `i:${x.id}` === ed.key) : ed.key ? undefined : delLibro(ed.name));
   return (
@@ -211,9 +239,17 @@ function EnCasaVista() {
         <section className="en-casa">
           {l.length === 0 && <p className="soft">No hay nada apuntado.</p>}
           {l.map((x) => (
-            <button key={x.key} className={`producto ${x.left !== null && x.left <= 1 ? "urge" : x.left !== null && x.left <= 3 ? "pronto" : ""}`} onClick={() => abrir(x)}>
-              <i className="punto" /><span>{x.name}<small className="soft"> {x.amount}</small></span><span className="soft">{x.left !== null ? caduca(x.left) : x.bought ? `desde ${diaDe(x.bought).toLowerCase()}` : ""}</span>
-            </button>
+            <div key={x.key} className="fila-casa">
+              <button className={`producto ${x.left !== null && x.left <= 1 ? "urge" : x.left !== null && x.left <= 3 ? "pronto" : ""}`} onClick={() => abrir(x)}>
+                <i className="punto" /><span>{x.name}<small className="soft"> {x.amount}</small></span><span className="soft cuando-caduca">{x.left !== null ? caduca(x.left) : x.bought ? `desde ${diaDe(x.bought).toLowerCase()}` : ""}</span>
+              </button>
+              {x.pack && x.grams !== null && (
+                <span className="mas-menos">
+                  <button className="con-ayuda" aria-label={`Uno menos: ${x.pack[1]}`} onClick={() => mueve(x, -1)}>−<Ayuda titulo="Gastado" texto={`1 ${x.pack[1]} menos`} donde="abajo-dcha" /></button>
+                  <button className="con-ayuda" aria-label={`Uno más: ${x.pack[1]}`} onClick={() => mueve(x, 1)}>+<Ayuda titulo="Comprado" texto={`1 ${x.pack[1]} más`} donde="abajo-dcha" /></button>
+                </span>
+              )}
+            </div>
           ))}
         </section>
         </div>
