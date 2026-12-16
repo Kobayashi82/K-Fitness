@@ -187,3 +187,5 @@ header{gap:20px}nav{gap:22px}main,.pestanas+main{padding:20px 16px 100px}h2{font
 .ajustes.picoteo-ajustes>div{display:block}.picoteo-ajustes h2{margin-bottom:4px}.picoteo-ajustes>div>p.soft{font-size:16px;margin:0 0 10px}.picoteo-ajustes>div>.go{margin-top:10px}
 .atajo{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;border-top:var(--l2) solid var(--line);padding:10px 0;margin:0}.atajo small{display:block;font-size:14px}.atajo .acciones{display:flex;gap:16px;align-items:center}.atajo .acciones button:disabled{opacity:.3}
 .atajo-form{display:flex;flex-direction:column;gap:14px;margin-top:14px}.atajo-form .campos{margin:0;align-items:end}.atajo-form .fila{margin:0}.dos [aria-checked=true]{background:var(--paint);color:var(--deep)}
+/* Escribiendo en el móvil (teclado.ts): sitio debajo para subir el campo, y sin la barra de secciones encima del teclado. */
+@media(max-width:640px){.tecleando main{padding-bottom:70vh}.tecleando nav{display:none}}
