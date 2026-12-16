@@ -27,7 +27,7 @@ export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vis
   const a = d.friends[i];
   if (!a) return (
     <>
-      <h1>Tu gente</h1>
+      <h1>Juntos</h1>
       <p className="soft baja">{d.error ? frase(d.error) : d.connected ? "Estás conectado. Cuando entre alguien más con el mismo código, saldrá aquí." : "Camina con tu familia, cada uno con su programa."}</p>
       {!d.connected && <div className="fila"><button className="go" onClick={ajustes}>Configurarlo</button></div>}
     </>
