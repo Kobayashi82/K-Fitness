@@ -1,6 +1,7 @@
 import { invoke as tauri } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Alarma, hora, invoke, usar } from "./api";
+import { useAtras } from "./atras";
 import Figura from "./Figura";
 
 /** Ventana que suena. La música sube poco a poco durante un minuto. */
@@ -79,12 +80,77 @@ export function Sonando() {
 const DIAS = ["L", "M", "X", "J", "V", "S", "D"];
 const NOMBRES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 
+type Carpeta = { path: string; parent: string | null; folders: string[]; songs: string[] };
+
+/** Lo último de una ruta: el nombre de la carpeta o de la canción. Vale con «\\» y con «/». */
+const nombre = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || p;
+/** La carpeta donde está algo; de lo que hay en la raíz de un disco, el disco. */
+const padre = (p: string) => p.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]*$/, "").replace(/^([A-Za-z]:)$/, "$1\\");
+const une = (a: string, b: string) => (/[\\/]$/.test(a) ? a + b : `${a}\\${b}`);
+const iguales = (a: string, b: string) => {
+  const n = (p: string) => p.toLowerCase().replaceAll("/", "\\").replace(/\\+$/, "");
+  return n(a) === n(b);
+};
+/** Con miles de canciones en una carpeta, la página iría lenta: se enseñan las primeras. */
+const CABEN = 300;
+
+/** Las carpetas del PC, para elegir música desde la ventana o desde el móvil. Atrás vuelve a la anterior. */
+function Explorar({ desde, lista, anadir, cerrar }: { desde: string; lista: string[]; anadir: (p: string) => void; cerrar: () => void }) {
+  const [pila, setPila] = useState([desde]);
+  const dir = pila.at(-1)!;
+  const [c, setC] = useState<Carpeta>();
+  const [error, setError] = useState("");
+  const [escrito, setEscrito] = useState<string>();
+  const ruta = useRef<HTMLInputElement>(null);
+  // Si la ruta no cabe, lo que importa es el final: dónde se está.
+  useEffect(() => {
+    if (ruta.current && escrito === undefined) ruta.current.scrollLeft = ruta.current.scrollWidth;
+  }, [c, escrito]);
+  useEffect(() => {
+    setEscrito(undefined);
+    invoke<Carpeta>("browse_music", { dir }).then((d) => (setC(d), setError("")), (e) => (setC(undefined), setError(String(e))));
+  }, [dir]);
+  useAtras(true, () => {
+    if (pila.length < 2) return void cerrar();
+    setPila(pila.slice(0, -1));
+    return true;
+  });
+  const ir = (d: string) => setPila([...pila, d]);
+  const esta = (p: string) => lista.some((m) => iguales(m, p));
+  const boton = (p: string) => esta(p) ? <span className="soft">Añadida</span> : <button className="enlace dentro" onClick={() => anadir(p)}>Añadir</button>;
+  const arriba = c ? c.parent : dir ? padre(dir) === dir ? "" : padre(dir) : null;
+  return (
+    <div className="explorar">
+      <form className="fila" onSubmit={(e) => (e.preventDefault(), escrito?.trim() && ir(escrito.trim().replace(/^"|"$/g, "")))}>
+        <input ref={ruta} className="ancho" aria-label="Carpeta" placeholder="Discos del PC" value={escrito ?? c?.path ?? dir} onChange={(e) => setEscrito(e.target.value)} />
+        {escrito !== undefined && <button className="go b chico">Ir</button>}
+        <button type="button" className="go b chico" onClick={cerrar}>Cerrar</button>
+      </form>
+      <div className="fila">
+        {arriba !== null && <button className="go b chico" onClick={() => ir(arriba)}>Subir</button>}
+        {c?.path && (esta(c.path) ? <span className="soft">Esta carpeta ya está en la lista</span> : <button className="go chico" onClick={() => anadir(c.path)}>Añadir esta carpeta</button>)}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {c && (
+        <div className="cosas">
+          {c.folders.map((f) => (
+            <p key={f}><button className="carpeta" onClick={() => ir(c.path ? une(c.path, f) : f)}>{f}<i aria-hidden> ›</i></button>{c.path && boton(une(c.path, f))}</p>
+          ))}
+          {c.songs.slice(0, CABEN).map((f) => <p key={f}><span>{f}</span>{boton(une(c.path, f))}</p>)}
+          {c.songs.length > CABEN && <p className="soft">Y {c.songs.length - CABEN} canciones más: para todas, añade la carpeta.</p>}
+          {c.path && c.folders.length + c.songs.length === 0 && <p className="soft">No hay carpetas ni música aquí.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Despertador() {
   const { data, pedir } = usar<Alarma>("get_alarm");
   const [msg, setMsg] = useState("");
-  const [musica, setMusica] = useState<string>();
+  const [explorar, setExplorar] = useState(false);
   if (!data) return null;
-  const { tomorrow, ...a } = data;
+  const { tomorrow, sources, ...a } = data;
   const cambia = (n: Partial<Alarma>) =>
     invoke("set_alarm", { alarm: { ...a, ...n } }).then(() => (setMsg(""), pedir()), (e) => setMsg(String(e)));
   const manana = a.skip === tomorrow;
@@ -119,10 +185,20 @@ export default function Despertador() {
           <h2>Volumen</h2>
           <input type="range" aria-label="Volumen del despertador" min="5" max="100" step="5" defaultValue={a.volume} onPointerUp={(e) => cambia({ volume: +e.currentTarget.value })} onKeyUp={(e) => cambia({ volume: +e.currentTarget.value })} />
         </div>
-        <form onSubmit={(e) => (e.preventDefault(), cambia({ music: (musica ?? a.music).trim() }))}>
-          <h2>Carpeta de música</h2>
-          <span className="fila"><input className="ancho" aria-label="Carpeta de música en el PC" value={musica ?? a.music} onChange={(e) => setMusica(e.target.value)} /><button className="go b">Guardar</button></span>
-        </form>
+        <div className="musica">
+          <h2>Música</h2>
+          <p className="soft">Cada vez que suena elige al azar una cosa de la lista, todas con las mismas posibilidades, y de una carpeta, cualquier canción de dentro. Si no hay nada, suena un tono suave.</p>
+          {sources.map((m) => (
+            <p key={m.path} className="cancion">
+              <span><b>{m.folder ? nombre(m.path) : nombre(m.path).replace(/\.\w{2,4}$/, "")}</b><small className="soft">{m.path}</small></span>
+              <span className={m.songs ? "soft" : "error"}>{!m.songs ? "No se encuentra" : m.folder ? `Carpeta, ${m.songs === 1 ? "1 canción" : `${m.songs} canciones`}` : "Canción"}</span>
+              <button className="enlace dentro" aria-label={`Quitar ${nombre(m.path)}`} onClick={() => cambia({ music: a.music.filter((x) => x !== m.path) })}>Quitar</button>
+            </p>
+          ))}
+          {explorar
+            ? <Explorar desde={a.music.length ? padre(a.music.at(-1)!) : ""} lista={a.music} anadir={(p) => cambia({ music: [...a.music, p] })} cerrar={() => setExplorar(false)} />
+            : <button className="go b" onClick={() => setExplorar(true)}>Añadir carpetas o canciones</button>}
+        </div>
         <div>
           <h2>Probar cómo suena en el PC</h2>
           <button className="go b" onClick={() => invoke("test_alarm").catch((e) => setMsg(String(e)))}>Probar</button>

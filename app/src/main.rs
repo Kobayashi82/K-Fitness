@@ -270,10 +270,12 @@ struct AlarmView {
     #[serde(flatten)]
     alarm: Alarm,
     tomorrow: NaiveDate,
+    sources: Vec<wake::Source>,
 }
 
 fn get_alarm(app: &App) -> AlarmView {
-    AlarmView { alarm: alarm::load(&app.db.lock().unwrap()), tomorrow: Local::now().date_naive() + Days::new(1) }
+    let alarm = alarm::load(&app.db.lock().unwrap());
+    AlarmView { sources: wake::sources(&alarm.music), alarm, tomorrow: Local::now().date_naive() + Days::new(1) }
 }
 
 /// Para despertar, el programa tiene que arrancar con Windows: al activarlo se deja puesto.
@@ -618,6 +620,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "set_alarm" => out(set_alarm(handle, app, arg(v, "alarm")?)?),
         "test_alarm" => out(wake::start(handle).map_err(err)?),
+        "browse_music" => out(wake::browse(&arg::<Option<String>>(v, "dir")?.unwrap_or_default()).map_err(err)?),
         "stop_alarm" => out(stop_alarm(handle, arg(v, "snooze")?)?),
         _ => Err(format!("no existe la orden «{cmd}»")),
     }

@@ -163,6 +163,22 @@ const tablero = (x0: number, x1: number, z0: number, z1: number) => {
   return m;
 };
 
+/**
+ * La mesa del ordenador, con las patas en T hacia el fondo: con cuatro patas en las esquinas, la de delante se cruzaba
+ * con las piernas de quien está sentado, y en pequeño parecía que estaba metido debajo de la mesa.
+ */
+const mesaT = (x0: number, x1: number, z0: number, z1: number) => {
+  const m = nueva();
+  m.caja([(x0 + x1) / 2, MESA - 0.017, (z0 + z1) / 2], [x1 - x0, 0.034, z1 - z0], 0.012);
+  const [col, pie0, pie1] = [0.76, 0.54, x1 - 0.03];
+  for (const z of [z0 + 0.08, z1 - 0.08]) {
+    m.caja([col, MESA / 2, z], [0.06, MESA - 0.04, 0.045], 0.012);
+    m.caja([(x0 + 0.12 + x1 - 0.05) / 2, MESA - 0.05, z], [x1 - x0 - 0.17, 0.03, 0.04], 0.01);
+    m.caja([(pie0 + pie1) / 2, 0.02, z], [pie1 - pie0, 0.04, 0.065], 0.016, "oscuro");
+  }
+  return m;
+};
+
 const trozoPared = (alto: number, ancho: number): Parte[] => [{ pieza: nueva().caja([0, alto / 2, 0], [0.05, alto, ancho], 0.02, "tela").caja([0.018, 0.045, 0], [0.04, 0.09, ancho], 0.01, "objeto") }];
 
 export const OBJETOS: Record<string, () => Parte[]> = {
@@ -221,7 +237,7 @@ export const OBJETOS: Record<string, () => Parte[]> = {
     return [{ pieza: b }, { pieza: bielas, mueve: ({ t }) => ({ p: [cx, cy, 0], q: giro([0, 0, 1], -t * 360) }) }, pedal(1), pedal(-1)];
   },
   escritorio: () => {
-    const m = tablero(0.14, 0.92, -0.62, 0.42);
+    const m = mesaT(0.14, 0.92, -0.62, 0.42);
     m.caja([0.66, MESA + 0.008, -0.1], [0.2, 0.016, 0.26], 0.007).tubo([[0.69, MESA + 0.01, -0.1], [0.69, MESA + 0.2, -0.1]], 0.018);
     m.caja([0.66, MESA + 0.30, -0.1], [0.028, 0.36, 0.62], 0.012, "objeto", giro([0, 0, 1], -4)).caja([0.643, MESA + 0.302, -0.1], [0.008, 0.325, 0.585], 0.003, "pantalla", giro([0, 0, 1], -4));
     m.caja([0.36, MESA + 0.01, 0], [0.13, 0.02, 0.42], 0.008, "oscuro").caja([0.357, MESA + 0.019, 0], [0.10, 0.008, 0.38], 0.003, "claro");

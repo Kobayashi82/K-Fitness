@@ -378,7 +378,7 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   escalador: {
-    n: "Escalador", s: 1.3, on: ["abd", "obl", "quad"], cd: 1, gesto: 0.7, camara: [24, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: PLANA },
+    n: "Escalador", s: 2.1, on: ["abd", "obl", "quad"], cd: 1, gesto: 0.7, camara: [24, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: PLANA },
     f: (() => {
       const t0 = tabla(16.5, -0.87);
       const atras: Postura = { px: -0.87, py: M, pro: -70 };

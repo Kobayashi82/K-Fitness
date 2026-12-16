@@ -361,7 +361,10 @@ comparar.
   - Alguien ya lo está usando: no suena, solo los buenos días con el resumen.
   - Reinicio: el día ya ha empezado y no se repite.
   - PC encendido a mano más de 30 minutos tarde: solo el resumen, cuando haya alguien.
-- Hora, días, saltar mañana, volumen, carpeta de música y 10 minutos más. Se calla solo a los 30 minutos.
+- Hora, días, saltar mañana, volumen, música y 10 minutos más. Se calla solo a los 30 minutos.
+- Música: una lista de carpetas y canciones sueltas, que se eligen con un explorador de las carpetas del PC (también desde
+  el móvil). Cada vez sale una cosa de la lista al azar, todas con las mismas posibilidades, y de una carpeta, cualquier
+  canción de dentro; no repite hasta que han sonado todas. Sin música, un tono suave.
 - Dejar la alarma del móvil como respaldo.
 - Falta: el resumen con la voz de Libra, y el ejercicio del día cuando haya plan.
 

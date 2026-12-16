@@ -22,7 +22,14 @@ export type Comida = {
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
-export type Alarma = { enabled: boolean; minute: number; days: boolean[]; skip: string | null; volume: number; music: string; tomorrow: string };
+export type Alarma = {
+  enabled: boolean; minute: number; days: boolean[]; skip: string | null; volume: number;
+  /** Carpetas y canciones sueltas. */
+  music: string[];
+  tomorrow: string;
+  /** Lo mismo, con sus canciones: 0 si ya no está. */
+  sources: { path: string; folder: boolean; songs: number }[];
+};
 export type Ejercicio = { id: string; name: string; area: string; unit: "reps" | "seconds"; sets: number; amount: number; level: number; floor: boolean; cardio: boolean; gear: string | null; tips: string[] };
 export type Item = { exercise: string; sets: number; amount: number; rest: number };
 export type SesionHecha = { id: number | null; name: string; items: Item[] };

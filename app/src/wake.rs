@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::{Result, anyhow};
 use chrono::Local;
+use serde::Serialize;
 use kfitness_core::{
     alarm::{self, Action},
     settings,
@@ -29,7 +30,8 @@ pub struct Ring {
     since: Option<i64>,
     /// Volumen y silencio que tenía Windows antes de sonar.
     before: Option<(f32, bool)>,
-    songs: Vec<PathBuf>,
+    /// Lo que queda por sonar: las canciones de cada carpeta o canción suelta de la lista.
+    songs: Vec<Vec<PathBuf>>,
 }
 
 pub type Ringing = Mutex<Ring>;
@@ -55,6 +57,12 @@ fn set_volume(level: f32, mute: bool) -> Result<(f32, bool)> {
     }
 }
 
+const MUSIC: [&str; 6] = ["mp3", "flac", "ogg", "opus", "m4a", "wav"];
+
+fn is_song(path: &Path) -> bool {
+    path.extension().is_some_and(|x| MUSIC.contains(&x.to_string_lossy().to_lowercase().as_str()))
+}
+
 fn songs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
@@ -63,34 +71,144 @@ fn songs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
             if depth > 0 {
                 songs(&path, depth - 1, out);
             }
-        } else if path.extension().is_some_and(|x| ["mp3", "flac", "ogg", "opus", "m4a", "wav"].contains(&x.to_string_lossy().to_lowercase().as_str())) {
+        } else if is_song(&path) {
             out.push(path);
         }
     }
 }
 
-pub fn check_music(dir: &str) -> Result<()> {
+/// Las canciones de una carpeta, o la canción suelta.
+fn songs_of(entry: &str) -> Vec<PathBuf> {
+    let path = Path::new(entry);
+    if path.is_file() {
+        return if is_song(path) { vec![path.to_path_buf()] } else { Vec::new() };
+    }
     let mut found = Vec::new();
-    songs(Path::new(dir), 4, &mut found);
-    if dir.is_empty() || !found.is_empty() { Ok(()) } else { Err(anyhow!("no hay música en esa carpeta")) }
+    songs(path, 4, &mut found);
+    found
 }
 
-/// Una canción al azar de la carpeta elegida. La ventana la pide al empezar y cada vez que acaba una.
+pub fn check_music(list: &[String]) -> Result<()> {
+    match list.iter().find(|m| !m.trim().is_empty() && songs_of(m.trim().trim_matches('"').trim()).is_empty()) {
+        Some(m) => Err(anyhow!("no hay música en «{}»", m.trim())),
+        None => Ok(()),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    path: String,
+    folder: bool,
+    songs: usize,
+}
+
+/// Lo que hay en la lista, con las canciones de cada cosa (0 si ya no está).
+pub fn sources(list: &[String]) -> Vec<Source> {
+    list.iter().map(|m| Source { path: m.clone(), folder: !Path::new(m).is_file(), songs: songs_of(m).len() }).collect()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Folder {
+    /// Vacío: la lista de discos.
+    path: String,
+    parent: Option<String>,
+    folders: Vec<String>,
+    songs: Vec<String>,
+}
+
+/// Para elegir carpetas y canciones desde la ventana o el móvil: solo carpetas y música, nada más.
+pub fn browse(dir: &str) -> Result<Folder> {
+    let dir = dir.trim().trim_matches('"').trim().replace('/', "\\");
+    if dir.is_empty() {
+        let folders = (b'A'..=b'Z').map(|c| format!("{}:\\", c as char)).filter(|d| Path::new(d).is_dir()).collect();
+        return Ok(Folder { path: String::new(), parent: None, folders, songs: Vec::new() });
+    }
+    let path = Path::new(&dir);
+    let entries = std::fs::read_dir(path).map_err(|_| anyhow!("no se puede abrir «{dir}»"))?;
+    let (mut folders, mut found) = (Vec::new(), Vec::new());
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let path = e.path();
+        if path.is_dir() {
+            if !name.starts_with(['.', '$']) && name != "System Volume Information" {
+                folders.push(name);
+            }
+        } else if is_song(&path) {
+            found.push(name);
+        }
+    }
+    let key = |s: &String| s.to_lowercase();
+    folders.sort_by_key(key);
+    found.sort_by_key(key);
+    let parent = Some(path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
+    Ok(Folder { path: path.to_string_lossy().into_owned(), parent, folders, songs: found })
+}
+
+/// Un número al azar menor que `n`.
+fn random(n: usize) -> usize {
+    let mut x = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    // SplitMix64: los nanosegundos solos se parecen mucho entre una llamada y la siguiente.
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((x ^ (x >> 31)) % n as u64) as usize
+}
+
+/// Una canción al azar: primero una carpeta o canción de la lista, todas con las mismas posibilidades, y de una carpeta,
+/// cualquiera de dentro. No se repite ninguna hasta que han sonado todas. La ventana la pide al empezar y al acabar cada una.
 pub fn song(app: &AppHandle) -> Result<Vec<u8>> {
     let st = app.state::<App>();
-    let dir = alarm::load(&st.db.lock().unwrap()).music;
+    let list = alarm::load(&st.db.lock().unwrap()).music;
     let mut ring = st.ring.lock().unwrap();
-    if ring.songs.is_empty() && !dir.is_empty() {
-        songs(Path::new(&dir), 4, &mut ring.songs);
-    }
     if ring.songs.is_empty() {
-        return Err(anyhow!("no hay música"));
+        ring.songs = list.iter().map(|m| songs_of(m)).filter(|s| !s.is_empty()).collect();
     }
-    let seed = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as usize / 100;
-    let n = seed % ring.songs.len();
-    let path = ring.songs.swap_remove(n);
+    let path = pick(&mut ring.songs).ok_or_else(|| anyhow!("no hay música"))?;
     drop(ring);
     Ok(std::fs::read(path)?)
+}
+
+/// Saca una canción: primero el grupo (una carpeta o una canción suelta), luego una de dentro.
+fn pick(groups: &mut Vec<Vec<PathBuf>>) -> Option<PathBuf> {
+    groups.retain(|g| !g.is_empty());
+    if groups.is_empty() {
+        return None;
+    }
+    let k = random(groups.len());
+    let n = random(groups[k].len());
+    let path = groups[k].swap_remove(n);
+    if groups[k].is_empty() {
+        groups.swap_remove(k);
+    }
+    Some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn groups() -> Vec<Vec<PathBuf>> {
+        vec![vec!["sola.mp3".into()], (0..100).map(|i| format!("carpeta/{i}.mp3").into()).collect(), Vec::new()]
+    }
+
+    #[test]
+    fn each_entry_has_the_same_chance() {
+        let alone = (0..4000).filter(|_| pick(&mut groups()).is_some_and(|p| p == Path::new("sola.mp3"))).count();
+        // Una canción suelta junto a una carpeta de 100 sale la mitad de las veces, no una de cada 101.
+        assert!((1700..2300).contains(&alone), "{alone}");
+    }
+
+    #[test]
+    fn no_repeats_until_all_played() {
+        let mut g = groups();
+        let mut seen = std::collections::HashSet::new();
+        while let Some(p) = pick(&mut g) {
+            assert!(seen.insert(p));
+        }
+        assert_eq!(seen.len(), 101);
+    }
 }
 
 pub fn start(app: &AppHandle) -> Result<()> {

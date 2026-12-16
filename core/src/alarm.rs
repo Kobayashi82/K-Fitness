@@ -6,7 +6,7 @@
 use anyhow::{Result, anyhow};
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::settings;
 
@@ -22,12 +22,29 @@ pub struct Alarm {
     pub skip: Option<NaiveDate>,
     /// Volumen de Windows mientras suena, en %.
     pub volume: i64,
-    pub music: String,
+    /// Carpetas y canciones sueltas. Cada vez que suena se elige una al azar, todas con las mismas posibilidades.
+    #[serde(default, deserialize_with = "lista")]
+    pub music: Vec<String>,
+}
+
+/// Antes era una sola carpeta: se sigue leyendo.
+fn lista<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Una {
+        Una(String),
+        Varias(Vec<String>),
+    }
+    let v = match Una::deserialize(d)? {
+        Una::Una(s) => vec![s],
+        Una::Varias(v) => v,
+    };
+    Ok(v.into_iter().filter(|s| !s.is_empty()).collect())
 }
 
 impl Default for Alarm {
     fn default() -> Self {
-        Self { enabled: false, minute: 10 * 60, days: [true; 7], skip: None, volume: 35, music: String::new() }
+        Self { enabled: false, minute: 10 * 60, days: [true; 7], skip: None, volume: 35, music: Vec::new() }
     }
 }
 
@@ -72,6 +89,10 @@ pub fn load(db: &Connection) -> Alarm {
 }
 
 pub fn save(db: &Connection, a: &Alarm) -> Result<()> {
+    let mut a = a.clone();
+    let mut vistas = std::collections::HashSet::new();
+    a.music = a.music.iter().map(|m| m.trim().trim_matches('"').trim().to_string()).filter(|m| !m.is_empty() && vistas.insert(m.to_lowercase().replace('/', "\\").trim_end_matches('\\').to_string())).collect();
+    let a = &a;
     if !(DAY_START..24 * 60).contains(&a.minute) {
         return Err(anyhow!("la hora tiene que estar entre las 5:00 y las 23:59"));
     }
@@ -142,8 +163,21 @@ mod tests {
         let a = Alarm { minute: 570, skip: Some(at(5, 0, 0).date()), ..on() };
         save(&db, &a).unwrap();
         assert_eq!(load(&db), a);
-        assert!(save(&db, &Alarm { minute: 60, ..a }).is_err());
+        assert!(save(&db, &Alarm { minute: 60, ..a.clone() }).is_err());
         start_day(&db, at(1, 0, 0).date()).unwrap();
         assert_eq!(started(&db), Some(at(1, 0, 0).date()));
+    }
+
+    #[test]
+    fn music_list() {
+        let db = crate::db::open(std::path::Path::new(":memory:")).unwrap();
+        // Como se guardaba antes: una sola carpeta, o ninguna.
+        settings::set_text(&db, "alarm", r#"{"enabled":true,"minute":600,"days":[true,true,true,true,true,true,true],"skip":null,"volume":35,"music":"D:\\Música"}"#).unwrap();
+        assert_eq!(load(&db).music, ["D:\\Música"]);
+        settings::set_text(&db, "alarm", r#"{"enabled":true,"minute":600,"days":[true,true,true,true,true,true,true],"skip":null,"volume":35,"music":""}"#).unwrap();
+        assert!(load(&db).music.is_empty());
+        let a = Alarm { music: vec![" \"D:\\Música\" ".into(), "".into(), "D:/música/".into(), "E:\\una.mp3".into()], ..on() };
+        save(&db, &a).unwrap();
+        assert_eq!(load(&db).music, ["D:\\Música", "E:\\una.mp3"]);
     }
 }
