@@ -329,6 +329,10 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
         </div>
         {c && <Receta user={user} c={c} todas={s.meals} today={s.today} cambiado={todo} cerrar={() => abrir(undefined)} ya={hoy ? comido.filter((x) => x.meal === c.meal) : []} />}
       </div>
+      {hoy && otro !== "extra" && <div className="fila fuera-menu"><button className="go b" onClick={() => setOtro("extra")}>Algo fuera del menú</button></div>}
+      {hoy && otro === "extra" && (
+        <OtraCosa className="bloque" meal="picoteo" foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
+      )}
       {hoy && <Proteina p={prot} />}
       {hoy && (
         <div className="bloque picoteo">
@@ -352,11 +356,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
             ))}</div>
           )}
           {picoteo.length === 0 && <p className="soft">Lo que se toma sin pensar también cuenta: un toque y queda apuntado.</p>}
-          {otro !== "extra" && <div className="fila pie-picoteo"><button className="go b" onClick={() => setOtro("extra")}>He comido algo más</button></div>}
         </div>
-      )}
-      {hoy && otro === "extra" && (
-        <OtraCosa className="bloque" meal={ahoraToca()} foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
       )}
       {hoy && <p className="soft nota ancha">Lo que comas, y cuándo, sirve para proponer la hora de los ejercicios: la tabla, mejor un par de horas después de comer.</p>}
     </>

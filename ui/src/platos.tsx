@@ -52,6 +52,8 @@ const ICONOS: Record<string, ReactNode> = {
   nogusta: <path d="M7 4h9.500a2 2 0 0 1 2 1.700l1 6.500a2 2 0 0 1-2 2.300H13l.800 3.700a1.700 1.700 0 0 1-3 1.300L7 13.500zM7 4H4v9.500h3" />,
   // Una cruz: cerrar o quitar.
   cerrar: <path d="M6 6l12 12M18 6L6 18" />,
+  // Una casa: ya lo tengo.
+  casa: <path d="M4 11l8-6.5 8 6.5M6.5 9.5V19.5h11V9.5M10 19.5v-5h4v5" />,
   // Una marca: guardar.
   vale: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   // Una papelera: ya no queda.
@@ -137,7 +139,8 @@ export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null
 export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "" }: {
   en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string;
 }) {
-  const [meal, setMeal] = useState(en?.meal ?? meal0);
+  // Fuera del menú, siempre como picoteo: para cambiar una comida está «Comes algo distinto» en su tarjeta.
+  const meal = en?.meal ?? meal0;
   const [name, setName] = useState("");
   const [kcal, setKcal] = useState("");
   // Con «en», por defecto aún no comido (si su hora no ha pasado); elegir «Ya lo he comido» pide cuándo.
@@ -207,14 +210,13 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
   return (
     <form className={`otra-cosa ${className}`} onSubmit={enviar}>
       <Accion ico="cerrar" className="cerrar-form" titulo="Cancelar" onClick={cancelar} donde="abajo-dcha" />
-      <h2>{en ? `En vez de ${en.name.toLowerCase()}` : "Has comido otra cosa"}</h2>
+      <h2>{en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
       {sobras.length > 0 && (
         <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
           <button type="button" key={x.id} className="go b" onClick={() => (setName(`Sobras: ${x.name}`), setKcal(String(x.kcal ?? "")), setBocados([]), setSobra(x), setCalc(undefined))}>{x.name}</button>
         ))}</div>
       )}
       <div className="campos">
-        {!en && <label>Qué comida<Elegir etiqueta="Qué comida" valor={meal} cambia={setMeal} opciones={Object.keys(NOMBRES).map((k) => ({ valor: k, texto: NOMBRES[k] }))} /></label>}
         <label className="ancho">{en ? "Qué es, escrito" : "Qué has comido, escrito"}<textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} /></label>
       </div>
       <div className="fila calcular">
