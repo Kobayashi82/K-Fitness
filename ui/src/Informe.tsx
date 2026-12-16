@@ -1,5 +1,6 @@
+import { invoke as tauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { diaCorto, fechaHora, invoke, num, type User, usar } from "./api";
+import { diaCorto, enVentana, fechaHora, frase, invoke, num, type User, usar } from "./api";
 import { useAtras } from "./atras";
 import Grafica from "./Grafica";
 
@@ -68,14 +69,52 @@ export default function Informe({ user }: { user: User }) {
   );
 }
 
-function Hoja({ d, partes, notas, dias, volver }: { d: Datos; partes: Parte[]; notas: string; dias: number; volver: () => void }) {
+/** Lo elegido, para que el PC haga el PDF con lo mismo. */
+type Pedido = { days: number; parts: Parte[]; notes: string };
+
+/** La ventana oculta con que el PC hace el PDF: solo la hoja, y avisa cuando está pintada. */
+export function InformePdf({ pedido }: { pedido: string }) {
+  const [p] = useState<Pedido>(() => JSON.parse(decodeURIComponent(pedido)));
+  // Papel: claro, sea cual sea el tema (con el oscuro, Chromium pinta de negro lo que queda fuera de la hoja).
+  useEffect(() => {
+    const r = document.documentElement;
+    r.style.colorScheme = "light";
+    r.style.background = document.body.style.background = "#fff";
+  }, []);
+  const { data: users } = usar<User[]>("get_users");
+  const [d, setD] = useState<Datos>();
+  useEffect(() => {
+    if (users?.[0]) void invoke<Datos>("get_report", { userId: users[0].id, days: p.days }).then(setD);
+  }, [users]);
+  useEffect(() => {
+    if (!d) return;
+    // Que estén las fuentes y las gráficas antes de hacer el PDF.
+    void document.fonts.ready.then(() => setTimeout(() => void tauri("report_ready"), 600));
+  }, [d]);
+  return <main className="solo-informe">{d && <Hoja d={d} partes={p.parts} notas={p.notes} dias={p.days} />}</main>;
+}
+
+function Hoja({ d, partes, notas, dias, volver }: { d: Datos; partes: Parte[]; notas: string; dias: number; volver?: () => void }) {
   const con = (p: Parte) => partes.includes(p);
+  const [msg, setMsg] = useState("");
+  const [haciendo, setHaciendo] = useState(false);
+  const pedido = encodeURIComponent(JSON.stringify({ days: dias, parts: partes, notes: notas } satisfies Pedido));
+  const guardar = () => {
+    setHaciendo(true);
+    setMsg("");
+    invoke<string | null>("report_pdf", { spec: decodeURIComponent(pedido) }).then((p) => p && setMsg(`Guardado en ${p}`), (e) => setMsg(frase(String(e)))).finally(() => setHaciendo(false));
+  };
   const t = d.tension;
   const w = d.weight;
   const f = d.food;
   return (
     <>
-      <div className="fila no-imprimir"><button className="go b" onClick={volver}>Volver</button><button className="go" onClick={() => print()}>Imprimir o guardar en PDF</button></div>
+      {volver && <div className="fila no-imprimir">
+        <button className="go b" onClick={volver}>Volver</button>
+        {enVentana ? <button className="go" disabled={haciendo} onClick={guardar}>{haciendo ? "Haciendo el PDF…" : "Guardar en PDF"}</button> : <a className="go" href={`/informe.pdf?s=${pedido}`} download>Guardar en PDF</a>}
+        <button className="enlace dentro" onClick={() => print()}>Imprimir</button>
+        {msg && <span role="status">{msg}</span>}
+      </div>}
       <article className="informe">
         <div className="cabeza">
           <h1>Informe de salud</h1>
@@ -98,7 +137,7 @@ function Hoja({ d, partes, notas, dias, volver }: { d: Datos; partes: Parte[]; n
         {con("peso") && <section>
           <h2>Peso y cintura</h2>
           {w.last === null ? <p>No hay pesadas en este periodo.</p> : <>
-            <p>De {num(w.first!)} a {num(w.last)} kg ({w.change! <= 0 ? "−" : "+"}{num(Math.abs(w.change!))} kg). IMC al final: {num(w.bmi!)}.
+            <p>De {num(w.first!)} a {num(w.last)} kg ({Math.abs(w.change!) < 0.05 ? "sin cambios" : `${w.change! < 0 ? "−" : "+"}${num(Math.abs(w.change!))} kg`}). IMC al final: {num(w.bmi!)}.
               {w.waist.length > 0 && ` Cintura: ${w.waist.map(([, cm]) => `${num(cm)} cm`).join(", ")}; cintura/altura ${num(w.waistRatio!, 2)}.`}</p>
             <Grafica titulo="Peso" decimales={1} fijo={dias} series={[{ nombre: "Peso (media de cada día)", color: "#1b6a9c", puntos: w.days.map(([dd, v]) => ({ ts: ts(dd), v })) }]} />
           </>}

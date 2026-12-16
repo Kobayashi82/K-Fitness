@@ -11,6 +11,7 @@ mod maps;
 mod newroute;
 mod ia;
 mod pc;
+mod pdf;
 mod report;
 mod together;
 mod voice;
@@ -810,6 +811,18 @@ async fn pick_backup_dir(handle: AppHandle) -> Cmd<Option<String>> {
     tauri::async_runtime::spawn_blocking(move || backup::pick_dir(&handle).map_err(err)).await.map_err(err)?
 }
 
+/// El informe en PDF, desde la ventana: se elige dónde guardarlo.
+#[tauri::command]
+async fn report_pdf(handle: AppHandle, spec: String) -> Cmd<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || pdf::save_as(&handle, &spec).map_err(err)).await.map_err(err)?
+}
+
+/// La ventana oculta del informe ya lo ha pintado.
+#[tauri::command]
+fn report_ready() {
+    pdf::ready();
+}
+
 #[tauri::command]
 fn get_autostart(handle: AppHandle) -> Cmd<bool> {
     handle.autolaunch().is_enabled().map_err(err)
@@ -1176,7 +1189,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, report_pdf, report_ready, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

@@ -1,6 +1,6 @@
 {
   "identifier": "default",
   "description": "Ventana principal y avisos",
-  "windows": ["main", "aviso", "animo", "despertador"],
+  "windows": ["main", "aviso", "animo", "despertador", "informe-pdf"],
   "permissions": ["core:default"]
 }

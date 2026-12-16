@@ -94,8 +94,41 @@ async fn export(State(app): State<AppHandle>) -> Response {
     }
 }
 
+/// El informe en PDF, para descargarlo: `?s=` lleva lo elegido (JSON).
+async fn report(State(app): State<AppHandle>, uri: Uri) -> Response {
+    let spec = uri.query().and_then(|q| q.strip_prefix("s=")).map(|s| percent_decode(s)).unwrap_or_default();
+    match tokio::task::spawn_blocking(move || crate::pdf::make(&app, &spec)).await {
+        Ok(Ok(b)) => ([(header::CONTENT_TYPE, "application/pdf".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", crate::pdf::name())), (header::CACHE_CONTROL, "no-store".to_string())], b).into_response(),
+        Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => {
+                out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap_or(b'?'));
+                i += 3;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 pub async fn serve(app: AppHandle) {
-    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/mapa/{*path}", get(map_tile)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).route("/datos/exportar", get(export)).fallback(asset).with_state(app);
+    let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/mapa/{*path}", get(map_tile)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).route("/datos/exportar", get(export)).route("/informe.pdf", get(report)).fallback(asset).with_state(app);
     // KFITNESS_PORT: para una copia de pruebas, con la de verdad abierta.
     let port = std::env::var("KFITNESS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
     let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await {

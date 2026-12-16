@@ -190,10 +190,11 @@ header{gap:20px}nav{gap:22px}main,.pestanas+main{padding:20px 16px 100px}h2{font
 /* Escribiendo en el móvil (teclado.ts): sitio debajo para subir el campo, y sin la barra de secciones encima del teclado. */
 @media(max-width:640px){.tecleando main{padding-bottom:70vh}.tecleando nav{display:none}}
 /* El informe para el médico: una hoja de papel, también en pantalla; al imprimir, solo ella. */
-.informe{--paint:#15232a;--soft:#4d5b61;--line:#0002;--raya:#0002;--zone:#f1f4f5;--bloque:#fff;--cardio:#8a5a00;background:#fff;color:#15232a;border-radius:10px;padding:34px 40px;margin:18px 0;max-width:900px;font-size:15px;line-height:1.45}
+.informe{font-family:"Segoe UI",Roboto,Arial,sans-serif;font-variation-settings:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact;--paint:#15232a;--soft:#4d5b61;--line:#0002;--raya:#0002;--zone:#f1f4f5;--bloque:#fff;--cardio:#8a5a00;background:#fff;color:#15232a;border-radius:10px;padding:34px 40px;margin:18px 0;max-width:900px;font-size:15px;line-height:1.45}
 .informe .cabeza{padding:0 0 10px;border-bottom:2px solid #15232a;margin-bottom:14px}.informe h1{font-size:28px;margin:0 0 6px}.informe h2{font-size:19px;margin:22px 0 6px;border-bottom:1px solid #0003;padding-bottom:3px}.informe p{margin:6px 0}
 .informe table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}.informe th,.informe td{border-bottom:1px solid #0002;padding:4px 8px;text-align:left}.informe th{font-weight:700}.informe .nota{color:#4d5b61;font-size:13px}.informe .notas{white-space:pre-wrap}
-.informe .grafica{background:#fff;break-inside:avoid}.informe section{break-inside:auto}.informe tr{break-inside:avoid}
+.informe .grafica{background:#fff;break-inside:avoid}.informe section{break-inside:avoid}.informe h2{break-after:avoid}.informe tr,.informe p{break-inside:avoid}.informe *{font-family:inherit}
+.solo-informe{padding:0!important;max-width:none}.solo-informe .informe{margin:0;max-width:none;border-radius:0}
 .asistente-informe .casillas{display:flex;flex-direction:column;gap:10px;margin:10px 0}.asistente-informe textarea{width:100%;font:inherit}
-@media print{body{background:#fff!important}body>#root>header,nav,.pestanas,.no-imprimir{display:none!important}main{padding:0!important;max-width:none}.informe{margin:0;padding:0;border-radius:0;max-width:none}@page{margin:16mm}}
+@media print{:root{color-scheme:light!important}html,body,#root{background:#fff!important}@page{size:A4}body>#root>header,nav,.pestanas,.no-imprimir{display:none!important}main{padding:0!important;max-width:none}.informe{margin:0;padding:0;border-radius:0;max-width:none}@page{margin:16mm}}
 @media(max-width:640px){.informe{padding:20px 16px;font-size:14px}}
