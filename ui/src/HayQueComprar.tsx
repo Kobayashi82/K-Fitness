@@ -18,7 +18,7 @@ function cual(day: string, meal: string) {
  * siguientes, más lo que haya en la cesta, por pasillos. Se tacha al comprarlo, como en la tienda.
  * Solo acierta si «En casa» está al día.
  */
-export default function HayQueComprar({ user, ver, cerrar }: { user: User; ver: () => void; cerrar: () => void }) {
+export default function HayQueComprar({ user, ver }: { user: User; ver: () => void }) {
   const { data: lista, pedir } = usar<Linea[]>("get_to_buy", { userId: user.id, days: DIAS }, 30000);
   // Lo tachado ahora: se queda tachado (y se puede destachar) hasta salir de la pantalla.
   const [tachado, setTachado] = useState<Record<string, Linea>>({});
@@ -40,9 +40,6 @@ export default function HayQueComprar({ user, ver, cerrar }: { user: User; ver: 
   return (
     <section className="hay-que-comprar">
       <div className="cab-comprar">
-        <button className="flecha-compra abierta" aria-expanded aria-label="Ocultar lo que hay que comprar" onClick={cerrar}>
-          <svg viewBox="0 0 24 24" aria-hidden><path d="M9 5l7 7-7 7" /></svg>
-        </button>
         <small>Hay que comprar <span>· para los dos próximos días</span></small>
         <button className="enlace dentro" onClick={ver}>Cesta</button>
       </div>

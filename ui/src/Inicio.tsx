@@ -85,7 +85,7 @@ export default function Inicio(p: Props) {
         <button className="b-silla" onClick={() => void invoke(h.promised ? "cancel_stand" : "answer_alert", h.promised ? {} : { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
           <small>{h.out !== null ? "Fuera de la silla" : h.present ? "Sentado" : "Sentado hoy"}</small>
           <strong className="num">{h.present ? <>{ahoraMins}<i> min</i></> : duracion(total).replace(/\smin$/, "")}{!h.present && total < 3600 && <i> min</i>}</strong>
-          <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : h.promised ? "Esperando a que te levantes" : !h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa" : h.stayed ? "Dijiste que te levantabas" : h.seated >= h.limit ? <>Toca levantarse{siguiente !== null && <><br /><span className="otro-aviso">Otro aviso en {siguiente} min</span></>}</> : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min`}</small>
+          <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : h.promised ? "Esperando a que te levantes" : !h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa" : h.stayed ? "Dijiste que te levantabas" : h.seated >= h.limit ? <>Toca levantarse{siguiente !== null && <><br /><span className="otro-aviso">otro aviso en {siguiente} min</span></>}</> : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min`}</small>
           {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
           <span className="cifras-silla">
             <span><b className="num">{duracion(total)}</b><small>hoy</small></span>
@@ -359,12 +359,11 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
           Te faltan unos {[falta > 0 && `${falta} g de proteína`, faltaFibra > 2 && `${faltaFibra} g de fibra`].filter(Boolean).join(" y ")}: ver con qué {falta > 0 && faltaFibra > 2 ? "completarlas" : "completarla"}
         </button>
       )}
-      </div>
-      {compra
-        ? <HayQueComprar user={user} ver={() => ver("compra")} cerrar={() => verCompra(false)} />
-        : <button className="flecha-compra" aria-expanded={false} aria-label="Ver lo que hay que comprar" onClick={() => verCompra(true)}>
+        <button className={`flecha-compra ${compra ? "abierta" : ""}`} aria-expanded={compra} aria-label={compra ? "Ocultar lo que hay que comprar" : "Ver lo que hay que comprar"} onClick={() => verCompra(!compra)}>
           <svg viewBox="0 0 24 24" aria-hidden><path d="M9 5l7 7-7 7" /></svg><span>Hay que comprar</span>
-        </button>}
+        </button>
+      </div>
+      {compra && <HayQueComprar user={user} ver={() => ver("compra")} />}
     </div>
   );
 }
@@ -376,7 +375,7 @@ function BloqueTension({ t, ver }: { t: Tension; ver: () => void }) {
   const ult = t.sessions.slice(-10);
   return (
     <button className="b-tension chico" onClick={ver}>
-      <small>Tensión{t.mean ? " · media" : ""}</small>
+      <small>Tensión</small>
       <strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong>
       {t.level && <small className={`nivel-${t.level}`}>{NIVEL[t.level]}</small>}
       <small>{u ? `Última: ${u.systolic}/${u.diastolic}${u.pulse ? `, pulso ${u.pulse}` : ""} (${cuando(u.ts)})` : "Aún no te la has tomado"}</small>

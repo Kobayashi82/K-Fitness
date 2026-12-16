@@ -378,7 +378,11 @@ pub fn move_to(db: &Connection, user: i64, now: NaiveDateTime, id: &str, at: i64
 const HOW: [(&str, &str); 3] = [("walk", "Caminar"), ("run", "Correr"), ("bike", "Bici")];
 
 /// Lo que propone el día si no se elige otra cosa: va rotando caminar, bici y correr (su petición, 2026-12-16).
+/// Empieza el 2026-12-17: hasta entonces siempre se propuso caminar, y un día ya empezado no cambia.
 fn default_how(day: NaiveDate) -> &'static (&'static str, &'static str) {
+    if day < NaiveDate::from_ymd_opt(2026, 12, 17).expect("fecha válida") {
+        return &HOW[0];
+    }
     [&HOW[0], &HOW[2], &HOW[1]][day.num_days_from_ce().rem_euclid(3) as usize]
 }
 
