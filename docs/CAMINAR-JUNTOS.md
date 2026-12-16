@@ -51,7 +51,7 @@ Son de Weight Tracker (1.19.0) y K-Fitness los envía y los enseña igual:
 
 ## Paso 2. Compartir el día
 
-K-Fitness ya envía y enseña todo esto menos `recipes`, `health` y `live`. Si cambiamos algo, lo adapto.
+K-Fitness ya envía y enseña todo esto menos `recipes` y `live`. Si cambiamos algo, lo adapto.
 
 Un campo nuevo y opcional en la tarjeta, `share`. El servidor guarda la tarjeta entera, así que no cambia.
 `cleanCard` descarta los campos que no conoce, así que una versión antigua sigue funcionando igual.
@@ -77,7 +77,7 @@ Un campo nuevo y opcional en la tarjeta, `share`. El servidor guarda la tarjeta 
   ],
   "stats": { "weeks": [{ "from": "2027-01-04", "steps": 38000, "km": 14.2, "minutes": 190, "sessions": 5 }], "streak": 4 },
   "achievements": [{ "id": "km-50", "title": "50 km caminados", "icon": "🥈", "date": "2027-01-09" }],
-  "health": { "alg": "A256GCM", "salt": "…", "iv": "…", "data": "…" }
+  "health": { "weight": [["2027-01-10", 80.1]], "pressure": [["2027-01-10", 121, 77, 62]] }
 }
 ```
 
@@ -85,7 +85,7 @@ Reglas propuestas:
 
 - **Cada apartado se activa por separado y viene apagado:** ejercicio, rutina, comida, recetas, estadísticas, logros, peso
   y tensión. Si no está activado, el campo no se envía, y al apagarlo desaparece de la tarjeta en el siguiente envío.
-- **Peso y tensión** van aparte y cifrados (ver «Salud»). Las fotos no se comparten.
+- **Peso y tensión**, ver «Salud». Las fotos no se comparten.
 - `kind` usa nombres comunes en inglés (`walk`, `run`, `bike`, `row`, `squat`, `pushup`, `plank`, `lunge`, `bridge`,
   `crunch`); lo que no esté en la lista se enseña con su `name`.
 - En `exercise`, `sets` son las repeticiones de cada serie y `seconds` los segundos de cada una: va uno de los dos, o
@@ -102,16 +102,13 @@ Reglas propuestas:
 
 ### Salud: peso y tensión
 
-Son opcionales, cada uno con su interruptor. Como la tarjeta se guarda en un servidor y el código de familia
-va en la dirección, van cifrados de extremo a extremo:
+Son opcionales, cada uno con su interruptor, apagado al principio. Los dos decidieron (2026-12-16) que van **sin cifrar**:
+los puede leer quien tenga el código de familia y quien lleve el servidor.
 
-- Una **clave de familia**, distinta del código, que se pasan en privado y no se envía nunca al servidor.
-- Clave AES-256-GCM sacada con PBKDF2-SHA-256 (600.000 vueltas, `salt` al azar de 16 bytes) e `iv` nuevo de 12 bytes en
-  cada envío. Está en WebCrypto, así que no hacen falta bibliotecas. Los campos, en base64.
-- El `id` de la tarjeta va como dato autenticado, para que no se pueda pasar a otra persona.
-- Dentro, en JSON: `{ "weight": [["2027-01-10", 80.1]], "pressure": [["2027-01-10", 121, 77, 62]] }`, los 90 últimos días.
-- Sin la clave, o si no descifra, el programa enseña todo lo demás y dice que falta la clave.
+- `"health": { "weight": [["2027-01-10", 80.1]], "pressure": [["2027-01-10", 121, 77, 62]] }`, de los 90 últimos días. El
+  pulso puede faltar.
 - Solo se enseña. Ningún programa da consejos médicos con los datos del otro, y no cuentan para los logros en común.
+- Un `health` con `alg` va cifrado, de una propuesta anterior, y no se lee.
 
 ## Paso 3. Logros en común
 
@@ -150,10 +147,4 @@ El servidor propio guarda cada tarjeta por separado, así que dos envíos a la v
 - Los trazados de las rutas salen de OpenStreetMap (ODbL): hay que citarlo.
 
 - La familia de verdad usará `fitness.share.kobayashi82.net`, y Weight Tracker, la licencia MIT.
-- **Peso:** Weight Tracker lo envía sin cifrar, por decisión de su persona, solo con su interruptor encendido:
-  `"health": { "weight": [["2027-01-10", 80.1]] }`, los 90 últimos días. K-Fitness lo enseña, y también `pressure` si llega
-  así. Un `health` con `alg` va cifrado y no se lee.
-
 - **Avatar:** un emoji en `icon`, de los 16 de Weight Tracker (`ui/src/Avatares.tsx`). Si llega otra cosa, se pone 🚶.
-
-Por decidir: si K-Fitness envía el peso y la tensión, y si van cifrados.

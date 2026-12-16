@@ -193,6 +193,7 @@ fn add_weight(app: &App, user_id: i64, weight: f64) -> Cmd<()> {
     if let Some(a) = db::add_measurement(&db, now(), weight, 0, 0, "manual").map_err(err)? {
         db::assign(&db, a.id, Some(user_id)).map_err(err)?;
     }
+    app.together.changed();
     Ok(())
 }
 
@@ -224,7 +225,9 @@ fn get_pressure(app: &App, user_id: i64) -> Cmd<Pressure> {
 }
 
 fn add_pressure(app: &App, user_id: i64, systolic: i32, diastolic: i32, pulse: Option<i32>) -> Cmd<()> {
-    pressure::add(&app.db.lock().unwrap(), user_id, &Reading { ts: now(), systolic, diastolic, pulse }).map_err(err)
+    pressure::add(&app.db.lock().unwrap(), user_id, &Reading { ts: now(), systolic, diastolic, pulse }).map_err(err)?;
+    app.together.changed();
+    Ok(())
 }
 
 fn get_scale(app: &App) -> Scale {
@@ -602,8 +605,16 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(())
         }
-        "delete_weight" => out(db::delete_measurement(&app.db.lock().unwrap(), arg(v, "id")?).map_err(err)?),
-        "delete_pressure" => out(pressure::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "ts")?).map_err(err)?),
+        "delete_weight" => {
+            db::delete_measurement(&app.db.lock().unwrap(), arg(v, "id")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
+        "delete_pressure" => {
+            pressure::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "ts")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
         "get_exercises" => out(train::exercises()),
         "get_sessions" => out(train::sessions(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
         "save_session" => {
@@ -836,6 +847,9 @@ async fn watch_scale(app: AppHandle, mut rx: tokio::sync::mpsc::UnboundedReceive
             Scale::Stored { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock().unwrap(), *timestamp, *weight, *r50, *r500, "stored"),
             _ => Ok(None),
         };
+        if matches!(saved, Ok(Some(_))) {
+            st.together.changed();
+        }
         if let Err(e) = saved {
             *st.scale.lock().unwrap() = Scale::Error { message: format!("no se pudo guardar la pesada: {e:#}") };
         } else if !matches!(ev, Scale::Stored { .. }) {

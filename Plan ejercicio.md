@@ -406,8 +406,8 @@ el usuario, 2026-12-13).
   subidas baja el ritmo, y al calentar y aflojar se hace media cuesta. En Ajustes se quita o se cambia el tope.
   Las pendientes son aproximadas: un punto cada 200 o 300 m, medidas en trechos de 400 m.
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX.
-- **Caminar juntos** (hecho en K-Fitness, falta probarlo con Weight Tracker): misma ruta, ánimos y un interruptor para cada
-  cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Faltan el peso y la tensión, cifrados.
+- **Caminar juntos** (hecho y en uso con Weight Tracker desde el 2026-12-16): misma ruta, ánimos y un interruptor para cada
+  cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Peso y tensión incluidos, sin cifrar.
 - **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.
 - **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
 - **Resumen de los lunes** e **informe en PDF**, útil para el médico.

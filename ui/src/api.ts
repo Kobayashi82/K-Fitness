@@ -49,7 +49,7 @@ export type Amigo = {
   weekSteps: number | null; lastWeekSteps: number | null; famKm: number;
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
-export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
+export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };

@@ -9,6 +9,8 @@ const COSAS = [
   ["food", "Comida de hoy", "Los platos que marques en el menú"],
   ["stats", "Resumen por semanas", "Kilómetros y minutos de las últimas 12"],
   ["achievements", "Logros", "Los que vayas consiguiendo"],
+  ["weight", "Peso", "El de cada día, de los últimos 90"],
+  ["pressure", "Tensión", "Las tomas de los últimos 90 días"],
 ] as const;
 
 export default function Compartir({ user }: { user: User }) {

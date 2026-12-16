@@ -11,7 +11,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::{activity::Activity, menu, progress, settings, train, walk};
+use crate::{activity::Activity, db, menu, pressure, progress, settings, train, walk};
 
 pub const APP: &str = "weight-tracker-coop";
 pub const SERVER: &str = "fitness.share.kobayashi82.net";
@@ -31,6 +31,8 @@ pub struct Share {
     pub food: bool,
     pub stats: bool,
     pub achievements: bool,
+    pub weight: bool,
+    pub pressure: bool,
 }
 
 /// Un emoji, y nada más: ni letras ni texto largo.
@@ -258,6 +260,24 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
     }
     if share.achievements {
         extra.insert("achievements".into(), json!(got.iter().rev().take(200).collect::<Vec<_>>()));
+    }
+    // Los 90 últimos días, sin cifrar: así lo decidieron los dos.
+    let since = today - Days::new(89);
+    let mut body = Map::new();
+    if share.weight {
+        // Uno por día: el último.
+        let days: BTreeMap<NaiveDate, f64> = db::measurements(db)?.iter().filter(|m| m.user_id == Some(user)).map(|m| (walk::day(m.timestamp), m.weight)).filter(|(d, _)| *d >= since).collect();
+        body.insert("weight".into(), days.iter().map(|(d, kg)| json!([d.to_string(), (kg * 10.0).round() / 10.0])).collect());
+    }
+    if share.pressure {
+        let list = pressure::sessions(&pressure::all(db, user)?);
+        body.insert("pressure".into(), list.iter().filter(|s| walk::day(s.ts) >= since).map(|s| {
+            let day = walk::day(s.ts).to_string();
+            s.pulse.map_or_else(|| json!([day, s.systolic, s.diastolic]), |p| json!([day, s.systolic, s.diastolic, p]))
+        }).collect());
+    }
+    if !body.is_empty() {
+        extra.insert("health".into(), body.into());
     }
     if !extra.is_empty() {
         extra.insert("v".into(), json!(1));
@@ -498,6 +518,23 @@ mod tests {
         for bad in [json!("<b>"), json!("hola"), json!(3), json!("🦊".repeat(20)), Value::Null] {
             assert_eq!(friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "icon": bad })).unwrap().icon, "🚶");
         }
+    }
+
+    #[test]
+    fn weight_and_pressure_only_if_on() {
+        let c = db::test_db();
+        let now = Local::now().timestamp();
+        let today = Local::now().date_naive();
+        for (ago, kg, user) in [(200, 90.0, 1), (30, 81.04, 1), (0, 80.1, 1), (1, 60.0, 0)] {
+            let a = db::add_measurement(&c, now - ago * 86400, kg, 0, 0, "manual").unwrap().unwrap();
+            db::assign(&c, a.id, (user == 1).then_some(1)).unwrap();
+        }
+        pressure::add(&c, 1, &pressure::Reading { ts: now, systolic: 121, diastolic: 77, pulse: Some(62) }).unwrap();
+        let health = |weight, pressure| card(&c, 1, 175.0, &Share { weight, pressure, ..Share::default() }, &me()).unwrap()["share"]["health"].clone();
+        assert!(health(false, false).is_null());
+        // Lo de hace más de 90 días y lo que no es mío no sale.
+        assert_eq!(health(true, false), json!({ "weight": [[(today - Days::new(30)).to_string(), 81.0], [today.to_string(), 80.1]] }));
+        assert_eq!(health(false, true), json!({ "pressure": [[today.to_string(), 121, 77, 62]] }));
     }
 
     #[test]
