@@ -27,7 +27,7 @@ export default function ResumenSemana({ user }: { user: User }) {
         {fila("Minutos", <>{l.minutes}<Cambio a={l.minutes} b={b.minutes} bueno /></>)}
         {fila("Kilómetros", <>{num(l.km)}{l.routeKm > 0 && <small className="soft"> ({num(l.routeKm)} en la ruta)</small>}</>)}
         {fila("Días de tabla", <>{l.strength}<Cambio a={l.strength} b={b.strength} bueno /></>)}
-        {l.weight !== null && fila("Peso medio", <>{num(l.weight)} kg<Cambio a={l.weight} b={b.weight} bueno={false} dec={1} u=" kg" /></>)}
+        {l.weight !== null && fila("Peso medio", <>{num(l.weight, 2)} kg<Cambio a={l.weight} b={b.weight} bueno={false} dec={2} u=" kg" /></>)}
         {l.pressure && fila("Tensión media", `${l.pressure[0]}/${l.pressure[1]}`)}
         {l.sitting !== null && fila("Sentado al día", <>{num(l.sitting)} h<Cambio a={l.sitting} b={b.sitting} bueno={false} dec={1} u=" h" /></>)}
         {l.sitting !== null && fila("Rato más largo sentado", `${l.longest} min`)}

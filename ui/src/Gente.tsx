@@ -84,8 +84,8 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
       )}
       {t.stats && t.weeks.length > 0 && <Semanas t={t} a={a} color={color} />}
       {t.goals.shared && <Logros t={t} a={a} />}
-      {t.weight.length > 0 && <><h2 className="sep">Su peso</h2><Grafica titulo={`Peso de ${a.name}`} decimales={1} series={[{ nombre: "Peso", color, puntos: t.weight.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
-      {t.pressure.length > 0 && <><h2 className="sep">Su tensión</h2><Grafica titulo={`Tensión de ${a.name}`} series={[{ nombre: "Alta (SYS)", color: "var(--peso)", puntos: t.pressure.map(([d, v]) => ({ ts: ts(d), v })) }, { nombre: "Baja (DIA)", color: "var(--comida)", puntos: t.pressure.map(([d, , v]) => ({ ts: ts(d), v })) }]} /></>}
+      {t.weight.length > 0 && <><h2 className="sep">Su peso</h2><Grafica titulo={`Peso de ${a.name}`} decimales={2} unidad="kg" series={[{ nombre: "Peso", color, puntos: t.weight.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
+      {t.pressure.length > 0 && <><h2 className="sep">Su tensión</h2><Grafica titulo={`Tensión de ${a.name}`} unidad="mmHg" limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]} series={[{ nombre: "Alta (SYS)", color: "var(--peso)", puntos: t.pressure.map(([d, v]) => ({ ts: ts(d), v })) }, { nombre: "Baja (DIA)", color: "var(--comida)", puntos: t.pressure.map(([d, , v]) => ({ ts: ts(d), v })) }]} /></>}
     </>
   );
 }
@@ -115,18 +115,31 @@ function Rutina({ nombre, detalle, items, de, user }: { nombre: string; detalle:
 
 const MEDIDAS = [["km", "Kilómetros"], ["steps", "Pasos"], ["minutes", "Minutos"]] as const;
 
-/** Las últimas semanas, los dos lado a lado. */
+/** Las últimas semanas, los dos lado a lado. Al pasar el ratón o tocar una semana, su burbuja. */
 function Semanas({ t, a, color }: { t: Todo; a: Amigo; color: string }) {
   const [que, setQue] = useState<(typeof MEDIDAS)[number][0]>("km");
+  const [sobre, setSobre] = useState<number>();
   const max = Math.max(1, ...t.weeks.flatMap((w) => [w.mine?.[que] ?? 0, w.theirs?.[que] ?? 0]));
-  const texto = (v: number) => (que === "km" ? num(v) : v.toLocaleString("es"));
-  const barra = (v: number, c: string, n: string, f: string) => <i style={{ height: `${(v / max) * 100}%`, background: c }} title={`${n}, semana del ${diaCorto(f)}: ${texto(v)}`} />;
+  const texto = (v: number) => (que === "km" ? `${num(v)} km` : que === "steps" ? `${v.toLocaleString("es")} pasos` : `${v} min`);
   const ultima = t.weeks.at(-1)!;
+  const n = t.weeks.length;
   return (
     <section className="bloque semanas">
-      <div className="cab"><h2>Semana a semana</h2><div className="filtros">{MEDIDAS.map(([k, n]) => <button key={k} aria-pressed={que === k} onClick={() => setQue(k)}>{n}</button>)}</div></div>
-      <div className="pares" role="img" aria-label={`Esta semana, tú ${texto(ultima.mine?.[que] ?? 0)} y ${a.name} ${texto(ultima.theirs?.[que] ?? 0)}`}>
-        {t.weeks.map((w) => <div key={w.from}><span>{barra(w.mine?.[que] ?? 0, "var(--cardio)", "Tú", w.from)}{barra(w.theirs?.[que] ?? 0, color, a.name, w.from)}</span><small>{diaCorto(w.from)}</small></div>)}
+      <div className="cab"><h2>Semana a semana</h2><div className="filtros">{MEDIDAS.map(([k, nombre]) => <button key={k} aria-pressed={que === k} onClick={() => setQue(k)}>{nombre}</button>)}</div></div>
+      <div className="pares" role="img" aria-label={`Esta semana, tú ${texto(ultima.mine?.[que] ?? 0)} y ${a.name} ${texto(ultima.theirs?.[que] ?? 0)}`} onPointerLeave={(e) => e.pointerType === "mouse" && setSobre(undefined)}>
+        {t.weeks.map((w, i) => (
+          <div key={w.from} className={sobre === i ? "sobre" : ""} onPointerEnter={() => setSobre(i)} onPointerDown={() => setSobre(i)}>
+            <span><i style={{ height: `${((w.mine?.[que] ?? 0) / max) * 100}%`, background: "var(--cardio)" }} /><i style={{ height: `${((w.theirs?.[que] ?? 0) / max) * 100}%`, background: color }} /></span>
+            <small>{diaCorto(w.from)}</small>
+            {sobre === i && (
+              <span className={`burbuja ${i > n * 0.7 ? "a-la-izq" : i < n * 0.3 ? "a-la-dcha" : ""}`}>
+                <b>{i === n - 1 ? "Esta semana" : `Semana del ${diaCorto(w.from)}`}</b>
+                <span><i style={{ background: "var(--cardio)" }} />Tú: {texto(w.mine?.[que] ?? 0)}</span>
+                <span><i style={{ background: color }} />{a.name}: {texto(w.theirs?.[que] ?? 0)}</span>
+              </span>
+            )}
+          </div>
+        ))}
       </div>
       <p className="leyenda"><span><i style={{ background: "var(--cardio)" }} />Tú: {texto(ultima.mine?.[que] ?? 0)} esta semana</span><span><i style={{ background: color }} />{a.name}: {texto(ultima.theirs?.[que] ?? 0)}</span></p>
     </section>

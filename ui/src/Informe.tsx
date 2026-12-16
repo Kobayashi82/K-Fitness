@@ -137,9 +137,9 @@ function Hoja({ d, partes, notas, dias, volver }: { d: Datos; partes: Parte[]; n
         {con("peso") && <section>
           <h2>Peso y cintura</h2>
           {w.last === null ? <p>No hay pesadas en este periodo.</p> : <>
-            <p>De {num(w.first!)} a {num(w.last)} kg ({Math.abs(w.change!) < 0.05 ? "sin cambios" : `${w.change! < 0 ? "−" : "+"}${num(Math.abs(w.change!))} kg`}). IMC al final: {num(w.bmi!)}.
+            <p>De {num(w.first!, 2)} a {num(w.last, 2)} kg ({Math.abs(w.change!) < 0.005 ? "sin cambios" : `${w.change! < 0 ? "−" : "+"}${num(Math.abs(w.change!), 2)} kg`}). IMC al final: {num(w.bmi!)}.
               {w.waist.length > 0 && ` Cintura: ${w.waist.map(([, cm]) => `${num(cm)} cm`).join(", ")}; cintura/altura ${num(w.waistRatio!, 2)}.`}</p>
-            <Grafica titulo="Peso" decimales={1} fijo={dias} series={[{ nombre: "Peso (media de cada día)", color: "#1b6a9c", puntos: w.days.map(([dd, v]) => ({ ts: ts(dd), v })) }]} />
+            <Grafica titulo="Peso" decimales={2} unidad="kg" fijo={dias} series={[{ nombre: "Peso (media de cada día)", color: "#1b6a9c", puntos: w.days.map(([dd, v]) => ({ ts: ts(dd), v })) }]} />
           </>}
         </section>}
 

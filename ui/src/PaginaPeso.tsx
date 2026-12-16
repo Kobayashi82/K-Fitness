@@ -3,6 +3,7 @@ import { diaCorto, fechaCorta, fechaHora, invoke, num, type Peso, type Tendencia
 import Borrar from "./Borrar";
 import { tendencia } from "./Dia";
 import Grafica from "./Grafica";
+import { Info } from "./platos";
 import { GRUPOS, type Medida, NIVELES, nivelDe, persona, type Rango } from "./medidas";
 
 const con = (p?: Peso) => !!p?.composition && p.composition.fat > 0;
@@ -12,7 +13,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
   const [abierta, abrir] = useState<string>();
   const { data: tr } = usar<Tendencia>("get_trend", { userId: user.id });
   if (!pesos.length)
-    return <><div className="cab"><h1>Peso</h1><button className="go" onClick={pesarme}>Pesarme</button></div><p className="baja">Aún no hay ninguna pesada.</p></>;
+    return <><div className="cab con-boton"><h1>Peso</h1><button className="go" onClick={pesarme}>Pesarme</button></div><p className="baja">Aún no hay ninguna pesada.</p></>;
 
   const i = Math.max(0, cual === undefined ? pesos.length - 1 : pesos.findIndex((p) => p.id === cual));
   const p = pesos[i];
@@ -42,7 +43,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
           <div className="detalle">
             <p>{m.que}{r && nivel !== "normal" && ` Ahora, ${uni(nivel === "bajo" ? r.de - v : v - r.a)} ${nivel === "bajo" ? "por debajo" : "por encima"} de lo normal.`}</p>
             {r && <Barra v={v} r={r} decimales={m.decimales} />}
-            <Grafica titulo={`Evolución: ${m.nombre}`} decimales={m.decimales}
+            <Grafica titulo={`Evolución: ${m.nombre}`} decimales={m.decimales} unidad={m.unidad}
               series={[{ nombre: m.nombre, color: "var(--peso)", media: true, puntos: pesos.filter((x) => (m.cuerpo ? con(x) : x.composition)).map((x) => ({ ts: x.timestamp, v: m.valor(x.composition!) })) }]} />
           </div>
         )}
@@ -51,28 +52,28 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
   };
   return (
     <>
-      <div className="cab">
+      <div className="cab con-boton">
         <div><h1>{num(p.weight, 2)} kg</h1>
           <p className="soft baja">{esUltima ? "Última pesada" : "Pesada"}, {fechaHora(p.timestamp)}. {esUltima && (ten === null ? "Con un par de semanas de pesadas te diré hacia dónde va." : Math.abs(ten) < 0.1 ? "Igual que la semana anterior, de media." : `${num(Math.abs(ten))} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`)}</p></div>
         <div className="fila">{!esUltima && <button className="go b" onClick={() => setCual(undefined)}>Ver la última</button>}<button className="go" onClick={pesarme}>Pesarme</button></div>
       </div>
-      <Grafica titulo="Evolución del peso" decimales={1} series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: pesos.map((x) => ({ ts: x.timestamp, v: x.weight })) }]} />
-      <p className="soft nota">Cada punto es una pesada y la línea, la tendencia. Fíjate en la línea: el dato de un día sube y baja por el agua y la comida.</p>
+      <Grafica titulo="Evolución del peso" decimales={2} unidad="kg" series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: pesos.map((x) => ({ ts: x.timestamp, v: x.weight })) }]}
+        limites={tr?.goal != null ? [{ v: tr.goal, texto: num(tr.goal), color: "var(--comida)", siCabe: true }] : []}
+        ayuda={{ titulo: "Cada punto es una pesada; la línea, la tendencia", texto: `Fíjate en la línea: el dato de un día sube y baja por el agua y la comida.${tr?.goal != null ? " La raya verde es tu peso objetivo, cuando ya estás cerca." : ""}` }} />
       {tr && <Rumbo t={tr} />}
 
       {!con(p) && <p className="ojo">En esta pesada solo hay peso. Para medir lo demás, súbete descalzo y con los pies secos sobre las placas de metal.</p>}
       {p.composition && GRUPOS.map((g) => {
         const l = g.medidas.filter((m) => con(p) || !m.cuerpo);
-        return l.length > 0 && <section key={g.titulo} className="grupo"><h2>{g.titulo}</h2>{l.map(fila)}</section>;
+        return l.length > 0 && <section key={g.titulo} className="grupo"><h2>{g.titulo}{g === GRUPOS[0] && con(p) && <Info titulo="Pulsa una medida para ver su rango y su evolución" texto="Los rangos son orientativos, para adultos, y la báscula calcula aproximado: sirve sobre todo para ver cómo cambia." />}</h2>{l.map(fila)}</section>;
       })}
-      {con(p) && <p className="soft nota">Pulsa una medida para ver su rango y su evolución. Los rangos son orientativos, para adultos, y la báscula calcula aproximado: sirve sobre todo para ver cómo cambia.</p>}
 
       <h2 className="sep">Todas las pesadas</h2>
       <div className="bloque">{[...pesos].reverse().map((x) => (
         <p key={x.id} className="linea con-borrar">
           <button className="enlace dentro" aria-current={x.id === p.id} onClick={() => (setCual(x.id), scrollTo({ top: 0, behavior: "smooth" }))}>{fechaHora(x.timestamp)}</button>
           <b>{num(x.weight, 2)} kg</b><span className="soft">{con(x) ? `${num(x.composition!.fat)} % de grasa` : ""}</span>
-          <Borrar que={`la pesada del ${fechaCorta(x.timestamp)}`} si={() => invoke("delete_weight", { id: x.id }).then(recarga)} />
+          <Borrar icono que={`la pesada del ${fechaCorta(x.timestamp)}`} si={() => invoke("delete_weight", { id: x.id }).then(recarga)} />
         </p>
       ))}</div>
     </>

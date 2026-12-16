@@ -2,12 +2,13 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { guardarOtra, LineaNutri } from "./Comer";
 import { Accion, type Apunte, Ayuda, cifras, comer, OtraCosa, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
-import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
+import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
 import HayQueComprar from "./HayQueComprar";
 import Ofertas from "./Ofertas";
 import { Avatar } from "./Avatares";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
+import { DatosPeso, DatosTension } from "./DatosSalud";
 import { verGente } from "./Gente";
 import type { Vista } from "./Menu";
 import { Primero } from "./Plan";
@@ -190,52 +191,9 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
   );
 }
 
-const DIA = 86400;
-const mismoDia = (ts: number) => new Date(ts * 1000).toDateString() === new Date().toDateString();
-/** «hoy», «ayer» o el día de la semana. */
-const cuando = (ts: number) => {
-  const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts * 1000).setHours(0, 0, 0, 0)) / (DIA * 1000));
-  return d === 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? diaDe(isoDia(new Date(ts * 1000))).toLowerCase() : `hace ${d} días`;
-};
-
-type Barra = { v: number; dia: string; titulo: string };
-/** Barritas de las últimas medidas, con el día debajo. La escala empieza `margen` por debajo de la más baja, para que
- * una diferencia pequeña se vea pequeña. */
-function Barras({ b, margen }: { b: Barra[]; margen: number }) {
-  if (b.length < 3) return null;
-  const lo = Math.min(...b.map((x) => x.v)) - margen, hi = Math.max(...b.map((x) => x.v));
-  return (
-    <span className="barritas">
-      {b.map((x, i) => <span key={i} title={x.titulo}><i style={{ "--h": (x.v - lo) / (hi - lo) } as CSSProperties} /><small>{x.dia}</small></span>)}
-    </span>
-  );
-}
-const letra = (ts: number) => String(new Date(ts * 1000).getDate());
-const fecha = (ts: number) => { const d = new Date(ts * 1000); return `${diaDe(isoDia(d)).toLowerCase()} ${d.getDate()}`; };
-
-/** Último peso, cómo va respecto a hace una semana y las últimas pesadas (la última de cada día). */
 function BloquePeso({ pesos, c, ver }: { pesos: Peso[]; c?: Cintura; ver: () => void }) {
-  const ultimo = pesos.at(-1);
-  const porDia = [...new Map(pesos.map((p) => [isoDia(new Date(p.timestamp * 1000)), p])).values()].slice(-10);
-  // Hace una semana; si aún no hay tanto, la primera pesada de otro día.
-  const semana = ultimo && [...pesos].reverse().find((p) => p.timestamp <= ultimo.timestamp - 6 * DIA);
-  const antes = semana ?? (porDia.length > 1 ? porDia[0] : undefined);
-  const dif = ultimo && antes ? Math.round((ultimo.weight - antes.weight) * 10) / 10 : null;
-  const grasa = ultimo?.composition?.fat;
-  return (
-    <button className="b-peso chico" onClick={ver}>
-      <small>Peso</small>
-      <strong className="num">{ultimo ? num(ultimo.weight) : "–"}<i> kg</i></strong>
-      <small>{!ultimo ? "Aún no te has pesado" : mismoDia(ultimo.timestamp) ? "De hoy" : `Hoy sin pesar (último, ${cuando(ultimo.timestamp)})`}</small>
-      {dif !== null && <small>{dif === 0 ? (semana ? "Igual que hace una semana" : "Sin cambios") : `${dif > 0 ? "+" : "−"}${num(Math.abs(dif))} kg ${semana ? "en una semana" : `desde ${cuando(antes!.timestamp) === "ayer" ? "ayer" : `el ${cuando(antes!.timestamp)}`}`}`}</small>}
-      {!!grasa && <small>Grasa {num(Math.round(grasa * 10) / 10)} %</small>}
-      {c && (c.due ? <small className="toca-cintura">Esta semana toca medir la cintura</small> : c.list.length > 0 && <small>Cintura {num(c.list.at(-1)!.cm)} cm</small>)}
-      <Barras margen={2} b={porDia.map((p) => ({ v: p.weight, dia: letra(p.timestamp), titulo: `${fecha(p.timestamp)}: ${num(p.weight)} kg` }))} />
-    </button>
-  );
+  return <button className="b-peso chico" onClick={ver}><DatosPeso pesos={pesos} c={c} /></button>;
 }
-
-const NIVEL = { normal: "Normal", borderline: "Un poco alta", high: "Alta: consúltalo" };
 
 /** Un dibujo sencillo para cada comida. */
 const ICONO: Record<string, ReactNode> = {
@@ -369,19 +327,6 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
   );
 }
 
-/** Media de la semana, la última toma y lo que toca. */
 function BloqueTension({ t, ver }: { t: Tension; ver: () => void }) {
-  // Las tomas seguidas cuentan como una, con su media.
-  const u = t.sessions.at(-1);
-  const ult = t.sessions.slice(-10);
-  return (
-    <button className="b-tension chico" onClick={ver}>
-      <small>Tensión</small>
-      <strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong>
-      {t.level && <small className={`nivel-${t.level}`}>{NIVEL[t.level]}</small>}
-      <small>{u ? `Última: ${u.systolic}/${u.diastolic}${u.pulse ? `, pulso ${u.pulse}` : ""} (${cuando(u.ts)})` : "Aún no te la has tomado"}</small>
-      <small>{t.due > 0 ? `Ahora toca: ${t.due === 1 ? "1 toma" : `${t.due} tomas`}` : "Ahora no toca"}</small>
-      <Barras margen={20} b={ult.map((r) => ({ v: r.systolic, dia: letra(r.ts), titulo: `${fecha(r.ts)}, ${hora(new Date(r.ts * 1000).getHours() * 60 + new Date(r.ts * 1000).getMinutes())}: ${r.systolic}/${r.diastolic}` }))} />
-    </button>
-  );
+  return <button className="b-tension chico" onClick={ver}><DatosTension t={t} /></button>;
 }

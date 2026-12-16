@@ -5,6 +5,7 @@ import Borrar from "./Borrar";
 import Grafica from "./Grafica";
 import PaginaPeso from "./PaginaPeso";
 import Figura from "./Figura";
+import { DatosCintura, DatosPeso, DatosTension } from "./DatosSalud";
 
 type Paso = {
   fig: string; titulo: string; puntos: string[]; nota?: string;
@@ -82,7 +83,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
           {p.peso && <Pesar user={user} ultimo={pesos.at(-1)?.id} fin={() => pedirPesos().then(seguir)} />}
           {p.cintura && <Medir user={user} fin={() => pedirCintura().then(seguir)} />}
           {p.fin && conTension && t.current && <><p className="num crono">{t.current[0]}/{t.current[1]}</p><p>Es la media de ahora. Lo que cuenta es la de varios días.</p></>}
-          {p.fin && !conTension && <p className="num crono">{[guia.some((x) => x.peso) && pesos.length > 0 && `${num(pesos.at(-1)!.weight)} kg`, guia.some((x) => x.cintura) && c.list.length > 0 && `${num(c.list.at(-1)!.cm)} cm`].filter(Boolean).join(" · ")}</p>}
+          {p.fin && !conTension && <p className="num crono">{[guia.some((x) => x.peso) && pesos.length > 0 && `${num(pesos.at(-1)!.weight, 2)} kg`, guia.some((x) => x.cintura) && c.list.length > 0 && `${num(c.list.at(-1)!.cm)} cm`].filter(Boolean).join(" · ")}</p>}
           {p.fin && conTension && <Mensajes t={t} />}
           {!p.espera && !p.toma && !p.peso && !p.cintura && !p.fin && <button className="go" onClick={seguir}>Listo</button>}
           <button className="enlace" onClick={() => setGuia(undefined)}>{p.fin ? "Volver" : "Dejarlo"}</button>
@@ -94,16 +95,14 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
   if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar(conPeso())} recarga={pedirPesos} />;
   if (solo === "cintura") return <PaginaCintura c={c} medir={() => empezar([CINTURA])} borrar={(id) => invoke("delete_waist", { userId: user.id, id }).then(pedirCintura)} />;
   if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(v) => Promise.all(v.readings.map((r) => invoke("delete_pressure", { userId: user.id, ts: r.ts }))).then(pedir)} />;
-  const ultimo = pesos.at(-1);
   return (
     <>
       <h1>Resumen</h1>
-      <p className="soft baja">{t.due > 0 ? "Tienes pendiente la tensión." : "La tensión no toca ahora."} El peso, cada mañana antes de desayunar; la cintura, {c.due ? "hoy toca" : "una vez a la semana"}.</p>
       <Mensajes t={t} />
-      <div className="pie tres">
-        <button onClick={() => empezar(conPeso())}><Figura id="peso" /><span><span>Peso</span><b className="num azul">{ultimo ? `${num(ultimo.weight)} kg` : "Sin datos"}</b><span className="soft">Pesarme ahora</span></span></button>
-        <button onClick={() => empezar(guiaTension())}><Figura id="tension" /><span><span>Tensión</span><b className="num azul">{t.mean ? `${t.mean[0]}/${t.mean[1]}` : "Sin datos"}</b><span className="soft">{t.due > 0 ? "Toca ahora: tomármela" : "Tomármela ahora"}</span></span></button>
-        <button onClick={() => empezar([CINTURA])}><Figura id="cintura" /><span><span>Cintura</span><b className="num azul">{c.list.length ? `${num(c.list.at(-1)!.cm)} cm` : "Sin datos"}</b><span className="soft">{c.due ? "Toca esta semana: medirla" : "Medirla ahora"}</span></span></button>
+      <div className="pie tres datos-salud">
+        <button onClick={() => empezar(conPeso())}><Figura id="peso" /><span><DatosPeso pesos={pesos} /><span className="hacer">Pesarme ahora</span></span></button>
+        <button onClick={() => empezar(guiaTension())}><Figura id="tension" /><span><DatosTension t={t} /><span className="hacer">Tomármela ahora</span></span></button>
+        <button onClick={() => empezar([CINTURA])}><Figura id="cintura" /><span><DatosCintura c={c} /><span className="hacer">Medirla ahora</span></span></button>
       </div>
     </>
   );
@@ -116,21 +115,23 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
   const serie = (nombre: string, color: string, v: "systolic" | "diastolic") => ({ nombre, color, puntos: t.sessions.map((r) => ({ ts: r.ts, v: r[v] })) });
   return (
     <>
-      <div className="cab">
+      <div className="cab con-boton">
         <div><h1>Tensión</h1><p className="soft baja">{t.due > 0 ? "Ahora toca tomártela." : "Ahora no toca, pero puedes tomártela cuando quieras."}</p></div>
         <button className="go" onClick={tomar}>Tomármela</button>
       </div>
-      {t.mean && <div className="dato"><p className="num crono azul">{t.mean[0]}/{t.mean[1]}</p><p>Media de los últimos 7 días con tomas. {t.level && NIVEL[t.level]}</p></div>}
+      {t.mean && <div className="dato tension"><p className="num crono azul">{t.mean[0]}/{t.mean[1]}</p><p>Media de los últimos 7 días con tomas. {t.level && NIVEL[t.level]}</p></div>}
       <Mensajes t={t} />
       {t.readings.length === 0 ? <p className="baja">Aún no hay ninguna toma. La primera semana, mañana y noche; después, una mañana a la semana.</p> : (
         <>
-          <Grafica titulo="Evolución de la tensión" series={[serie("Alta (SYS)", "var(--peso)", "systolic"), serie("Baja (DIA)", "var(--comida)", "diastolic")]} limites={[{ v: 135, texto: "Alta (SYS): 135" }, { v: 85, texto: "Baja (DIA): 85" }]} />
+          <Grafica titulo="Evolución de la tensión" unidad="mmHg" series={[serie("Alta (SYS)", "var(--peso)", "systolic"), serie("Baja (DIA)", "var(--comida)", "diastolic")]}
+            limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]}
+            ayuda={{ titulo: "La raya de cada color es su límite", texto: "En casa, desde 135 la alta o 85 la baja ya se considera alta. La zona sombreada es la de la alta." }} />
           <h2 className="sep">Todas las tomas</h2>
           <div className="bloque">{[...t.sessions].reverse().map((r) => (
             <p key={r.ts} className="linea con-borrar">
               <span>{fechaHora(r.ts)}{r.readings.length > 1 && <small className="soft vez">Media de {r.readings.length}: {r.readings.map((x) => `${x.systolic}/${x.diastolic}`).join(", ")}</small>}</span>
               <b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span>
-              <Borrar que={r.readings.length > 1 ? `las ${r.readings.length} tomas de ${fechaHora(r.ts)}` : `la toma de ${fechaHora(r.ts)}`} si={() => borrar(r)} />
+              <Borrar icono que={r.readings.length > 1 ? `las ${r.readings.length} tomas de ${fechaHora(r.ts)}` : `la toma de ${fechaHora(r.ts)}`} si={() => borrar(r)} />
             </p>
           ))}</div>
         </>
@@ -148,25 +149,24 @@ function PaginaCintura({ c, medir, borrar }: { c: Cintura; medir: () => void; bo
   const [riesgo, mucho] = c.limits;
   return (
     <>
-      <div className="cab">
+      <div className="cab con-boton">
         <div><h1>Cintura</h1><p className="soft baja">{c.due ? "Esta semana toca medirla." : "Una vez a la semana, por la mañana y antes de desayunar."}</p></div>
         <button className="go" onClick={medir}>Medirla</button>
       </div>
       {!u ? <p className="baja">Aún no te la has medido. Hace falta una cinta métrica de costura.</p> : (
         <>
-          <div className="dato">
+          <div className="dato cintura">
             <p className="num crono azul">{num(u.cm)} cm</p>
             <p>{dif === null ? "La primera medida: desde aquí se ve cómo cambia." : dif === 0 ? `Igual que el ${fechaHora(primera.ts)}.` : `${num(Math.abs(dif))} cm ${dif < 0 ? "menos" : "más"} que la primera, del ${fechaHora(primera.ts)}.`}
               {c.ratio !== null && c.level && ` Cintura entre altura: ${num(c.ratio, 2)}. ${NIVEL_CINTURA[c.level]}`}</p>
           </div>
-          <Grafica titulo="Evolución de la cintura" decimales={1} series={[{ nombre: "Cintura", color: "var(--peso)", puntos: c.list.map((x) => ({ ts: x.ts, v: x.cm })) }]}
-            limites={[{ v: Math.round(c.height / 2), texto: `La mitad de tu altura: ${Math.round(c.height / 2)}` }]} />
-          <p className="soft nota">La referencia es que no pase de la mitad de tu altura ({num(c.height / 2)} cm). La OMS da además {riesgo} cm, desde donde el riesgo sube, y {mucho}, desde donde sube mucho. Cuando la báscula se para unas semanas, la cintura muchas veces sigue bajando.</p>
+          <Grafica titulo="Evolución de la cintura" decimales={1} unidad="cm" ayuda={{ titulo: `La raya es la mitad de tu altura: ${num(c.height / 2)} cm`, texto: `Lo recomendado es no pasar de ahí. La OMS da además ${riesgo} cm, desde donde el riesgo sube, y ${mucho}, desde donde sube mucho.` }} series={[{ nombre: "Cintura", color: "var(--peso)", puntos: c.list.map((x) => ({ ts: x.ts, v: x.cm })) }]}
+            limites={[{ v: Math.round(c.height / 2), texto: String(Math.round(c.height / 2)), color: "var(--comida)" }]} />
           <h2 className="sep">Todas las medidas</h2>
           <div className="bloque">{[...c.list].reverse().map((x) => (
             <p key={x.id} className="linea con-borrar">
               <span>{fechaHora(x.ts)}</span><b>{num(x.cm)} cm</b><span className="soft">{num(x.cm / c.height, 2)}</span>
-              <Borrar que={`la medida de ${fechaHora(x.ts)}`} si={() => borrar(x.id)} />
+              <Borrar icono que={`la medida de ${fechaHora(x.ts)}`} si={() => borrar(x.id)} />
             </p>
           ))}</div>
         </>

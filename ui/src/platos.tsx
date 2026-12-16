@@ -73,6 +73,16 @@ export function Ayuda({ titulo, texto, donde = "arriba" }: { titulo: string; tex
   return <span className={`ayuda ${donde}`} aria-hidden><b>{titulo}</b>{texto && <span>{texto}</span>}</span>;
 }
 
+/** Un «?» pequeño con su burbuja: para las explicaciones que no hace falta leer siempre. Al tocarlo en el móvil, también se abre. */
+export function Info({ titulo, texto, donde = "arriba" }: { titulo: string; texto?: string; donde?: Donde }) {
+  return (
+    <button type="button" className="info con-ayuda" aria-label={texto ? `${titulo}. ${texto}` : titulo}>
+      <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 16.8v.2" /></svg>
+      <Ayuda titulo={titulo} texto={texto} donde={donde} />
+    </button>
+  );
+}
+
 /** Un botón de icono con su texto de ayuda (al pasar el ratón y para los lectores de pantalla). */
 export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, donde, className = "", sinAyuda }: {
   ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean; donde?: Donde; className?: string; sinAyuda?: boolean;
