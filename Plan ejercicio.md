@@ -197,7 +197,10 @@ K-Fitness/
   - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche), y las sobras de ayer.
   - Hecho: texto libre («dos huevos y una tostada»). Qwen4 (Llama-Swap, con turno de GPU Swap) lo separa en alimentos con
     gramos; las calorías salen de la tabla del recetario y, si el alimento no está, de lo que estime el modelo. Se
-    corrigen los gramos antes de apuntar (`app/src/ia.rs`).
+    corrigen las cantidades antes de apuntar (`app/src/ia.rs`). Lo que se come por piezas (huevos, tostadas, yogures,
+    fruta) sale en piezas, con el peso de una que da el modelo, y se puede pasar a gramos y al revés tocando la unidad.
+    De la lista, salen en piezas los que tienen una pieza para comer (huevo, yogur, lata de atún…), no los envases de
+    compra (bolsa, paquete, tarrina…).
   - Hecho: elegir alimentos de una lista con sus gramos, sin el modelo (por si el PC está con un juego). La tabla tiene
     los ingredientes del recetario y unos 30 alimentos comunes que no salen en las recetas (`alimentos` en
     `core/src/recetas.json`), que también usa el modelo.

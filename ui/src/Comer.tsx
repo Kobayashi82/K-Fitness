@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import { useAtras } from "./atras";
 import {
-  type Alimento, type Bocado, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
+  type Alimento, type Bocado, type Pieza, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
 } from "./api";
 
 const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
@@ -280,6 +280,15 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
 
 type Otro = { meal: string; name: string; kcal: string; hace: string };
 
+/** Envases con los que se compra, que no son lo que se come de una vez. */
+const SOLO_COMPRA = ["bolsa", "paquete", "tarrina", "bote", "bandeja", "manojo", "cuña"];
+/** Si de la lista se come por piezas (un huevo, un yogur, una lata de atún): cuál y lo que pesa. */
+const piezaDe = (f: Alimento): Pieza | null => (f.pack && f.pack[0] <= 200 && !SOLO_COMPRA.includes(f.pack[1]) ? { one: f.pack[1], many: f.pack[2], grams: f.pack[0] } : null);
+/** «1,5» → 1.5. */
+const numero = (t: string) => +t.replace(",", ".") || 0;
+/** Lo que se ha comido de una cosa, para apuntarlo: «2 huevos» o «120 g». */
+const cantidad = (b: Bocado) => (b.unit && b.cuantas !== undefined ? `${b.cuantas} ${numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}` : `${b.grams} g`);
+
 /** Gramos de una ración al elegir un alimento de la lista: una pieza si se cuenta por piezas; si no, 100 g. */
 function racion(f: Alimento) {
   if (f.id === "aceite") return 10;
@@ -308,8 +317,9 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
         const r = await invoke<Calculo>("food_guess_result", { id });
         setCalc(r);
         if (r.state === "done") {
-          // Lo que ya se había elegido de la lista se queda.
-          const b = [...bocados.filter((x) => x.food && !r.items.some((y) => y.food === x.food)), ...r.items];
+          // Lo que ya se había elegido de la lista se queda. Lo que va por piezas sale en piezas.
+          const nuevos = r.items.map((x) => (x.unit ? { ...x, cuantas: String(Math.round((x.grams / x.unit.grams) * 2) / 2 || 1).replace(".", ","), grams: x.grams } : x));
+          const b = [...bocados.filter((x) => x.food && !r.items.some((y) => y.food === x.food)), ...nuevos];
           setBocados(b);
           setOtro({ ...otro, kcal: String(suma(b)) });
         }
@@ -321,16 +331,25 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
   };
   const pon = (b: Bocado[]) => (setBocados(b), setOtro({ ...otro, kcal: b.length ? String(suma(b)) : "" }));
   const cambia = (i: number, g: string) => pon(bocados.map((x, j) => (j === i ? { ...x, grams: Math.max(0, +g.replace(/\D/g, "")) } : x)));
+  const cambiaPiezas = (i: number, t: string) => {
+    const c = t.replace(/[^\d.,]/g, "").slice(0, 5);
+    pon(bocados.map((x, j) => (j === i && x.unit ? { ...x, cuantas: c, grams: Math.round(numero(c) * x.unit.grams) } : x)));
+  };
+  /** Pasa de piezas a gramos o al revés, con lo mismo comido. */
+  const otraMedida = (i: number) => pon(bocados.map((x, j) => (j !== i || !x.unit ? x : x.cuantas !== undefined
+    ? { ...x, cuantas: undefined }
+    : { ...x, cuantas: String(Math.round((x.grams / x.unit.grams) * 2) / 2 || 1).replace(".", ","), grams: Math.round((Math.round((x.grams / x.unit.grams) * 2) / 2 || 1) * x.unit.grams) })));
   const elegir = (nombre: string) => {
     const f = foods.find((x) => x.name.toLowerCase() === nombre.trim().toLowerCase());
     if (!f) return setAviso("Elige uno de la lista.");
     setAviso("");
     setBusca("");
-    pon([...bocados, { name: f.name.toLowerCase(), food: f.id, grams: racion(f), kcal100: f.kcal, protein100: f.protein }]);
+    const unit = piezaDe(f);
+    pon([...bocados, { name: f.name.toLowerCase(), food: f.id, grams: unit ? unit.grams : racion(f), kcal100: f.kcal, protein100: f.protein, unit, cuantas: unit ? "1" : undefined }]);
   };
   const guardar = (e: FormEvent) => {
     e.preventDefault();
-    const name = otro.name.trim() || bocados.map((b) => `${b.name} (${b.grams} g)`).join(", ");
+    const name = otro.name.trim() || bocados.map((b) => `${b.name} (${cantidad(b)})`).join(", ");
     if (!name) return setAviso("Escribe qué has comido o elígelo de la lista.");
     void apunta(otro.meal, name.slice(0, 200), otro.kcal ? Math.round(+otro.kcal.replace(",", ".")) : null, +otro.hace);
   };
@@ -362,12 +381,16 @@ function OtraCosa({ otro, setOtro, apunta, sobras, foods }: {
           {bocados.map((b, i) => (
             <label key={i}>
               <span>{b.name}{b.food ? "" : " *"}</span>
-              <input className="mini" inputMode="numeric" value={b.grams || ""} onChange={(e) => cambia(i, e.target.value)} aria-label={`Gramos de ${b.name}`} /> g
+              {b.unit && b.cuantas !== undefined
+                ? <span className="cuantas"><input className="mini" inputMode="decimal" value={b.cuantas} onChange={(e) => cambiaPiezas(i, e.target.value)} aria-label={`Cuántos: ${b.unit.many}`} />
+                  <button type="button" className="enlace dentro" title={`Ponerlo en gramos (ahora ${b.grams} g)`} onClick={() => otraMedida(i)}>{numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}</button></span>
+                : <span className="cuantas"><input className="mini" inputMode="numeric" value={b.grams || ""} onChange={(e) => cambia(i, e.target.value)} aria-label={`Gramos de ${b.name}`} />
+                  {b.unit ? <button type="button" className="enlace dentro" title={`Ponerlo en ${b.unit.many}`} onClick={() => otraMedida(i)}>g</button> : "g"}</span>}
               <b className="num">{Math.round((b.kcal100 * b.grams) / 100)} kcal</b>
               <button type="button" className="enlace dentro" aria-label={`Quitar ${b.name}`} onClick={() => pon(bocados.filter((_, j) => j !== i))}>×</button>
             </label>
           ))}
-          <p className="soft">Corrige los gramos si no cuadran. {bocados.some((b) => !b.food) && "* No está en la tabla: las calorías son las que calcula el modelo."}</p>
+          <p className="soft">Corrige las cantidades si no cuadran. Lo que va por piezas se puede poner en gramos tocando la unidad, y al revés. {bocados.some((b) => !b.food) && "* No está en la tabla: las calorías son las que calcula el modelo."}</p>
         </div>
       )}
       <div className="campos">

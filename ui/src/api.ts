@@ -179,7 +179,10 @@ export type Envase = [number, string, string];
 export type EnCasa = { key: string; name: string; amount: string; grams: number | null; pack: Envase | null; bought: string | null; expires: string | null; left: number | null };
 export type Pronto = { item: string; name: string; left: number; recipes: [string, string, string][] };
 export type Alimento = { id: string; name: string; aisle: string; kcal: number; protein: number; pack: Envase | null };
-export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number };
+/** Una pieza de algo que se come por piezas: «huevo», «huevos» y lo que pesa una. */
+export type Pieza = { one: string; many: string; grams: number };
+/** `cuantas`: si se cuenta por piezas, lo escrito («2», «1,5»); sin esto, va en gramos. */
+export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number; unit?: Pieza | null; cuantas?: string };
 export type Calculo = { state: "working"; step: string } | { state: "done"; items: Bocado[] } | { state: "error"; error: string };
 export type NoGusta = { recipes: [string, string][]; ingredients: [string, string][] };
 /** AAAA-MM-DD de una fecha local. */
