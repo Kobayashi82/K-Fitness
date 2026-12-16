@@ -69,7 +69,7 @@ npm --prefix ui install
 npm run tauri build
 ```
 
-Los mapas de satélite, topográfico y calles de las rutas no están en el repositorio: se bajan aparte, unos 500 MB, con
+Los mapas de satélite, topográfico y calles de las rutas no están en el repositorio: se bajan aparte, cerca de 1 GB, con
 `python scripts/mapas.py` (con `numpy` y `pillow`), y quedan en `bin/mapas`. Sin ellos solo sale el relieve.
 
 Deja el programa en `bin/K-Fitness.exe`. La web queda en el puerto 7110.

@@ -2,7 +2,7 @@ import { type CSSProperties, type PointerEvent as PE, type ReactNode, useEffect,
 import { enVentana, num, puntosDe, type Ruta as R } from "./api";
 import { lugar } from "./Avatares";
 import mapas from "./mapas.json";
-import { acerca, type Caja, cuadros, dentro, enPlano, nivel } from "./teselas";
+import { acerca, type Caja, cuadros, dentro, enPlano, metrosPorPixel, nivel } from "./teselas";
 
 type Punto = [number, number];
 
@@ -77,13 +77,17 @@ const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(3)
 export type Quien = { id: string; nombre: string; icono: string; km: number; color: string };
 /** El relieve de cada ruta que lo tiene (scripts/relieve_mapa.py): sur, oeste, norte y este de la imagen. */
 const RELIEVE = mapas as Record<string, number[]>;
-/** Las vistas que hay además del relieve (scripts/mapas.py): nombre y de quién es. */
-const VISTAS: Record<string, [string, string]> = {
-  relieve: ["Relieve", ""],
-  satelite: ["Satélite", "Foto, PNOA CC BY 4.0 scne.es. "],
-  topografico: ["Topográfico", "Mapa, CC BY 4.0 ign.es. "],
-  calles: ["Calles", "Mapa, CC BY 4.0 scne.es. "],
+/** Las vistas: el relieve y las que haya de scripts/mapas.py. */
+const VISTAS: Record<string, string> = { relieve: "Relieve", satelite: "Satélite", topografico: "Topográfico", calles: "Calles" };
+/** Unos montes, un satélite, curvas de nivel y un cruce de calles. */
+const ICONOS: Record<string, ReactNode> = {
+  relieve: <path d="M2.5 19 9 7.5l4 7 2.500-4L21.500 19zM7.200 10.800l1.800 1.700 1.700-1.700" />,
+  satelite: <><rect x="9.300" y="9.300" width="5.400" height="5.400" rx="1" transform="rotate(45 12 12)" /><path d="m9.500 9.500-2-2M14.500 14.500l2 2M3.500 7.500l4-4 3 3-4 4zM13.500 17.500l4-4 3 3-4 4zM5 14.500A5.500 5.500 0 0 0 9.500 19M2.500 16.500a7.500 7.500 0 0 0 5 5" /></>,
+  topografico: <><path d="M12 3.500c5 0 9 3 9 8s-3.500 9-8.500 9S3 17.500 3 12.500s4-9 9-9z" /><path d="M12.500 7.300c3 0 5 1.700 5 4.500s-2 5-5 5-5.500-1.500-5.500-4.500 2.500-5 5.500-5z" /><path d="M12.700 10.700c1 0 1.500.5 1.500 1.400s-.6 1.400-1.600 1.400-1.500-.6-1.500-1.400.6-1.400 1.600-1.400z" /></>,
+  calles: <path d="M8.500 3 6 21M15.500 3 18 21M12 4.500v2.500M12 10.500v3M12 17v2.500" />,
 };
+/** Las rutas con un nivel más de detalle: las de casa. */
+const FINO = ["alpujarra", "granada", "costa", "mulhacen"];
 const SITIO = enVentana ? "http://mapa.localhost" : "/mapa";
 export const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -129,7 +133,7 @@ export function useAndado(ruta: string, km: number) {
 }
 
 /** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos», a uno o «mano», adonde se lleve. */
-export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, mira, setMira, children }: { r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void; children: ReactNode }) {
+export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, mira, setMira }: { r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
   const [sobre, setSobre] = useState<Sobre>();
   useEffect(() => setSobre(undefined), [cerca]);
   const svg = useRef<SVGSVGElement>(null);
@@ -175,8 +179,9 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   /** Lo último que se ve, para los gestos, que llegan más deprisa de lo que se pinta. */
   const actual = useRef(vista);
   actual.current = vista;
-  // El relieve no tiene más detalle; las otras vistas, hasta ver las casas.
-  const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, 1100 / p.m);
+  // Hasta donde las imágenes dan detalle: más cerca saldrían borrosas.
+  const lat = p.vuelve([0, p.H / 2])[0];
+  const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, ((ancho[0] || 1000) * metrosPorPixel(FINO.includes(r.id) ? 17 : 16, lat)) / 1.15 / p.m);
   const lleva = (c: Caja, ya = true) => {
     const w = Math.max(minimo, Math.min(p.W, c.w));
     const n = dentro({ ...c, w, h: (w * p.H) / p.W }, p.W, p.H);
@@ -266,7 +271,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   // Al pasar el ratón o al tocar un punto sale su globo.
   const pasa = (x: Sobre) => ({ onPointerEnter: (e: PE) => e.pointerType === "mouse" && setSobre(x), onPointerLeave: (e: PE) => e.pointerType === "mouse" && setSobre(undefined), onClick: () => setSobre(x), style: { cursor: "pointer" } });
   const sig = puntosDe(r, []).find((x) => x.parada && x.k > km)?.n;
-  const teselas = fondoDe !== "relieve" && ancho[0] > 0 ? cuadros(vista, ancho, p, nivel(vista.w, ancho, vista.h, p.m, p.vuelve([0, p.H / 2])[0])) : [];
+  const teselas = fondoDe !== "relieve" && ancho[0] > 0 ? cuadros(vista, ancho, p, nivel(vista.w, ancho, vista.h, p.m, lat)) : [];
   const cambia = (v: string) => {
     localStorage.setItem("mapa-vista", v);
     setElegida(v);
@@ -280,9 +285,8 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   })();
   const fin = r.stops.length - 1;
   return (
-    <>
     <div className="mapa-caja" onPointerDown={(e) => !(e.target as Element).closest(".punto") && setSobre(undefined)}>
-      <svg ref={svg} className={`mapa ${fondo || teselas.length ? "con-relieve" : ""} ${teselas.length ? "con-mapa" : ""} ${vista.w < p.W * 0.999 ? "cerca" : ""}`} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} onLostPointerCapture={suelta} onPointerLeave={suelta} onClickCapture={(e) => dedos.current.movido && e.stopPropagation()} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
+      <svg ref={svg} className={`mapa ${fondo || teselas.length ? "con-relieve" : ""} ${vista.w < p.W * 0.999 ? "cerca" : ""}`} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} onLostPointerCapture={suelta} onPointerLeave={suelta} onClickCapture={(e) => dedos.current.movido && e.stopPropagation()} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`} style={{ "--z": z } as CSSProperties} role="img" aria-label={`Mapa de ${r.name}: vas por el kilómetro ${num(km)}`}>
         {fondo && <g className="relieve"><rect {...fondo} fill="var(--zone)" /><image {...fondo} href={`/mapas/${r.id}.webp`} preserveAspectRatio="none" /></g>}
         {teselas.length > 0 && <g className="teselas">{teselas.map(({ id, ...q }) => <image key={`${fondoDe}/${id}`} {...q} href={`${SITIO}/${fondoDe}/${id}`} preserveAspectRatio="none" onError={(e) => (e.currentTarget.style.display = "none")} />)}</g>}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -327,15 +331,13 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
         }).reverse()}
       </svg>
       {sobre && <Globo s={sobre} km={km} h={heights} vista={vista} />}
+      {vistas.length > 0 && <div className="fondos" role="group" aria-label="Vista del mapa">{["relieve", ...vistas].map((v) => VISTAS[v] && <button key={v} aria-label={VISTAS[v]} title={VISTAS[v]} aria-pressed={v === fondoDe} onClick={() => cambia(v)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICONOS[v]}</svg></button>)}</div>}
       <div className="zoom">
         <button aria-label="Acercar el mapa" title="Acercar" disabled={meta.w <= minimo * 1.001} onClick={() => zoom(0.5, undefined, false)}>+</button>
         <button aria-label="Alejar el mapa" title="Alejar" disabled={meta.w >= p.W * 0.999} onClick={() => zoom(2, undefined, false)}>−</button>
         {meta.w < p.W * 0.999 && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => setCerca("")}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
       </div>
-      <p className="soft fuente">{VISTAS[fondoDe][1]}{children}</p>
     </div>
-    {vistas.length > 0 && <div className="fondos" role="group" aria-label="Vista del mapa">{["relieve", ...vistas].map((v) => VISTAS[v] && <button key={v} aria-pressed={v === fondoDe} onClick={() => cambia(v)}>{VISTAS[v][0]}</button>)}</div>}
-    </>
   );
 }
 

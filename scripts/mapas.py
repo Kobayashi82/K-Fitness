@@ -18,8 +18,8 @@ from pathlib import Path
 from relieve_mapa import RAIZ, zona
 
 VISTAS = {"satelite": ("pnoa-ma", "OI.OrthoimageCoverage"), "topografico": ("mapa-raster", "MTN"), "calles": ("ign-base", "IGNBaseTodo")}
-FRANJA = {11: 20, 12: 10, 13: 6, 14: 4, 15: 2, 16: 1}  # km a cada lado, en cada nivel
-CERCA = {"alpujarra", "granada", "costa", "mulhacen"}  # las de casa, hasta el 16; las demás, hasta el 15
+FRANJA = {11: 20, 12: 10, 13: 6, 14: 4, 15: 2, 16: 1, 17: 0.7}  # km a cada lado, en cada nivel
+CERCA = {"alpujarra", "granada", "costa", "mulhacen"}  # las de casa, hasta el 17; las demás, hasta el 16 (igual que FINO en ui/src/Mapa.tsx)
 TANDA = 150
 
 
@@ -41,7 +41,7 @@ def imagenes(id, r):
         z += 1
     pts = [p for l in r["legs"] for p in l]
     for z, km in FRANJA.items():
-        if z == 16 and id not in CERCA:
+        if z == 17 and id not in CERCA:
             continue
         for a, b in zip(pts, pts[1:]):
             (ax, ay), (bx, by) = xy(*a, z), xy(*b, z)
@@ -97,7 +97,7 @@ if __name__ == "__main__":
         s = imagenes(id, r)
         todas |= s
         if "--cuenta" in sys.argv:
-            print(id, len(s), {z: sum(t[0] == z for t in s) for z in range(7, 17)})
+            print(id, len(s), {z: sum(t[0] == z for t in s) for z in range(7, 18)})
     print(len(todas), "imágenes por vista", flush=True)
     if "--cuenta" not in sys.argv:
         for v in sys.argv[1:] or VISTAS:

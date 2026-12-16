@@ -57,9 +57,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
         </div>
       )}
 
-      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} mira={mira} setMira={setMira}>
-        {/^Camino/.test(r.name) ? "Trazado, IGN y FEAACS" : "Trazado © OpenStreetMap"}. Alturas, IGN. Lugares, GeoNames
-      </Mapa>
+      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} mira={mira} setMira={setMira} />
       <div className="zonas">
         <div className="vistas">
           <button aria-pressed={cerca !== "mano" && !gente.some((x) => x.id === cerca) && cerca !== "todos"} onClick={() => setCerca("")}>Toda la ruta</button>

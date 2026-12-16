@@ -18,13 +18,16 @@ export function enPlano(r: { left: number; top: number; width: number; height: n
   return [v.x + v.w / 2 + (x - r.left - r.width / 2) / e, v.y + v.h / 2 + (y - r.top - r.height / 2) / e];
 }
 
-export const MIN = 7, MAX = 16;
+export const MIN = 7, MAX = 17;
 const ECUADOR = 40075017;
+
+/** Lo que mide de verdad un píxel de un cuadro, en metros. */
+export const metrosPorPixel = (z: number, lat: number) => (ECUADOR * Math.cos((lat * Math.PI) / 180)) / 256 / 2 ** z;
 
 /** El nivel de detalle en que los cuadros salen a su tamaño. `m`: metros de una unidad. */
 export function nivel(w: number, [an, al]: Punto, h: number, m: number, lat: number) {
   const porPixel = m / escala(an, al, { w, h });
-  return Math.max(MIN, Math.min(MAX, Math.round(Math.log2((ECUADOR * Math.cos((lat * Math.PI) / 180)) / 256 / porPixel))));
+  return Math.max(MIN, Math.min(MAX, Math.round(Math.log2(metrosPorPixel(0, lat) / porPixel))));
 }
 
 const aCuadro = ([la, lo]: Punto, z: number): Punto => [((lo + 180) / 360) * 2 ** z, ((1 - Math.asinh(Math.tan((la * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z];
