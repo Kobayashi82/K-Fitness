@@ -3,9 +3,11 @@
 use std::{sync::Mutex, time::Duration};
 
 use anyhow::{Result, anyhow};
+use chrono::Local;
 use kfitness_core::{
     db,
     share::{self, Friend, Share},
+    walk,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -65,8 +67,11 @@ fn mine(app: &App) -> Result<Option<Mine>> {
         return Ok(None);
     }
     let mut state = share::state(&db, user.id);
-    if state.member.is_empty() {
-        state.member = db::random_hex(&db, 6)?;
+    let joined = state.join(&share.code);
+    if joined || state.member.is_empty() {
+        if state.member.is_empty() {
+            state.member = db::random_hex(&db, 6)?;
+        }
         share::save_state(&db, user.id, &state)?;
     }
     let card = share::card(&db, user.id, user.height_cm, &share, &state)?;
@@ -173,7 +178,9 @@ pub fn cheer(app: &App, to: &str) -> Result<()> {
 pub fn info(app: &App, user: i64) -> Value {
     let db = app.db.lock().unwrap();
     let (share, state) = (share::load(&db, user), share::state(&db, user));
+    let height = db::users(&db).ok().and_then(|u| u.into_iter().find(|u| u.id == user)).map(|u| u.height_cm);
+    let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, Local::now().date_naive())));
     drop(db);
     let v = app.together.view();
-    json!({ "share": share, "cheers": state.cheers, "friends": v.friends, "error": v.error, "connected": v.connected })
+    json!({ "mine": mine, "share": share, "cheers": state.cheers, "friends": v.friends, "error": v.error, "connected": v.connected })
 }

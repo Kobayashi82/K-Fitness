@@ -411,7 +411,7 @@ el usuario, 2026-12-13).
 - **Cerrar el día:** por la tarde, decir cuánta proteína falta y con qué completarla.
 - **Previsión del peso** y aviso de estancamiento (la media casi no se mueve en 3 semanas).
 - **Resumen de los lunes** e **informe en PDF**, útil para el médico.
-- **Logros:** los propios, hechos. Faltan los comunes con el hermano.
+- **Logros:** los propios, hechos, y el duelo de la semana y el camino de la familia de Weight Tracker. Faltan los demás comunes.
 - **Medidas** (cintura).
 
 ### Extras

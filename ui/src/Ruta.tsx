@@ -4,6 +4,7 @@ import Borrar from "./Borrar";
 import Cinta from "./Cinta";
 import { Apuntar } from "./Actividades";
 import Figura from "./Figura";
+import Juntos, { type Mio } from "./Juntos";
 
 type Punto = [number, number];
 
@@ -73,7 +74,7 @@ type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?:
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("");
 const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; cheers: number; error: string; connected: boolean; played: boolean };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; cheers: number; error: string; connected: boolean; played: boolean };
 
 export default function Ruta({ user, ajustes }: { user: User; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
@@ -168,6 +169,8 @@ export default function Ruta({ user, ajustes }: { user: User; ajustes: () => voi
           </div>
         ))}
       </div>}
+
+      {d.mine && d.friends.length > 0 && <Juntos yo={d.mine} gente={d.friends} colores={COLORES} />}
 
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 
