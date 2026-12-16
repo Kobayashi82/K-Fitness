@@ -45,9 +45,9 @@ const ICONOS: Record<string, ReactNode> = {
   // El carrito tachado: no comprar.
   nocomprar: <><path d="M3 4.5h2.5l2.2 10.5h10.3l2-7.5H6.6" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /><path d="M3 3l18 18" /></>,
   // Dos flechas que se cruzan en curva: otra receta.
-  cambiar: <path d="M3 7h3.5c4 0 5 10 9 10H21M18 14l3 3-3 3M3 17h3.5c1.6 0 2.700-1.600 3.600-3.500M13.900 9.500C14.800 8 15.800 7 17.500 7H21M18 4l3 3-3 3" />,
-  // Dos platos: hacer el doble.
-  doble: <><circle cx="9" cy="13" r="5.5" /><circle cx="15" cy="11" r="5.5" /></>,
+  cambiar: <path d="M4 7.5h13M13.5 4l3.5 3.5-3.5 3.5M20 16.5H7M10.5 13L7 16.5l3.5 3.5" />,
+  // «x2»: hacer el doble.
+  doble: <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor" stroke="none">x2</text>,
   // Pulgar hacia abajo: no me gusta.
   nogusta: <path d="M7 4h9.500a2 2 0 0 1 2 1.700l1 6.500a2 2 0 0 1-2 2.300H13l.800 3.700a1.700 1.700 0 0 1-3 1.300L7 13.500zM7 4H4v9.500h3" />,
   // Una cruz: cerrar o quitar.

@@ -5,6 +5,7 @@ import { InformePdf } from "./Informe";
 import { enVentana } from "./api";
 import { consejos } from "./consejo";
 import { teclado } from "./teclado";
+import { vigilarAyudas } from "./ayudas";
 import { Sonando } from "./Despertador";
 import { ponTema, temaGuardado } from "./temas";
 import "./styles.css";
@@ -14,6 +15,7 @@ import "./bloques.css";
 ponTema(temaGuardado());
 consejos();
 teclado();
+vigilarAyudas();
 
 const aviso = location.hash.match(/^#aviso-([0-5])$/);
 const informe = location.hash.match(/^#informe-pdf=(.*)$/);

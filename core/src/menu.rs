@@ -595,6 +595,42 @@ pub struct Line {
     pub missing: bool,
     /// Para qué comidas es: (día, comida, receta).
     pub uses: Vec<(String, String, String)>,
+    /// Envases o piezas que se compran y lo que pesa cada uno (0 en los básicos).
+    pub packs: f64,
+    pub unit: f64,
+    /// Cambiado a mano en la lista: otra cantidad (`fixed`) o quitado (`skip`).
+    pub fixed: bool,
+    pub skip: bool,
+}
+
+/// Lo cambiado a mano en la lista de la compra: cuántos envases comprar, o nada (`None`). Dura una semana o hasta que se
+/// compra.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BuyFix {
+    packs: Option<f64>,
+    day: String,
+}
+
+const BUY_FIX: &str = "buy-fix";
+
+fn buy_fixes(db: &Connection, today: NaiveDate) -> BTreeMap<String, BuyFix> {
+    let all: BTreeMap<String, BuyFix> = crate::settings::text(db, BUY_FIX).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let from = (today - Days::new(6)).to_string();
+    all.into_iter().filter(|(_, f)| f.day >= from).collect()
+}
+
+/// Cambia lo que se compra de algo: `packs` envases, nada (`None`) o, con `clear`, lo que diga el menú.
+pub fn set_buy(db: &Connection, item: &str, packs: Option<f64>, clear: bool, today: NaiveDate) -> Result<()> {
+    if !BOOK.ingredients.contains_key(item) || packs.is_some_and(|p| !(0.0..=50.0).contains(&p)) {
+        return Err(anyhow!("eso no se puede cambiar"));
+    }
+    let mut all = buy_fixes(db, today);
+    if clear {
+        all.remove(item);
+    } else {
+        all.insert(item.to_string(), BuyFix { packs: packs.map(f64::round), day: today.to_string() });
+    }
+    crate::settings::set_text(db, BUY_FIX, &serde_json::to_string(&all)?)
 }
 
 #[derive(Debug, Serialize)]
@@ -677,7 +713,25 @@ pub fn shopping(db: &Connection, now: NaiveDateTime, days: &[String], meals: &[S
 pub fn to_buy(db: &Connection, now: NaiveDateTime, last: NaiveDate, skip: &[(String, String)]) -> Result<Vec<Line>> {
     let last = last.to_string();
     let l = lines(db, now, |day, meal, chosen| (chosen || day <= last.as_str()) && !skip.iter().any(|(d, m)| d == day && m == meal))?;
-    Ok(l.into_iter().filter(|l| l.missing).collect())
+    let fixes = buy_fixes(db, now.date());
+    Ok(l.into_iter()
+        .filter(|l| l.missing)
+        .map(|mut l| {
+            match fixes.get(&l.id) {
+                Some(BuyFix { packs: None, .. }) => l.skip = true,
+                Some(BuyFix { packs: Some(p), .. }) if l.unit > 0.0 => {
+                    let (one, many) = BOOK.ingredients[&l.id].pack.as_ref().map(|(_, o, m)| (o.clone(), m.clone())).unwrap_or_default();
+                    l.packs = *p;
+                    l.after = l.have + p * l.unit;
+                    l.amount = format!("{p} {}", if *p == 1.0 { one } else { many });
+                    l.fixed = true;
+                    l.skip = *p == 0.0;
+                }
+                _ => {}
+            }
+            l
+        })
+        .collect())
 }
 
 /// Lo que piden las comidas por hacer desde `now` que deja pasar `pick(día, comida, en la cesta)`.
@@ -707,7 +761,7 @@ fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) ->
             let Some((unit, one, many)) = &i.pack else {
                 // Los básicos se dan por tenidos hasta que se diga que se han acabado.
                 let have = have.get(id).copied().unwrap_or(1.0);
-                return Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount: String::new(), have, after: 1.0, missing: have <= 0.0, uses: uses.remove(id).unwrap_or_default() };
+                return Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount: String::new(), have, after: 1.0, missing: have <= 0.0, uses: uses.remove(id).unwrap_or_default(), packs: 0.0, unit: 0.0, fixed: false, skip: false };
             };
             let got = have.get(id).copied().unwrap_or(0.0);
             // Un pequeño margen: por 10 g no se compra otro bote.
@@ -716,7 +770,7 @@ fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) ->
             let amount = format!("{packs} {}", if packs == 1.0 { one } else { many });
             let mut u = uses.remove(id).unwrap_or_default();
             u.sort_by_key(|(d, m, _)| (d.clone(), MEALS.iter().position(|x| x == m)));
-            Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount, have: got, after: got + packs * unit, missing, uses: u }
+            Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount, have: got, after: got + packs * unit, missing, uses: u, packs, unit: *unit, fixed: false, skip: false }
         })
         .collect();
     let order = |l: &Line| BOOK_AISLES.iter().position(|a| *a == l.aisle).unwrap_or(BOOK_AISLES.len());
@@ -733,6 +787,13 @@ pub fn set_have(db: &Connection, item: &str, grams: f64, today: NaiveDate) -> Re
         return Err(anyhow!("ese ingrediente no es válido"));
     }
     let before: Option<f64> = db.query_row("SELECT grams FROM pantry WHERE item=?1", [item], |r| r.get(0)).optional()?;
+    // Comprado o apuntado: lo cambiado a mano en la lista ya no hace falta.
+    if grams > before.unwrap_or(0.0) {
+        let mut all = buy_fixes(db, today);
+        if all.remove(item).is_some() {
+            crate::settings::set_text(db, BUY_FIX, &serde_json::to_string(&all)?)?;
+        }
+    }
     if grams <= 0.0 {
         db.execute("INSERT INTO pantry (item, grams) VALUES (?1, 0) ON CONFLICT(item) DO UPDATE SET grams=0, bought=NULL, expires=NULL", [item])?;
     } else if before.unwrap_or(0.0) <= 0.0 {
@@ -981,6 +1042,17 @@ mod tests {
         assert!(!has(&[], "zanahoria") || week(&c, u, mon(), 1900.0).unwrap().iter().any(|m| m.day == d0 && m.recipe.con.contains_key("zanahoria")), "no comprar la quita de la cesta");
         choose(&c, u, &d5, "comida", true).unwrap();
         assert!(has(&[], "zanahoria"), "y volver a la cesta quita el no comprar");
+        let get = |id: &str| to_buy(&c, at9(mon()), mon(), &[]).unwrap().into_iter().find(|l| l.id == id).unwrap();
+        set_buy(&c, "zanahoria", Some(3.0), false, mon()).unwrap();
+        let z = get("zanahoria");
+        assert!(z.fixed && z.packs == 3.0 && z.amount.starts_with("3 "), "{}", z.amount);
+        set_buy(&c, "zanahoria", None, false, mon()).unwrap();
+        assert!(get("zanahoria").skip, "quitada de la lista, sin decir que se tiene");
+        set_have(&c, "zanahoria", 1.0, mon()).unwrap();
+        assert!(!get("zanahoria").skip, "al comprar algo, lo cambiado a mano se olvida");
+        set_have(&c, "zanahoria", 0.0, mon()).unwrap();
+        set_buy(&c, "zanahoria", None, false, mon()).unwrap();
+        assert!(!to_buy(&c, at9(mon() + Days::new(7)), mon() + Days::new(7), &[]).unwrap().iter().any(|l| l.skip), "dura una semana");
         choose(&c, u, &d5, "comida", false).unwrap();
         assert!(!has(&[], "zanahoria") || week(&c, u, mon(), 1900.0).unwrap().iter().any(|m| m.day == d0 && m.recipe.con.contains_key("zanahoria")), "fuera de la cesta y lejos, no");
     }

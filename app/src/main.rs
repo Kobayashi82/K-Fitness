@@ -648,6 +648,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "food_guess" => out(ia::GUESSES.start(arg(v, "text")?)?),
         "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
+        // Cambiar lo que se compra de algo en la lista: `packs` envases, `null` para quitarlo, o `clear` para volver a lo que diga el menú.
+        "set_buy" => out(menu::set_buy(&app.db.lock().unwrap(), &arg::<String>(v, "item")?, arg(v, "packs")?, arg::<Option<bool>>(v, "clear")?.unwrap_or(false), Local::now().date_naive()).map_err(err)?),
         "get_to_buy" => out(get_to_buy(app, arg(v, "userId")?, arg::<Option<u64>>(v, "days")?.unwrap_or(3))?),
         "get_basket" => out(menu::basket(&app.db.lock().unwrap(), Local::now().naive_local()).map_err(err)?),
         "set_have" => {

@@ -33,7 +33,7 @@ export default function HayQueComprar({ user, ver }: { user: User; ver: () => vo
     setTachado({ ...tachado, [l.id]: l });
     void invoke("set_have", { item: l.id, grams: l.after }).then(() => (setFallo(""), pedir()), err);
   };
-  const todas = [...lista.filter((l) => !tachado[l.id]), ...Object.values(tachado)];
+  const todas = [...lista.filter((l) => !l.skip && !tachado[l.id]), ...Object.values(tachado)];
   const pasillos = [...new Set(lista.map((l) => l.aisle)), ...Object.values(tachado).map((l) => l.aisle)].filter((x, i, a) => a.indexOf(x) === i);
   return (
     <section className="hay-que-comprar">

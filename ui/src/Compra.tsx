@@ -63,6 +63,8 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
   const actual = useRef(dias);
   const [tachado, setTachadoYa] = useState<{ dia: string; l: Linea[] }>(() => leer(TACHADO, { dia: isoDia(new Date()), l: [] as Linea[] }));
   const [sin, setSin] = useState(false);
+  const [editando, setEditando] = useState<string>();
+  const [falloL, setFalloL] = useState("");
   const ocupado = useRef(false);
   const alto = useAlto();
   const hoy = isoDia(new Date());
@@ -128,20 +130,18 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
     }
     sincroniza();
   };
-  /** Ya hay en casa: uno (si se compran varios) o todo. Se apunta en «En casa» y la lista pide menos. */
-  const yaHay = (l: Linea, todo: boolean) => {
-    const packs = parseInt(l.amount) || 1;
-    const unidad = (l.after - l.have) / packs;
-    if (todo || packs <= 1) {
-      encola(l.id, l.after);
-      guardar(lista.filter((x) => x.id !== l.id));
-    } else {
-      encola(l.id, l.have + unidad);
-      guardar(lista.map((x) => (x.id === l.id ? { ...x, have: l.have + unidad, amount: l.amount.replace(/^\d+/, String(packs - 1)) } : x)));
-    }
+  /** Ya lo tengo en casa: se apunta en «En casa» y sale de la lista. */
+  const yaLoTengo = (l: Linea) => {
+    encola(l.id, l.after);
+    setEditando(undefined);
+    guardar(lista.filter((x) => x.id !== l.id));
     sincroniza();
   };
-  const falta = lista.filter((l) => !tachados.some((x) => x.id === l.id));
+  /** Otra cantidad, quitarlo de la lista (sin decir que lo tengo) o volver a lo que pide el menú. Necesita al PC. */
+  const cambia = (l: Linea, x: { packs?: number | null; clear?: boolean }) =>
+    invoke("set_buy", { item: l.id, packs: x.packs ?? null, clear: !!x.clear }).then(() => (setFalloL(""), sincroniza()), (e) => setFalloL(frase(String(e))));
+  const falta = lista.filter((l) => !l.skip && !tachados.some((x) => x.id === l.id));
+  const quitados = lista.filter((l) => l.skip);
   const todas = [...falta, ...tachados];
   const orden = [...new Set(todas.map((l) => l.aisle))];
   const linea = (l: Linea) => {
@@ -149,19 +149,29 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
     return (
       <div key={l.id} className="fila-compra">
         <button className={`producto ${si ? "si" : ""}`} role="checkbox" aria-checked={si} onClick={() => marcar(l)}>
-          <i className="casilla" /><span>{l.name}</span><span className="soft">{l.amount}</span>
+          <i className="casilla" /><span>{l.name}</span>{si && <span className="soft">{l.amount}</span>}
         </button>
-        {!si && (
-          <span className="menos-compra">
-            {(parseInt(l.amount) || 1) > 1 && <Accion ico="menos" titulo="Uno menos" texto="Ya tienes uno en casa" donde="izquierda" onClick={() => yaHay(l, false)} />}
-            <Accion ico="cerrar" titulo="No hace falta" texto="Ya lo tienes en casa" donde="izquierda" onClick={() => yaHay(l, true)} />
-          </span>
-        )}
+        {!si && <button className={`cantidad-compra ${l.fixed ? "cambiada" : ""}`} aria-expanded={editando === l.id} onClick={() => setEditando(editando === l.id ? undefined : l.id)}>{l.amount || "Editar"}</button>}
         {l.uses && l.uses.length > 0 && (
           <span className="para-que" tabIndex={0} aria-label={`Para: ${l.uses.map(([d, m, n]) => `${cual(d, m)}, ${n}`).join("; ")}`}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11.5h18a9 9 0 0 1-5.5 8.3h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.2-1.5 1.2-3M12 8c0-1.5 1.2-1.5 1.2-3M16 8c0-1.5 1.2-1.5 1.2-3" /></svg>
             <span className="globo" aria-hidden><b>Para</b>{l.uses.map(([d, m, n]) => <span key={d + m}>{cual(d, m)}: {n}</span>)}</span>
           </span>
+        )}
+        {editando === l.id && (
+          <div className="editar-compra">
+            {l.unit > 0 && (
+              <span className="paso-compra">
+                <button aria-label="Uno menos" disabled={l.packs <= 1} onClick={() => void cambia(l, { packs: l.packs - 1 })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12" /></svg></button>
+                <b>{l.amount}</b>
+                <button aria-label="Uno más" onClick={() => void cambia(l, { packs: l.packs + 1 })}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12M12 6v12" /></svg></button>
+              </span>
+            )}
+            <button className="go b" onClick={() => yaLoTengo(l)}>Ya lo tengo</button>
+            <button className="go b" onClick={() => void cambia(l, { packs: null }).then(() => setEditando(undefined))}>Quitar de la lista</button>
+            {l.fixed && <button className="enlace dentro" onClick={() => void cambia(l, { clear: true })}>Lo que pide el menú</button>}
+            {falloL && <p className="error" role="alert">{falloL}</p>}
+          </div>
         )}
       </div>
     );
@@ -179,6 +189,14 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
       <div className="compra propia" ref={alto}>
         <div>
           {orden.map((p) => <section key={p}><h2>{p}</h2>{todas.filter((l) => l.aisle === p).map(linea)}</section>)}
+          {quitados.length > 0 && (
+            <section className="quitados"><h2>Quitado de la lista</h2>
+              {quitados.map((l) => (
+                <div key={l.id} className="fila-compra"><span className="producto"><i /><span>{l.name}</span><span className="soft">no se compra esta semana</span></span>
+                  <button className="enlace dentro" onClick={() => void cambia(l, { clear: true })}>Volver a ponerlo</button></div>
+              ))}
+            </section>
+          )}
           {tachados.length > 0 && <button className="enlace" onClick={() => setTachado([])}>Quitar lo tachado de la lista</button>}
           {falta.length === 0 && <div className="fila"><button className="go b" onClick={menu}>Ver el menú</button></div>}
         </div>
@@ -189,7 +207,10 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
 
 type Editar = { key: string; name: string; amount: string; packs: string; bought: string; expires: string };
 
-/** Lo que hay en casa, primero lo que caduca antes. Se apunta solo al marcar algo como comprado; y a mano, lo que sea. */
+/** «16 dic». */
+const fechaCorta = (d: string | null) => (d ? new Date(`${d}T12:00`).toLocaleDateString("es", { day: "numeric", month: "short" }).replace(".", "") : "");
+
+/** Lo que hay en casa, por pasillos o por caducidad. Se apunta solo al tachar algo en la cesta; lo demás, a mano. Se edita en su fila. */
 export function EnCasaVista() {
   const { data: l, error, pedir } = usar<EnCasa[]>("get_stock");
   const { data: foods } = usar<Alimento[]>("get_foods");
@@ -208,9 +229,9 @@ export function EnCasaVista() {
     : [...new Set(l.map(pasillo))].sort((a, b) => (a === "Otras cosas" ? 1 : b === "Otras cosas" ? -1 : a.localeCompare(b)))
       .map((g) => [g, l.filter((x) => pasillo(x) === g).sort((a, b) => a.name.localeCompare(b.name))] as [string, EnCasa[]]);
   const delLibro = (n: string) => foods.find((f) => f.pack && f.name.toLowerCase() === n.trim().toLowerCase());
-  const abrir = (x?: EnCasa) => setEd(x
+  const abrir = (x?: EnCasa) => (setFallo(""), setEd(x
     ? { key: x.key, name: x.name, amount: x.amount, packs: x.grams && x.pack ? String(Math.round((x.grams / x.pack[0]) * 10) / 10).replace(".", ",") : "", bought: x.bought ?? "", expires: x.expires ?? "" }
-    : { key: "", name: "", amount: "", packs: "1", bought: hoy, expires: "" });
+    : { key: "", name: "", amount: "", packs: "1", bought: hoy, expires: "" }));
   const guardar = (e: FormEvent) => {
     e.preventDefault();
     if (!ed) return;
@@ -229,49 +250,59 @@ export function EnCasaVista() {
   };
   const quitar = (key: string) => invoke("drop_stock", { key }).then(() => (setEd(undefined), pedir()), (x) => setFallo(frase(String(x))));
   const f = ed && (ed.key.startsWith("i:") ? foods.find((x) => `i:${x.id}` === ed.key) : ed.key ? undefined : delLibro(ed.name));
+  /** La fila abierta para editar (o para añadir algo nuevo, arriba). */
+  const editor = (
+    ed && (
+      <form className="fila-casa editando" onSubmit={guardar}>
+        <div className="campos">
+          {ed.key ? <b className="que">{ed.name}</b> : <label className="ancho">Qué<Buscar required autoFocus maxLength={80} etiqueta="Qué" valor={ed.name} cambia={(v) => setEd({ ...ed, name: v })} opciones={foods.filter((x) => x.pack).map((x) => x.name)} /></label>}
+          {f?.pack
+            ? <label>Cuántos ({f.pack[2]})<input inputMode="decimal" required value={ed.packs} onChange={(e) => setEd({ ...ed, packs: e.target.value })} /></label>
+            : <label>Cantidad<input maxLength={40} placeholder="1 paquete" value={ed.amount} onChange={(e) => setEd({ ...ed, amount: e.target.value })} /></label>}
+          <label>Comprado<input type="date" value={ed.bought} onChange={(e) => setEd({ ...ed, bought: e.target.value })} /></label>
+          <label>Caduca<input type="date" value={ed.expires} onChange={(e) => setEd({ ...ed, expires: e.target.value })} /></label>
+        </div>
+        <div className="fila">
+          <button className="go">Guardar</button>
+          {ed.key && <button type="button" className="go b rojo" onClick={() => quitar(ed.key)}>Ya no queda</button>}
+        </div>
+        <Accion ico="cerrar" className="cerrar-form" titulo="Cancelar" onClick={() => setEd(undefined)} donde="abajo-dcha" />
+        {fallo && <p className="error" role="alert">{fallo}</p>}
+      </form>
+    )
+  );
   return (
     <>
       <h1>En casa</h1>
-      <p className="soft baja">Lo que tienes en casa. Lo que tachas en la cesta se apunta solo; lo demás, con «Añadir algo» o con − y +. Saber lo que hay sirve para que la cesta pida solo lo que falta.</p>
-      {fallo && <p className="error" role="alert">{fallo}</p>}
-      {ed ? (
-        <form className="bloque" onSubmit={guardar}>
-          <h2>{ed.key ? ed.name : "Añadir"}</h2>
-          <div className="campos">
-            {!ed.key && <label className="ancho">Qué<Buscar required autoFocus maxLength={80} etiqueta="Qué" valor={ed.name} cambia={(v) => setEd({ ...ed, name: v })} opciones={foods.filter((x) => x.pack).map((x) => x.name)} /></label>}
-            {f?.pack
-              ? <label>Cuántos ({f.pack[2]})<input inputMode="decimal" required value={ed.packs} onChange={(e) => setEd({ ...ed, packs: e.target.value })} /></label>
-              : <label>Cantidad<input maxLength={40} placeholder="1 paquete" value={ed.amount} onChange={(e) => setEd({ ...ed, amount: e.target.value })} /></label>}
-            <label>Comprado<input type="date" value={ed.bought} onChange={(e) => setEd({ ...ed, bought: e.target.value })} /></label>
-            <label>Caduca<input type="date" value={ed.expires} onChange={(e) => setEd({ ...ed, expires: e.target.value })} /></label>
-          </div>
-          <div className="fila">
-            <button className="go">Guardar</button>
-            {ed.key && <button type="button" className="go b rojo" onClick={() => quitar(ed.key)}>Ya no queda</button>}
-            <button type="button" className="enlace dentro" onClick={() => setEd(undefined)}>Cancelar</button>
-          </div>
-        </form>
-      ) : <div className="fila"><button className="go" onClick={() => abrir()}>Añadir algo</button></div>}
-      <div className="filtros orden-casa" role="radiogroup" aria-label="Orden">
-        <button role="radio" aria-checked={orden === "pasillo"} aria-pressed={orden === "pasillo"} onClick={() => ordena("pasillo")}>Por pasillos</button>
-        <button role="radio" aria-checked={orden === "caduca"} aria-pressed={orden === "caduca"} onClick={() => ordena("caduca")}>Por caducidad</button>
+      <p className="soft baja">Lo que tienes en casa. Lo que tachas en la cesta se apunta solo; lo demás, con + o en su fila. Saber lo que hay sirve para que la cesta pida solo lo que falta.</p>
+      {fallo && !ed && <p className="error" role="alert">{fallo}</p>}
+      <div className="barra-casa">
+        <div className="filtros orden-casa" role="radiogroup" aria-label="Orden">
+          <button role="radio" aria-checked={orden === "pasillo"} aria-pressed={orden === "pasillo"} onClick={() => ordena("pasillo")}>Por pasillos</button>
+          <button role="radio" aria-checked={orden === "caduca"} aria-pressed={orden === "caduca"} onClick={() => ordena("caduca")}>Por caducidad</button>
+        </div>
+        <Accion ico="mas" principal titulo="Añadir algo" texto="Lo que tengas en casa y no esté apuntado" donde="abajo-dcha" onClick={() => abrir()} />
       </div>
-      <div className="compra propia" ref={alto}>
+      <div className="compra propia casa" ref={alto}>
         <div>
+          {ed && !ed.key && <section className="en-casa">{editor}</section>}
           {l.length === 0 && <section className="en-casa"><p className="soft">No hay nada apuntado.</p></section>}
           {grupos.map(([g, xs]) => (
             <section key={g} className="en-casa">
               {g && <h2>{g}</h2>}
-              {xs.map((x) => (
+              <div className="cab-casa" aria-hidden><span /><span /><span>Cantidad</span><span>Comprado</span><span>Caduca</span><span /></div>
+              {xs.map((x) => ed?.key === x.key ? <div key={x.key}>{editor}</div> : (
                 <div key={x.key} className={`fila-casa ${x.left !== null && x.left <= 1 ? "urge" : x.left !== null && x.left <= 3 ? "pronto" : ""}`}>
-                  <button className="producto" onClick={() => abrir(x)}>
+                  <button className="producto" onClick={() => abrir(x)} aria-label={`Editar ${x.name}`}>
                     <i className="punto" /><span>{x.name}</span><span className="cuanto-casa">{x.amount}</span>
-                    <span className="cuando-caduca">{x.left !== null ? caduca(x.left) : x.bought ? `desde ${diaDe(x.bought).toLowerCase()}` : ""}</span>
+                    <span className="fecha-casa">{fechaCorta(x.bought)}</span>
+                    <span className="fecha-casa">{fechaCorta(x.expires)}</span>
+                    <span className="cuando-caduca">{x.left !== null ? caduca(x.left) : ""}</span>
                   </button>
                   {x.pack && x.grams !== null ? (
                     <span className="mas-menos">
-                      <Accion ico="menos" titulo="Gastado" texto={`1 ${x.pack[1]} menos`} donde="izquierda" onClick={() => mueve(x, -1)} />
-                      <Accion ico="mas" titulo="Comprado" texto={`1 ${x.pack[1]} más`} donde="izquierda" onClick={() => mueve(x, 1)} />
+                      <button aria-label={`1 ${x.pack[1]} menos`} onClick={() => mueve(x, -1)}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12" /></svg></button>
+                      <button aria-label={`1 ${x.pack[1]} más`} onClick={() => mueve(x, 1)}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 12h12M12 6v12" /></svg></button>
                     </span>
                   ) : <span className="mas-menos" />}
                 </div>

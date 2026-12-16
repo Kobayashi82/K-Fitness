@@ -199,6 +199,22 @@ export function guardarOtra(user: User, a: Apunte, en?: Comida) {
     : invoke("eat", { userId: user.id, meal: a.meal, name: a.name, kcal, protein, carbs, fat, fiber, planned: false, minutesAgo: a.hace ?? 0 });
 }
 
+/** Las calorías del día en una barra: lo que llevas, lo que traerá lo que queda del menú y lo que falta hasta la referencia. */
+function BarraDia({ llevas, meta, queda, p }: { llevas: number; meta: number; queda: number; p?: ProteinaDia }) {
+  const escala = Math.max(meta, llevas + queda, 1);
+  const pc = (k: number) => `${(k / escala) * 100}%`;
+  const falta = Math.max(0, meta - llevas);
+  return (
+    <div className="barra-dia">
+      <p><b className="num">{llevas.toLocaleString("es")}</b> de {meta.toLocaleString("es")} kcal <span className="soft">· {llevas > meta ? `te pasas en ${(llevas - meta).toLocaleString("es")}` : `te faltan ${falta.toLocaleString("es")}`}{queda > 0 ? `; con lo que queda del menú, ${(llevas + queda).toLocaleString("es")}` : ""}</span></p>
+      <span className="barra-kcal-dia" role="img" aria-label={`Llevas ${llevas} de ${meta} kcal`}>
+        <i className="llevas" style={{ width: pc(llevas) }} /><i className="queda" style={{ width: pc(queda) }} />
+      </span>
+      <LineaNutri p={p} />
+    </div>
+  );
+}
+
 /** «Proteína 40 de 89 g · Fibra 12 de 25 g», para debajo de las calorías. */
 export function LineaNutri({ p }: { p?: ProteinaDia }) {
   if (!p) return null;
@@ -252,7 +268,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
       <div className="cab">
         <div><h1>{hoy ? "Hoy comes" : `Mañana, ${diaDe(dia).toLowerCase()}`}</h1>
           {hoy
-            ? <p className="soft baja">{comido.length ? `Llevas ${total.toLocaleString("es")} kcal apuntadas` : "Aún no has apuntado nada"}. Tu referencia son unas {s.kcal.toLocaleString("es")} kcal.<br /><LineaNutri p={prot} /></p>
+            ? <BarraDia llevas={total} meta={s.kcal} queda={del.filter((m) => !comido.some((x) => x.meal === m.meal) && !m.done && !m.skipped && !comidaPasada(m.day, m.meal, s.today)).reduce((t, m) => t + (plato(m).kcal ?? 0), 0)} p={prot} />
             : <p className="soft baja">Pulsa una comida para ver la receta o cambiarla.</p>}</div>
       </div>
       {fallo && <p className="error" role="alert">{fallo}</p>}
@@ -317,8 +333,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
       {hoy && (
         <div className="bloque picoteo">
           <div className="cab-picoteo">
-            <h2>Picoteo y café {picoteo.length > 0 && <small className="soft">· hoy {picoteo.reduce((t, x) => t + (x.kcal ?? 0), 0)} kcal</small>}</h2>
-            <button className="go b" aria-expanded={otro === "extra"} onClick={() => setOtro(otro === "extra" ? undefined : "extra")}>He comido algo más</button>
+            <h2>Picoteo {picoteo.length > 0 && <small className="soft">· hoy {picoteo.reduce((t, x) => t + (x.kcal ?? 0), 0)} kcal</small>}</h2>
           </div>
           <div className="atajos">{(atajos ?? []).map((x, i) => {
             const k = kcalAtajo(x, foods ?? []);
@@ -337,6 +352,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
             ))}</div>
           )}
           {picoteo.length === 0 && <p className="soft">Lo que se toma sin pensar también cuenta: un toque y queda apuntado.</p>}
+          {otro !== "extra" && <div className="fila pie-picoteo"><button className="go b" onClick={() => setOtro("extra")}>He comido algo más</button></div>}
         </div>
       )}
       {hoy && otro === "extra" && (
