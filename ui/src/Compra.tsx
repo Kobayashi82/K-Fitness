@@ -366,7 +366,9 @@ export function EnCasaVista() {
       .map((g) => [g, l.filter((x) => pasillo(x) === g).sort((a, b) => a.name.localeCompare(b.name))] as [string, EnCasa[]]);
   const delLibro = (n: string) => foods.find((f) => f.pack && f.name.toLowerCase() === n.trim().toLowerCase());
   const abrir = (x?: EnCasa) => (setFallo(""), setEd(x
-    ? { key: x.key, name: x.name, amount: x.amount, packs: x.grams && x.pack ? String(Math.round((x.grams / x.pack[0]) * 10) / 10).replace(".", ",") : "", bought: x.bought ?? "", expires: x.expires ?? "" }
+    ? { key: x.key, name: x.name, amount: x.amount, bought: x.bought ?? "", expires: x.expires ?? "", enG: x.in_grams,
+      // Como se puso: en gramos, o en envases o piezas.
+      packs: x.grams && x.pack ? String(x.in_grams ? Math.round(x.grams) : Math.round((x.grams / x.pack[0]) * 10) / 10).replace(".", ",") : "" }
     : { key: "", name: "", amount: "", packs: "1", bought: hoy, expires: "" }));
   const guardar = (e?: FormEvent) => {
     e?.preventDefault();
@@ -377,7 +379,7 @@ export function EnCasaVista() {
     const f = ed.key.startsWith("i:") ? foods.find((x) => `i:${x.id}` === ed.key) : ed.key ? undefined : delLibro(ed.name);
     const fechas = { bought: ed.bought || null, expires: ed.expires || null };
     const p = f?.pack
-      ? invoke("set_stock", { key: `i:${f.id}`, grams: Math.round((numero(ed.packs) ?? 0) * (ed.enG ? 1 : f.pack[0])), ...fechas })
+      ? invoke("set_stock", { key: `i:${f.id}`, grams: Math.round((numero(ed.packs) ?? 0) * (ed.enG ? 1 : f.pack[0])), inGrams: !!ed.enG, ...fechas })
       : invoke("set_stock", { key: ed.key || "x:", name: ed.name, amount: ed.amount, ...fechas });
     p.then(() => (setEd(undefined), setFallo(""), pedir()), (x) => setFallo(frase(String(x))));
   };

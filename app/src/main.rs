@@ -641,7 +641,13 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "set_stock" => {
             let (key, name, amount): (String, Option<String>, Option<String>) = (arg(v, "key")?, arg(v, "name")?, arg(v, "amount")?);
             let (grams, bought, expires): (Option<f64>, Option<String>, Option<String>) = (arg(v, "grams")?, arg(v, "bought")?, arg(v, "expires")?);
-            out(menu::set_stock(&app.db.lock().unwrap(), &key, &name.unwrap_or_default(), &amount.unwrap_or_default(), grams, bought, expires).map_err(err)?)
+            let db = app.db.lock().unwrap();
+            menu::set_stock(&db, &key, &name.unwrap_or_default(), &amount.unwrap_or_default(), grams, bought, expires).map_err(err)?;
+            // Puesto en gramos o en envases: así se enseña después. Sin decirlo (− / +), se queda como estaba.
+            if let (Some(item), Some(on)) = (key.strip_prefix("i:"), arg::<Option<bool>>(v, "inGrams")?) {
+                menu::stock_in_grams(&db, item, on).map_err(err)?;
+            }
+            out(())
         }
         "drop_stock" => out(menu::drop_stock(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
         "get_use_soon" => out(menu::use_soon(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive(), 2).map_err(err)?),

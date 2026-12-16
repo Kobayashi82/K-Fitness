@@ -199,7 +199,7 @@ const PASA: Record<string, number> = { desayuno: 12, comida: 17, merienda: 20, c
 export const comidaPasada = (day: string, meal: string, today: string) => day < today || (day === today && new Date().getHours() >= (PASA[meal] ?? 24));
 export type EnCesta = { day: string; meal: string; name: string };
 export type Envase = [number, string, string];
-export type EnCasa = { key: string; name: string; amount: string; grams: number | null; pack: Envase | null; bought: string | null; expires: string | null; left: number | null };
+export type EnCasa = { key: string; name: string; amount: string; grams: number | null; pack: Envase | null; bought: string | null; expires: string | null; left: number | null; in_grams: boolean };
 export type Pronto = { item: string; name: string; left: number; recipes: [string, string, string][] };
 export type Alimento = { id: string; name: string; aisle: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; pack: Envase | null };
 /** Una pieza de algo que se come por piezas: «huevo», «huevos» y lo que pesa una. */

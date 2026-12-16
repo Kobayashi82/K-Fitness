@@ -37,7 +37,9 @@ pub(crate) const SCHEMA: &str = "
     );";
 
 /// Columnas añadidas después: (tabla, columna, definición).
-pub(crate) const LATER: [(&str, &str, &str); 11] = [
+pub(crate) const LATER: [(&str, &str, &str); 12] = [
+    // Lo de la despensa se puso en gramos: se enseña y se edita en gramos.
+    ("pantry", "in_grams", "INTEGER NOT NULL DEFAULT 0"),
     // No se compra para ella, aunque entre en los días de la lista.
     ("menu", "nobuy", "INTEGER NOT NULL DEFAULT 0"),
     // Gramos de proteína de lo comido.
@@ -938,7 +940,7 @@ pub fn set_have(db: &Connection, item: &str, grams: f64, today: NaiveDate) -> Re
         drop_buy(db, item)?;
     }
     if grams <= 0.0 {
-        db.execute("INSERT INTO pantry (item, grams) VALUES (?1, 0) ON CONFLICT(item) DO UPDATE SET grams=0, bought=NULL, expires=NULL", [item])?;
+        db.execute("INSERT INTO pantry (item, grams) VALUES (?1, 0) ON CONFLICT(item) DO UPDATE SET grams=0, bought=NULL, expires=NULL, in_grams=0", [item])?;
     } else if before.unwrap_or(0.0) <= 0.0 {
         let expires = shelf(item).map(|d| (today + Days::new(d)).to_string());
         db.execute(
@@ -985,22 +987,25 @@ pub struct Stock {
     pub expires: Option<String>,
     /// Días que le quedan; negativo si ya ha caducado.
     pub left: Option<i64>,
+    /// Se puso en gramos: la cantidad va en gramos (o kilos).
+    pub in_grams: bool,
 }
 
 /// Lo que hay en casa: lo que lleva gramos (los básicos no) y lo apuntado a mano. Primero lo que caduca antes.
 pub fn stock(db: &Connection, today: NaiveDate) -> Result<Vec<Stock>> {
     let left = |e: &Option<String>| e.as_deref().and_then(|e| e.parse::<NaiveDate>().ok()).map(|e| e.signed_duration_since(today).num_days());
     let mut out = Vec::new();
-    let mut st = db.prepare("SELECT item, grams, bought, expires FROM pantry WHERE grams > 0")?;
-    for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?)))? {
-        let (item, g, bought, expires) = row?;
+    let mut st = db.prepare("SELECT item, grams, bought, expires, in_grams FROM pantry WHERE grams > 0")?;
+    for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, bool>(4)?)))? {
+        let (item, g, bought, expires, in_grams) = row?;
         let Some(i) = BOOK.ingredients.get(&item).filter(|i| i.pack.is_some()) else { continue };
-        out.push(Stock { key: format!("i:{item}"), name: i.name.clone(), amount: packs(i, g), grams: Some(g), pack: i.pack.clone(), left: left(&expires), bought, expires });
+        let amount = if in_grams { weight(g) } else { packs(i, g) };
+        out.push(Stock { key: format!("i:{item}"), name: i.name.clone(), amount, grams: Some(g), pack: i.pack.clone(), left: left(&expires), bought, expires, in_grams });
     }
     let mut st = db.prepare("SELECT id, name, amount, bought, expires FROM pantry_extra")?;
     for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, Option<String>>(4)?)))? {
         let (id, name, amount, bought, expires) = row?;
-        out.push(Stock { key: format!("x:{id}"), name, amount, grams: None, pack: None, left: left(&expires), bought, expires });
+        out.push(Stock { key: format!("x:{id}"), name, amount, grams: None, pack: None, left: left(&expires), bought, expires, in_grams: false });
     }
     out.sort_by(|a, b| a.left.unwrap_or(i64::MAX).cmp(&b.left.unwrap_or(i64::MAX)).then(a.name.cmp(&b.name)));
     Ok(out)
@@ -1052,10 +1057,16 @@ pub fn set_stock(db: &Connection, key: &str, name: &str, amount: &str, grams: Op
     Ok(())
 }
 
+/// Si lo de la despensa se enseña en gramos (`on`) o en envases.
+pub fn stock_in_grams(db: &Connection, item: &str, on: bool) -> Result<()> {
+    db.execute("UPDATE pantry SET in_grams=?2 WHERE item=?1", params![item, on])?;
+    Ok(())
+}
+
 /// Ya no queda.
 pub fn drop_stock(db: &Connection, key: &str) -> Result<()> {
     match key.split_once(':') {
-        Some(("i", item)) => db.execute("UPDATE pantry SET grams=0, bought=NULL, expires=NULL WHERE item=?1", [item])?,
+        Some(("i", item)) => db.execute("UPDATE pantry SET grams=0, bought=NULL, expires=NULL, in_grams=0 WHERE item=?1", [item])?,
         Some(("x", id)) => db.execute("DELETE FROM pantry_extra WHERE id=?1", [id.parse::<i64>()?])?,
         _ => return Err(anyhow!("no se sabe qué es")),
     };
@@ -1410,6 +1421,13 @@ mod tests {
         let (c, _) = mem();
         set_have(&c, "espinacas", 250.0, mon()).unwrap();
         set_have(&c, "garbanzos", 400.0, mon()).unwrap();
+        set_stock(&c, "i:garbanzos", "", "", Some(200.0), None, None).unwrap();
+        stock_in_grams(&c, "garbanzos", true).unwrap();
+        let g = stock(&c, mon()).unwrap().into_iter().find(|s| s.key == "i:garbanzos").unwrap();
+        assert!(g.in_grams && g.amount == "200 g", "{}", g.amount);
+        drop_stock(&c, "i:garbanzos").unwrap();
+        set_stock(&c, "i:garbanzos", "", "", Some(400.0), None, None).unwrap();
+        assert!(!stock(&c, mon()).unwrap().into_iter().find(|s| s.key == "i:garbanzos").unwrap().in_grams, "acabado, se olvida");
         set_stock(&c, "x:", "Sobrasada", "1 paquete", None, None, Some((mon() + Days::new(1)).to_string())).unwrap();
         let s = stock(&c, mon() + Days::new(1)).unwrap();
         assert_eq!(s.iter().map(|x| (x.name.as_str(), x.left)).collect::<Vec<_>>(), [("Sobrasada", Some(0)), ("Espinacas", Some(3)), ("Garbanzos cocidos", None)]);
