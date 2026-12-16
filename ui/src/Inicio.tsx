@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { guardarOtra, LineaNutri } from "./Comer";
-import { Accion, type Apunte, cifras, comer, OtraCosa, plato } from "./platos";
+import { Accion, type Apunte, Ayuda, cifras, comer, OtraCosa, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
 import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
 import HayQueComprar from "./HayQueComprar";
@@ -24,15 +24,15 @@ const duracion = (seg: number) => {
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
 const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", curso: "◐", fuera: "○" };
 const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
-const COMODIN = (queda: boolean) => queda
-  ? "Comodín de la semana: lo tienes. Si un día no haces lo que toca, salva la racha."
-  : "Comodín de la semana: gastado. Vuelve el lunes.";
+const COMODIN = (queda: boolean): [string, string] => queda
+  ? ["Comodín de la semana: lo tienes", "Si un día no haces lo que toca, salva la racha"]
+  : ["Comodín de la semana: gastado", "Vuelve el lunes"];
 const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
 /** Texto de ayuda del botón «No me encuentro bien hoy». */
-const MALESTAR = (a: Agenda) => a.ill
-  ? "Hoy no te encuentras bien. Pulsa si ya estás mejor."
-  : `No me encuentro bien hoy. ${a.ill_left > 0 ? `No rompe la racha (te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`}).` : "Ya no te quedan días: contaría como no hecho."}`;
+const MALESTAR = (a: Agenda): [string, string] => a.ill
+  ? ["Hoy no te encuentras bien", "Pulsa si ya estás mejor"]
+  : ["No me encuentro bien hoy", a.ill_left > 0 ? `No rompe la racha (te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`})` : "Ya no te quedan días: contaría como no hecho"];
 
 /** Lo que falta hoy para que el día sume. */
 function racha(a: Agenda) {
@@ -82,13 +82,18 @@ export default function Inicio(p: Props) {
         {plan && ratos.length === 0 && (
           <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} Si te apetece, un paseo.</small><Figura id="andar" /></div>
         )}
-        <button className="b-silla" onClick={() => void invoke("answer_alert", { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
+        <button className="b-silla con-ayuda" onClick={() => void invoke(h.promised ? "cancel_stand" : "answer_alert", h.promised ? {} : { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
           <small>{h.out !== null ? "Fuera de la silla" : h.present ? "Sentado" : "Sentado hoy"}</small>
           <strong className="num">{h.present ? <>{ahoraMins}<i> min</i></> : duracion(total).replace(/\smin$/, "")}{!h.present && total < 3600 && <i> min</i>}</strong>
-          <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : h.promised ? "A ver si es verdad: en cuanto te levantes, lo apunto" : !h.present ? "Ahora no estás sentado en el PC" : h.paused ? "Avisos en pausa. Pulsa si te levantas" : h.stayed ? "Dijiste que te levantabas, pero sigues en la silla" : h.seated >= h.limit ? `Toca levantarse.${siguiente !== null ? ` Te vuelvo a avisar en ${siguiente} min.` : ""} Pulsa si te levantas` : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min. Pulsa si te levantas`}</small>
+          <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : h.promised ? "Esperando a que te levantes" : !h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa" : h.stayed ? "Dijiste que te levantabas" : h.seated >= h.limit ? `Toca levantarse${siguiente !== null ? ` · otro aviso en ${siguiente} min` : ""}` : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min`}</small>
           {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
-          <small className="resumen-silla">{h.present ? `Hoy: ${duracion(total)} sentado · ` : ""}{h.stands} {h.stands === 1 ? "vez" : "veces"} en pie{largo > 0 && <><br />El rato más largo sentado, {duracion(largo)}</>}</small>
+          <span className="cifras-silla">
+            <span><b className="num">{duracion(total)}</b><small>hoy</small></span>
+            <span><b className="num">{h.stands}</b><small>{h.stands === 1 ? "vez en pie" : "veces en pie"}</small></span>
+            {largo > 0 && <span><b className="num">{duracion(largo)}</b><small>el más largo</small></span>}
+          </span>
           <Figura id={!h.present || h.out !== null ? "vacio" : h.seated >= h.limit ? "silla" : "sentado"} />
+          {h.present && <Ayuda titulo={h.promised ? "Al final no me levanto" : "Me levanto"} texto={h.promised ? "Toca otra vez para cancelarlo" : "Tócalo y se apunta en cuanto te levantes"} />}
         </button>
       </div>
       <div className="mosaico abajo-hoy">
@@ -105,11 +110,12 @@ export default function Inicio(p: Props) {
             })}</span>
             <span className="iconos-racha">
               {(a.ill || ratos.some((r) => !r.done)) && (
-                <button className="malestar" aria-pressed={a.ill} title={MALESTAR(a)} aria-label={MALESTAR(a)} onClick={(e) => (e.stopPropagation(), void haz(a.ill ? "well" : "ill"))}>
+                <button className="malestar con-ayuda" aria-pressed={a.ill} aria-label={MALESTAR(a).join(". ")} onClick={(e) => (e.stopPropagation(), void haz(a.ill ? "well" : "ill"))}>
                   <svg viewBox="0 0 24 24" aria-hidden><path d="M10 14.3V5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0zM12 17.5v-6.5" /></svg>
+                  <Ayuda titulo={MALESTAR(a)[0]} texto={MALESTAR(a)[1]} donde="abajo-dcha" />
                 </button>
               )}
-              <b className={`comodin ${a.joker ? "" : "gastado"}`} role="img" aria-label={COMODIN(a.joker)} title={COMODIN(a.joker)}>★</b>
+              <b className={`comodin con-ayuda ${a.joker ? "" : "gastado"}`} role="img" tabIndex={0} aria-label={COMODIN(a.joker).join(". ")}>★<Ayuda titulo={COMODIN(a.joker)[0]} texto={COMODIN(a.joker)[1]} donde="abajo-dcha" /></b>
             </span>
           </div>
         )}
@@ -173,11 +179,11 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
         : `${nombres.slice(0, 3).join(", ")}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ""}.${empezado ? "" : ` Unos ${r.minutes} min.`}`}</small>
       {(empezado || (cinta && r.done)) && <span className="avance" style={{ "--p": `${Math.min(100, cinta ? (r.walked / r.minutes) * 100 : (hechos / r.items.length) * 100)}%` } as CSSProperties} />}
       {!r.done && (r.skip ? (
-        <span className="fila"><button className="go b" onClick={() => haz("unskip")}>Al final, sí</button></span>
+        <span className="fila acciones"><Accion ico="volver" titulo="Al final, sí" texto="Vuelve a contar para hoy" onClick={() => haz("unskip")} /></span>
       ) : (
-        <span className="fila">
-          <button className="go" onClick={empezar}>{r.how === "bike" ? "Apuntar" : empezado ? "Seguir" : "Empezar"}</button>
-          {!ill && <button className="go b rojo" onClick={() => haz("skip")} title="Gasta el comodín de la semana; sin él, rompe la racha">Hoy no</button>}
+        <span className="fila acciones">
+          <Accion ico="empezar" principal titulo={r.how === "bike" ? "Apuntarla" : empezado ? "Seguir" : "Empezar"} texto={r.how === "bike" ? "Al terminar la bici" : undefined} onClick={empezar} />
+          {!ill && <Accion ico="no" titulo="Hoy no" texto="Gasta el comodín; sin él, se rompe la racha" onClick={() => haz("skip")} />}
         </span>
       ))}
       <Figura id={cinta ? COMO[(r.how || "walk") as Como].figura : r.left[0]?.exercise ?? r.items[0]?.exercise ?? "sentadilla"} />
@@ -323,10 +329,10 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
             {p.otra && <small>En vez de {toca.c!.name.toLowerCase()}</small>}
             <small>{[cifras(p), !p.otra && toca.c!.minutes ? `${toca.c!.minutes} min` : ""].filter(Boolean).join(" · ")}</small>
             <span className="fila acciones">
-              <Accion ico="comido" principal titulo={p.otra ? `He comido esto: ${p.name}` : "He comido esto"} onClick={() => he(toca.c!)} />
-              <Accion ico="otra" titulo={p.otra ? "Cambiarla por otra cosa distinta" : "Comes algo distinto"} onClick={() => setCambia(toca.id)} />
-              <Accion ico="saltar" titulo="Me la salto: ni se compra ni se cocina" onClick={() => saltar(toca.c!)} />
-              {p.otra && <Accion ico="volver" titulo={`Volver a ${toca.c!.name.toLowerCase()}`} onClick={() => volver(toca.id)} />}
+              <Accion ico="comido" principal titulo="He comido esto" texto={p.otra ? p.name : undefined} onClick={() => he(toca.c!)} />
+              <Accion ico="otra" titulo="Comes algo distinto" texto={p.otra ? "Cambiarla por otra cosa" : undefined} onClick={() => setCambia(toca.id)} />
+              <Accion ico="saltar" titulo="Me la salto" texto="Ni se compra ni se cocina" onClick={() => saltar(toca.c!)} />
+              {p.otra && <Accion ico="volver" titulo="Volver a la receta" texto={toca.c!.name} onClick={() => volver(toca.id)} />}
             </span>
           </div>
         </div>
@@ -355,10 +361,11 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
         </button>
       )}
       </div>
-      <button className="flecha-compra" aria-expanded={compra} title={compra ? "Ocultar lo que hay que comprar" : "Ver lo que hay que comprar"} aria-label={compra ? "Ocultar lo que hay que comprar" : "Ver lo que hay que comprar"} onClick={() => verCompra(!compra)}>
-        <svg viewBox="0 0 24 24" aria-hidden><path d="M15 5l-7 7 7 7" /></svg><span>Hay que comprar</span>
-      </button>
-      {compra && <HayQueComprar user={user} ver={() => ver("compra")} />}
+      {compra
+        ? <HayQueComprar user={user} ver={() => ver("compra")} cerrar={() => verCompra(false)} />
+        : <button className="flecha-compra" aria-expanded={false} aria-label="Ver lo que hay que comprar" onClick={() => verCompra(true)}>
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M9 5l7 7-7 7" /></svg><span>Hay que comprar</span>
+        </button>}
     </div>
   );
 }

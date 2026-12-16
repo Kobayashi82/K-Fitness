@@ -18,7 +18,7 @@ function cual(day: string, meal: string) {
  * siguientes, más lo que haya en la cesta, por pasillos. Se tacha al comprarlo, como en la tienda.
  * Solo acierta si «En casa» está al día.
  */
-export default function HayQueComprar({ user, ver }: { user: User; ver: () => void }) {
+export default function HayQueComprar({ user, ver, cerrar }: { user: User; ver: () => void; cerrar: () => void }) {
   const { data: lista, pedir } = usar<Linea[]>("get_to_buy", { userId: user.id, days: DIAS }, 30000);
   // Lo tachado ahora: se queda tachado (y se puede destachar) hasta salir de la pantalla.
   const [tachado, setTachado] = useState<Record<string, Linea>>({});
@@ -40,6 +40,9 @@ export default function HayQueComprar({ user, ver }: { user: User; ver: () => vo
   return (
     <section className="hay-que-comprar">
       <div className="cab-comprar">
+        <button className="flecha-compra abierta" aria-expanded aria-label="Ocultar lo que hay que comprar" onClick={cerrar}>
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M9 5l7 7-7 7" /></svg>
+        </button>
         <small>Hay que comprar <span>· para los dos próximos días</span></small>
         <button className="enlace dentro" onClick={ver}>Cesta</button>
       </div>
@@ -54,7 +57,7 @@ export default function HayQueComprar({ user, ver }: { user: User; ver: () => vo
                 </button>
                 {l.uses && l.uses.length > 0 && (
                   <span className="para-que" tabIndex={0} aria-label={`Para: ${l.uses.map(([d, m, n]) => `${cual(d, m)}, ${n}`).join("; ")}`}>
-                    <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12.5" r="6" /><circle cx="12" cy="12.5" r="3.2" /><path d="M2.5 4v5a1.5 1.5 0 0 0 1.5 1.5V20M4 4v4M21.5 4c-1.6 1.2-2 3.5-2 6.5h2V20" /></svg>
+                    <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11.5h18a9 9 0 0 1-5.5 8.3h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.2-1.5 1.2-3M12 8c0-1.5 1.2-1.5 1.2-3M16 8c0-1.5 1.2-1.5 1.2-3" /></svg>
                     <span className="globo" aria-hidden><b>Para</b>{l.uses.map(([d, m, n]) => <span key={d + m}>{cual(d, m)}: {n}</span>)}</span>
                   </span>
                 )}

@@ -211,6 +211,12 @@ impl Tracker {
         }
     }
 
+    /// Al final no se levanta: deja de esperarlo, sin que cuente como haberse quedado.
+    pub fn unpromise(&mut self) {
+        self.promised = None;
+        self.stayed = false;
+    }
+
     /// Se está esperando a ver si se levanta.
     pub fn promised(&self) -> bool {
         self.promised.is_some()
@@ -319,6 +325,17 @@ mod tests {
         assert!(run(&mut t, 0, 90 * MIN, |_| Seen { quiet: true, ..Seen::default() }).is_empty());
         let last = 90 * MIN - 10;
         assert_eq!(t.tick(500 * MIN, Seen::default()), Some(Event::Ended { start: 0, end: last }));
+    }
+
+    #[test]
+    fn changing_mind_cancels_the_promise() {
+        let mut t = Tracker::new(Config::default());
+        run(&mut t, 0, 30 * MIN, typing);
+        t.stood(30 * MIN);
+        t.unpromise();
+        assert!(!t.promised() && !t.stayed());
+        // Sigue sentado: el rato sigue, sin cortarse.
+        assert!(run(&mut t, 30 * MIN, 35 * MIN, typing).iter().all(|(_, e)| !matches!(e, Event::Ended { .. })));
     }
 
     #[test]

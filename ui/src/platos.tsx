@@ -40,13 +40,25 @@ const ICONOS: Record<string, ReactNode> = {
   saltar: <path d="M5 6l7 6-7 6zM13 6l7 6-7 6zM20.5 5.5v13" />,
   // Volver atrás.
   volver: <path d="M4.5 9.5h10a5 5 0 0 1 0 10H9M8 5.5L4 9.5l4 4" />,
+  // Empezar.
+  empezar: <path d="M8 5.5v13l10.5-6.5z" />,
+  // Hoy no: un círculo tachado.
+  no: <><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></>,
 };
 
+/** Ayuda de dos líneas (qué es, y un poco más) que sale al pasar el ratón o al enfocar. `donde`: hacia dónde se abre. */
+export function Ayuda({ titulo, texto, donde = "arriba" }: { titulo: string; texto?: string; donde?: "arriba" | "abajo" | "abajo-dcha" }) {
+  return <span className={`ayuda ${donde}`} aria-hidden><b>{titulo}</b>{texto && <span>{texto}</span>}</span>;
+}
+
 /** Un botón de icono con su texto de ayuda (al pasar el ratón y para los lectores de pantalla). */
-export function Accion({ ico, titulo, onClick, principal, pulsado }: { ico: keyof typeof ICONOS; titulo: string; onClick: () => void; principal?: boolean; pulsado?: boolean }) {
+export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo }: {
+  ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean;
+}) {
   return (
-    <button type="button" className={`accion ${principal ? "principal" : ""}`} title={titulo} aria-label={titulo} aria-pressed={pulsado} onClick={onClick}>
+    <button type="button" className={`accion con-ayuda ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""}`} aria-label={texto ? `${titulo}. ${texto}` : titulo} aria-pressed={pulsado} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg>
+      <Ayuda titulo={titulo} texto={texto} />
     </button>
   );
 }
