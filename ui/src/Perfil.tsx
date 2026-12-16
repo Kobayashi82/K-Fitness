@@ -154,7 +154,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
         </svg>
         {/* Fuera del SVG, para que no se estire con el dibujo. */}
         {mira === undefined && !gente.some((o) => Math.abs(x(o.km) - x(cima.k)) < 60) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
-        {[...gente].reverse().map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k)).map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}`} style={sitio(o.k, alturaEn(h, o.k) ?? lo)}><Avatar icono={o.icono} color={o.color} /></span>)}
+        {[...gente].reverse().map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k)).map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={sitio(o.k, alturaEn(h, o.k) ?? lo)}><Avatar icono={o.icono} color={o.color} /></span>)}
         {mira !== undefined && en(mira) && <>
           <i className="perfil-punto" style={sitio(mira, alturaEn(h, mira) ?? lo)} />
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>
