@@ -580,6 +580,8 @@ pub struct Line {
     pub have: f64,
     pub after: f64,
     pub missing: bool,
+    /// Para qué comidas es: (día, comida, receta).
+    pub uses: Vec<(String, String, String)>,
 }
 
 #[derive(Debug, Serialize)]
@@ -668,6 +670,7 @@ pub fn to_buy(db: &Connection, now: NaiveDateTime, last: NaiveDate, skip: &[(Str
 /// Lo que piden las comidas por hacer desde `now` que deja pasar `pick(día, comida, en la cesta)`.
 fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) -> bool) -> Result<Vec<Line>> {
     let mut need: BTreeMap<&str, f64> = BTreeMap::new();
+    let mut uses: BTreeMap<&str, Vec<(String, String, String)>> = BTreeMap::new();
     let mut st = db.prepare("SELECT day, meal, recipe, portions, chosen FROM menu WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
     let rows: Vec<(String, String, String, f64, bool)> =
         st.query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
@@ -678,6 +681,7 @@ fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) ->
         if let Some(r) = recipe(&id) {
             for (i, g) in &r.con {
                 *need.entry(i).or_default() += g * portions;
+                uses.entry(i).or_default().push((day.clone(), meal.clone(), r.nombre.clone()));
             }
         }
     }
@@ -690,14 +694,16 @@ fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) ->
             let Some((unit, one, many)) = &i.pack else {
                 // Los básicos se dan por tenidos hasta que se diga que se han acabado.
                 let have = have.get(id).copied().unwrap_or(1.0);
-                return Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount: String::new(), have, after: 1.0, missing: have <= 0.0 };
+                return Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount: String::new(), have, after: 1.0, missing: have <= 0.0, uses: uses.remove(id).unwrap_or_default() };
             };
             let got = have.get(id).copied().unwrap_or(0.0);
             // Un pequeño margen: por 10 g no se compra otro bote.
             let missing = got < g * 0.95;
             let packs = if missing { ((g * 0.95 - got) / unit).ceil().max(1.0) } else { (g / unit).ceil() };
             let amount = format!("{packs} {}", if packs == 1.0 { one } else { many });
-            Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount, have: got, after: got + packs * unit, missing }
+            let mut u = uses.remove(id).unwrap_or_default();
+            u.sort_by_key(|(d, m, _)| (d.clone(), MEALS.iter().position(|x| x == m)));
+            Line { id: id.into(), name: i.name.clone(), aisle: i.aisle.clone(), amount, have: got, after: got + packs * unit, missing, uses: u }
         })
         .collect();
     let order = |l: &Line| BOOK_AISLES.iter().position(|a| *a == l.aisle).unwrap_or(BOOK_AISLES.len());

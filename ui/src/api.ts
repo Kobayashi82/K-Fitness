@@ -40,7 +40,7 @@ export type Comida = {
   custom: Otro | null;
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
-export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean };
+export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean; uses?: [string, string, string][] };
 export type Alarma = {
   enabled: boolean; minute: number; days: boolean[]; skip: string | null; volume: number;
   /** Carpetas y canciones sueltas. */

@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { frase, invoke, type Linea, type User, usar } from "./api";
+import { diaDe, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
+import { NOMBRES } from "./platos";
 
 /** Días que mira: hoy y los dos siguientes. */
 const DIAS = 3;
+
+/** «la cena de hoy», «la comida de mañana», «el desayuno del jueves». */
+function cual(day: string, meal: string) {
+  const hoy = isoDia(new Date());
+  const manana = isoDia(new Date(Date.now() + 86400000));
+  const cuando = day === hoy ? "hoy" : day === manana ? "mañana" : diaDe(day).toLowerCase();
+  return `${NOMBRES[meal]} ${day === hoy || day === manana ? "de " : "del "}${cuando}`;
+}
 
 /**
  * En Hoy, al lado de lo que se come: la lista de la compra. Lo que falta en casa para las comidas de hoy y los dos días
@@ -31,17 +40,25 @@ export default function HayQueComprar({ user, ver }: { user: User; ver: () => vo
   return (
     <section className="hay-que-comprar">
       <div className="cab-comprar">
-        <small>Hay que comprar <span>· para hoy y los dos próximos días</span></small>
-        <button className="enlace dentro" onClick={ver}>Cesta y «En casa»</button>
+        <small>Hay que comprar <span>· para los dos próximos días</span></small>
+        <button className="enlace dentro" onClick={ver}>Cesta</button>
       </div>
       <div className="lista-comprar">
         {pasillos.map((p) => (
           <div key={p}>
             <p className="titulo-comprar">{p}</p>
             {todas.filter((l) => l.aisle === p).map((l) => (
-              <button key={l.id} className={`producto ${tachado[l.id] ? "si" : ""}`} role="checkbox" aria-checked={!!tachado[l.id]} onClick={() => marcar(l)} title={tachado[l.id] ? "Comprado. Toca para deshacerlo" : "Toca al comprarlo"}>
-                <i className="casilla" /><span>{l.name}</span><span className="cuanto">{l.amount}</span>
-              </button>
+              <div key={l.id} className="fila-compra">
+                <button className={`producto ${tachado[l.id] ? "si" : ""}`} role="checkbox" aria-checked={!!tachado[l.id]} onClick={() => marcar(l)}>
+                  <i className="casilla" /><span>{l.name}</span><span className="cuanto">{l.amount}</span>
+                </button>
+                {l.uses && l.uses.length > 0 && (
+                  <span className="para-que" tabIndex={0} aria-label={`Para: ${l.uses.map(([d, m, n]) => `${cual(d, m)}, ${n}`).join("; ")}`}>
+                    <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12.5" r="6" /><circle cx="12" cy="12.5" r="3.2" /><path d="M2.5 4v5a1.5 1.5 0 0 0 1.5 1.5V20M4 4v4M21.5 4c-1.6 1.2-2 3.5-2 6.5h2V20" /></svg>
+                    <span className="globo" aria-hidden><b>Para</b>{l.uses.map(([d, m, n]) => <span key={d + m}>{cual(d, m)}: {n}</span>)}</span>
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         ))}

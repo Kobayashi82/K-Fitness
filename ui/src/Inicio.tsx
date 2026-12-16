@@ -31,8 +31,8 @@ const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
 /** Texto de ayuda del botón «No me encuentro bien hoy». */
 const MALESTAR = (a: Agenda) => a.ill
-  ? `${a.ill_left > 0 ? "Hoy no te encuentras bien: no cuenta para la racha." : "Hoy no te encuentras bien. Como ya habías usado los 2 días de estas dos semanas, cuenta como día sin hacer."} Pulsa si ya estás mejor.`
-  : `No me encuentro bien hoy. ${a.ill_left > 0 ? `Te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`} de 2 en 14 días sin que cuente en contra.` : "Ya has usado los 2 días de estas dos semanas: contaría como día sin hacer."}`;
+  ? "Hoy no te encuentras bien. Pulsa si ya estás mejor."
+  : `No me encuentro bien hoy. ${a.ill_left > 0 ? `No rompe la racha (te ${a.ill_left === 1 ? "queda 1 día" : `quedan ${a.ill_left} días`}).` : "Ya no te quedan días: contaría como no hecho."}`;
 
 /** Lo que falta hoy para que el día sume. */
 function racha(a: Agenda) {
@@ -249,6 +249,9 @@ const PICOTEO = "picoteo";
 function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu: Semana; comido: Comido[]; ver: (v: Vista) => void; cambiado: () => void }) {
   // La comida que se está cambiando por otra cosa, aquí mismo.
   const [cambia, setCambia] = useState<string>();
+  // «Hay que comprar», abierto o no: se recuerda en cada aparato.
+  const [compra, setCompra] = useState(() => localStorage.getItem("ver-compra") === "1");
+  const verCompra = (on: boolean) => (setCompra(on), localStorage.setItem("ver-compra", on ? "1" : "0"));
   // Lo último que se ha cambiado o saltado, para poder deshacerlo aquí mismo.
   const [hecho, setHecho] = useState<{ texto: string; deshacer: () => void }>();
   const [fallo, setFallo] = useState("");
@@ -294,7 +297,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
   const platoDe = (x: (typeof hoy)[number]) => x.apuntado.length && otraCosa(x) ? x.apuntado.map((e) => e.name).join(", ") : x.c ? plato(x.c).name : x.apuntado.map((e) => e.name).join(", ");
   const p = toca?.c && plato(toca.c);
   return (
-    <div className="b-comida bloque-comida">
+    <div className={`b-comida bloque-comida ${compra ? "con-compra" : ""}`}>
       <div className="col-comer">
       <div className="kcal-dia">
         <small>Hoy comes</small>
@@ -352,7 +355,10 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
         </button>
       )}
       </div>
-      <HayQueComprar user={user} ver={() => ver("compra")} />
+      <button className="flecha-compra" aria-expanded={compra} title={compra ? "Ocultar lo que hay que comprar" : "Ver lo que hay que comprar"} aria-label={compra ? "Ocultar lo que hay que comprar" : "Ver lo que hay que comprar"} onClick={() => verCompra(!compra)}>
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M15 5l-7 7 7 7" /></svg><span>Hay que comprar</span>
+      </button>
+      {compra && <HayQueComprar user={user} ver={() => ver("compra")} />}
     </div>
   );
 }
