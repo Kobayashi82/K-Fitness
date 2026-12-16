@@ -3,6 +3,7 @@ import { guardarOtra, LineaNutri } from "./Comer";
 import { Accion, type Apunte, cifras, comer, OtraCosa, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
 import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
+import HayQueComprar from "./HayQueComprar";
 import Ofertas from "./Ofertas";
 import { Avatar } from "./Avatares";
 import Cinta from "./Cinta";
@@ -282,14 +283,19 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
   });
   const receta = (meal: string) => (sessionStorage.setItem("abrir-comida", meal), ver("comer"));
   // Por la tarde, si falta proteína aun con lo que queda, se dice (y en Comida están las ideas).
-  const falta = new Date().getHours() >= 17 && prot && prot.left > 5 ? Math.round(prot.left) : 0;
+  const tarde = new Date().getHours() >= 17;
+  const falta = tarde && prot && prot.left > 5 ? Math.round(prot.left) : 0;
+  // La fibra, solo si también falta (aun con lo que queda por comer).
+  const faltaFibra = tarde && prot ? Math.round(Math.max(0, prot.fiberTarget - prot.fiber - prot.fiberPending)) : 0;
   const otraCosa = (x: (typeof hoy)[number]) => !!x.c?.custom || x.apuntado.some((e) => !e.planned);
   const que = (x: (typeof hoy)[number]) => x.estado === "hecha"
     ? otraCosa(x) ? "✓ Otra cosa" : "✓ Comido"
     : x.estado === "saltada" ? "Te la saltas" : x.estado === "paso" ? "Ya pasó" : x === toca ? "Ahora" : x.c?.custom ? "Después · otra cosa" : "Después";
+  const platoDe = (x: (typeof hoy)[number]) => x.apuntado.length && otraCosa(x) ? x.apuntado.map((e) => e.name).join(", ") : x.c ? plato(x.c).name : x.apuntado.map((e) => e.name).join(", ");
   const p = toca?.c && plato(toca.c);
   return (
     <div className="b-comida bloque-comida">
+      <div className="col-comer">
       <div className="kcal-dia">
         <small>Hoy comes</small>
         <small className="num"><b>{llevas.toLocaleString("es")}</b> de {menu.kcal.toLocaleString("es")} kcal{pendiente > 0 && ` · con lo que queda, ${(llevas + pendiente).toLocaleString("es")}`}</small>
@@ -329,17 +335,24 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
         </div>
       )}
       {fallo && <p className="error" role="alert">{fallo}</p>}
-      {falta > 0 && <button className="enlace dentro falta-prot" onClick={() => ver("comer")}>Te faltan unos {falta} g de proteína: ver con qué completarla</button>}
+      {(falta > 0 || faltaFibra > 2) && (
+        <button className="enlace dentro falta-prot" onClick={() => ver("comer")}>
+          Te faltan unos {[falta > 0 && `${falta} g de proteína`, faltaFibra > 2 && `${faltaFibra} g de fibra`].filter(Boolean).join(" y ")}: ver con qué {falta > 0 && faltaFibra > 2 ? "completarlas" : "completarla"}
+        </button>
+      )}
       <div className="otras">
         {hoy.filter((x) => x !== toca).map((x) => (
-          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} title={`${x.nombre}\n${x.apuntado.length && otraCosa(x) ? x.apuntado.map((e) => e.name).join(", ") : x.c ? plato(x.c).name : x.apuntado.map((e) => e.name).join(", ")}`}>
+          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} aria-label={`${x.nombre}: ${platoDe(x)}`}>
             <svg viewBox="0 0 24 24" aria-hidden>{ICONO[x.id]}</svg>
             <small>{x.nombre}</small>
-            <b>{x.apuntado.length && otraCosa(x) ? x.apuntado.map((e) => e.name).join(", ") : x.c ? plato(x.c).name : x.apuntado.map((e) => e.name).join(", ")}</b>
+            <b>{platoDe(x)}</b>
+            <span className="globo" aria-hidden><b>{x.nombre}</b>{platoDe(x)}</span>
             <small>{que(x)}{(x.estado === "hecha" || x.estado === "queda") && x.kcal ? ` · ${x.kcal} kcal` : ""}</small>
           </button>
         ))}
       </div>
+      </div>
+      <HayQueComprar user={user} ver={() => ver("compra")} />
     </div>
   );
 }

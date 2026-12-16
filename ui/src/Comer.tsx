@@ -301,7 +301,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
                     {!ya.length && !m.done && !m.skipped && hoy && <Accion ico="comido" principal titulo={p.otra ? `He comido esto: ${p.name}` : "He comido esto"} onClick={() => void comer(user, m).then(todo, err)} />}
                     {!ya.length && !m.done && !m.skipped && (hoy || !paso) && <Accion ico="otra" titulo={p.otra ? "Cambiarla por otra cosa distinta" : "Comes algo distinto"} onClick={() => setOtro(m.meal)} />}
                     {!ya.length && !m.done && !paso && <Accion ico="saltar" pulsado={m.skipped} titulo={m.skipped ? "Ya no me la salto" : "Me la salto: ni se compra ni se cocina"} onClick={() => void saltar(m, !m.skipped)} />}
-                    {(m.custom || otraYa) && <Accion ico="volver" titulo={`Volver a ${m.name.toLowerCase()}${ya.length ? " (quita lo apuntado)" : ""}`} onClick={() => void volver(m)} />}
+                    {(m.custom || otraYa) && <Accion ico="volver" titulo={`Volver a ${m.name.toLowerCase()}`} onClick={() => void volver(m)} />}
                   </span>
                 )}
               </section>
