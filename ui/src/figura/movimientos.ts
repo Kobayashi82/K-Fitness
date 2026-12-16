@@ -563,10 +563,10 @@ export const EX: Record<string, Movimiento> = {
   },
   vacio: { n: "Vacío", s: 9, on: [], camara: [30, 11], objetos: [["silla", [-0.3, 0, 0.05], -34], ["escritorio"]], nadie: true, f: () => ({}) },
   quieto: { n: "De pie", s: 4, on: [], camara: [30, 8], f: pistas(PIE, [[0, { x: 0 }], [0.5, { x: 0.004 }]]) },
-  /** Medirse la cintura: de pie y quieto; las marcas, el ombligo, el costado y los pies. */
+  /** Medirse la cintura: de pie, quieto y con los brazos abiertos en cruz para dejar paso a la cinta; las marcas, el ombligo, el costado y los pies. */
   cintura: {
-    n: "Cintura", s: 5, on: [], camara: [38, 9],
-    f: pistas(PIE, [[0, { res: 0, x: 0 }], [0.42, { res: 1, x: 0.003 }], [0.55, { res: 0.95 }]]),
+    n: "Cintura", s: 5, on: [], camara: [65, 9],
+    f: pistas({ ...PIE, ba: 80, br: 4, co: 6, bt: 0, pr: -50, puno: 0.12, abre: 0.25 }, [[0, { res: 0, x: 0 }], [0.42, { res: 1, x: 0.003 }], [0.55, { res: 0.95 }]]),
     marcas: [["lumbar", [0.125, 1.09, 0]], ["lumbar", [0, 1.09, 0.17]], ["punteraD", [0.17, 0.05, 0.12]]],
   },
 };

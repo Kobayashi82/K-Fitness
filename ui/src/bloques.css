@@ -7,7 +7,7 @@
 & :is(.bloque,.grupo,.listas>*,.dia-hecho,.ranking,.preguntas,.compra section,.tengo,.rutas section,.buenos section)>:is(.linea,.producto,div,.medida):first-of-type{border-top:0}
 & :is(.cuerpo,.menu .calles,.calles.plan,.sesiones,.logros,.compra>div:first-child,.pie,.rutas,.listas,.buenos>div:first-child){border:0;gap:10px}
 /* Los de color lleno. */
-& :is(.dato,.cuerpo>div:first-child,.pie button+button,.plato.si){color:var(--tinta);--soft:var(--tinta);--paint:var(--tinta);--comida:var(--tinta);--fuerza:var(--tinta)}
+& :is(.dato,.cuerpo>div:first-child,.pie button,.plato.si){color:var(--tinta);--soft:var(--tinta);--paint:var(--tinta);--comida:var(--tinta);--fuerza:var(--tinta)}
 
 & .sep+:is(.bloque,.grafica,.ranking,.cuerpo,.dia-hecho){margin-top:12px}& h1+.toca{margin-top:16px}& .dia-hecho{margin-top:10px}
 
@@ -80,7 +80,7 @@
 & i.n1{background:color-mix(in srgb,var(--b-cardio) 42%,var(--alza))}& i.n2{background:color-mix(in srgb,var(--b-cardio) 70%,var(--alza))}
 
 /* Salud */
-& .pie{display:grid;grid-template-columns:1fr 1fr;margin-top:22px}& .pie button{padding:14px 20px}& .pie.pie button:hover{background:var(--alza)}& .pie.pie button+button{background:var(--b-peso)}& .pie button+button .azul{color:inherit}& .pie.tres{grid-template-columns:repeat(3,1fr)}& .pie.pie button:nth-child(3){background:var(--b-comida)}
+& .pie{display:grid;grid-template-columns:1fr 1fr;margin-top:22px}& .pie button{padding:14px 20px}& .pie.pie button{background:var(--b-peso)}& .pie.pie button:hover{filter:brightness(1.07)}& .pie button .azul{color:inherit}& .pie.pie.tres button:nth-child(2){background:var(--b-cardio)}& .pie.tres{grid-template-columns:repeat(3,1fr)}& .pie.pie.tres button:nth-child(3){background:var(--b-comida)}
 & .dato{background:var(--b-peso);border-radius:22px;padding:8px 20px 14px}& .dato .crono.azul{color:inherit;font-size:clamp(56px,7vw,92px)}
 & .grafica svg{border:0}& .grafica{margin-top:14px}& .grupo{margin-top:10px}& .medida>button:hover{background:none}& .detalle .grafica{padding:0}& .barra i{border-color:var(--bloque)}& .barra i:first-child{border-radius:9px 0 0 9px}
 & .cuerpo>div{padding:12px 16px 14px}& .cuerpo>div:first-child{background:var(--b-cardio)}
