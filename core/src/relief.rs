@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, sync::LazyLock};
 
 use serde::Deserialize;
 
+use crate::walk;
+
 #[derive(Deserialize)]
 struct Relief {
     /// (kilómetro, metros de altura)
@@ -19,12 +21,12 @@ const SPAN: f64 = 0.4;
 
 /// La altura a lo largo de la ruta: (kilómetro, metros).
 pub fn heights(route: &str) -> &'static [(f64, f64)] {
-    RELIEF.get(route).map_or(&[], |r| &r.heights)
+    RELIEF.get(route).map(|r| &r.heights[..]).or_else(|| walk::route(route).map(|r| &r.heights[..])).unwrap_or_default()
 }
 
 /// Pueblos entre las paradas: nombre y kilómetro.
 pub fn places(route: &str) -> &'static [(String, f64)] {
-    RELIEF.get(route).map_or(&[], |r| &r.places)
+    RELIEF.get(route).map(|r| &r.places[..]).or_else(|| walk::route(route).map(|r| &r.places[..])).unwrap_or_default()
 }
 
 fn height(h: &[(f64, f64)], km: f64) -> f64 {
@@ -54,7 +56,10 @@ pub fn climb(route: &str, from: f64, to: f64) -> f64 {
 
 /// Pendiente en un punto, en %. Negativa, cuesta abajo.
 pub fn grade(route: &str, km: f64) -> f64 {
-    let Some(h) = RELIEF.get(route).map(|r| &r.heights).filter(|h| h.len() > 1) else { return 0.0 };
+    let h = heights(route);
+    if h.len() < 2 {
+        return 0.0;
+    }
     let end = h[h.len() - 1].0;
     let (a, b) = ((km - SPAN / 2.0).max(0.0), (km + SPAN / 2.0).min(end));
     if b - a < 0.05 { 0.0 } else { (height(h, b) - height(h, a)) / (b - a) / 10.0 }
@@ -63,11 +68,10 @@ pub fn grade(route: &str, km: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::walk;
 
     #[test]
     fn every_route_has_its_ground() {
-        for r in walk::routes() {
+        for r in walk::routes().into_iter().filter(|r| !r.custom) {
             let t = &RELIEF[&r.id];
             assert!(t.heights.windows(2).all(|w| w[0].0 <= w[1].0), "{}", r.id);
             assert!((t.heights.last().unwrap().0 - r.len()).abs() < 0.01 && t.heights[0].0 == 0.0);

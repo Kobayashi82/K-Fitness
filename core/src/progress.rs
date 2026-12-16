@@ -7,7 +7,7 @@ use chrono::{Datelike, Days, Local, NaiveDate, TimeZone, Timelike};
 use rusqlite::Connection;
 use serde::Serialize;
 
-use crate::{activity::Activity, menu::monday, pressure, relief, settings, share, train, walk};
+use crate::{activity::Activity, made, menu::monday, pressure, relief, settings, share, train, walk};
 
 /// Días activos que hacen buena una semana. Así un día de descanso o de enfermo no rompe la racha.
 const WEEK_DAYS: usize = 3;
@@ -201,9 +201,13 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
 
     add(o, WALK, "km", "km", &sum(walks().map(|a| (at(a), km(a)))), &[(1.0, "👟"), (10.0, "🥉"), (50.0, "🥈"), (100.0, "🥇"), (250.0, "🏆"), (500.0, "🏅"), (1000.0, "🌍")], |n| count(n, "Primer kilómetro", "{} km caminados"));
     add(o, WALK, "paseo", "km", &best(walks().map(|a| (at(a), km(a)))), &[(3.0, "🚶"), (5.0, "🥾"), (10.0, "⛰️")], |n| format!("Un paseo de {n} km"));
+    // Las hechas en el programa, aparte: no cuentan para tenerlos todos. Si se ha quitado, solo queda si se terminó.
     for r in walk::routes() {
         let curve = sum(walks().filter(|a| a.route.as_deref() == Some(r.id.as_str())).map(|a| (at(a), a.route_meters() / 1000.0)));
-        add(o, WALK, "ruta", "km", &curve, &[(r.len(), "🗺️")], |_| format!("Ruta terminada: {}", r.name));
+        if r.hidden && curve.last().is_none_or(|x| x.1 < r.len()) {
+            continue;
+        }
+        add(o, if r.custom { made::GROUP } else { WALK }, "ruta", "km", &curve, &[(r.len(), "🗺️")], |_| format!("Ruta terminada: {}", r.name));
         o.last_mut().expect("recién añadido").id = format!("ruta-{}", r.id);
     }
 
@@ -336,6 +340,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
 
 /// El último: tener todos los demás, desde el día en que cayó el que faltaba.
 fn crown(goals: &[Goal]) -> Goal {
+    let goals: Vec<_> = goals.iter().filter(|g| g.group != made::GROUP).collect();
     let got: Vec<_> = goals.iter().filter_map(|g| g.date.clone()).collect();
     let date = if got.len() == goals.len() { got.iter().max().cloned() } else { None };
     Goal { id: "todos".into(), group: ALL, title: "Todos los logros".into(), icon: "👑", now: got.len() as f64, target: goals.len() as f64, unit: "logros", date }

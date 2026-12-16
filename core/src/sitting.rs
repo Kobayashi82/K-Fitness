@@ -34,8 +34,12 @@ impl Default for Config {
 pub struct Seen {
     /// Segundos sin teclado, ratón ni mando.
     pub idle: i64,
-    /// Juego o vídeo a pantalla completa, o llamada: está delante aunque no toque nada.
+    /// Juego o vídeo a pantalla completa, o llamada: retrasa los avisos. Sin cámara, además, se da por hecho que está delante.
     pub busy: bool,
+    /// Hay una cámara que mira la silla: es ella quien dice si está, no la pantalla completa.
+    pub camera: bool,
+    /// La cinta se está moviendo: no está sentado, diga lo que diga lo demás.
+    pub walking: bool,
     /// Horas de silencio o avisos en pausa: se cuenta el tiempo, pero no se avisa.
     pub quiet: bool,
     /// Lo que dice la cámara que ve la silla; sin cámara, `Unknown`, y vale solo lo demás.
@@ -61,8 +65,10 @@ pub enum Event {
 
 /// Con más tiempo que esto entre dos `tick`, el PC ha estado suspendido.
 const GAP: i64 = 120;
-/// Lo que se tarda en irse después de decir que se levanta.
+/// Lo que se tarda en irse después de decir que se levanta. Si entonces sigue ahí, es que no se ha levantado.
 const LEAVE: i64 = 120;
+/// Tras decirlo, con verle fuera esto basta. También, lo que lleva la cinta andando.
+const SURE: i64 = 20;
 /// Con la silla vacía este tiempo, se ha levantado. Con cámara no hay que esperar tanto como sin tocar nada.
 pub const OUT: i64 = 120;
 
@@ -76,11 +82,16 @@ pub struct Tracker {
     next: i64,
     /// Cuándo debía haber salido el aviso que se está retrasando.
     held: Option<i64>,
+    /// Cuándo ha dicho que se levanta, hasta saber si es verdad, y lo más que ha estado desde entonces sin tocar nada.
+    promised: Option<(i64, i64)>,
+    /// Lo dijo y no se levantó.
+    stayed: bool,
+    walking: Option<i64>,
 }
 
 impl Tracker {
     pub fn new(config: Config) -> Self {
-        Self { config, start: None, resume: 0, last: None, level: 0, next: 0, held: None }
+        Self { config, start: None, resume: 0, last: None, level: 0, next: 0, held: None, promised: None, stayed: false, walking: None }
     }
 
     /// ¿Hay alguien sentado ahora?
@@ -137,17 +148,41 @@ impl Tracker {
             // Suspensión o cambio de hora: lo de en medio no cuenta.
             return self.end(last.min(now));
         }
+        self.walking = seen.walking.then(|| self.walking.unwrap_or(now));
+        if let Some(from) = self.walking {
+            return if now - from >= SURE { self.end(from) } else { None };
+        }
+        if let Some((at, still)) = self.promised {
+            let still = still.max(seen.idle);
+            self.promised = Some((at, still));
+            match seen.chair {
+                Chair::Empty(since) if since >= SURE => return self.end(now - since),
+                _ if now - at < LEAVE => return None,
+                // Se le sigue viendo o, si no hay cámara, no ha soltado el ratón: se le vuelve a decir.
+                Chair::Unknown if still >= SURE => {
+                    self.resume = now + LEAVE;
+                    return self.end(at);
+                }
+                Chair::Empty(_) => return None,
+                _ => {
+                    self.promised = None;
+                    self.stayed = true;
+                    self.level = self.level.saturating_sub(1);
+                    self.next = now;
+                }
+            }
+        }
         if let Chair::Empty(since) = seen.chair {
             // Un momento de pie no corta el rato, pero tampoco se avisa a quien ya se ha levantado.
             return if since >= OUT { self.end(now - since) } else { None };
         }
         // Viendo a alguien en la silla, da igual que no toque nada.
-        if seen.chair != Chair::Taken && seen.idle >= self.config.away && !seen.busy {
+        if seen.chair != Chair::Taken && seen.idle >= self.config.away && (seen.camera || !seen.busy) {
             return self.end(now - seen.idle);
         }
         let Some(start) = self.start else {
             // Quien sigue sin tocar nada después de irse no ha vuelto.
-            if now >= self.resume && (seen.busy || seen.idle < GAP || seen.chair == Chair::Taken) {
+            if now >= self.resume && ((seen.busy && !seen.camera) || seen.idle < GAP || seen.chair == Chair::Taken) {
                 self.start = Some(now);
                 self.level = 0;
                 self.next = now + self.config.limit;
@@ -168,9 +203,26 @@ impl Tracker {
         Some(Event::Alert(self.level))
     }
 
-    /// Se ha levantado de verdad: ha aceptado el aviso.
-    pub fn stood(&mut self, now: i64) -> Option<Event> {
-        self.resume = now + LEAVE;
+    /// Dice que se levanta. Se apunta cuando se ve que es verdad.
+    pub fn stood(&mut self, now: i64) {
+        if self.start.is_some() {
+            self.promised = Some((now, 0));
+            self.stayed = false;
+        }
+    }
+
+    /// Se está esperando a ver si se levanta.
+    pub fn promised(&self) -> bool {
+        self.promised.is_some()
+    }
+
+    /// Dijo que se levantaba y ahí sigue.
+    pub fn stayed(&self) -> bool {
+        self.stayed
+    }
+
+    /// Se cierra el programa: lo que lleve sentado acaba aquí.
+    pub fn close(&mut self, now: i64) -> Option<Event> {
         self.end(now)
     }
 
@@ -179,11 +231,14 @@ impl Tracker {
         self.level = self.level.saturating_sub(1);
         self.next = now + seconds;
         self.held = None;
+        self.promised = None;
     }
 
     fn end(&mut self, at: i64) -> Option<Event> {
         self.held = None;
         self.level = 0;
+        self.promised = None;
+        self.stayed = false;
         let start = self.start.take()?;
         (at > start).then_some(Event::Ended { start, end: at })
     }
@@ -270,11 +325,11 @@ mod tests {
     fn saying_it_counts_once() {
         let mut t = Tracker::new(Config::default());
         run(&mut t, 0, 30 * MIN, typing);
-        assert!(t.stood(30 * MIN).is_some());
-        assert!(!t.present());
+        t.stood(30 * MIN);
+        assert!(t.promised());
         // Suelta el ratón un poco después y se va: no es otro rato sentado.
         let ev = run(&mut t, 30 * MIN, 40 * MIN, |s| Seen { idle: (s - 30 * MIN - 20).max(0), ..Seen::default() });
-        assert!(ev.is_empty(), "{ev:?}");
+        assert_eq!(ev, vec![(32, Event::Ended { start: 0, end: 30 * MIN })]);
         run(&mut t, 40 * MIN, 41 * MIN, typing);
         assert!(t.present());
     }
@@ -315,8 +370,45 @@ mod tests {
     fn standing_up_resets() {
         let mut t = Tracker::new(Config::default());
         run(&mut t, 0, 30 * MIN, typing);
-        assert_eq!(t.stood(30 * MIN), Some(Event::Ended { start: 0, end: 30 * MIN }));
-        assert_eq!(t.stood(30 * MIN), None);
+        assert_eq!(t.close(30 * MIN), Some(Event::Ended { start: 0, end: 30 * MIN }));
+        assert_eq!(t.close(30 * MIN), None);
+    }
+
+    #[test]
+    fn saying_it_is_not_doing_it() {
+        // Con cámara, se le sigue viendo; sin ella, no suelta el ratón.
+        for chair in [Chair::Taken, Chair::Unknown] {
+            let mut t = Tracker::new(Config::default());
+            let here = |_| Seen { chair, ..Seen::default() };
+            run(&mut t, 0, 51 * MIN, here);
+            t.stood(51 * MIN);
+            assert_eq!(run(&mut t, 51 * MIN, 54 * MIN, here), vec![(53, Event::Alert(1))]);
+            assert!(t.stayed() && t.present());
+            assert_eq!(t.start(), Some(0), "el rato sigue siendo el mismo");
+        }
+        // Si la silla se queda vacía, se apunta enseguida.
+        let mut t = Tracker::new(Config::default());
+        run(&mut t, 0, 51 * MIN, |_| Seen { chair: Chair::Taken, ..Seen::default() });
+        t.stood(51 * MIN);
+        let ev = run(&mut t, 51 * MIN, 52 * MIN, |s| Seen { chair: Chair::Empty(s - 51 * MIN), ..Seen::default() });
+        assert_eq!(ev, vec![(51, Event::Ended { start: 0, end: 51 * MIN })]);
+    }
+
+    #[test]
+    fn on_the_belt_nobody_is_sitting() {
+        let mut t = Tracker::new(Config::default());
+        run(&mut t, 0, 10 * MIN, typing);
+        // Con un juego a pantalla completa, y aunque la cámara vea a alguien.
+        let ev = run(&mut t, 10 * MIN, 30 * MIN, |_| Seen { busy: true, walking: true, chair: Chair::Taken, ..Seen::default() });
+        assert_eq!(ev, vec![(10, Event::Ended { start: 0, end: 10 * MIN })]);
+        assert!(!t.present());
+    }
+
+    #[test]
+    fn full_screen_is_not_someone_if_there_is_a_camera() {
+        let mut t = Tracker::new(Config::default());
+        assert!(run(&mut t, 0, 60 * MIN, |_| Seen { idle: 999, busy: true, camera: true, ..Seen::default() }).is_empty());
+        assert!(!t.present());
     }
 
     #[test]

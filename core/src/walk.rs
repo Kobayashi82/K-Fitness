@@ -3,7 +3,7 @@
 //! Las rutas vienen de Weight Tracker, con permiso de su autor: mismos identificadores, paradas y kilómetros, para que
 //! los dos programas vean lo mismo. Trazado © OpenStreetMap.
 
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{collections::BTreeMap, sync::{LazyLock, RwLock}};
 
 use anyhow::{Result, anyhow};
 use chrono::{Local, NaiveDate, TimeZone};
@@ -24,6 +24,15 @@ pub struct Route {
     pub stops: Vec<(String, f64)>,
     /// Trazado entre cada dos paradas: [latitud, longitud].
     pub legs: Vec<Vec<(f64, f64)>>,
+    /// De las que se hacen en el programa (made.rs), con su terreno. Las quitadas siguen aquí si se ha andado por ellas.
+    #[serde(default)]
+    pub custom: bool,
+    #[serde(default, skip_serializing)]
+    pub hidden: bool,
+    #[serde(default, skip_serializing)]
+    pub heights: Vec<(f64, f64)>,
+    #[serde(default, skip_serializing)]
+    pub places: Vec<(String, f64)>,
 }
 
 impl Route {
@@ -38,16 +47,24 @@ impl Route {
 
 static ROUTES: LazyLock<Vec<Route>> = LazyLock::new(|| serde_json::from_str(include_str!("rutas.json")).expect("rutas.json no es válido"));
 
-pub fn routes() -> &'static [Route] {
-    &ROUTES
+/// Las hechas en el programa. No se liberan al cambiar, para poder tratarlas como a las demás: son pocas y pequeñas.
+static MADE: RwLock<Vec<&'static Route>> = RwLock::new(Vec::new());
+
+pub fn set_made(l: Vec<Route>) {
+    *MADE.write().unwrap() = l.into_iter().map(|r| &*Box::leak(Box::new(r))).collect();
+}
+
+/// Todas, también las quitadas por las que se ha andado.
+pub fn routes() -> Vec<&'static Route> {
+    ROUTES.iter().chain(MADE.read().unwrap().iter().copied()).collect()
 }
 
 pub fn route(id: &str) -> Option<&'static Route> {
-    ROUTES.iter().find(|r| r.id == id)
+    ROUTES.iter().find(|r| r.id == id).or_else(|| MADE.read().unwrap().iter().copied().find(|r| r.id == id))
 }
 
 pub fn current(db: &Connection, user: i64) -> &'static Route {
-    settings::text(db, &format!("route:{user}")).and_then(|id| route(&id)).unwrap_or(&ROUTES[0])
+    settings::text(db, &format!("route:{user}")).and_then(|id| route(&id)).filter(|r| !r.hidden).unwrap_or(&ROUTES[0])
 }
 
 pub fn choose(db: &Connection, user: i64, id: &str) -> Result<()> {
@@ -104,8 +121,8 @@ mod tests {
 
     #[test]
     fn routes_are_drawn() {
-        assert_eq!(routes().len(), 9);
-        for r in routes() {
+        assert_eq!(ROUTES.len(), 9);
+        for r in ROUTES.iter() {
             assert_eq!(r.legs.len() + 1, r.stops.len(), "{}", r.id);
             assert!(r.stops.windows(2).all(|s| s[0].1 < s[1].1));
         }

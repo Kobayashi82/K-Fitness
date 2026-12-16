@@ -14,7 +14,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::{activity::Activity, db, menu, pressure, progress, settings, train, walk};
+use crate::{activity::Activity, db, made, menu, pressure, progress, settings, train, walk};
 
 pub const APP: &str = "weight-tracker-coop";
 pub const SERVER: &str = "fitness.share.kobayashi82.net";
@@ -39,7 +39,7 @@ pub struct Share {
 }
 
 /// Un emoji, y nada más: ni letras ni texto largo.
-fn emoji(s: &str) -> Option<&str> {
+pub(crate) fn emoji(s: &str) -> Option<&str> {
     let s = s.trim();
     (!s.is_empty() && s.chars().count() <= 8 && s.chars().all(|c| c as u32 >= 0x200D)).then_some(s)
 }
@@ -477,7 +477,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
     let got = progress::public(&progress::goals(db, user, &all, today)?);
     let mut c = json!({
         "app": APP, "v": 1, "id": state.member, "name": share.name.trim(), "icon": share.avatar(), "lang": "es", "updated": iso(Utc::now()),
-        "route": { "id": r.id, "name": r.wt, "end": r.end, "km": round(km.get(r.id.as_str()).copied().unwrap_or(0.0)), "len": r.len(), "custom": false, "stops": r.stops },
+        "route": { "id": r.id, "name": r.wt, "end": r.end, "km": round(km.get(r.id.as_str()).copied().unwrap_or(0.0)), "len": r.len(), "custom": r.custom, "stops": r.stops },
         "routes": km.iter().map(|(k, v)| (k.to_string(), json!(round(*v)))).collect::<Map<_, _>>(),
         "totalKm": round(km.values().sum()),
         "todayDate": today.to_string(), "todaySteps": steps(walks(today), height_cm), "stepGoal": 0, "weekSteps": me.week_steps,
@@ -486,6 +486,10 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
         "cheers": state.sent,
     });
+    let made = made::for_card(db);
+    if !made.is_empty() {
+        c["myRoutes"] = made.into();
+    }
     let mut extra = Map::new();
     if share.exercise {
         let done = |a: &Activity| {
@@ -592,7 +596,7 @@ pub struct Friend {
     pub health: Vec<Done>,
 }
 
-fn text(v: &Value, max: usize) -> String {
+pub(crate) fn text(v: &Value, max: usize) -> String {
     v.as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
@@ -600,7 +604,7 @@ fn number(v: &Value, max: f64) -> f64 {
     v.as_f64().filter(|n| n.is_finite()).unwrap_or(0.0).clamp(0.0, max)
 }
 
-fn list(v: &Value, max: usize) -> impl Iterator<Item = &Value> {
+pub(crate) fn list(v: &Value, max: usize) -> impl DoubleEndedIterator<Item = &Value> {
     v.as_array().map(Vec::as_slice).unwrap_or_default().iter().take(max)
 }
 

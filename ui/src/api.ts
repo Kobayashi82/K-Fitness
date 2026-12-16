@@ -1,7 +1,7 @@
 import { invoke as tauri, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 
-export type Hoy = { seated: number; limit: number; total: number; longest: number; stands: number; paused: boolean; present: boolean; nextIn: number | null; /** La cámara no te ve en la silla: segundos que faltan para darte por levantado. */ out: number | null };
+export type Hoy = { seated: number; limit: number; total: number; longest: number; stands: number; paused: boolean; present: boolean; nextIn: number | null; /** La cámara no te ve en la silla: segundos que faltan para darte por levantado. */ out: number | null; /** Has dicho que te levantas y aún no se te ha visto; o lo dijiste y sigues ahí. */ promised: boolean; stayed: boolean };
 export type User = { id: number; name: string; sex: string; birthDate: string; heightCm: number; color: string };
 export type Cuerpo = { weight: number; bmi: number; fat: number; lbm: number; subfat: number; visfat: number; water: number; bmr: number; muscle: number; muscleMass: number; bone: number; protein: number; score: number; bodyAge: number };
 export type Peso = { id: number; timestamp: number; weight: number; composition: Cuerpo | null };

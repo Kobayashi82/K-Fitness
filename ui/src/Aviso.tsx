@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type Agenda, ahoraMin, type Animado, type Cinta, hace, hora, invoke, type User, usar } from "./api";
+import { type Agenda, ahoraMin, type Animado, type Cinta, hace, type Hoy, hora, invoke, type User, usar } from "./api";
 import { Avatar } from "./Avatares";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -44,9 +44,13 @@ export default function Aviso({ nivel }: { nivel: number }) {
 }
 
 function AvisoNivel({ nivel }: { nivel: number }) {
+  return nivel === 4 ? <AvisoRato /> : <AvisoSilla nivel={nivel} />;
+}
+
+function AvisoSilla({ nivel }: { nivel: number }) {
   useOcultar(DURA[nivel] ?? 0);
-  if (nivel === 4) return <AvisoRato />;
-  const [titulo, texto] = TEXTOS[nivel];
+  const { data: h } = usar<Hoy>("get_today");
+  const [titulo, texto] = h?.stayed ? ["No te has levantado", "Dijiste que sí, pero sigues en la silla. Venga, despacio y al menos 5 minutos."] : TEXTOS[nivel];
   const medir = nivel === 0;
   const fin = (si: boolean) => (medir ? invoke("open_measure", { go: si }) : invoke("answer_alert", { stand: si }));
   return (

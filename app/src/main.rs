@@ -107,6 +107,9 @@ struct Today {
     next_in: Option<i64>,
     /// La cámara no lo ve en la silla: segundos que faltan para darlo por levantado.
     out: Option<i64>,
+    /// Ha dicho que se levanta y aún no se sabe si es verdad; o lo dijo y sigue ahí.
+    promised: bool,
+    stayed: bool,
 }
 
 fn paused(db: &Connection) -> bool {
@@ -114,9 +117,9 @@ fn paused(db: &Connection) -> bool {
 }
 
 fn get_today(app: &App) -> Cmd<Today> {
-    let (seated, limit, present, next_in) = {
+    let (seated, limit, present, next_in, promised, stayed) = {
         let t = app.tracker.lock().unwrap();
-        (t.seated(now()), t.config.limit, t.present(), t.next_alert().map(|n| (n - now()).max(0)))
+        (t.seated(now()), t.config.limit, t.present(), t.next_alert().map(|n| (n - now()).max(0)), t.promised(), t.stayed())
     };
     let out = cameras::chair_empty(app).filter(|_| present).map(|t| (sitting::OUT - t).max(0));
     let db = app.db.lock().unwrap();
@@ -124,7 +127,7 @@ fn get_today(app: &App) -> Cmd<Today> {
     let (total, longest) = sitting::summary(&db, from, to).map_err(err)?;
     let current = seated.min(now() - from);
     let stands = sitting::stands(&db, from, to).map_err(err)?;
-    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db), present, next_in, out })
+    Ok(Today { seated, limit, total: total + current, longest: longest.max(current), stands, paused: paused(&db), present, next_in, out, promised, stayed })
 }
 
 fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
@@ -154,16 +157,10 @@ fn set_paused(app: &App, paused: bool) -> Cmd<()> {
 }
 
 fn answer_alert(handle: &AppHandle, app: &App, stand: bool) -> Cmd<()> {
-    let ended = {
+    {
         let mut t = app.tracker.lock().unwrap();
-        if stand {
-            t.stood(now())
-        } else {
-            t.snooze(now(), 10 * 60);
-            None
-        }
-    };
-    save_sitting(app, ended);
+        if stand { t.stood(now()) } else { t.snooze(now(), 10 * 60) }
+    }
     if let Some(w) = handle.get_webview_window("aviso") {
         w.close().map_err(err)?;
     }
@@ -874,7 +871,7 @@ fn watch_sitting(app: AppHandle) {
             eprintln!("no se pudo mostrar el aviso: {e:#}");
         }
         let chair = cameras::chair(st.inner());
-        let ev = st.tracker.lock().unwrap().tick(now(), Seen { idle, busy, quiet, chair });
+        let ev = st.tracker.lock().unwrap().tick(now(), Seen { idle, busy, quiet, chair, camera: cameras::on_chair(st.inner()), walking: belt::moving(st.inner()) });
         match ev {
             Some(sitting::Event::Alert(level)) => {
                 if let Err(e) = show_alert(&app, level) {
@@ -963,7 +960,7 @@ fn main() {
                     }
                     "quit" => {
                         let st = app.state::<App>();
-                        let ended = st.tracker.lock().unwrap().stood(now());
+                        let ended = st.tracker.lock().unwrap().close(now());
                         save_sitting(&st, ended);
                         app.exit(0);
                     }

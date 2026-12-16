@@ -213,6 +213,11 @@ pub fn chair(app: &App) -> sitting::Chair {
     app.cameras.watch.lock().unwrap().says(crate::now())
 }
 
+/// ¿Hay una cámara puesta para la silla?
+pub fn on_chair(app: &App) -> bool {
+    app.cameras.list.lock().unwrap().iter().any(|c| c.covers("escritorio"))
+}
+
 /// Segundos que lleva la silla vacía, si es que lo está.
 pub fn chair_empty(app: &App) -> Option<i64> {
     match chair(app) {
@@ -246,7 +251,7 @@ pub fn watch_chair(handle: AppHandle) {
                 *w = Watch { heard: Some(now), ..Watch::default() };
             }
             w.wants(now, idle)
-        };
+        } || app.tracker.lock().unwrap().promised(); // ha dicho que se levanta: a ver si es verdad
         if wants {
             asked.get_or_insert(now);
             let _ = want(&handle, &app, &c.id);

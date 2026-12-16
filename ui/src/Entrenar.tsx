@@ -28,9 +28,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   const [corre, setCorre] = useState(primero);
   // Atrás, en plena sesión, lleva al resumen: lo hecho no se pierde.
   const enSesion = useRef<() => boolean>(() => false);
-  const [zona, setZona] = useState("");
-  const [ver, setVer] = useState({ fuerza: true, cardio: true, dePie: false });
-  const [que, setQue] = useState("");
+  const f = useFiltros(ejercicios ?? []);
   const [abierto, abrir] = useState<string>();
   useAtras(!!(corre || edita || abierto), () => {
     if (corre) return enSesion.current();
@@ -44,7 +42,6 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   if (edita)
     return <Editor user={user} sesion={edita} ejercicios={ejercicios} de={de} cerrar={() => (setEdita(undefined), pedir())} empezar={(i) => (setEdita(undefined), pedir(), setCorre(i))} />;
 
-  const lista = busca(ejercicios, que).filter((e) => (!zona || e.area === zona) && (e.cardio ? ver.cardio : ver.fuerza) && (!ver.dePie || !e.floor));
   const e = abierto ? de.get(abierto) : undefined;
   const crear = <button className="go b" onClick={() => setEdita({ id: null, name: "", items: [] })}>Crear una sesión</button>;
   if (!catalogo) return (
@@ -80,23 +77,11 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
     <>
       <div className="cab"><h1>Ejercicios</h1>{crear}</div>
       <p className="soft baja">Pulsa uno para ver cómo se hace, hacerlo suelto o meterlo en una sesión.</p>
-      <Buscador que={que} cambia={setQue} />
-      <div className="filtros">
-        {["", ...new Set(ejercicios.map((x) => x.area))].map((z) => <button key={z} aria-pressed={z === zona} onClick={() => setZona(z)}>{z || "Todos"}</button>)}
-      </div>
-      <div className="marcas">
-        {([["fuerza", "Fuerza"], ["cardio", "Cardio"], ["dePie", "Sin tumbarse"]] as const).map(([k, t]) => (
-          <label key={k} className="marca"><input type="checkbox" checked={ver[k]} onChange={() => setVer({ ...ver, [k]: !ver[k] })} />{t}</label>
-        ))}
-        <span className="soft" role="status">{lista.length} {lista.length === 1 ? "ejercicio" : "ejercicios"}</span>
-      </div>
+      <Filtros f={f} />
       <div className={e ? "catalogo con" : "catalogo"}>
-        {lista.length === 0 && (
-          <p className="nada">No hay ninguno{que.trim() && <> con «{que.trim()}»</>}{que.trim() && busca(ejercicios, que).length > 0 ? " entre los que has marcado." : "."}{" "}
-            <button className="enlace dentro" onClick={() => (setZona(""), setVer({ fuerza: true, cardio: true, dePie: false }), busca(ejercicios, que).length === 0 && setQue(""))}>{que.trim() && busca(ejercicios, que).length > 0 ? "Buscar en todos" : "Ver todos"}</button></p>
-        )}
+        <Nada f={f} />
         <div className="fichas">
-          {lista.map((x) => (
+          {f.lista.map((x) => (
             <button key={x.id} aria-expanded={abierto === x.id} onClick={() => abrir(abierto === x.id ? undefined : x.id)}>
               <Figura id={x.id} /><b>{x.name}</b><span className="soft">{x.area}{x.cardio && ", cardio"}</span>
             </button>
@@ -106,6 +91,43 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
       </div>
 
     </>
+  );
+}
+
+/** Qué ejercicios se ven: por zona del cuerpo, por tipo y por lo que se escriba. */
+function useFiltros(todos: Ejercicio[]) {
+  const [zona, setZona] = useState("");
+  const [ver, setVer] = useState({ fuerza: true, cardio: true, dePie: false });
+  const [que, setQue] = useState("");
+  const encontrados = busca(todos, que);
+  const lista = encontrados.filter((e) => (!zona || e.area === zona) && (e.cardio ? ver.cardio : ver.fuerza) && (!ver.dePie || !e.floor));
+  return { todos, zona, setZona, ver, setVer, que, setQue, encontrados, lista };
+}
+type F = ReturnType<typeof useFiltros>;
+
+function Filtros({ f: { todos, zona, setZona, ver, setVer, que, setQue, lista } }: { f: F }) {
+  return (
+    <>
+      <Buscador que={que} cambia={setQue} />
+      <div className="filtros">
+        {["", ...new Set(todos.map((x) => x.area))].map((z) => <button type="button" key={z} aria-pressed={z === zona} onClick={() => setZona(z)}>{z || "Todos"}</button>)}
+      </div>
+      <div className="marcas">
+        {([["fuerza", "Fuerza"], ["cardio", "Cardio"], ["dePie", "Sin tumbarse"]] as const).map(([k, t]) => (
+          <label key={k} className="marca"><input type="checkbox" checked={ver[k]} onChange={() => setVer({ ...ver, [k]: !ver[k] })} />{t}</label>
+        ))}
+        <span className="soft" role="status">{lista.length} {lista.length === 1 ? "ejercicio" : "ejercicios"}</span>
+      </div>
+    </>
+  );
+}
+
+function Nada({ f: { setZona, setVer, que, setQue, encontrados, lista } }: { f: F }) {
+  if (lista.length) return null;
+  const escondidos = que.trim() && encontrados.length > 0;
+  return (
+    <p className="nada">No hay ninguno{que.trim() && <> con «{que.trim()}»</>}{escondidos ? " entre los que has marcado." : "."}{" "}
+      <button type="button" className="enlace dentro" onClick={() => (setZona(""), setVer({ fuerza: true, cardio: true, dePie: false }), encontrados.length === 0 && setQue(""))}>{escondidos ? "Buscar en todos" : "Ver todos"}</button></p>
   );
 }
 
@@ -161,7 +183,7 @@ function Editor({ user, sesion, ejercicios, de, cerrar, empezar }: { user: User;
   const [s, setS] = useState(sesion);
   const [error, setError] = useState("");
   const [borra, setBorra] = useState(false);
-  const [que, setQue] = useState("");
+  const f = useFiltros(ejercicios);
   const pon = (items: Item[]) => setS({ ...s, items });
   const mueve = (k: number, a: number) => {
     const l = [...s.items];
@@ -209,10 +231,10 @@ function Editor({ user, sesion, ejercicios, de, cerrar, empezar }: { user: User;
           </div>
         </div>
         <div>
-          <Buscador que={que} cambia={setQue} />
-          {busca(ejercicios, que).length === 0 && <p className="nada">No hay ninguno con «{que.trim()}».</p>}
+          <Filtros f={f} />
+          <Nada f={f} />
           <div className="fichas">
-            {busca(ejercicios, que).map((e) => <button type="button" key={e.id} onClick={() => pon([...s.items, nuevo(e)])}><Figura id={e.id} /><b>{e.name}</b><span className="soft">Añadir</span></button>)}
+            {f.lista.map((e) => <button type="button" key={e.id} onClick={() => pon([...s.items, nuevo(e)])}><Figura id={e.id} /><b>{e.name}</b><span className="soft">Añadir</span></button>)}
           </div>
         </div>
       </div>
