@@ -83,9 +83,9 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
         </div>
       )}
       {t.stats && t.weeks.length > 0 && <Semanas t={t} a={a} color={color} />}
-      {t.goals.shared && <Logros t={t} a={a} />}
       {t.weight.length > 0 && <><h2 className="sep">Su peso</h2><Grafica titulo={`Peso de ${a.name}`} decimales={2} unidad="kg" series={[{ nombre: "Peso", color, puntos: t.weight.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
       {t.pressure.length > 0 && <><h2 className="sep">Su tensión</h2><Grafica titulo={`Tensión de ${a.name}`} unidad="mmHg" limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]} series={[{ nombre: "Alta (SYS)", color: "var(--peso)", puntos: t.pressure.map(([d, v]) => ({ ts: ts(d), v })) }, { nombre: "Baja (DIA)", color: "var(--comida)", puntos: t.pressure.map(([d, , v]) => ({ ts: ts(d), v })) }]} /></>}
+      {t.goals.shared && <Logros t={t} a={a} />}
     </>
   );
 }
