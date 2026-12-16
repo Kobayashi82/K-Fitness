@@ -106,7 +106,7 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
       <Mensajes t={t} />
       {t.readings.length === 0 ? <p className="baja">Aún no hay ninguna toma. La primera semana, mañana y noche; después, una mañana a la semana.</p> : (
         <>
-          <Grafica titulo="Evolución de la tensión" series={[serie("Alta", "var(--peso)", "systolic"), serie("Baja", "var(--comida)", "diastolic")]} limites={[{ v: 135, texto: "Alta: 135" }, { v: 85, texto: "Baja: 85" }]} />
+          <Grafica titulo="Evolución de la tensión" series={[serie("Alta (SYS)", "var(--peso)", "systolic"), serie("Baja (DIA)", "var(--comida)", "diastolic")]} limites={[{ v: 135, texto: "Alta (SYS): 135" }, { v: 85, texto: "Baja (DIA): 85" }]} />
           <h2 className="sep">Todas las tomas</h2>
           <div className="bloque">{[...t.sessions].reverse().map((r) => (
             <p key={r.ts} className="linea con-borrar">
