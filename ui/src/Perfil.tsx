@@ -1,0 +1,168 @@
+import { type CSSProperties, type PointerEvent as PE, useEffect, useMemo, useRef, useState } from "react";
+import { num } from "./api";
+import { Avatar } from "./Avatares";
+import { alturaEn, anima, desnivel, metros, quieto, type Quien, useAndado } from "./Mapa";
+
+type Lugar = { n: string; k: number; parada: boolean };
+type Alturas = [number, number][];
+
+/** Cuestas, de menos a más: desde qué %, nombre y color. Llano y bajada, sin color. */
+const CUESTAS = [[-Infinity, "Llano o bajada", "var(--alza)"], [2, "Suave, desde el 2 %", "#7dbb8a"], [5, "Media, 5 %", "#e9c46a"], [9, "Fuerte, 9 %", "#f08a4b"], [13, "Muy fuerte, 13 %", "#d9483b"]] as const;
+const clase = (g: number) => CUESTAS.reduce((c, [desde], i) => (g >= desde ? i : c), 0);
+
+/** La cuesta en un punto, en %, medida en 400 m: la misma que usa la cinta (core/src/relief.rs). Para los colores, en más trecho si la
+ * ruta es larga: lo que no llega a verse se promedia. */
+function cuesta(h: Alturas, km: number, medio = 0.2) {
+  const a = Math.max(0, km - medio), b = Math.min(h.at(-1)![0], km + medio);
+  return b - a < 0.05 ? 0 : ((alturaEn(h, b) ?? 0) - (alturaEn(h, a) ?? 0)) / (b - a) / 10;
+}
+
+/** Los kilómetros que se ven, que van poco a poco hasta los nuevos. */
+function useRango(de: number, a: number) {
+  const [v, setV] = useState<[number, number]>([de, a]);
+  const actual = useRef(v);
+  useEffect(() => {
+    const [x, y] = actual.current;
+    const pon = (p: number, q: number) => void ((actual.current = [p, q]), setV([p, q]));
+    if (Math.abs(x - de) + Math.abs(y - a) < 0.01 || quieto()) return pon(de, a);
+    return anima(700, (t) => pon(x + (de - x) * t, y + (a - y) * t));
+  }, [de.toFixed(2), a.toFixed(2)]);
+  return v;
+}
+
+/** Lo que se enseña: la ruta entera, entre todos, o el tramo de uno, de parada a parada. */
+function tramo(cerca: string, gente: Quien[], paradas: Lugar[], len: number): [number, number] {
+  const suyo = gente.find((g) => g.id === cerca);
+  let [a, b] = [0, len];
+  if (cerca === "todos") [a, b] = [Math.min(...gente.map((g) => g.km)), Math.max(...gente.map((g) => g.km))];
+  else if (suyo) {
+    b = paradas.find((p) => p.k > suyo.km)?.k ?? len;
+    a = [...paradas].reverse().find((p) => p.k < b)?.k ?? 0;
+  } else return [a, b];
+  const aire = Math.max(0.4, (b - a) * 0.12);
+  const [de, hasta] = [Math.max(0, a - aire), Math.min(len, b + aire)];
+  return hasta - de < 2 ? [Math.max(0, hasta - 2), Math.min(len, Math.max(0, hasta - 2) + 2)] : [de, hasta];
+}
+
+/** El terreno: la silueta de la ruta con sus cuestas, quién va por dónde y lo que queda por subir. `mira`, el kilómetro
+ * que se señala aquí o en el mapa. */
+export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMira }: { ruta: string; h: Alturas; len: number; puntos: Lugar[]; gente: Quien[]; cerca: string; mira?: number; setMira: (k?: number) => void }) {
+  const caja = useRef<HTMLDivElement>(null);
+  const [ancho, setAncho] = useState(1000);
+  useEffect(() => {
+    if (!caja.current) return;
+    const o = new ResizeObserver(([e]) => setAncho(e.contentRect.width));
+    o.observe(caja.current);
+    return () => o.disconnect();
+  }, []);
+  const km = gente[0].km;
+  const andado = useAndado(ruta, km);
+  const paradas = useMemo(() => puntos.filter((p) => p.parada), [ruta, puntos.length]);
+  const [k0, k1] = useRango(...tramo(cerca, gente, paradas, len));
+  if (h.length < 2) return null;
+
+  const W = 1000, H = 250, arriba = 62, abajo = 8;
+  const N = Math.min(320, Math.max(120, Math.round(ancho / 3)));
+  const medio = Math.max(0.2, ((k1 - k0) * 9) / ancho);
+  const muestras = Array.from({ length: N + 1 }, (_, i) => {
+    const k = k0 + ((k1 - k0) * i) / N;
+    return { k, m: alturaEn(h, k) ?? 0, c: clase(cuesta(h, k, medio)) };
+  });
+  const alts = muestras.map((p) => p.m);
+  let [lo, hi] = [Math.min(...alts), Math.max(...alts)];
+  // Un tramo llano no tiene que parecer una montaña.
+  if (hi - lo < 80) [lo, hi] = [lo - (80 - hi + lo) / 2, hi + (80 - hi + lo) / 2];
+  const x = (k: number) => ((k - k0) / (k1 - k0)) * W;
+  const y = (m: number) => arriba + (1 - (m - lo) / (hi - lo)) * (H - arriba - abajo - 18);
+  const pto = (p: { k: number; m: number }) => `${x(p.k).toFixed(1)} ${y(p.m).toFixed(1)}`;
+  const linea = (l: { k: number; m: number }[]) => l.map((p, i) => `${i ? "L" : "M"}${pto(p)}`).join("");
+  const relleno = (l: { k: number; m: number }[]) => `${linea(l)}L${x(l.at(-1)!.k).toFixed(1)} ${H}L${x(l[0].k).toFixed(1)} ${H}Z`;
+  // Trozos seguidos con la misma cuesta.
+  const trozos: { c: number; l: typeof muestras }[] = [];
+  for (const [i, p] of muestras.entries()) {
+    const ultimo = trozos.at(-1);
+    if (!ultimo || ultimo.c !== p.c) {
+      if (ultimo) ultimo.l.push(p);
+      trozos.push({ c: p.c, l: [p] });
+    } else ultimo.l.push(p);
+    if (i === N && trozos.at(-1)!.l.length < 2) trozos.pop();
+  }
+  // Los muy finos no se distinguen: se quedan con la cuesta de al lado.
+  const fino = (p: { l: typeof muestras }) => ((x(p.l.at(-1)!.k) - x(p.l[0].k)) / W) * ancho < 9;
+  for (let i = 0; i < trozos.length && trozos.length > 1; ) {
+    if (!fino(trozos[i])) {
+      i++;
+      continue;
+    }
+    const [p] = trozos.splice(i, 1);
+    if (i > 0) trozos[i - 1].l.push(...p.l.slice(1));
+    else trozos[0].l.unshift(...p.l.slice(0, -1));
+    if (i > 0 && i < trozos.length && trozos[i - 1].c === trozos[i].c) trozos[i - 1].l.push(...trozos.splice(i, 1)[0].l.slice(1));
+  }
+  // Detrás, la misma sierra más alta y sin detalle: solo da fondo.
+  const sierra = muestras.filter((_, i) => i % 8 === 0 || i === N).map((p) => {
+    const cerca = muestras.filter((q) => Math.abs(q.k - p.k) < (k1 - k0) * 0.07);
+    return { k: p.k, m: cerca.reduce((t, q) => t + q.m, 0) / cerca.length + (hi - lo) * 0.17 };
+  });
+  const hecho = muestras.filter((p) => p.k <= andado);
+  if (andado > k0 && andado < k1) hecho.push({ k: andado, m: alturaEn(h, andado) ?? 0, c: 0 });
+  const cima = muestras.reduce((a, b) => (b.m > a.m ? b : a));
+  const en = (k: number) => k >= k0 - 1e-6 && k <= k1 + 1e-6;
+  const sitio = (k: number, m: number) => ({ left: `${(x(k) / W) * 100}%`, top: `${(y(m) / H) * 100}%` });
+
+  // Los nombres, en dos filas y solo los que caben. Los extremos, antes.
+  const filas: [number, number][][] = [[], []];
+  const orden = [...paradas].filter((p) => en(p.k)).sort((a, b) => Number(b.k === 0 || b.k === len) - Number(a.k === 0 || a.k === len));
+  const nombres = orden.flatMap((p) => {
+    const w = Math.max(p.n.length * 7.2, 46), c = (x(p.k) / W) * ancho;
+    const izq = Math.max(0, Math.min(ancho - w, c - w / 2));
+    const fila = filas.findIndex((f) => f.every(([a, b]) => izq > b + 8 || izq + w < a - 8));
+    if (fila < 0) return [];
+    filas[fila].push([izq, izq + w]);
+    return [{ ...p, izq, w, fila }];
+  });
+
+  const senala = (e: PE<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setMira(Math.max(0, Math.min(len, k0 + ((e.clientX - r.left) / r.width) * (k1 - k0))));
+  };
+  const yo = alturaEn(h, km) ?? 0;
+  const sig = paradas.find((p) => p.k > km + 0.01);
+  const queda = sig && desnivel(h, km, sig.k);
+  const t = desnivel(h, k0, k1);
+  const entera = k0 < 0.01 && k1 > len - 0.01;
+  const junto = mira === undefined ? undefined : puntos.reduce((a, b) => (Math.abs(b.k - mira) < Math.abs(a.k - mira) ? b : a));
+  const g = mira === undefined ? 0 : Math.round(cuesta(h, mira));
+  return (
+    <section className="bloque perfil-ruta">
+      <div className="cab"><h2>El terreno</h2><p className="soft">{entera ? "En toda la ruta" : `Del km ${num(k0)} al ${num(k1)}`}, {metros(t.sube)} de subida y {metros(t.baja)} de bajada</p></div>
+      <div className="perfil-caja" ref={caja}>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={senala} onPointerDown={senala} onPointerLeave={(e) => e.pointerType === "mouse" && setMira(undefined)} role="img" aria-label={`Perfil de la ruta: de ${metros(Math.min(...alts))} a ${metros(Math.max(...alts))}`}>
+          <defs>
+            <linearGradient id="perfil-luz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".34" /><stop offset=".55" stopColor="#fff" stopOpacity=".04" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
+          </defs>
+          <path className="sierra" d={relleno(sierra)} />
+          {trozos.map((p, i) => <path key={i} d={relleno(p.l)} fill={CUESTAS[p.c][2]} className={p.c ? "cuesta" : ""} />)}
+          <path d={relleno(muestras)} fill="url(#perfil-luz)" />
+          {hecho.length > 1 && <path d={relleno(hecho)} fill="var(--cardio)" opacity=".3" />}
+          {paradas.filter((p) => en(p.k)).map((p) => <line key={p.n} x1={x(p.k)} x2={x(p.k)} y1={y(alturaEn(h, p.k) ?? lo)} y2={H} stroke="var(--paint)" strokeOpacity=".4" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />)}
+          <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+            <path d={linea(muestras)} stroke="var(--paint)" strokeWidth="2" strokeOpacity=".75" vectorEffect="non-scaling-stroke" />
+            {hecho.length > 1 && <><path d={linea(hecho)} stroke="var(--cardio)" strokeWidth="12" strokeOpacity=".3" vectorEffect="non-scaling-stroke" /><path d={linea(hecho)} stroke="var(--cardio)" strokeWidth="4" vectorEffect="non-scaling-stroke" /></>}
+          </g>
+          {mira !== undefined && en(mira) && <line x1={x(mira)} x2={x(mira)} y1={arriba - 18} y2={H} stroke="var(--paint)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
+        </svg>
+        {/* Fuera del SVG, para que no se estire con el dibujo. */}
+        {mira === undefined && !gente.some((o) => Math.abs(x(o.km) - x(cima.k)) < 60) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
+        {[...gente].reverse().map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k)).map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}`} style={sitio(o.k, alturaEn(h, o.k) ?? lo)}><Avatar icono={o.icono} color={o.color} /></span>)}
+        {mira !== undefined && en(mira) && <>
+          <i className="perfil-punto" style={sitio(mira, alturaEn(h, mira) ?? lo)} />
+          <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>
+        </>}
+      </div>
+      <div className="perfil-nombres" style={{ height: filas[1].length ? 78 : 40 }}>{nombres.map((p) => <span key={p.n} style={{ left: p.izq, width: p.w, top: p.fila * 38 }}>{p.n}<small>{metros(alturaEn(h, p.k) ?? 0)}</small></span>)}</div>
+      <p className="cuestas">{CUESTAS.map(([, n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}</p>
+      <p className="soft">{km >= len ? "Ruta terminada." : <>Estás a {metros(yo)}.{sig && queda && ` Hasta ${sig.n} te quedan ${num(sig.k - km)} km: subes ${metros(queda.sube)} y bajas ${metros(queda.baja)}.`}</>}</p>
+    </section>
+  );
+}

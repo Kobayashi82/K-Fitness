@@ -74,10 +74,10 @@ export type Quien = { id: string; nombre: string; icono: string; km: number; col
 type Caja = { x: number; y: number; w: number; h: number };
 /** El relieve de cada ruta que lo tiene (scripts/relieve_mapa.py): sur, oeste, norte y este de la imagen. */
 const RELIEVE = mapas as Record<string, number[]>;
-const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Llama en cada fotograma con lo que va de 0 a 1, arrancando y parando despacio. Devuelve cómo cortarlo. */
-function anima(ms: number, paso: (t: number) => void) {
+export function anima(ms: number, paso: (t: number) => void) {
   const desde = performance.now();
   let id = requestAnimationFrame(function sigue(ahora) {
     const t = Math.min(1, Math.max(0, (ahora - desde) / ms));
@@ -102,7 +102,7 @@ function useVista(meta: Caja) {
 }
 
 /** Por dónde voy: al abrir, anda desde donde iba la última vez que se miró. */
-function useAndado(ruta: string, km: number) {
+export function useAndado(ruta: string, km: number) {
   const guardado = `mapa-km:${ruta}`;
   const [v, setV] = useState(() => Math.min(km, Number(localStorage.getItem(guardado) ?? km) || 0));
   const actual = useRef(v);
@@ -118,13 +118,23 @@ function useAndado(ruta: string, km: number) {
 }
 
 /** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos» o a uno. */
-export default function Mapa({ r, places, heights, gente: todos, cerca, children }: { r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; children: ReactNode }) {
+export default function Mapa({ r, places, heights, gente: todos, cerca, mira, setMira, children }: { r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; mira?: number; setMira: (k?: number) => void; children: ReactNode }) {
   const [sobre, setSobre] = useState<Sobre>();
   useEffect(() => setSobre(undefined), [cerca]);
   const movil = innerWidth <= 640;
   const p = useMemo(() => plano(r, movil ? 900 : 560), [r.id, movil]);
   const entero = useMemo(() => linea(p.tramos.flat()), [p]);
   const km = todos[0].km;
+  const len = r.stops.at(-1)![1];
+  // Un punto cada poco, para saber qué kilómetro se señala.
+  const muestras = useMemo(() => Array.from({ length: 501 }, (_, i) => ({ k: (len * i) / 500, en: p.hasta((len * i) / 500).at(-1)! })), [p]);
+  const senala = (e: PE<SVGPathElement>) => {
+    const m = e.currentTarget.getScreenCTM();
+    if (!m) return;
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    const d = (x: Punto) => Math.hypot(x[0] - q.x, x[1] - q.y);
+    setMira(muestras.reduce((a, b) => (d(b.en) < d(a.en) ? b : a)).k);
+  };
   const andado = useAndado(r.id, km);
   const gente = todos.map((x) => ({ ...x, en: p.hasta(x.id === "yo" ? andado : x.km).at(-1)! }));
   const foco = cerca === "todos" ? gente : gente.filter((x) => x.id === cerca);
@@ -183,6 +193,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, children
             return <g key={x.id} stroke={x.color}><path d={d} strokeWidth={20 * z} opacity=".28" /><path d={d} strokeWidth={8 * z} /><path d={d} stroke="#fff" strokeWidth={2 * z} opacity=".5" /></g>;
           })}
         </g>
+        <path d={entero} fill="none" stroke="transparent" strokeWidth={40 * z} pointerEvents="stroke" onPointerMove={senala} onPointerDown={senala} onPointerLeave={(e) => e.pointerType === "mouse" && setMira(undefined)} />
         {places.map(([n, k]) => {
           const [x, y] = p.hasta(k).at(-1)!;
           return <g key={n} className="pueblo punto" {...pasa({ n, k, parada: false, x, y })}><circle cx={x} cy={y} r={18 * z} fill="transparent" /><circle cx={x} cy={y} r={4.5 * z} fill={km >= k ? "var(--cardio)" : "var(--paint)"} stroke="var(--deep)" strokeWidth={2 * z} /></g>;
@@ -200,6 +211,10 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, children
             </g>
           );
         })}
+        {mira !== undefined && (() => {
+          const [x, y] = p.hasta(mira).at(-1)!;
+          return <g pointerEvents="none"><circle cx={x} cy={y} r={15 * u} fill="var(--paint)" opacity=".3" /><circle cx={x} cy={y} r={7 * u} fill="var(--paint)" stroke="var(--deep)" strokeWidth={3 * u} /></g>;
+        })()}
         {gente.map((x, i) => {
           const { x: a, y: b } = caras[i];
           return (

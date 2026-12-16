@@ -19,7 +19,7 @@ from PIL import Image
 RAIZ = Path(__file__).resolve().parent.parent
 IGN = "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&request=GetCoverage&version=2.0.1&coverageId=Elevacion4258_25&format=image/tiff"
 ANCHO = 2400  # píxeles
-TROZO = 0.12  # grados que se piden de una vez
+LADO = 500  # píxeles de cada trozo que se pide
 
 
 def zona(r):
@@ -39,28 +39,41 @@ def zona(r):
     return a - (c - a) * 0.04, b - (d - b) * 0.3, c + (c - a) * 0.04, d + (d - b) * 0.3, k
 
 
-def terreno(a, b, c, d):
+def terreno(a, b, c, d, k):
+    """Alturas de la zona, ya reducidas a lo que hace falta: las rutas largas no necesitan 25 m."""
+    fino = (d - b) * k / ANCHO  # grados de latitud por píxel de la imagen
+    entero = fino * 111200 < 20
+    # El servicio reduce quitando filas, sin suavizar: se pide al doble y se promedia aquí.
+    paso = 25 / 111200 if entero else max(25 / 111200, fino / 2)
+    alto, ancho = math.ceil((c - a) / paso / LADO), math.ceil((d - b) * k / paso / LADO)
     filas = []
-    for i in range(math.ceil((c - a) / TROZO)):
-        hi, fila = c - i * TROZO, []
-        lo = max(a, hi - TROZO)
-        for j in range(math.ceil((d - b) / TROZO)):
-            iz = b + j * TROZO
-            de = min(d, iz + TROZO)
-            q = urllib.request.Request(f"{IGN}&subset=Lat({lo:.6f},{hi:.6f})&subset=Long({iz:.6f},{de:.6f})", headers={"User-Agent": "rutas-relieve/1.0"})
-            with urllib.request.urlopen(q, timeout=90) as x:
-                g = Image.open(io.BytesIO(x.read())).convert("F")
-            w, h = round((de - iz) / TROZO * 480), round((hi - lo) / TROZO * 480)
-            fila.append(np.array(g.resize((w, h), Image.BICUBIC)))
+    for i in range(alto):
+        fila = []
+        for j in range(ancho):
+            ar, ab = c - (c - a) * i / alto, c - (c - a) * (i + 1) / alto
+            iz, de = b + (d - b) * j / ancho, b + (d - b) * (j + 1) / ancho
+            q = urllib.request.Request(f"{IGN}&subset=Lat({ab:.6f},{ar:.6f})&subset=Long({iz:.6f},{de:.6f})" + ("" if entero else f"&SCALESIZE=Long({LADO}),Lat({LADO})"), headers={"User-Agent": "rutas-relieve/1.0"})
+            for intento in range(4):
+                try:
+                    with urllib.request.urlopen(q, timeout=90) as x:
+                        g = np.array(Image.open(io.BytesIO(x.read()))).astype(np.float32)
+                    break
+                except OSError:
+                    if intento == 3:
+                        raise
+                    time.sleep(5)
+            fila.append(np.array(Image.fromarray(g).resize((LADO, LADO), Image.BICUBIC)) if entero else g)
             time.sleep(0.3)
         filas.append(np.hstack(fila))
-    return np.vstack(filas).clip(0, 3600)
+    h = np.vstack(filas).clip(-1, 3600)
+    return h if entero else np.array(Image.fromarray(h).resize((h.shape[1] // 2, h.shape[0] // 2), Image.BOX))
 
 
 def sombras(h, m):
     """`m`, metros por píxel."""
+    mar = h <= 0.3
     gy, gx = np.gradient(h, m)
-    pend, cara = np.arctan(1.5 * np.hypot(gx, gy)), np.arctan2(gy, -gx)
+    pend, cara = np.arctan(1.5 * max(1, m / 11) ** 0.45 * np.hypot(gx, gy)), np.arctan2(gy, -gx)
 
     def sol(az, alto):
         z, a = math.radians(90 - alto), math.radians(360 - az + 90)
@@ -71,9 +84,10 @@ def sombras(h, m):
     alto = ((h - lo) / (hi - lo)).clip(0, 1)
     v = d * 0.95 + (alto - 0.45) * 0.2  # cuanto más alto, más claro
     grad = np.hypot(gx, gy) * m + 1e-3
-    for cada, fuerza in ((100, 0.05), (500, 0.1)):
+    for cada, fuerza in ((100, 0.05 if m < 25 else 0), (500, 0.1 if m < 45 else 0)):
         lejos = np.abs(h / cada - np.round(h / cada)) * cada / grad  # píxeles hasta la curva de nivel
         v = v + fuerza * (1.2 - lejos).clip(0, 1) * (grad > 0.2)
+    v = np.where(mar, -0.3, v)  # el mar, liso y más oscuro
     return (127.5 + 127.5 * np.where(v < 0, v.clip(-0.62, 0), (v * 0.75).clip(0, 0.42))).round().astype(np.uint8)
 
 
@@ -82,7 +96,7 @@ sitios = RAIZ / "ui/src/mapas.json"
 todos = json.loads(sitios.read_text(encoding="utf8")) if sitios.exists() else {}
 for ruta in sys.argv[1:]:
     a, b, c, d, k = zona(rutas[ruta])
-    h = terreno(a, b, c, d)
+    h = terreno(a, b, c, d, k)
     alto = round(ANCHO * (c - a) / ((d - b) * k))
     h = np.array(Image.fromarray(h.astype(np.float32)).resize((ANCHO, alto), Image.BICUBIC))
     destino = RAIZ / f"ui/public/mapas/{ruta}.webp"

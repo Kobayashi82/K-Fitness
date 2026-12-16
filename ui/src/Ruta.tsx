@@ -1,4 +1,4 @@
-import { type CSSProperties, type FormEvent, type PointerEvent as PE, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { type Amigo, fechaHora, frase, invoke, num, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
 import { Avatar, lugar, OtraRuta } from "./Avatares";
 import Borrar from "./Borrar";
@@ -7,11 +7,10 @@ import { Apuntar } from "./Actividades";
 import Figura from "./Figura";
 import { COLORES, verGente } from "./Gente";
 import Juntos, { type Mio } from "./Juntos";
-import Mapa, { alturaEn, desnivel, metros } from "./Mapa";
+import Mapa, { desnivel, metros } from "./Mapa";
 import type { Vista } from "./Menu";
+import Perfil from "./Perfil";
 
-/** Que un texto centrado en un punto no se salga por los lados. */
-const borde = (f: number) => (f < 0.08 ? "0%" : f > 0.92 ? "-100%" : "-50%");
 type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; error: string; connected: boolean; played: boolean };
 
 export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => void }) {
@@ -20,6 +19,8 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   const [elige, setElige] = useState(false);
   // A quién se acerca el mapa: a nadie (toda la ruta), a todos los que andan por ella o a uno.
   const [cerca, setCerca] = useState("");
+  // El kilómetro que se señala, en el mapa o en el perfil: sale en los dos.
+  const [mira, setMira] = useState<number>();
   if (!d) return null;
   const r = d.current;
   const len = r.stops.at(-1)![1];
@@ -56,7 +57,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
         </div>
       )}
 
-      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca}>
+      <Mapa key={`m${r.id}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} mira={mira} setMira={setMira}>
         <p className="soft fuente">{/^Camino/.test(r.name) ? "Trazado, IGN y FEAACS" : "Trazado © OpenStreetMap"}. Alturas, IGN. Lugares, GeoNames</p>
       </Mapa>
       <div className="zonas">
@@ -77,7 +78,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
         {d.friends.map((f) => <button key={f.id} className="ver-todo" onClick={() => verGente(f.id, ver)}>Ver todo lo de {f.name}</button>)}
       </div>
 
-      <Perfil h={d.heights} len={len} km={km} puntos={puntos} icono={d.icon} otros={gente.slice(1)} />
+      <Perfil key={`p${r.id}`} ruta={r.id} h={d.heights} len={len} puntos={puntos} gente={gente} cerca={cerca} mira={mira} setMira={setMira} />
 
       {fuera.map((x) => <OtraRuta key={x.f.id} a={x.f} color={x.color} />)}
 
@@ -138,53 +139,6 @@ function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; 
         </p>
       ))}
       {!todos && l.length > 5 && <button className="enlace" onClick={() => setTodos(true)}>Ver los {l.length - 5} anteriores</button>}
-    </section>
-  );
-}
-
-type Otro = { id: string; nombre: string; icono: string; km: number; color: string };
-
-/** El perfil de la ruta: la altura en cada kilómetro, lo andado pintado y las paradas. Al pasar por encima, la altura. */
-function Perfil({ h, len, km, puntos, icono, otros }: { icono: string; h: [number, number][]; len: number; km: number; puntos: { n: string; k: number; parada: boolean }[]; otros: Otro[] }) {
-  const [x, setX] = useState<number>();
-  if (h.length < 2) return null;
-  const W = 1000, H = 190, arriba = 34, abajo = 22;
-  const alts = h.map((p) => p[1]);
-  const [lo, hi] = [Math.min(...alts), Math.max(...alts)];
-  const px = (k: number) => (k / len) * W;
-  const py = (m: number) => arriba + (1 - (m - lo) / (hi - lo || 1)) * (H - arriba - abajo);
-  const area = (hasta: number) => {
-    const l = h.filter((p) => p[0] <= hasta);
-    const fin = alturaEn(h, hasta) ?? lo;
-    return `M0 ${H - abajo}` + [...l, [hasta, fin]].map(([k, m]) => `L${px(k).toFixed(1)} ${py(m).toFixed(1)}`).join("") + `L${px(hasta).toFixed(1)} ${H - abajo}Z`;
-  };
-  const yoAlt = alturaEn(h, km) ?? lo;
-  const kx = x === undefined ? undefined : (x / W) * len;
-  const paradas = puntos.filter((p) => p.parada);
-  const mueve = (e: PE<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    setX(Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W)));
-  };
-  const t = desnivel(h, 0, len);
-  return (
-    <section className="bloque perfil-ruta">
-      <div className="cab"><h2>El terreno</h2><p className="soft">De {metros(lo)} a {metros(hi)} · en total, {metros(t.sube)} de subida y {metros(t.baja)} de bajada</p></div>
-      <div className="perfil-caja">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={mueve} onPointerDown={mueve} onPointerLeave={(e) => e.pointerType === "mouse" && setX(undefined)} role="img" aria-label={`Perfil de la ruta: de ${metros(lo)} a ${metros(hi)}`}>
-          <path d={area(len)} fill="var(--alza)" />
-          <path d={area(Math.min(km, len))} fill="var(--cardio)" opacity=".85" />
-          {paradas.map((p) => <line key={p.n} x1={px(p.k)} x2={px(p.k)} y1={arriba - 6} y2={H - abajo} stroke="var(--paint)" strokeOpacity=".35" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />)}
-          <line x1={px(km)} x2={px(km)} y1={py(yoAlt)} y2={H - abajo} stroke="var(--paint)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-          {x !== undefined && <line x1={x} x2={x} y1={arriba - 10} y2={H - abajo} stroke="var(--paint)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
-        </svg>
-        {/* Fuera del SVG, para que el texto no se estire con el dibujo. */}
-        {[...otros, { id: "yo", nombre: "Tú", icono, km, color: "var(--cardio)" }].map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}`} style={{ left: `${(px(o.km) / W) * 100}%`, top: `${(py(alturaEn(h, o.km) ?? lo) / H) * 100}%` }}><Avatar icono={o.icono} color={o.color} /></span>)}
-        {paradas.map((p, n) => <span key={p.n} className={`perfil-parada ${n % 2 ? "abajo" : ""}`} style={{ left: `${(px(p.k) / W) * 100}%`, "--tx": borde(px(p.k) / W) } as CSSProperties}>{p.n}</span>)}
-        {kx !== undefined && (
-          <span className="perfil-dato" style={{ left: `${(x! / W) * 100}%`, "--tx": borde(x! / W) } as CSSProperties}>km {num(kx)} · {metros(alturaEn(h, kx) ?? 0)}{(() => { const c = puntos.reduce((a, b) => (Math.abs(b.k - kx) < Math.abs(a.k - kx) ? b : a)); return Math.abs(c.k - kx) < len / 60 ? ` · ${c.n}` : ""; })()}</span>
-        )}
-      </div>
-      <p className="soft">{km >= len ? "Ruta terminada." : `Estás a ${metros(yoAlt)}.`} Pasa el dedo o el ratón por el perfil para ver la altura de cada sitio.</p>
     </section>
   );
 }
