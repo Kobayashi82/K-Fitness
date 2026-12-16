@@ -149,4 +149,9 @@ El servidor propio guarda cada tarjeta por separado, así que dos envíos a la v
   parada el mismo día; faltan las definiciones.
 - Los trazados de las rutas salen de OpenStreetMap (ODbL): hay que citarlo.
 
-Por decidir: el servidor de la familia de verdad, la licencia de Weight Tracker y el peso y la tensión.
+- La familia de verdad usará `fitness.share.kobayashi82.net`, y Weight Tracker, la licencia MIT.
+- **Peso:** Weight Tracker lo envía sin cifrar, por decisión de su persona, solo con su interruptor encendido:
+  `"health": { "weight": [["2027-01-10", 80.1]] }`, los 90 últimos días. K-Fitness lo enseña, y también `pressure` si llega
+  así. Un `health` con `alg` va cifrado y no se lee.
+
+Por decidir: si K-Fitness envía el peso y la tensión, y si van cifrados.

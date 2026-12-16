@@ -171,12 +171,19 @@ fn common_name(kind: &str) -> &str {
         "bridge" => "Puente de glúteos",
         "crunch" => "Abdominales",
         "row" => "Remo",
-        _ => "Otro ejercicio",
+        _ => "",
     }
 }
 
-fn exercise_name(x: &Value) -> String {
-    Some(text(&x["name"], 60)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| common_name(x["kind"].as_str().unwrap_or("")).into())
+/// El nombre que le da su programa; si está en otro idioma y el ejercicio es de los comunes, el nuestro.
+fn exercise_name(x: &Value, spanish: bool) -> String {
+    let (own, ours) = (text(&x["name"], 60), common_name(x["kind"].as_str().unwrap_or("")));
+    match (own.trim().is_empty(), ours) {
+        (true, "") => "Otro ejercicio".into(),
+        (false, "") => own,
+        (empty, _) if empty || !spanish => ours.into(),
+        _ => own,
+    }
 }
 
 pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &State) -> Result<Value> {
@@ -281,6 +288,8 @@ pub struct Friend {
     pub food: Vec<Done>,
     pub week: Option<String>,
     pub achievements: Vec<Done>,
+    /// Peso y tensión, si los comparte. Solo se enseñan.
+    pub health: Vec<Done>,
 }
 
 fn text(v: &Value, max: usize) -> String {
@@ -299,6 +308,27 @@ fn comma(n: f64) -> String {
     format!("{n:.1}").replace('.', ",")
 }
 
+/// Lo último que ha compartido de peso y tensión, y cuánto ha cambiado el peso en un mes.
+fn health(h: &Value) -> Vec<Done> {
+    let days = |v: &Value| {
+        let mut l: Vec<(NaiveDate, Vec<f64>)> = list(v, 400).filter_map(|x| Some((x[0].as_str()?.parse().ok()?, x.as_array()?.iter().skip(1).take(3).map(|n| number(n, 500.0)).collect()))).collect();
+        l.sort_by_key(|x| x.0);
+        l
+    };
+    let on = |d: NaiveDate| d.format("%d/%m/%Y").to_string();
+    let mut out = Vec::new();
+    let weight: Vec<_> = days(&h["weight"]).into_iter().filter(|(_, v)| v.first().is_some_and(|k| *k >= 20.0)).collect();
+    if let Some((day, v)) = weight.last() {
+        let before = weight.iter().find(|(d, _)| *d >= *day - Days::new(30) && d != day);
+        let change = before.map_or_else(String::new, |(d, b)| format!(", {}{} kg desde el {}", if v[0] > b[0] { "+" } else { "" }, comma(v[0] - b[0]), on(*d)));
+        out.push(Done { name: "Peso".into(), detail: format!("{} kg el {}{change}", comma(v[0]), on(*day)) });
+    }
+    if let Some((day, v)) = days(&h["pressure"]).iter().rfind(|(_, v)| v.len() >= 2 && v[0] >= 40.0 && v[1] >= 20.0) {
+        out.push(Done { name: "Tensión".into(), detail: format!("{:.0}/{:.0} el {}", v[0], v[1], on(*day)) });
+    }
+    out
+}
+
 pub fn friend(c: &Value) -> Option<Friend> {
     let id = c["id"].as_str().filter(|i| (8..=32).contains(&i.len()) && i.bytes().all(|b| b.is_ascii_hexdigit()))?;
     if c["app"] != APP {
@@ -311,6 +341,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
     };
     let today = Local::now().date_naive().to_string();
     let s = &c["share"];
+    let spanish = c["lang"] != "en";
     // Lo del día solo vale si es de hoy.
     let fresh = if s["date"] == today.as_str() { s } else { &Value::Null };
     let amount = |x: &Value| {
@@ -326,7 +357,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
     };
     let plan = |x: &Value| {
         let (reps, secs) = (number(&x["reps"], 999.0), number(&x["seconds"], 9999.0));
-        format!("{} {} × {}", exercise_name(x), number(&x["sets"], 99.0), if secs > 0.0 { format!("{secs} s") } else { reps.to_string() })
+        format!("{} {} × {}", exercise_name(x, spanish), number(&x["sets"], 99.0), if secs > 0.0 { format!("{secs} s") } else { reps.to_string() })
     };
     let r = &c["route"];
     let route = text(&r["id"], 40);
@@ -347,12 +378,13 @@ pub fn friend(c: &Value) -> Option<Friend> {
         fam_km: number(&c["famKm"], 1e5),
         badges: number(&c["badges"], 1e4) as i64,
         last_badge: Some(text(&c["lastBadge"]["title"], 80)).filter(|t| !t.is_empty()),
-        exercise: list(&fresh["exercise"], 30).map(|x| Done { name: exercise_name(x), detail: amount(x) }).collect(),
+        exercise: list(&fresh["exercise"], 30).map(|x| Done { name: exercise_name(x, spanish), detail: amount(x) }).collect(),
         routines: list(&s["routines"], 20).map(|x| Done { name: text(&x["name"], 60), detail: list(&x["items"], 30).map(plan).collect::<Vec<_>>().join(" · ") }).collect(),
         food: list(&fresh["food"], 10).map(|x| Done { name: text(&x["name"], 80), detail: match number(&x["kcal"], 9999.0) { 0.0 => String::new(), k => format!("{k:.0} kcal") } }).collect(),
         week: Some(&s["stats"]["weeks"][0]).filter(|w| w.is_object() && w["from"] == menu::monday(Local::now().date_naive()).to_string().as_str())
             .map(|w| format!("{} km y {:.0} minutos esta semana", comma(number(&w["km"], 9999.0)), number(&w["minutes"], 10080.0))),
         achievements: list(&s["achievements"], 8).map(|x| Done { name: text(&x["title"], 80), detail: text(&x["date"], 10) }).collect(),
+        health: health(&s["health"]),
     })
 }
 
@@ -428,6 +460,8 @@ mod tests {
         ] } })).unwrap();
         let got: Vec<_> = f.exercise.iter().map(|d| (d.name.as_str(), d.detail.as_str())).collect();
         assert_eq!(got, [("Plancha", "30, 25 segundos"), ("Remo", "500 m, 3 min"), ("Crunches", "15 repeticiones"), ("Otro ejercicio", "")]);
+        let f = friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "lang": "en", "share": { "date": today, "exercise": [{ "kind": "squat", "name": "Squats" }, { "kind": "other", "name": "Yoga" }] } })).unwrap();
+        assert_eq!(f.exercise.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["Sentadillas", "Yoga"]);
         let c = db::test_db();
         for kind in ["plancha", "abdominal"] {
             activity::add(&c, 1, &Activity { kind: kind.into(), ts: Local::now().timestamp(), seconds: 60, meters: None, incline: None, resistance: None, sets: vec![20], planned: false, source: "manual".into(), route: None, played: 0.0 }).unwrap();
@@ -436,6 +470,14 @@ mod tests {
         let find = |k: &str| v["share"]["exercise"].as_array().unwrap().iter().find(|x| x["kind"] == k).unwrap().clone();
         assert!(find("plank")["seconds"] == json!([20]) && find("plank").get("sets").is_none());
         assert_eq!(find("crunch")["sets"], json!([20]));
+    }
+
+    #[test]
+    fn health_is_checked() {
+        let h = health(&json!({ "weight": [["2027-01-10", 80.1], ["2026-12-20", 81.0], ["2026-10-01", 85], ["mal", 70], ["2027-01-11", "x"], 3], "pressure": [["2027-01-10", 121, 77, 62], ["2027-01-12", 130]] }));
+        let got: Vec<_> = h.iter().map(|d| (d.name.as_str(), d.detail.as_str())).collect();
+        assert_eq!(got, [("Peso", "80,1 kg el 10/01/2027, -0,9 kg desde el 20/12/2026"), ("Tensión", "121/77 el 10/01/2027")]);
+        assert!(health(&json!({ "alg": "A256GCM", "data": "…" })).is_empty() && health(&Value::Null).is_empty());
     }
 
     #[test]

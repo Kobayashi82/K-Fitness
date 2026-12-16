@@ -47,7 +47,7 @@ type Cosa = { name: string; detail: string };
 export type Amigo = {
   id: string; name: string; updated: string; route: string; routeName: string; km: number; routes: Record<string, number>; todaySteps: number;
   weekSteps: number | null; lastWeekSteps: number | null; famKm: number;
-  exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[];
+  exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
 export type Compartido = { enabled: boolean; code: string; name: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };

@@ -245,7 +245,7 @@ function Animo({ a }: { a: Amigo }) {
 }
 
 function Dia({ a }: { a: Amigo }) {
-  const partes = [["Hoy", a.exercise], ["Come", a.food], ["Sus sesiones", a.routines], ["Logros", a.achievements]] as const;
+  const partes = [["Hoy", a.exercise], ["Come", a.food], ["Sus sesiones", a.routines], ["Logros", a.achievements], ["Salud", a.health]] as const;
   const algo = a.week || partes.some(([, l]) => l.length);
   return (
     <div className="ojo">
