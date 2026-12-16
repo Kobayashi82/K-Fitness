@@ -74,7 +74,7 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
   return (
     <>
       {(a.exercise.length > 0 || a.food.length > 0 || a.routines.length > 0) && (
-        <div className="listas">
+        <div className="listas su-dia">
           <section><h2>Hoy</h2>
             {a.exercise.length ? a.exercise.map((x, i) => <p key={i} className="linea dos-partes"><span>{x.name}</span><span className="soft">{x.detail}</span></p>) : <p className="soft">Aún no ha hecho ejercicio.</p>}
             {a.food.length > 0 && <><h2 className="sep">Come</h2>{a.food.map((x, i) => <p key={i} className="linea dos-partes"><span>{x.name}</span><span className="soft">{x.detail}</span></p>)}</>}
