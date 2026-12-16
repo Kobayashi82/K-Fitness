@@ -331,13 +331,19 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
         {c && <Receta user={user} c={c} todas={s.meals} today={s.today} cambiado={todo} cerrar={() => abrir(undefined)} ya={hoy ? comido.filter((x) => x.meal === c.meal) : []} />}
       </div>
       {hoy && otro !== "extra" && (
-        <div className="fila fuera-menu">
+        <div className="fuera-menu">
           <button className="go b" onClick={() => setOtro("extra")}>Algo fuera del menú</button>
-          {extras.map((x) => (
-            <span key={x.id} className="chip">{horaDe(x.ts)} · {x.name}{x.kcal ? ` · ${x.kcal} kcal` : ""}
-              <Accion ico="cerrar" className="mini" titulo="Quitar" texto="No lo has comido" onClick={() => void invoke("uneat", { userId: user.id, id: x.id }).then(todo, err)} />
-            </span>
-          ))}
+          {extras.length > 0 && (
+            <div className="extras">{extras.map((x) => (
+              <div key={x.id} className="extra">
+                <small>{horaDe(x.ts)}</small>
+                <b>{x.name}</b>
+                <span>{[x.kcal !== null && `${x.kcal} kcal`, x.protein !== null && `${Math.round(x.protein)} g prot.`, x.fiber !== null && `${Math.round(x.fiber)} g fibra`].filter(Boolean).join(" · ")}</span>
+                {x.carbs !== null && x.fat !== null && <small>Hidratos {Math.round(x.carbs)} g · grasa {Math.round(x.fat)} g</small>}
+                <Accion ico="cerrar" className="mini quitar-extra" titulo="Quitar" texto="No lo has comido" donde="arriba-dcha" onClick={() => void invoke("uneat", { userId: user.id, id: x.id }).then(todo, err)} />
+              </div>
+            ))}</div>
+          )}
         </div>
       )}
       {hoy && otro === "extra" && (

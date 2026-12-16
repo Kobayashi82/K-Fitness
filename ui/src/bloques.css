@@ -289,4 +289,6 @@
 :root[data-tema]{& .fila-compra.editando .editar-compra{grid-column:auto;padding:4px 6px}}
 :root[data-tema]{& .tabla-comida thead th:nth-child(n+3){text-align:right}& .tabla-comida td:last-child,& .tabla-comida th:last-child{width:34px}& .otra-cosa .campos .enviar-otra{align-self:end;height:54px}}
 @media(max-width:800px){:root[data-tema]{& .tabla-comida :is(th,td):nth-child(n+5):not(:last-child){display:none}}}
+:is(input,textarea,select,.combo-boton):focus-visible{outline:1.5px solid var(--cardio);outline-offset:0}
+:root[data-tema]{& .fuera-menu{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin:14px 0 4px}& .extras{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;width:100%}& .extra{position:relative;display:flex;flex-direction:column;gap:2px;padding:12px 40px 12px 14px;border-radius:14px;background:var(--bloque);box-shadow:inset 3px 0 0 var(--b-comida)}& .extra b{font-size:16px;line-height:1.25}& .extra span{font-size:14.5px}& .extra small{font-size:13px;color:var(--soft)}& .extra .quitar-extra{position:absolute;top:8px;right:8px}}
 
