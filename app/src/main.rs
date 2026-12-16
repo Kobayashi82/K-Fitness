@@ -16,6 +16,7 @@ mod together;
 mod voice;
 mod wake;
 mod web;
+mod weekly;
 mod window;
 
 use std::{path::Path, sync::Mutex, time::Duration};
@@ -523,6 +524,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "chat_clear" => out(chat::clear(&app.db.lock().unwrap()).map_err(err)?),
         "chat_context" => out(chat::summary(&app.db.lock().unwrap(), arg(v, "userId")?).1),
         "get_trend" => get_trend(app, arg(v, "userId")?),
+        "get_weekly" => out(weekly::get(&app.db.lock().unwrap(), arg(v, "userId")?, false).map_err(err)?),
+        "weekly_seen" => out(weekly::seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "monday")?).map_err(err)?),
         "get_report" => out(report::build(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "days")?).map_err(err)?),
         "get_report_notes" => out(settings::text(&app.db.lock().unwrap(), "report-notes").unwrap_or_default()),
         "set_report_notes" => out(settings::set_text(&app.db.lock().unwrap(), "report-notes", &arg::<String>(v, "text")?.chars().take(3000).collect::<String>()).map_err(err)?),

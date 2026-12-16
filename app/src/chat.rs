@@ -528,6 +528,17 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
         ))
     });
 
+    part("La semana pasada (de lunes a domingo)", &|| {
+        let Some(w) = crate::weekly::get(db, user, true)? else { return Ok(String::new()) };
+        let (l, b) = (&w.last, &w.before);
+        Ok(format!(
+            "{} días con ejercicio ({} la anterior), {} min ({} la anterior), {} km, {} días de tabla. Peso medio: {} (la anterior: {}). Lo mejor: {} Por mejorar: {}",
+            l.active_days, b.active_days, l.minutes, b.minutes, n1(l.km), l.strength,
+            l.weight.map_or("sin pesadas".into(), |x| format!("{} kg", n1(x))), b.weight.map_or("sin pesadas".into(), |x| format!("{} kg", n1(x))),
+            w.best, w.improve
+        ))
+    });
+
     part("Logros", &|| {
         let goals = progress::goals(db, user, &all, today)?;
         let mut got: Vec<_> = goals.iter().filter(|g| g.date.is_some()).collect();

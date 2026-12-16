@@ -410,7 +410,7 @@ el usuario, 2026-12-13).
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Peso y tensión incluidos, sin cifrar.
 - **Hecho (2026-12-16): cerrar el día** (`core/src/protein.rs`). En Comida → Hoy, la proteína que llevas, la que traerán las comidas que quedan y, desde las 17:00, tres ideas sin cocinar (primero lo que hay en casa, nunca lo que no gusta); en Hoy, una línea si falta. Lo comido guarda su proteína desde ese día (`eaten.protein`).
 - **Hecho (2026-12-16): previsión del peso** (`core/src/forecast.rs`, Salud → Peso): ritmo por la recta de 4 semanas, dónde estarás en 4, cuándo llegarías al peso objetivo (opcional, Ajustes → Perfil), aviso de estancamiento (3 semanas) y de bajar demasiado deprisa (más del 1 % a la semana). También va al coach.
-- **Resumen de los lunes**: falta.
+- **Hecho (2026-12-16): resumen de los lunes** (`app/src/weekly.rs`, `ui/src/ResumenSemana.tsx`): arriba en Hoy, la semana pasada al lado de la anterior (ejercicio, km y ruta, tabla, peso medio, tensión, silla, comida apuntada, logros), lo mejor y qué mejorar; hasta «Entendido» (texto `weekly-seen:<perfil>`, en todos los aparatos). También va al coach.
 - **Hecho (2026-12-16): informe para el médico** (Salud → Informe, `app/src/report.rs`, `ui/src/Informe.tsx`): asistente (periodo, qué incluir, notas) y hoja de papel que se imprime o guarda como PDF desde el navegador.
 - **Logros de peso** (2026-12-16, a petición suya): kilos menos por la media de una semana (al menos 3 días con pesada), IMC por debajo de 30/25 y cintura; solo los que vienen al caso, y no se comparten.
 - **Logros:** los propios, hechos, y el duelo de la semana y el camino de la familia de Weight Tracker. Faltan los demás comunes.

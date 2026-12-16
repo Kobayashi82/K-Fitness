@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import ResumenSemana from "./ResumenSemana";
 import { type Agenda, type Ayer, ahoraMin, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, num, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
 import Ofertas from "./Ofertas";
 import { Avatar } from "./Avatares";
@@ -71,6 +72,7 @@ export default function Inicio(p: Props) {
   return (
     <>
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
+      <ResumenSemana user={user} />
       <Animos user={user} ver={ver} />
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
