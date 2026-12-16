@@ -181,3 +181,7 @@ header{gap:20px}nav{gap:22px}main,.pestanas+main{padding:20px 16px 100px}h2{font
 @media(max-width:640px){.musica .cancion{grid-template-columns:1fr auto}.musica .cancion>:nth-child(2){grid-row:2;grid-column:1;font-size:15px}.musica .cancion>:last-child{grid-row:1/3;grid-column:2}}
 .linea .vez{display:block;font-size:14px;margin-top:2px}
 .trofeo+.engrane{margin-left:4px}.completa+.trofeo{margin-left:4px}
+/* Ajustes → Comida: los botones de picoteo */
+.ajustes.picoteo-ajustes>div{display:block}.picoteo-ajustes h2{margin-bottom:4px}.picoteo-ajustes>div>p.soft{font-size:16px;margin:0 0 10px}.picoteo-ajustes>div>.go{margin-top:10px}
+.atajo{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;border-top:var(--l2) solid var(--line);padding:10px 0;margin:0}.atajo small{display:block;font-size:14px}.atajo .acciones{display:flex;gap:16px;align-items:center}.atajo .acciones button:disabled{opacity:.3}
+.atajo-form{display:flex;flex-direction:column;gap:14px;margin-top:14px}.atajo-form .campos{margin:0;align-items:end}.atajo-form .fila{margin:0}.dos [aria-checked=true]{background:var(--paint);color:var(--deep)}

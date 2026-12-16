@@ -3,6 +3,7 @@ import { Buscar, Elegir } from "./Combo";
 import Camaras from "./Camaras";
 import Compartir from "./Compartir";
 import Despertador from "./Despertador";
+import Picoteo from "./Picoteo";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
 import { type AjustesEj, type Alimento, type Cinta, enVentana, type Hoy, hora, invoke, type NoGusta, num, type User, usar } from "./api";
@@ -31,7 +32,7 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
     <>
       <h1>Ajustes</h1>
       <div className="filtros grupos" role="tablist">{GRUPOS.map(([k, t]) => <button key={k} role="tab" aria-selected={grupo === k} aria-pressed={grupo === k} onClick={() => setGrupo(k)}>{t}</button>)}</div>
-      {grupo === "comida" && <NoMeGusta user={user} />}
+      {grupo === "comida" && <><Picoteo /><NoMeGusta user={user} /></>}
       {grupo === "avisos" && <div className="ajustes">
         <div>
           <h2>Avisarme de que me levante cada</h2>

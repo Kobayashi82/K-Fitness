@@ -19,6 +19,7 @@ use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 use kfitness_core::{
     activity::{self, Activity},
     agenda,
+    snacks,
     alarm::{self, Alarm},
     db::{self, MeasurementView, User, UserInput},
     menu::{self, Line, Meal},
@@ -512,6 +513,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(res.map_err(err)?)
         }
         "get_foods" => out(menu::foods()),
+        "get_snacks" => out(snacks::load(&app.db.lock().unwrap())),
+        "set_snacks" => out(snacks::save(&app.db.lock().unwrap(), &arg::<Vec<snacks::Snack>>(v, "snacks")?).map_err(err)?),
         "get_stock" => out(menu::stock(&app.db.lock().unwrap(), Local::now().date_naive()).map_err(err)?),
         "set_stock" => {
             let (key, name, amount): (String, Option<String>, Option<String>) = (arg(v, "key")?, arg(v, "name")?, arg(v, "amount")?);

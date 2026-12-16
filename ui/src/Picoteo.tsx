@@ -1,0 +1,144 @@
+import { type FormEvent, useState } from "react";
+import { type Alimento, type Calculo, frase, invoke, type Pieza, usar } from "./api";
+import { Buscar } from "./Combo";
+
+/** Un botón de «Picoteo y café». De la tabla (con sus gramos) o, si no está, con las calorías a mano o de la IA. */
+export type Atajo = { name: string; food: string | null; grams: number; qty: string; kcal: number | null };
+
+/** Envases con los que se compra, que no son lo que se come de una vez. */
+const SOLO_COMPRA = ["bolsa", "paquete", "tarrina", "bote", "bandeja", "manojo", "cuña"];
+/** Si de la tabla se come por piezas (un huevo, un yogur, una mandarina): cuál y lo que pesa. */
+export const piezaDe = (f: Alimento): Pieza | null => (f.pack && f.pack[0] <= 200 && !SOLO_COMPRA.includes(f.pack[1]) ? { one: f.pack[1], many: f.pack[2], grams: f.pack[0] } : null);
+const enMl = (id: string) => id.startsWith("leche");
+/** Calorías de un botón. */
+export const kcalAtajo = (a: Atajo, foods: Alimento[]) =>
+  a.food ? Math.round(((foods.find((f) => f.id === a.food)?.kcal ?? 0) * a.grams) / 100) : Math.round(a.kcal ?? 0);
+const num = (t: string) => +t.replace(",", ".") || 0;
+
+type Borrador = { tabla: boolean; busca: string; cuanto: string; name: string; qty: string; kcal: string };
+const VACIO: Borrador = { tabla: true, busca: "", cuanto: "", name: "", qty: "", kcal: "" };
+
+/** Ajustes → Comida: los botones de picoteo, para añadir, cambiar, quitar y ordenar. */
+export default function Picoteo() {
+  const { data: lista, pedir } = usar<Atajo[]>("get_snacks");
+  const { data: foods } = usar<Alimento[]>("get_foods");
+  const [editando, setEditando] = useState<number | "nuevo">();
+  const [b, setB] = useState<Borrador>(VACIO);
+  const [fallo, setFallo] = useState("");
+  const [ia, setIa] = useState("");
+  if (!lista || !foods) return null;
+  const guardar = (l: Atajo[]) => invoke("set_snacks", { snacks: l }).then(() => (setFallo(""), pedir()), (e) => (setFallo(frase(String(e))), Promise.reject(e)));
+  const mueve = (i: number, d: number) => {
+    const l = [...lista];
+    [l[i], l[i + d]] = [l[i + d], l[i]];
+    void guardar(l);
+  };
+  const food = foods.find((f) => f.name.toLowerCase() === b.busca.trim().toLowerCase());
+  const pieza = food && piezaDe(food);
+  const unidad = food ? (pieza ? (num(b.cuanto) === 1 ? pieza.one : pieza.many) : enMl(food.id) ? "ml" : "g") : "";
+  const abrir = (i: number | "nuevo") => {
+    setFallo("");
+    setIa("");
+    setEditando(i);
+    if (i === "nuevo") return setB(VACIO);
+    const a = lista[i];
+    const f = a.food ? foods.find((x) => x.id === a.food) : undefined;
+    const p = f && piezaDe(f);
+    setB({
+      tabla: !!f, busca: f?.name ?? "", name: a.name, qty: a.qty, kcal: a.kcal === null ? "" : String(a.kcal),
+      cuanto: f ? String(p ? Math.round((a.grams / p.grams) * 2) / 2 : a.grams).replace(".", ",") : "",
+    });
+  };
+  const elegir = (nombre: string) => {
+    const f = foods.find((x) => x.name.toLowerCase() === nombre.trim().toLowerCase());
+    if (!f) return setB({ ...b, busca: nombre });
+    const p = piezaDe(f);
+    setB({ ...b, busca: f.name, cuanto: p ? "1" : enMl(f.id) ? "100" : "30", name: b.name || f.name });
+  };
+  const calcular = async () => {
+    const texto = `${b.qty.trim()} ${b.name.trim()}`.trim();
+    if (!texto) return setFallo("Escribe primero qué es y cuánto.");
+    setFallo("");
+    setIa("Calculando…");
+    try {
+      const id = await invoke<number>("food_guess", { text: texto });
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1200));
+        const r = await invoke<Calculo>("food_guess_result", { id });
+        if (r.state === "working") setIa(`${r.step}…`);
+        else if (r.state === "error") return setIa(""), setFallo(frase(r.error));
+        else {
+          setIa("");
+          if (!r.items.length) return setFallo("La IA no ha sacado nada: escríbelo de otra forma o pon las calorías a mano.");
+          return setB((x) => ({ ...x, kcal: String(Math.round(r.items.reduce((t, y) => t + (y.kcal100 * y.grams) / 100, 0))) }));
+        }
+      }
+    } catch (e) {
+      setIa("");
+      setFallo(frase(String(e)));
+    }
+  };
+  const aceptar = (e: FormEvent) => {
+    e.preventDefault();
+    let a: Atajo;
+    if (b.tabla) {
+      if (!food) return setFallo("Elige un alimento de la lista.");
+      const c = num(b.cuanto);
+      if (c <= 0) return setFallo("Pon cuánto.");
+      a = { name: b.name.trim() || food.name, food: food.id, grams: Math.round(pieza ? c * pieza.grams : c), qty: `${b.cuanto.trim()} ${unidad}`, kcal: null };
+    } else {
+      if (!b.name.trim()) return setFallo("Pon qué es.");
+      if (b.kcal.trim() === "") return setFallo("Faltan las calorías: ponlas o pídeselas a la IA.");
+      a = { name: b.name.trim(), food: null, grams: 0, qty: b.qty.trim(), kcal: num(b.kcal) };
+    }
+    const l = editando === "nuevo" ? [...lista, a] : lista.map((x, i) => (i === editando ? a : x));
+    void guardar(l).then(() => setEditando(undefined), () => {});
+  };
+  return (
+    <div className="ajustes picoteo-ajustes">
+      <div>
+        <h2>Botones de picoteo y café</h2>
+        <p className="soft">Salen en Comida → Hoy, para apuntar de un toque lo que se toma sin pensar. Los primeros, primero.</p>
+        {lista.length === 0 && <p className="soft">No hay ninguno.</p>}
+        {lista.map((a, i) => (
+          <p key={i} className="atajo">
+            <span><b>{a.name}</b><small className="soft">{[a.qty, `${kcalAtajo(a, foods)} kcal`].filter(Boolean).join(" · ")}</small></span>
+            <span className="acciones">
+              <button className="enlace dentro" aria-label={`Subir ${a.name}`} disabled={i === 0} onClick={() => mueve(i, -1)}>↑</button>
+              <button className="enlace dentro" aria-label={`Bajar ${a.name}`} disabled={i === lista.length - 1} onClick={() => mueve(i, 1)}>↓</button>
+              <button className="enlace dentro" onClick={() => abrir(i)}>Editar</button>
+              <button className="enlace dentro" onClick={() => void guardar(lista.filter((_, j) => j !== i))}>Quitar</button>
+            </span>
+          </p>
+        ))}
+        {editando === undefined
+          ? <button className="go b" onClick={() => abrir("nuevo")} disabled={lista.length >= 20}>Añadir un botón</button>
+          : (
+            <form className="atajo-form" onSubmit={aceptar}>
+              <span className="dos" role="radiogroup" aria-label="De dónde salen las calorías">
+                <button type="button" role="radio" aria-checked={b.tabla} onClick={() => setB({ ...b, tabla: true })}>De la lista</button>
+                <button type="button" role="radio" aria-checked={!b.tabla} onClick={() => setB({ ...b, tabla: false })}>Otra cosa</button>
+              </span>
+              {b.tabla ? (
+                <div className="campos">
+                  <label className="ancho">Alimento<Buscar valor={b.busca} cambia={(v) => setB({ ...b, busca: v })} alElegir={elegir} opciones={[...foods].sort((x, y) => x.name.localeCompare(y.name)).map((f) => f.name)} placeholder="Busca en la lista" etiqueta="Alimento" /></label>
+                  {food && <label>Cuánto<span className="fila junto"><input className="mini" inputMode="decimal" value={b.cuanto} onChange={(e) => setB({ ...b, cuanto: e.target.value.replace(/[^\d.,]/g, "").slice(0, 5) })} /> {unidad}</span></label>}
+                  <label className="ancho">Nombre del botón<input maxLength={40} value={b.name} placeholder={food?.name ?? ""} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
+                  {food && <p className="soft">{Math.round((food.kcal * (pieza ? num(b.cuanto) * pieza.grams : num(b.cuanto))) / 100)} kcal</p>}
+                </div>
+              ) : (
+                <div className="campos">
+                  <label className="ancho">Qué es<input maxLength={40} value={b.name} placeholder="Galleta María" onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
+                  <label>Cuánto<input maxLength={30} value={b.qty} placeholder="2 galletas" onChange={(e) => setB({ ...b, qty: e.target.value })} /></label>
+                  <label>Calorías<input className="mini" inputMode="numeric" value={b.kcal} onChange={(e) => setB({ ...b, kcal: e.target.value.replace(/\D/g, "").slice(0, 4) })} /></label>
+                  <span className="fila"><button type="button" className="go b" disabled={!!ia} onClick={() => void calcular()}>Calcular con la IA</button>{ia && <span className="soft">{ia} El modelo del PC tarda unos segundos.</span>}</span>
+                </div>
+              )}
+              <span className="fila"><button className="go">{editando === "nuevo" ? "Añadir" : "Guardar"}</button><button type="button" className="enlace dentro" onClick={() => setEditando(undefined)}>Cancelar</button></span>
+            </form>
+          )}
+        {fallo && <p className="error" role="alert">{fallo}</p>}
+      </div>
+    </div>
+  );
+}

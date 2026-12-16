@@ -194,7 +194,9 @@ K-Fitness/
   - Falta: añadir recetas propias desde el programa.
   - La lista tiene que poder verse sin cobertura en la tienda.
 - Para apuntar lo que se come:
-  - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche), y las sobras de ayer.
+  - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche), y las sobras de ayer. Los botones se
+    añaden, cambian, ordenan y quitan en Ajustes → Comida: de la tabla (en piezas o gramos) o, si no está, con las
+    calorías a mano o calculadas por la IA (`core/src/snacks.rs`, `ui/src/Picoteo.tsx`).
   - Hecho: texto libre («dos huevos y una tostada»). Qwen4 (Llama-Swap, con turno de GPU Swap) lo separa en alimentos con
     gramos; las calorías salen de la tabla del recetario y, si el alimento no está, de lo que estime el modelo. Se
     corrigen las cantidades antes de apuntar (`app/src/ia.rs`). Lo que se come por piezas (huevos, tostadas, yogures,

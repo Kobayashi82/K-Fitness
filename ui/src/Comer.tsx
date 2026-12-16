@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import { useAtras } from "./atras";
+import { type Atajo, kcalAtajo, piezaDe } from "./Picoteo";
 import {
-  type Alimento, type Bocado, type Pieza, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
+  type Alimento, type Bocado, caduca, type Calculo, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, type Pronto, type Semana, type User, usar,
 } from "./api";
 
 const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
@@ -173,10 +174,6 @@ const ahoraToca = () => Object.entries(HORAS).find(([, [a, b]]) => new Date().ge
 const horaDe = (ts: number) => new Date(ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 
 /** Lo que se picotea o se toma sin pensar: un toque y queda apuntado. [nombre, ingrediente, gramos] */
-const ATAJOS: [string, string, number][] = [
-  ["Café con leche entera", "leche_entera", 100], ["Puñado de pipas", "pipas", 30], ["Puñado de pistachos", "pistachos", 30],
-  ["Puñado de almendras", "almendras", 25], ["Puñado de nueces", "nueces", 25],
-];
 
 /** Hoy o mañana: las cuatro comidas del menú, la receta al pulsar y, hoy, «He comido» con la hora. */
 export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1; comprar: () => void }) {
@@ -190,6 +187,7 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
   const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: dia }, 30000);
   const { data: deAyer } = usar<Comido[]>("get_eaten", { userId: user.id, day: ayer });
   const { data: foods } = usar<Alimento[]>("get_foods");
+  const { data: atajos } = usar<Atajo[]>("get_snacks");
   const { data: pronto, pedir: pedirP } = usar<Pronto[]>("get_use_soon", { userId: user.id }, 60000);
   // Desde Hoy, al tocar una comida: viene con su receta abierta.
   const [abierta, abrir] = useState<string | undefined>(() => {
@@ -220,7 +218,6 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
   const c = del.find((m) => m.meal === abierta);
   const enCesta = s.meals.filter((m) => m.chosen && !m.done && !m.leftover_of && !comidaPasada(m.day, m.meal, s.today)).length;
   const picoteo = comido.filter((x) => x.meal === "picoteo");
-  const kcalDe = (id: string, g: number) => Math.round(((foods?.find((f) => f.id === id)?.kcal ?? 0) * g) / 100);
   // Donde poner una receta para gastar algo: la primera comida de ese tipo, hoy o mañana, que aún esté libre.
   const hueco = (meal: string) => s.meals.find((m) => m.meal === meal && !m.done && !m.leftover_of && !comidaPasada(m.day, m.meal, s.today) && m.day <= isoDia(new Date(Date.now() + 86400000)));
   const sobrasAyer = (deAyer ?? []).filter((x) => (x.meal === "comida" || x.meal === "cena") && x.kcal);
@@ -282,7 +279,11 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
         <div className="bloque picoteo">
           <h2>Picoteo y café</h2>
           <p className="soft">Lo que se toma sin pensar también cuenta. Un toque y queda apuntado.</p>
-          <span className="fila">{ATAJOS.map(([n, id, g]) => <button key={id} className="go b" onClick={() => apunta("picoteo", `${n} (${g} ${id.startsWith("leche") ? "ml" : "g"})`, kcalDe(id, g))}>{n} <small>{kcalDe(id, g)} kcal</small></button>)}</span>
+          <span className="fila">{(atajos ?? []).map((x, i) => {
+            const k = kcalAtajo(x, foods ?? []);
+            return <button key={i} className="go b" onClick={() => apunta("picoteo", x.qty ? `${x.name} (${x.qty})` : x.name, k)}>{x.name} <small>{k} kcal</small></button>;
+          })}</span>
+          {atajos?.length === 0 && <p className="soft">No tienes botones: se ponen en Ajustes → Comida.</p>}
           {picoteo.map((x) => <p key={x.id} className="soft comido">{horaDe(x.ts)}: {x.name}{x.kcal ? `, ${x.kcal} kcal` : ""} <button className="enlace dentro" onClick={() => invoke("uneat", { userId: user.id, id: x.id }).then(pedirC, err)}>Quitar</button></p>)}
         </div>
       )}
@@ -296,10 +297,6 @@ export function ComerDia({ user, cual: c1, comprar }: { user: User; cual: 0 | 1;
 
 type Otro = { meal: string; name: string; kcal: string; hace: string };
 
-/** Envases con los que se compra, que no son lo que se come de una vez. */
-const SOLO_COMPRA = ["bolsa", "paquete", "tarrina", "bote", "bandeja", "manojo", "cuña"];
-/** Si de la lista se come por piezas (un huevo, un yogur, una lata de atún): cuál y lo que pesa. */
-const piezaDe = (f: Alimento): Pieza | null => (f.pack && f.pack[0] <= 200 && !SOLO_COMPRA.includes(f.pack[1]) ? { one: f.pack[1], many: f.pack[2], grams: f.pack[0] } : null);
 /** «1,5» → 1.5. */
 const numero = (t: string) => +t.replace(",", ".") || 0;
 /** Lo que se ha comido de una cosa, para apuntarlo: «2 huevos» o «120 g». */

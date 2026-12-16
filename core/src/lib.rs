@@ -13,6 +13,7 @@ pub mod progress;
 pub mod relief;
 pub mod settings;
 pub mod share;
+pub mod snacks;
 pub mod sitting;
 pub mod train;
 pub mod treadmill;
