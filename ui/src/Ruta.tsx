@@ -94,7 +94,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
 
       <section className="bloque andado">
         <div className="cab"><h2>Apuntar un paseo de fuera</h2><Accion ico={apunta ? "cerrar" : "mas"} sinAyuda={apunta} titulo={apunta ? "Cerrar" : "Apuntar un paseo"} donde="izquierda" onClick={() => setApunta(!apunta)} /></div>
-        {apunta && <><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={() => (setApunta(false), pedir())} /></>}
+        {apunta && <><p className="soft">Lo que andes o corras fuera de casa también avanza aquí.</p><Apuntar user={user} kind="walk" hecho={() => (setApunta(false), pedir())} /></>}
       </section>
     </>
   );
