@@ -116,7 +116,7 @@ function Hoja({ d, partes, notas, dias, volver }: { d: Datos; partes: Parte[]; n
       {volver && <div className="fila no-imprimir">
         <button className="go b" onClick={volver}>Volver</button>
         {enVentana ? <button className="go" disabled={haciendo} onClick={guardar}>{haciendo ? "Haciendo el PDF…" : "Guardar en PDF"}</button> : <a className="go" href={`/informe.pdf?s=${pedido}`} download>Guardar en PDF</a>}
-        <button className="enlace dentro" onClick={() => print()}>Imprimir</button>
+        <button className="enlace dentro" disabled={haciendo} onClick={() => (enVentana ? (setHaciendo(true), setMsg(""), invoke("report_print", { spec: decodeURIComponent(pedido) }).then(() => setMsg("Abierto en el programa de PDF: imprímelo desde ahí."), (e) => setMsg(frase(String(e)))).finally(() => setHaciendo(false))) : print())}>Imprimir</button>
         {msg && <span role="status">{msg}</span>}
       </div>}
       <article className="informe">

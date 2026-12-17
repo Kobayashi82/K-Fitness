@@ -73,7 +73,7 @@ export type Amigo = {
 };
 /** El último ánimo de alguien. `owed`: sin devolver; `show`: además es de hoy y no lo he cerrado, así que se ofrece devolverlo. */
 export type Animado = { id: string; name: string; icon: string; photo: string | null; at: string; owed: boolean; show: boolean };
-export type Compartido = { enabled: boolean; code: string; name: string; icon: string; photo: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
+export type Compartido = { enabled: boolean; code: string; name: string; icon: string; photo: string; photoOn: boolean; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
@@ -129,7 +129,7 @@ export type Bascula =
 /** En la ventana hay avisos y arranque con Windows; en la web, no. */
 export const enVentana = isTauri();
 
-const SOLO_VENTANA = ["open_measure", "duck", "report_pdf", "report_ready", "pick_backup_dir", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart", "set_ai", "ai_models", "ai_test"];
+const SOLO_VENTANA = ["open_measure", "duck", "report_pdf", "report_ready", "pick_backup_dir", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart", "set_ai", "ai_models", "ai_test", "report_print"];
 
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);

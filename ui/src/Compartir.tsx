@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { Avatar, AVATARES, fotoAvatar } from "./Avatares";
+import { AVATARES, fotoAvatar } from "./Avatares";
+import { Accion } from "./platos";
 import { type Amigo, type Compartido, frase, invoke, type User, usar } from "./api";
 
 type Datos = { share: Compartido; icon: string; friends: Amigo[]; error: string; connected: boolean };
@@ -24,21 +25,26 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
   const [error, setError] = useState("");
   const guarda = (n: Partial<Compartido>) => invoke("set_share", { userId: user.id, share: { ...d.share, ...v, ...n } }).then(() => (setError(""), pedir()), (e) => setError(frase(String(e))));
   const on = d.share.enabled;
+  // La foto es la elegida (si no se dice nada, sí: así se guardaba antes).
+  const fotoSi = !!d.share.photo && d.share.photoOn !== false;
   return (
     <>
       <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Todos los de la familia ponen el mismo código. Es como una contraseña: pásalo solo en privado.</p>
       <div className="ajustes">
-        <div className="alto"><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo. Con una foto, el emoji lo ve quien no pueda ver fotos.</p>
-          <div className="foto-avatar">
-            {d.share.photo && <Avatar icono={d.share.photo} color="var(--cardio)" />}
-            <label className="go b">{d.share.photo ? "Cambiar la foto" : "Usar una foto"}<input type="file" accept="image/*" hidden onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void fotoAvatar(f).then((photo) => guarda({ photo }), (x) => setError(String(x)));
-            }} /></label>
-            {d.share.photo && <button type="button" className="enlace dentro" onClick={() => guarda({ photo: "" })}>Quitar la foto</button>}
+        <div className="alto"><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo. Con tu foto, quien no pueda ver fotos ve el último emoji que elegiste.</p></div>
+          <div className="avatares" role="radiogroup" aria-label="Tu avatar">
+            {d.share.photo && <button type="button" role="radio" className="con-foto" aria-checked={fotoSi} aria-label="Tu foto" title="Tu foto" onClick={() => guarda({ photoOn: true })}><img src={d.share.photo} alt="" /></button>}
+            <label className="subir-foto" title={d.share.photo ? "Cambiar la foto" : "Usar una foto tuya"}>
+              <svg viewBox="0 0 24 24" aria-hidden><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><circle cx="9" cy="10.5" r="1.6" /><path d="M5 17l4.5-4.5 3 3 2.5-2.5 4 4" /><path d="M18.5 2.5v5M16 5h5" /></svg>
+              <input type="file" accept="image/*" aria-label={d.share.photo ? "Cambiar la foto" : "Usar una foto tuya"} onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void fotoAvatar(f).then((photo) => guarda({ photo, photoOn: true }), (x) => setError(String(x)));
+              }} />
+            </label>
+            {d.share.photo && <Accion ico="papelera" className="quitar-foto" titulo="Quitar la foto" onClick={() => void guarda({ photo: "", photoOn: false })} />}
+            {AVATARES.map(([i, n]) => <button key={i} type="button" role="radio" aria-checked={i === d.icon && !fotoSi} aria-label={n} title={n} onClick={() => guarda({ icon: i, photoOn: false })}>{i}</button>)}
           </div></div>
-          <div className="avatares" role="radiogroup" aria-label="Tu avatar">{AVATARES.map(([i, n]) => <button key={i} type="button" role="radio" aria-checked={i === d.icon} aria-label={n} title={n} onClick={() => guarda({ icon: i })}>{i}</button>)}</div></div>
         <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>
           <div className="campos">
             <label>Código de familia<input className="ancho" required autoComplete="off" spellCheck={false} value={v.code} onChange={(e) => set({ ...v, code: e.target.value.trim() })} /></label>

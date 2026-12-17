@@ -133,6 +133,18 @@ pub fn name() -> String {
     format!("Informe-K-Fitness-{}.pdf", chrono::Local::now().format("%Y-%m-%d"))
 }
 
+/// Imprimir desde la ventana: el `print()` de WebView2 solo sacaba la primera hoja. Se hace el mismo PDF que al guardar
+/// (ese sale entero) en la carpeta temporal y se abre con el programa de PDF de Windows, para imprimirlo desde ahí.
+pub fn print(handle: &AppHandle, spec: &str) -> Result<()> {
+    let bytes = make(handle, spec)?;
+    let path = std::env::temp_dir().join(name());
+    std::fs::write(&path, bytes)?;
+    use std::os::windows::process::CommandExt;
+    // Sin que asome la consola.
+    std::process::Command::new("cmd").args(["/C", "start", ""]).arg(&path).creation_flags(0x0800_0000).spawn()?;
+    Ok(())
+}
+
 /// Desde la ventana: hacerlo y guardarlo donde se elija. `None` si se cancela.
 pub fn save_as(handle: &AppHandle, spec: &str) -> Result<Option<String>> {
     let bytes = make(handle, spec)?;

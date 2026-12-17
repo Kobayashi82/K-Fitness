@@ -31,6 +31,9 @@ pub struct Share {
     pub icon: String,
     /// O una foto mía, ya pequeña: `data:image/webp;base64,…`. Va con el emoji, para quien no la entienda.
     pub photo: String,
+    /// La foto es el avatar elegido; si no, el emoji. La foto se guarda igual, para volver a ella.
+    #[serde(default = "yes")]
+    pub photo_on: bool,
     pub exercise: bool,
     pub routines: bool,
     pub food: bool,
@@ -54,8 +57,12 @@ impl Share {
     }
 
     pub fn photo(&self) -> Option<&str> {
-        photo(&self.photo)
+        photo(&self.photo).filter(|_| self.photo_on)
     }
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Lo más que ocupa una foto de avatar, en caracteres (unos 18 KB de imagen).
@@ -860,8 +867,9 @@ mod tests {
         }
         assert_eq!(friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "photo": ok })).unwrap().photo.as_deref(), Some(ok));
         let c = db::test_db();
-        let s = Share { photo: ok.into(), ..Share::default() };
+        let s = Share { photo: ok.into(), photo_on: true, ..Share::default() };
         assert_eq!(card(&c, 1, 175.0, &s, &me()).unwrap()["photo"], ok);
+        assert!(card(&c, 1, 175.0, &Share { photo_on: false, ..s }, &me()).unwrap()["photo"].is_null(), "con el emoji elegido, sin foto");
         assert!(card(&c, 1, 175.0, &Share::default(), &me()).unwrap()["photo"].is_null());
     }
 
