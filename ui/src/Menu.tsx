@@ -27,7 +27,7 @@ export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
   const aqui = seccionDe(vista);
   return (
     <header>
-      <button className="logo" onClick={() => ver("hoy")} aria-label="K-Fitness, ir a Hoy"><img src="/icon.png" alt="" /><strong>K-Fitness</strong></button>
+      <button className="logo" onClick={() => ver("hoy")} aria-label="K-Fitness, ir a Hoy"><strong aria-hidden="true"><LetraK />-<LetraF />itness</strong></button>
       <nav aria-label="Secciones">
         {SECCIONES.map((s) => (
           <button key={s.nombre} title={s.nombre} className={s === aqui ? "on" : ""} aria-current={s === aqui ? "page" : undefined} onClick={() => ver(s.vistas[0][0])}>
@@ -55,3 +55,11 @@ export function Pestanas({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
     </div>
   );
 }
+
+/** La K y la F del icono (scripts/icono.py), con los mismos trazos, para escribir el nombre. */
+const LetraK = () => (
+  <svg className="letra-logo k" viewBox="143 238 349 548"><path d="M205 300v424M235 535l185-235M275 500l155 224" /></svg>
+);
+const LetraF = () => (
+  <svg className="letra-logo f" viewBox="563 238 324 548"><path d="M625 724V300h200M625 515h160" /></svg>
+);
