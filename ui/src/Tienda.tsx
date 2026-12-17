@@ -71,7 +71,7 @@ export default function Tienda({ user }: { user: User }) {
               <small className="soft">{v.item.portion} · {v.item.kcal} kcal</small>
               <small className="soft">Comprado el {fechaCorta(v.day)}</small>
               <span className="fila acciones-vale">
-                <button className="go chico" title="Lo apunta en lo que has comido hoy, como picoteo" onClick={() => void hecho(invoke("reward_eat", { userId: user.id, id: v.id }))}>Me lo como</button>
+                <Accion ico="comido" principal titulo="Me lo como" texto="Lo apunta en lo que has comido hoy, como picoteo" donde="arriba" onClick={() => void hecho(invoke("reward_eat", { userId: user.id, id: v.id }))} />
                 <Romper si={() => void hecho(invoke("reward_smash", { userId: user.id, id: v.id }))} />
               </span>
             </div>
@@ -105,7 +105,12 @@ export default function Tienda({ user }: { user: User }) {
 /** Romper un vale, en dos toques: los puntos no vuelven. */
 function Romper({ si }: { si: () => void }) {
   const [seguro, setSeguro] = useState(false);
+  useEffect(() => {
+    if (!seguro) return;
+    const t = setTimeout(() => setSeguro(false), 4000);
+    return () => clearTimeout(t);
+  }, [seguro]);
   return seguro
-    ? <button className="go chico b rojo" onClick={si} onBlur={() => setSeguro(false)} autoFocus>¿Romperlo? Pierdes los puntos</button>
+    ? <Accion ico="romper" rojo pulsado titulo="¿Seguro? Toca otra vez" texto="Se rompe el vale y los puntos no vuelven" donde="arriba" onClick={si} />
     : <Accion ico="romper" titulo="Romper el vale" texto="Para comprar otra cosa. Los puntos no vuelven" donde="arriba" onClick={() => setSeguro(true)} />;
 }

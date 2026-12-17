@@ -340,3 +340,6 @@
 :root[data-tema]{& .avatares.foto{display:flex;gap:6px;flex:none;width:auto}& .avatares.foto>*{width:44px;flex:none}}
 :root[data-tema]{& .avatares button.dibujo{padding:2px}& .avatares button.dibujo img{width:100%;height:100%;border-radius:50%}& .emojis-avatar .avatares{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}& .emojis-avatar .avatares button{height:52px}}
 :root[data-tema]{& .emojis-avatar .avatares{grid-template-columns:repeat(10,minmax(0,52px));justify-content:space-between}}@media(max-width:640px){:root[data-tema]{& .emojis-avatar .avatares{grid-template-columns:repeat(5,minmax(0,1fr))}}}
+:root[data-tema]{& .premio .accion{box-shadow:none;background:none;opacity:.75}& .premio .accion:hover{opacity:1;background:var(--alza);box-shadow:none}& .premio .go{white-space:nowrap}& .premio .romper-seguro{padding-inline:12px}}
+:root[data-tema]{& .premio .accion.principal{background:var(--cardio);color:#1d2a2b;opacity:1}& .premio .accion.principal:hover{background:var(--cardio);filter:brightness(1.1)}& .premio .accion.aviso-rojo{opacity:1;color:#1d2a2b;background:#ff8a78}& .premio.vale .acciones-vale{gap:14px}}
+:root[data-tema]{& .premio .accion svg{width:22px;height:22px}}

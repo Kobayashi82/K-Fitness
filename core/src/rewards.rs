@@ -275,7 +275,8 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
     let mut held = vec![];
     for (id, it, price, ts, state, _) in rows(db, user)? {
         let day = walk::day(ts).to_string();
-        let what = match state.as_str() { "broken" => format!("Vale roto: {}", name_of(&it)), _ => format!("Premio: {}", name_of(&it)) };
+        // `gift`: puntos dados a mano para probar (precio negativo).
+        let what = match state.as_str() { "broken" => format!("Vale roto: {}", name_of(&it)), "gift" => "Puntos de prueba".into(), _ => format!("Premio: {}", name_of(&it)) };
         moves.push(Move { day: day.clone(), what, points: -price });
         if state == "held"
             && let Some(i) = item(&it)
@@ -375,7 +376,7 @@ fn in_season(i: &Item, week: NaiveDate) -> bool {
 /// Veces que se ha comprado o pagado cada premio en las últimas semanas: lo que te gusta.
 fn tastes(db: &Connection, user: i64, week: NaiveDate) -> Result<BTreeMap<String, i64>> {
     let from = (week - Days::new(7 * TASTE_WEEKS)).to_string();
-    let mut st = db.prepare("SELECT item, COUNT(*) FROM rewards WHERE user_id=?1 AND week>=?2 AND state!='broken' GROUP BY item")?;
+    let mut st = db.prepare("SELECT item, COUNT(*) FROM rewards WHERE user_id=?1 AND week>=?2 AND state IN ('held','eaten') GROUP BY item")?;
     let r = st.query_map(params![user, from], |r| Ok((r.get(0)?, r.get(1)?)))?;
     Ok(r.collect::<rusqlite::Result<_>>()?)
 }

@@ -65,7 +65,7 @@ const ICONOS: Record<string, ReactNode> = {
   // Empezar.
   empezar: <path d="M8 5.5v13l10.5-6.5z" />,
   // Un vale partido en dos: romperlo.
-  romper: <path d="M10.5 6.5H3.5V9a2.5 2.5 0 0 1 0 5v2.5h7l-1-2.5 1.5-2-1.5-2zM14 6.5h6.5V9a2.5 2.5 0 0 0 0 5v2.5H14l1-2.5-1.5-2 1.5-2z" />,
+  romper: <path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM12.5 7l-2 3.2 3 1.8-3 1.8 2 3.2" />,
   // Hoy no: un círculo tachado.
   no: <><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></>,
 };
