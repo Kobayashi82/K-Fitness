@@ -204,6 +204,16 @@ fn worth(g: &Goal) -> i64 {
         "cintura" => &[(2.0, 50), (5.0, 150), (10.0, 400)],
         "comida" => &[(1.0, 5), (7.0, 30), (30.0, 100), (100.0, 250), (365.0, 600)],
         "comida-seguida" => &[(7.0, 50)],
+        "vales" => &[(1.0, 10), (10.0, 60), (50.0, 200)],
+        "premios-distintos" => &[(5.0, 30), (15.0, 100), (30.0, 250)],
+        "plan-dias" => &[(1.0, 20), (10.0, 60), (50.0, 200), (100.0, 400)],
+        "semanas-perfectas" => &[(1.0, 50), (4.0, 150), (12.0, 400)],
+        "sin-red" => &[(4.0, 150), (12.0, 400), (26.0, 800)],
+        "cinta-horas" => &[(10.0, 60), (50.0, 200), (100.0, 400)],
+        "km-dia" => &[(8.0, 60), (12.0, 150), (20.0, 300)],
+        "series" => &[(100.0, 30), (500.0, 120), (1000.0, 300)],
+        "recetas" => &[(1.0, 10), (10.0, 40), (50.0, 150), (150.0, 350)],
+        "tomas" => &[(10.0, 20), (50.0, 80), (100.0, 150)],
         id => {
             return match id {
                 "imc" if g.id == "imc-30" => 300,
@@ -229,6 +239,16 @@ fn worth(g: &Goal) -> i64 {
                 "secreto-sietes" | "secreto-mezcla" => 50,
                 "secreto-capicua" => 75,
                 "secreto-maraton" => 150,
+                // Comprar un comodín no devuelve puntos.
+                "comodin-comprado" => 0,
+                "comodin-salva" => 50,
+                "oferta" | "temporada" => 20,
+                "raro" => 30,
+                "secreto-romper" => 10,
+                "secreto-pizza" | "secreto-reyes" | "secreto-valentin" => 20,
+                "secreto-metro" => 30,
+                "secreto-ardilla" => 50,
+                "secreto-lunes" => 75,
                 // Las rutas, por lo que miden.
                 _ if g.id.starts_with("ruta-") || g.group == crate::made::GROUP => ((g.target * 3.0).round() as i64).max(30),
                 _ => 25,

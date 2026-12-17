@@ -63,6 +63,7 @@ const CHAIR: &str = "Silla";
 const HEALTH: &str = "Mediciones";
 const WEIGHT: &str = "Peso";
 const FOOD: &str = "Comida";
+const SHOP: &str = "Tienda";
 pub const TOGETHER: &str = "Juntos";
 const SECRET: &str = "Secretos";
 const ALL: &str = "Todos";
@@ -325,6 +326,65 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, FOOD, "comida", "días", &sum(eaten.iter().map(|d| (*d, 1.0))), &[(1.0, "🥗"), (7.0, "🍎"), (30.0, "🍲"), (100.0, "🧑‍🍳"), (365.0, "🏺")], |n| count(n, "Primer día apuntando lo que comes", "{} días apuntando lo que comes"));
     add(o, FOOD, "comida-seguida", "días", &in_a_row(&eaten), &[(7.0, "🍽️")], |n| format!("{n} días seguidos apuntando lo que comes"));
 
+    // Más (2026-12-17): la tienda, los comodines, el plan, la cinta, las recetas y la tensión.
+    let mut st = db.prepare("SELECT item, price, ts, state FROM rewards WHERE user_id=?1 ORDER BY ts, id")?;
+    let shop: Vec<(String, i64, i64, String)> = st.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
+    let treats = || shop.iter().filter(|b| b.0 != crate::rewards::JOKER && b.3 != "gift");
+    let item = |b: &(String, i64, i64, String)| crate::rewards::item(&b.0);
+    let eaten_treats = || treats().filter(|b| b.3 == "eaten");
+    add(o, SHOP, "vales", "premios", &sum(eaten_treats().map(|b| (walk::day(b.2), 1.0))), &[(1.0, "🍬"), (10.0, "🍰"), (50.0, "🎂")], |n| count(n, "Primer capricho: un premio de la tienda", "{} premios de la tienda"));
+    let mut tasted = BTreeSet::new();
+    add(o, SHOP, "premios-distintos", "premios", &sum(eaten_treats().filter(|b| tasted.insert(b.0.clone())).map(|b| (walk::day(b.2), 1.0))), &[(5.0, "🍱"), (15.0, "🧺"), (30.0, "🏪")], |n| format!("{n} premios distintos"));
+    once(o, SHOP, "oferta", "🏷️", "Cazador de ofertas: un premio rebajado", treats().find(|b| item(b).is_some_and(|i| b.1 < crate::rewards::price(i))).map(|b| walk::day(b.2)));
+    once(o, SHOP, "temporada", "🍂", "De temporada: un premio de su época", treats().find(|b| item(b).is_some_and(|i| i.season.is_some())).map(|b| walk::day(b.2)));
+    once(o, SHOP, "raro", "🦄", "Capricho raro: uno de los que salen poco", treats().find(|b| item(b).is_some_and(|i| i.rare)).map(|b| walk::day(b.2)));
+    let (jokers, spent) = crate::agenda::jokers(db, user, today)?;
+    once(o, SHOP, "comodin-comprado", "🃏", "Precavido: comprar un comodín", jokers.first().copied());
+    once(o, SHOP, "comodin-salva", "🛟", "Salvado por la campana: un comodín comprado salva la racha", spent.first().copied());
+
+    // Los días del plan, cerrados: cumplidos, y semanas sin fallar ninguno (sin necesitar comodín).
+    let (plan_days, _) = crate::agenda::closed(db, user, today)?;
+    add(o, HABIT, "plan-dias", "días", &sum(plan_days.iter().filter(|(_, s)| *s == crate::agenda::State::Done).map(|(d, _)| (*d, 1.0))), &[(1.0, "✅"), (10.0, "📗"), (50.0, "📘"), (100.0, "📙")], |n| count(n, "Primer día del plan cumplido", "{} días del plan cumplidos"));
+    let mut by_week: BTreeMap<NaiveDate, (bool, bool)> = BTreeMap::new();
+    for (d, s) in &plan_days {
+        let w = by_week.entry(monday(*d)).or_default();
+        w.0 |= *s == crate::agenda::State::Done;
+        w.1 |= *s == crate::agenda::State::Missed;
+    }
+    // Solo las semanas ya acabadas.
+    let clean: Vec<(NaiveDate, bool)> = by_week.into_iter().filter(|(w, _)| *w < monday(today)).map(|(w, (done, missed))| (w + Days::new(6), done && !missed)).collect();
+    add(o, HABIT, "semanas-perfectas", "semanas", &sum(clean.iter().filter(|(_, ok)| *ok).map(|(d, _)| (*d, 1.0))), &[(1.0, "🌈"), (4.0, "🏅"), (12.0, "🏆")], |n| count(n, "Semana perfecta: todo lo del plan, sin comodín", "{} semanas perfectas"));
+    let mut run = (None::<NaiveDate>, 0.0);
+    let no_net = best(clean.iter().map(|(d, ok)| {
+        run.1 = if !*ok { 0.0 } else if run.0.is_some_and(|p| p + Days::new(7) == *d) { run.1 + 1.0 } else { 1.0 };
+        run.0 = Some(*d);
+        (*d, run.1)
+    }));
+    add(o, HABIT, "sin-red", "semanas", &no_net, &[(4.0, "🎪"), (12.0, "🤹"), (26.0, "🧭")], |n| format!("Sin red: {n} semanas seguidas sin necesitar comodín"));
+
+    add(o, WALK, "cinta-horas", "horas", &sum(walks().filter(|a| a.source == "treadmill").map(|a| (at(a), a.seconds as f64 / 3600.0))), &[(10.0, "📺"), (50.0, "🎬"), (100.0, "🎞️")], |n| format!("{n} horas en la cinta"));
+    add(o, WALK, "km-dia", "km", &best(per_day.iter().map(|(d, k)| (*d, *k))), &[(8.0, "🌄"), (12.0, "🛣️"), (20.0, "🏜️")], |n| format!("{n} km en un día"));
+    add(o, STRENGTH, "series", "series", &sum(sets().map(|a| (at(a), a.sets.len() as f64))), &[(100.0, "🧮"), (500.0, "🏗️"), (1000.0, "🏰")], |n| format!("{n} series"));
+    let mut st = db.prepare("SELECT day FROM menu WHERE user_id=?1 AND done=1 ORDER BY day")?;
+    let cooked: Vec<NaiveDate> = st.query_map([user], |r| r.get::<_, String>(0))?.filter_map(|d| d.ok()?.parse().ok()).collect();
+    add(o, FOOD, "recetas", "recetas", &sum(cooked.iter().map(|d| (*d, 1.0))), &[(1.0, "🍳"), (10.0, "🥘"), (50.0, "👨‍🍳"), (150.0, "🔪")], |n| count(n, "Primera receta del menú cocinada", "{} recetas del menú cocinadas"));
+    let readings = pressure::all(db, user)?;
+    add(o, HEALTH, "tomas", "tomas", &sum(readings.iter().map(|r| (walk::day(r.ts), 1.0))), &[(10.0, "🩺"), (50.0, "💓"), (100.0, "🫀")], |n| format!("{n} tomas de tensión"));
+
+    // Secretos de la tienda y los comodines.
+    once(o, SECRET, "secreto-romper", "💔", "Arrepentido: romper un vale", shop.iter().find(|b| b.3 == "broken").map(|b| walk::day(b.2)));
+    once(o, SECRET, "secreto-pizza", "🍕", "Noche de pizza: la pizza entera de la tienda", treats().find(|b| b.0 == "pizza").map(|b| walk::day(b.2)));
+    let mut held = (0i32, None::<NaiveDate>);
+    let mut moves: Vec<(NaiveDate, i32)> = jokers.iter().map(|d| (*d, 1)).chain(spent.iter().map(|d| (*d, -1))).collect();
+    moves.sort();
+    for (d, k) in moves {
+        held.0 += k;
+        if held.0 >= 3 && held.1.is_none() {
+            held.1 = Some(d);
+        }
+    }
+    once(o, SECRET, "secreto-ardilla", "🐿️", "Ardilla: tres comodines guardados a la vez", held.1);
+
     out.extend(share::together(db, user));
 
     let o = &mut out;
@@ -362,6 +422,19 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
         }
     }
     once(o, SECRET, "secreto-maraton", "🏛️", "Maratón por entregas: 42,2 km en una semana", marathon);
+    // Cinco lunes seguidos con ejercicio: la semana se empieza bien.
+    let mut mondays = (None::<NaiveDate>, 0, None::<NaiveDate>);
+    for d in active.iter().filter(|d| wd(d) == chrono::Weekday::Mon) {
+        mondays.1 = if mondays.0.is_some_and(|p| p + Days::new(7) == *d) { mondays.1 + 1 } else { 1 };
+        mondays.0 = Some(*d);
+        if mondays.1 >= 5 && mondays.2.is_none() {
+            mondays.2 = Some(*d);
+        }
+    }
+    once(o, SECRET, "secreto-lunes", "☕", "Sin excusas: ejercicio cinco lunes seguidos", mondays.2);
+    once(o, SECRET, "secreto-reyes", "🐪", "Roscón: un paseo el día de Reyes", walks().map(at).find(|d| (d.month(), d.day()) == (1, 6)));
+    once(o, SECRET, "secreto-valentin", "💘", "Con amor: un paseo el 14 de febrero", walks().map(at).find(|d| (d.month(), d.day()) == (2, 14)));
+    once(o, SECRET, "secreto-metro", "📏", "Al metro: un paseo de 5,00 km exactos", walks().find(|a| (5000.0..5010.0).contains(&a.meters.unwrap_or(0.0))).map(at));
     once(o, SECRET, "secreto-mezcla", "🎨", "Triatlón casero: andar, correr y bici en el mismo día", per_day.keys().copied().find(|d| [&["run"][..], &["bike"]].iter().all(|k| all.iter().any(|a| at(a) == *d && k.contains(&a.kind.as_str())))));
     out.push(crown(&out));
     Ok(out)
@@ -725,11 +798,31 @@ mod tests {
     }
 
     #[test]
+    fn shop_and_joker_goals() {
+        let db = crate::db::test_db();
+        let ts = |d: u32| Local.with_ymd_and_hms(2026, 3, d, 12, 0, 0).unwrap().timestamp();
+        for (item, price, d, state) in [("piruleta", 20, 2, "eaten"), ("piruleta", 20, 3, "eaten"), ("pizza", 670, 4, "eaten"), ("polo", 35, 5, "broken")] {
+            db.execute("INSERT INTO rewards (user_id, item, price, ts, week, state, shop) VALUES (1, ?1, ?2, ?3, 'x', ?4, 1)", rusqlite::params![item, price, ts(d), state]).unwrap();
+        }
+        db.execute("INSERT INTO rewards (user_id, item, price, ts, week, state, shop) VALUES (1, 'comodin', 500, ?1, 'x', 'joker', 0)", [ts(6)]).unwrap();
+        let g = goals(&db, 1, &[], NaiveDate::from_ymd_opt(2026, 3, 10).unwrap()).unwrap();
+        let got = |id: &str| get(&g, id).date.clone();
+        assert_eq!(got("vales-1"), Some("2026-03-02".into()));
+        assert_eq!(get(&g, "vales-10").now, 3.0, "los rotos no cuentan");
+        assert_eq!(get(&g, "premios-distintos-5").now, 2.0);
+        assert_eq!(got("comodin-comprado"), Some("2026-03-06".into()));
+        assert!(got("comodin-salva").is_none() && got("secreto-ardilla").is_none());
+        assert_eq!((got("secreto-pizza"), got("secreto-romper")), (Some("2026-03-04".into()), Some("2026-03-05".into())));
+        let w = crate::rewards::wallet(&db, 1, &[], &g, NaiveDate::from_ymd_opt(2026, 3, 10).unwrap()).unwrap();
+        assert!(!w.moves.iter().any(|m| m.what.contains("Precavido")) || w.moves.iter().filter(|m| m.what.contains("Precavido")).all(|m| m.points == 0), "comprar un comodín no da puntos");
+    }
+
+    #[test]
     fn achievements_once_with_their_date() {
         let g = of(&[walk(0, 0.4, "alpujarra"), walk(1, 0.7, "alpujarra"), walk(2, 50.0, "alpujarra")], 3);
         assert_eq!(get(&g, "km-1").date, Some(day(1).to_string()));
         let ids: BTreeSet<_> = earned(&g).into_iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["km-1", "km-10", "km-50", "paseo-3", "paseo-5", "paseo-10", "paseo-15", "paseo-21.1", "secreto-maraton", "ruta-alpujarra", "ritmo-5", "ritmo-6", "pasos-dia-5000", "pasos-dia-10000", "pasos-dia-15000", "pasos-dia-20000", "andar-seguidos-3", "subida-100", "subida-1000", "paradas-1"].map(String::from).into());
+        assert_eq!(ids, ["km-1", "km-10", "km-50", "paseo-3", "paseo-5", "paseo-10", "paseo-15", "paseo-21.1", "secreto-maraton", "ruta-alpujarra", "ritmo-5", "ritmo-6", "pasos-dia-5000", "pasos-dia-10000", "pasos-dia-15000", "pasos-dia-20000", "andar-seguidos-3", "subida-100", "subida-1000", "paradas-1", "km-dia-8", "km-dia-12", "km-dia-20"].map(String::from).into());
         assert_eq!((get(&g, "km-100").now, &get(&g, "km-100").date), (51.1, &None));
         assert!(g.iter().all(|x| x.now <= x.target && (x.now >= x.target) == x.date.is_some()));
         let all: BTreeSet<_> = g.iter().map(|x| &x.id).collect();

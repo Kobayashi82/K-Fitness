@@ -26,10 +26,10 @@ const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["com
 const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", curso: "◐", fuera: "○" };
 const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
 const COMODIN = (queda: boolean, reserva = 0): [string, string] => {
-  const mas = reserva > 0 ? ` Y ${reserva === 1 ? "uno comprado" : `${reserva} comprados`} de reserva.` : "";
-  return queda
-    ? ["Comodín de la semana: lo tienes", `Si un día no haces lo que toca, salva la racha.${mas}`]
-    : ["Comodín de la semana: gastado", `Vuelve el lunes.${mas || " Se pueden comprar en la Tienda."}`];
+  const comprados = (n: number) => (n === 1 ? "uno comprado" : `${n} comprados`);
+  if (queda) return ["Comodín de la semana: lo tienes", `Si un día no haces lo que toca, salva la racha.${reserva > 0 ? ` Y tienes ${comprados(reserva)} de reserva.` : ""}`];
+  if (reserva > 0) return [`Comodín: ${comprados(reserva)}`, "El de la semana está gastado (vuelve el lunes); el siguiente fallo lo paga uno comprado."];
+  return ["Comodín de la semana: gastado", "Vuelve el lunes. Se pueden comprar en la Tienda."];
 };
 const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
@@ -118,7 +118,8 @@ export default function Inicio(p: Props) {
                   <Ayuda titulo={MALESTAR(a)[0]} texto={MALESTAR(a)[1]} donde="abajo-dcha" />
                 </button>
               )}
-              <b className={`comodin con-ayuda ${a.joker ? "" : "gastado"}`} role="img" tabIndex={0} aria-label={COMODIN(a.joker, a.reserve).join(". ")}>★{a.reserve > 0 && <small className="reserva">+{a.reserve}</small>}<Ayuda titulo={COMODIN(a.joker, a.reserve)[0]} texto={COMODIN(a.joker, a.reserve)[1]} donde="abajo-dcha" /></b>
+              {/* Dorada mientras quede alguno: si el de la semana está gastado, la ocupa uno comprado y el «+N» baja uno. */}
+              <b className={`comodin con-ayuda ${a.joker || a.reserve > 0 ? "" : "gastado"}`} role="img" tabIndex={0} aria-label={COMODIN(a.joker, a.reserve).join(". ")}>★{a.reserve - (a.joker ? 0 : 1) > 0 && <small className="reserva">+{a.reserve - (a.joker ? 0 : 1)}</small>}<Ayuda titulo={COMODIN(a.joker, a.reserve)[0]} texto={COMODIN(a.joker, a.reserve)[1]} donde="abajo-dcha" /></b>
             </span>
           </div>
         )}

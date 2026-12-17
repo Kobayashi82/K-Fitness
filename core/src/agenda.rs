@@ -284,6 +284,14 @@ fn bought_jokers(db: &Connection, user: i64) -> Result<Vec<NaiveDate>> {
     Ok(r.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().map(walk::day).collect())
 }
 
+/// Los comodines comprados: los días de compra y los días que pagó uno, para los logros.
+pub fn jokers(db: &Connection, user: i64, today: NaiveDate) -> Result<(Vec<NaiveDate>, Vec<NaiveDate>)> {
+    sync(db, user, today)?;
+    let bought = bought_jokers(db, user)?;
+    let spent = streak(&log(db, user)?, today, &bought).extra;
+    Ok((bought, spent))
+}
+
 /// Comodines comprados que quedan sin gastar.
 pub fn reserve(db: &Connection, user: i64, today: NaiveDate) -> Result<i64> {
     sync(db, user, today)?;
