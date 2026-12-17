@@ -88,6 +88,7 @@ export default function Actividades(p: Props) {
                 <div className="cab"><b>{c.nombre}</b><Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => abrir(undefined)} /></div>
                 <small className="ultima">{ultima}</small>
                 {panel[c.id]}
+                <Figura id={c.figura} />
               </section>
             );
           return (

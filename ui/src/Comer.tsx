@@ -194,8 +194,8 @@ const horaDe = (ts: number) => new Date(ts * 1000).toLocaleTimeString("es", { ho
 export function guardarOtra(user: User, a: Apunte, en?: Comida) {
   const { kcal, protein, carbs, fat, fiber } = a.n;
   return en
-    ? invoke("menu_other", { userId: user.id, day: en.day, meal: en.meal, custom: { name: a.name, kcal, protein, carbs, fat, fiber }, minutesAgo: a.hace, rewards: a.rewards })
-    : invoke("eat", { userId: user.id, meal: a.meal, name: a.name, kcal, protein, carbs, fat, fiber, planned: false, minutesAgo: a.hace ?? 0, rewards: a.rewards });
+    ? invoke("menu_other", { userId: user.id, day: en.day, meal: en.meal, custom: { name: a.name, kcal, protein, carbs, fat, fiber, detail: a.detail ?? null }, minutesAgo: a.hace, rewards: a.rewards })
+    : invoke("eat", { userId: user.id, meal: a.meal, name: a.name, kcal, protein, carbs, fat, fiber, detail: a.detail ?? null, planned: false, minutesAgo: a.hace ?? 0, rewards: a.rewards });
 }
 
 /** Las calorías del día en una barra: lo que llevas, lo que traerá lo que queda del menú y lo que falta hasta la referencia. */
@@ -260,7 +260,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
   const volver = (m: Comida) => invoke("menu_restore", { userId: user.id, day: m.day, meal: m.meal }).then(todo, err);
   const apunta = (a: Apunte, en?: Comida) => guardarOtra(user, a, en).then(() => (setOtro(undefined), todo()));
   /** Corrige lo apuntado (`id`) y, si era otra cosa en lugar de la receta, también la de esa comida. */
-  const corregir = (a: Apunte, id?: number, m?: Comida) => invoke("fix_eaten", { userId: user.id, food: { name: a.name, ...a.n }, id: id ?? null, day: m?.day ?? null, meal: m?.meal ?? null })
+  const corregir = (a: Apunte, id?: number, m?: Comida) => invoke("fix_eaten", { userId: user.id, food: { name: a.name, ...a.n, detail: a.detail ?? null }, id: id ?? null, day: m?.day ?? null, meal: m?.meal ?? null })
     .then(() => (setCorrige(undefined), todo()));
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
   const c = del.find((m) => m.meal === abierta);
@@ -309,7 +309,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
             const antes = m.custom ? m.custom : otraYa && suyo.length === 1 ? suyo[0] : undefined;
             const corrigiendo = !!antes && corrige === `m:${m.meal}`;
             return (
-              <section key={m.meal} className={`bloque comida-dia ${ya.length ? "comida-hecha" : ""} ${m.skipped && !ya.length ? "comida-saltada" : ""} ${paso && !ya.length && !m.skipped ? "comida-pasada" : ""} ${m.chosen && !m.done && !paso && !m.leftover_of && !m.custom ? "en-cesta" : ""} ${hoy && m.meal === ahoraToca() && !ya.length && !paso ? "toca-ya" : ""} ${cambiando ? "cambiando" : ""}`}>
+              <section key={m.meal} className={`bloque comida-dia ${ya.length ? "comida-hecha" : ""} ${m.skipped && !ya.length ? "comida-saltada" : ""} ${paso && !ya.length && !m.skipped ? "comida-pasada" : ""} ${m.chosen && !m.done && !paso && !m.leftover_of && !m.custom ? "en-cesta" : ""} ${hoy && m.meal === ahoraToca() && !ya.length && !paso ? "toca-ya" : ""} ${cambiando || corrigiendo ? "cambiando" : ""}`}>
                 <div className="cabeza">
                   <button className="nombre" aria-expanded={abierta === m.meal} onClick={() => abrir(abierta === m.meal ? undefined : m.meal)}>
                     <small>{NOMBRES[m.meal]}{ya.length ? (p.otra ? " · ✓ Otra cosa" : " · ✓ Comido") : m.skipped ? " · Te la saltas" : paso ? " · Ya pasó" : m.custom ? " · Otra cosa" : origen ? ` · Sobras de ${cual(origen.day, origen.meal, s.today)}` : m.portions > 1 ? " · Haces el doble" : ""}</small>
@@ -350,6 +350,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
               <div key={x.id} className="extra">
                 <small>{horaDe(x.ts)}</small>
                 <b>{x.name}</b>
+                {x.detail && <small className="detalle-extra">{x.detail}</small>}
                 <span>{[x.kcal !== null && `${x.kcal} kcal`, x.protein !== null && `${Math.round(x.protein)} g prot.`, x.fiber !== null && `${Math.round(x.fiber)} g fibra`].filter(Boolean).join(" · ")}</span>
                 {x.carbs !== null && x.fat !== null && <small>Hidratos {Math.round(x.carbs)} g · grasa {Math.round(x.fat)} g</small>}
                 <Accion ico="lapiz" className="mini corregir-extra" titulo="Corregirlo" sinAyuda onClick={() => (setOtro(undefined), setCorrige(`x:${x.id}`))} />

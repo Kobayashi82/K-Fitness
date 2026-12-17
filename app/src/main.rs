@@ -779,6 +779,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 n = agenda::Amounts { kcal, ..planned_amounts(&db, user, walk::day(ts), &meal).unwrap_or_default() };
             }
             let id = agenda::eat(&db, user, ts, &meal, &name, n, planned).map_err(err)?;
+            agenda::set_detail(&db, user, id, arg::<Option<String>>(v, "detail")?.as_deref()).map_err(err)?;
             claim(&db, user, v, id, ts)?;
             out(id)
         }
@@ -804,6 +805,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 }
                 let n = agenda::Amounts { kcal: custom.kcal, protein: custom.protein, carbs: custom.carbs, fat: custom.fat, fiber: custom.fiber };
                 let id = agenda::eat(&tx, user, ts, &meal, &custom.name, n, false).map_err(err)?;
+                agenda::set_detail(&tx, user, id, custom.detail.as_deref()).map_err(err)?;
                 claim(&tx, user, v, id, ts)?;
             }
             tx.commit().map_err(err)?;
@@ -837,6 +839,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             if let Some(id) = id {
                 let n = agenda::Amounts { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber };
                 agenda::fix_eaten(&tx, user, id, &food.name, n).map_err(err)?;
+                agenda::set_detail(&tx, user, id, food.detail.as_deref()).map_err(err)?;
             }
             tx.commit().map_err(err)?;
             drop(db);

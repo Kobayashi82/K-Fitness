@@ -38,7 +38,9 @@ pub(crate) const SCHEMA: &str = "
     );";
 
 /// Columnas añadidas después: (tabla, columna, definición).
-pub(crate) const LATER: [(&str, &str, &str); 12] = [
+pub(crate) const LATER: [(&str, &str, &str); 13] = [
+    // Lo que se escribió de lo comido, para la IA; el nombre es lo que se enseña.
+    ("eaten", "detail", "TEXT"),
     // Lo de la despensa se puso en gramos: se enseña y se edita en gramos.
     ("pantry", "in_grams", "INTEGER NOT NULL DEFAULT 0"),
     // No se compra para ella, aunque entre en los días de la lista.
@@ -320,6 +322,9 @@ pub struct Custom {
     pub carbs: Option<f64>,
     pub fat: Option<f64>,
     pub fiber: Option<f64>,
+    /// Lo que se escribió (lo que lee la IA), si el nombre es otro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 impl Custom {
@@ -330,7 +335,8 @@ impl Custom {
         if name.is_empty() || self.kcal.is_some_and(|k| !(0..=5000).contains(&k)) || [self.protein, self.carbs, self.fat, self.fiber].iter().flatten().any(|g| *g > 1000.0) {
             return Err(anyhow!("revisa lo que vas a comer"));
         }
-        Ok(Custom { name, kcal: self.kcal, protein: grams(self.protein), carbs: grams(self.carbs), fat: grams(self.fat), fiber: grams(self.fiber) })
+        let detail = self.detail.map(|d| d.trim().chars().take(300).collect::<String>()).filter(|d| !d.is_empty() && *d != name);
+        Ok(Custom { name, kcal: self.kcal, protein: grams(self.protein), carbs: grams(self.carbs), fat: grams(self.fat), fiber: grams(self.fiber), detail })
     }
 }
 
@@ -1254,7 +1260,7 @@ mod tests {
         week(&c, u, mon(), 1900.0).unwrap();
         choose(&c, u, &day, "comida", true).unwrap();
         assert!(!basket(&c, at9(mon())).unwrap().is_empty());
-        let other = Custom { name: " Pizza ".into(), kcal: Some(800), protein: Some(30.04), carbs: None, fat: None, fiber: None };
+        let other = Custom { name: " Pizza ".into(), kcal: Some(800), protein: Some(30.04), carbs: None, fat: None, fiber: None, detail: None };
         set_custom(&c, u, &day, "comida", Some(other)).unwrap();
         let m = week(&c, u, mon(), 1900.0).unwrap().into_iter().find(|m| m.day == day && m.recipe.comida == "comida").unwrap();
         let got = m.custom.unwrap();
@@ -1263,9 +1269,9 @@ mod tests {
         assert!(cook(&c, u, &day, "comida", true).is_err());
         set_custom(&c, u, &day, "comida", None).unwrap();
         assert_eq!(basket(&c, at9(mon())).unwrap().len(), 1, "al volver a la receta, vuelve a la cesta");
-        let bad = Custom { name: "  ".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None };
+        let bad = Custom { name: "  ".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None, detail: None };
         assert!(set_custom(&c, u, &day, "comida", Some(bad)).is_err());
-        set_custom(&c, u, &day, "cena", Some(Custom { name: "Sopa".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None })).unwrap();
+        set_custom(&c, u, &day, "cena", Some(Custom { name: "Sopa".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None, detail: None })).unwrap();
         swap(&c, u, &day, "cena").unwrap();
         assert!(week(&c, u, mon(), 1900.0).unwrap().iter().all(|m| m.custom.is_none()), "cambiar la receta quita lo otro");
     }

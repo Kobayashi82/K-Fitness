@@ -436,3 +436,8 @@
 & .editor-sesion>.cab label{flex:0 1 420px}& .editor-sesion>.cab{justify-content:space-between}& .cab-sesion{margin-bottom:10px}& .cab-sesion .accion.ya-ordenada{color:var(--soft);cursor:default}& .cab-sesion .accion.ya-ordenada:hover{background:none}
 & .fila-sesion{cursor:grab;user-select:none}& .fila-sesion :is(button,input){cursor:pointer}& .fila-sesion.arrastrada{cursor:grabbing}}
 @media(max-width:640px){:root[data-tema]{& .ejercicios-dia{grid-template-columns:1fr 1fr}& .fila-sesion{cursor:auto}}}
+/* La tarjeta abierta de Hacer otra cosa, con su muñeco a la derecha; en el editor, los ejercicios ya puestos en la sesión, marcados. */
+:root[data-tema]{& .actividad.abierta{position:relative;min-height:340px}& .actividad.abierta>canvas{position:absolute;right:24px;bottom:18px;top:auto;width:24%;height:calc(100% - 96px);opacity:.95;pointer-events:none}& .actividad.abierta>:not(canvas):not(.cab){max-width:calc(100% - 26%)}
+& .editor .fichas .en-sesion{box-shadow:inset 0 0 0 2px var(--cardio)}& .editor .fichas .en-sesion .soft{color:var(--cardio)}}
+@media(max-width:980px){:root[data-tema]{& .actividad.abierta>canvas{display:none}& .actividad.abierta>:not(canvas):not(.cab){max-width:none}& .actividad.abierta{min-height:0}}}
+:root[data-tema]{& .actividad.abierta>canvas{width:190px}& .actividad.abierta>:not(canvas):not(.cab){max-width:calc(100% - 200px)}& .nombre-comido{display:flex;flex-direction:column;gap:6px}& .nombre-comido input{width:min(100%,520px)}}

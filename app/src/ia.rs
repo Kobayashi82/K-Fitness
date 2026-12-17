@@ -186,7 +186,8 @@ pub struct Unit {
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Guess {
     Working { step: String },
-    Done { items: Vec<Bite> },
+    /// `title`: un nombre corto para lo comido, para cuando no se ha puesto.
+    Done { items: Vec<Bite>, title: String },
     Error { error: String },
 }
 
@@ -223,7 +224,7 @@ impl Guesses {
         tauri::async_runtime::spawn(async move {
             let res = guess(&text, &|s: &str| self.set(id, Guess::Working { step: s.into() })).await;
             self.set(id, match res {
-                Ok(items) => Guess::Done { items },
+                Ok((items, title)) => Guess::Done { items, title },
                 Err(e) => Guess::Error { error: format!("{e:#}") },
             });
         });
@@ -231,7 +232,7 @@ impl Guesses {
     }
 }
 
-async fn guess(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<Vec<Bite>> {
+async fn guess(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<(Vec<Bite>, String)> {
     let http = reqwest::Client::builder().timeout(Duration::from_secs(240)).build()?;
     step("Despertando el modelo del PC");
     ensure_llama(&http).await?;
@@ -353,6 +354,8 @@ async fn read_turn(r: reqwest::Response) -> Result<Value> {
 #[derive(Deserialize)]
 struct Answer {
     items: Vec<RawBite>,
+    #[serde(default)]
+    title: String,
 }
 
 #[derive(Deserialize)]
@@ -395,7 +398,9 @@ fn prompt() -> String {
          Si algo va frito, rebozado o con salsa, añade aparte el aceite que absorbe (food \"aceite\") y el rebozado (harina, huevo).\n\
          - reward: si es un capricho de la lista de premios de abajo (cualquier pizza es «pizza-media», salvo que sea \
          entera; cualquier hamburguesa, «hamburguesa»), su identificador; si no, \"\".\n\
-         No añadas nada que no haya dicho.\n\n\
+         No añadas nada que no haya dicho.\n\
+         Y title: un nombre corto para todo lo comido, como lo diría alguien en España, con mayúscula al principio y en \
+         menos de 40 letras (\"Huevos cocidos con crema de calabaza\", \"Bocadillo de jamón\").\n\n\
          Lista (por 100 g):\n{}\n\n\
          Premios:\n{}",
         list.join("\n"),
@@ -403,7 +408,7 @@ fn prompt() -> String {
     )
 }
 
-async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Result<Vec<Bite>> {
+async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Result<(Vec<Bite>, String)> {
     let schema = json!({
         "type": "object",
         "properties": { "items": { "type": "array", "items": {
@@ -416,8 +421,8 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
                 "reward": { "type": "string" }
             },
             "required": ["name", "food", "grams", "kcal100", "protein100", "carbs100", "fat100", "fiber100", "unit", "units", "unitGrams", "reward"]
-        } } },
-        "required": ["items"]
+        } }, "title": { "type": "string" } },
+        "required": ["items", "title"]
     });
     let body = json!({
         "model": config().model,
@@ -445,7 +450,10 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
         let v: Value = r.json().await?;
         let content = v["choices"][0]["message"]["content"].as_str().unwrap_or_default();
         match serde_json::from_str::<Answer>(content) {
-            Ok(a) => return Ok(fix(a)),
+            Ok(a) => {
+                let title: String = a.title.trim().chars().take(60).collect();
+                return Ok((fix(a), title));
+            }
             Err(e) => last = anyhow!("la respuesta del modelo no se entiende: {e}"),
         }
     }
@@ -496,6 +504,7 @@ mod tests {
                 RawBite { name: "nada".into(), food: "".into(), grams: 0.0, kcal100: 1.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "".into(), units: "".into(), unit_grams: 0.0, reward: String::new() },
                 RawBite { name: "raro".into(), food: "no_existe".into(), grams: 9999.0, kcal100: 5000.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "pieza".into(), units: "".into(), unit_grams: 0.0, reward: String::new() },
             ],
+            title: String::new(),
         };
         let b = fix(a);
         assert_eq!(b.len(), 3);

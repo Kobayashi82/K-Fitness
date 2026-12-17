@@ -168,7 +168,7 @@ function racion(f: Alimento) {
 const CUANDO = [["0", "Ahora"], ["30", "Hace media hora"], ["60", "Hace una hora"], ["120", "Hace dos horas"], ["240", "Hace cuatro horas"]].map(([valor, texto]) => ({ valor, texto }));
 
 /** Lo que se apunta: para qué comida, qué, lo que lleva y, si ya se ha comido, hace cuántos minutos (`null`: aún no). */
-export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null; rewards?: Cobro[] };
+export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null; rewards?: Cobro[]; detail?: string };
 /** Un premio de la tienda en lo apuntado: con su vale (`voucher`) o pagado con puntos. */
 export type Cobro = { item: string; voucher: number | null };
 
@@ -182,7 +182,7 @@ export const NO_CALCULA = "No se ha podido calcular ahora. Prueba otra vez en un
 export const NO_ENTIENDE = "No se ha entendido. Escríbelo de otra forma o elige los alimentos de la lista.";
 
 /** Lo que ya está apuntado, para corregirlo. */
-export type Corregir = { name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
+export type Corregir = { name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null };
 
 export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "", antes }: {
   user: User; en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string; antes?: Corregir;
@@ -196,7 +196,9 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   const libres = antes ? [] : (monedero?.held ?? []).filter((v) => !v.reserved && !vales.includes(v.id));
   // Fuera del menú, siempre como picoteo: para cambiar una comida está «Comes algo distinto» en su tarjeta.
   const meal = en?.meal ?? meal0;
-  const [name, setName] = useState(antes?.name ?? "");
+  // «name»: lo que se escribe de lo comido (lo que lee la IA); «titulo»: el nombre corto que se enseña, si se pone o lo propone la IA.
+  const [name, setName] = useState(antes?.detail ?? antes?.name ?? "");
+  const [titulo, setTitulo] = useState(antes?.detail ? antes.name : "");
   const [kcal, setKcal] = useState(antes?.kcal != null ? String(antes.kcal) : "");
   // Con «en», por defecto aún no comido (si su hora no ha pasado); elegir «Ya lo he comido» pide cuándo.
   const [hace, setHace] = useState<string | null>(en && !pasada && !antes ? null : "0");
@@ -224,6 +226,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
           // Lo que ya se había elegido de la lista se queda. Lo que va por piezas sale en piezas.
           const nuevos = r.items.map((x) => (x.unit ? { ...x, cuantas: String(Math.round((x.grams / x.unit.grams) * 2) / 2 || 1).replace(".", ","), grams: x.grams } : x));
           pon([...bocados.filter((x) => x.food && !r.items.some((y) => y.food === x.food)), ...nuevos]);
+          if (r.title) setTitulo((t) => t.trim() || r.title!);
         }
         if (r.state !== "working") return;
       }
@@ -291,7 +294,8 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
       const v = cobro[p.id] === "vale" ? valeDe(p) : undefined;
       return comido || v ? [{ item: p.id, voucher: v?.id ?? null }] : [];
     });
-    guardar({ meal, name: texto.slice(0, 200), n, hace: hace === null ? null : +hace, rewards }).then(() => rewards.length && avisaMonedas()).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
+    const corto = titulo.trim();
+    guardar({ meal, name: (corto || texto).slice(0, 200), detail: corto && corto !== texto ? texto.slice(0, 300) : undefined, n, hace: hace === null ? null : +hace, rewards }).then(() => rewards.length && avisaMonedas()).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
   };
   // La lista de alimentos, solo si el cálculo no ha podido (la IA entiende cualquier cosa escrita).
   const conLista = calc?.state === "error" || (calc?.state === "done" && calc.items.length === 0);
@@ -299,7 +303,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   return (
     <form className={`otra-cosa ${className}`} onSubmit={enviar}>
       <Accion ico="cerrar" className="cerrar-form" titulo="Cerrar" onClick={cancelar} sinAyuda />
-      <h2>{antes ? `Corregir «${antes.name}»` : en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
+      <h2>{antes ? "Corregir lo apuntado" : en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
       {sobras.length > 0 && !antes && (
         <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
           <button type="button" key={x.id} className="go b" onClick={() => (setName(`Sobras: ${x.name}`), setKcal(String(x.kcal ?? "")), setBocados([]), setSobra(x), setCalc(undefined))}>{x.name}</button>
@@ -316,6 +320,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
           <Accion ico="calcular" titulo="Calcular lo que lleva" texto="Lo separa en alimentos con sus calorías, proteína y fibra" donde="arriba-dcha" disabled={!name.trim() || calc?.state === "working"} onClick={() => void calcular()} />
         </span>
       </label>
+      <label className="nombre-comido">Nombre<input maxLength={80} value={titulo} placeholder="La IA lo propone al calcular" onChange={(e) => setTitulo(e.target.value)} /></label>
       {calc?.state === "working" && <Calculando />}
       {calc?.state === "error" && <p className="error">{NO_CALCULA}</p>}
       {calc?.state === "done" && calc.items.length === 0 && <p className="soft">{NO_ENTIENDE}</p>}

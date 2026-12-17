@@ -91,6 +91,8 @@ K-Fitness/
   serie; `activity::fix`) o se borra. Los totales y gráficas de todo el tiempo están en Progreso → Estadísticas.
 - **Hecho:** lo comido se puede corregir (nombre y lo que lleva) sin cambiar la hora: lo de fuera del menú y la otra cosa
   puesta en lugar de una comida (`agenda::fix_eaten`, orden `fix_eaten`).
+- Lo comido fuera del menú o en lugar de una comida lleva un nombre corto (el que se enseña) y lo que se escribió, que es lo
+  que lee la IA (`eaten.detail`, `Custom.detail`). Al calcular, si no hay nombre, la IA propone uno (`title`).
 - **Hecho:** «Progreso» (`core/src/progress.rs`), todo calculado del historial. Estadísticas: arriba lo que no depende del periodo
   (racha, esta semana y calendario de medio año); luego, por semana, mes, año o siempre, cuatro cifras comparadas con el
   periodo anterior si hay datos, minutos por día, semana o mes (cardio y fuerza, raya de 150 min de la OMS), fuerza por

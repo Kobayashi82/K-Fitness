@@ -258,7 +258,15 @@ function Editor({ user, sesion, ejercicios, de, cerrar, empezar }: { user: User;
           <Filtros f={f} />
           <Nada f={f} />
           <div className="fichas">
-            {f.lista.map((e) => <button type="button" key={e.id} onClick={() => pon((l) => [...l, { c: claves++, i: nuevo(e) }])}><Figura id={e.id} /><b>{e.name}</b><span className="soft">Añadir</span></button>)}
+            {f.lista.map((e) => {
+              // Cada ejercicio, una vez: para hacer más, más series. Tocar uno que ya está lo quita.
+              const esta = filas.some((x) => x.i.exercise === e.id);
+              return (
+                <button type="button" key={e.id} aria-pressed={esta} className={esta ? "en-sesion" : ""} onClick={() => pon((l) => (l.some((x) => x.i.exercise === e.id) ? l.filter((x) => x.i.exercise !== e.id) : [...l, { c: claves++, i: nuevo(e) }]))}>
+                  <Figura id={e.id} /><b>{e.name}</b><span className="soft">{esta ? "✓ En la sesión · tocar para quitar" : "Añadir"}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

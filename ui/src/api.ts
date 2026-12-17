@@ -17,7 +17,7 @@ export type ProteinaDia = {
 /** Lo que lleva algo: kcal y gramos. Lo que no se sabe, `null`. */
 export type Nutri = { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
 /** Otra cosa en lugar de la receta. */
-export type Otro = Nutri & { name: string };
+export type Otro = Nutri & { name: string; detail?: string };
 /** Hacia dónde va el peso (forecast.rs). */
 export type Tendencia = { goal: number | null; trend: { perWeek: number; inFour: number; now: number; stalled: boolean; fast: boolean; eta: string | null } | null };
 /** Una medida de la cintura, en cm. */
@@ -96,7 +96,7 @@ export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
 export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; ill_left: number; yesterday: Ayer | null };
-export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
+export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null };
 /** El día empieza a las 5:00, como en el PC (walk.rs): la madrugada es todavía el día anterior. */
 const INICIO_DIA = 5 * 3600000;
 /** La fecha del día al que pertenece un momento (en ms): sus horas no valen, solo el día. */
@@ -220,7 +220,7 @@ export type Alimento = { id: string; name: string; aisle: string; kcal: number; 
 export type Pieza = { one: string; many: string; grams: number };
 /** `cuantas`: si se cuenta por piezas, lo escrito («2», «1,5»); sin esto, va en gramos. */
 export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number; carbs100: number; fat100: number; fiber100: number; unit?: Pieza | null; cuantas?: string; reward?: string | null };
-export type Calculo = { state: "working"; step: string } | { state: "done"; items: Bocado[] } | { state: "error"; error: string };
+export type Calculo = { state: "working"; step: string } | { state: "done"; items: Bocado[]; title?: string } | { state: "error"; error: string };
 export type NoGusta = { recipes: [string, string][]; ingredients: [string, string][] };
 /** AAAA-MM-DD de una fecha local. */
 export const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

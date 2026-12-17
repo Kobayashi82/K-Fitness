@@ -465,6 +465,8 @@ pub struct Eaten {
     pub carbs: Option<f64>,
     pub fat: Option<f64>,
     pub fiber: Option<f64>,
+    /// Lo que se escribió, si el nombre es otro.
+    pub detail: Option<String>,
 }
 
 /// Lo que lleva algo comido. Lo que no se sabe, `None`.
@@ -523,12 +525,19 @@ pub fn fix_eaten(db: &Connection, user: i64, id: i64, name: &str, n: Amounts) ->
     Ok(())
 }
 
+/// Guarda lo que se escribió de algo comido (lo que lee la IA), si no es igual que el nombre.
+pub fn set_detail(db: &Connection, user: i64, id: i64, detail: Option<&str>) -> Result<()> {
+    let detail = detail.map(|d| d.trim().chars().take(300).collect::<String>()).filter(|d| !d.is_empty());
+    db.execute("UPDATE eaten SET detail=CASE WHEN ?3=name THEN NULL ELSE ?3 END WHERE id=?1 AND user_id=?2", params![id, user, detail])?;
+    Ok(())
+}
+
 pub fn eaten(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<Eaten>> {
-    let mut st = db.prepare("SELECT id, ts, meal, name, kcal, planned, protein, carbs, fat, fiber FROM eaten WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id")?;
+    let mut st = db.prepare("SELECT id, ts, meal, name, kcal, planned, protein, carbs, fat, fiber, detail FROM eaten WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id")?;
     // Margen de un día por cada lado; el día de verdad lo dice la hora local.
     let t = day.and_hms_opt(0, 0, 0).expect("hora válida").and_utc().timestamp();
     let rows = st.query_map(params![user, t - 86_400, t + 2 * 86_400], |r| {
-        Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)?, carbs: r.get(7)?, fat: r.get(8)?, fiber: r.get(9)? })
+        Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)?, carbs: r.get(7)?, fat: r.get(8)?, fiber: r.get(9)?, detail: r.get(10)? })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter(|e| walk::day(e.ts) == day).collect())
 }
