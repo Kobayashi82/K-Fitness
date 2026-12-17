@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar } from "./api";
+import { type Agenda, type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar } from "./api";
 import Etapa from "./Etapa";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -40,25 +40,34 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   const tarea = plan?.days.find((x) => x.date === plan.today)?.tasks.find((t) => !t.item && !t.done);
   const toca = tarea && Math.max(5, Math.ceil((tarea.minutes - tarea.walked) / 5) * 5);
   const { data: ajustes } = usar<AjustesEj>("get_exercise");
+  const { data: agenda } = usar<Agenda | null>("get_agenda", { userId: user.id });
   const [elegido, elige] = useState<Objetivo>();
   const [msg, setMsg] = useState("");
-  const goal = elegido ?? { km: false, amount: toca ?? 20 };
+  // Desde Correr o Caminar en Ejercicio, lo que se pidió; si no, correr si hoy toca correr.
+  const [modo] = useState(() => {
+    const m = sessionStorage.getItem("cinta-modo");
+    sessionStorage.removeItem("cinta-modo");
+    return m;
+  });
+  const hoyCorre = modo ? modo === "run" : agenda?.slots.find((r) => r.id === "cinta")?.how === "run";
+  const goal = elegido ?? { km: false, amount: toca ?? 20, run: hoyCorre };
   const { data: g, error } = usar<Guiada>("belt_preview", { userId: user.id, goal });
-  if (plan === undefined) return null;
+  if (plan === undefined || agenda === undefined) return null;
   const pasa = (n: number) => elige({ ...goal, amount: goal.km ? Math.min(15, Math.max(0.5, goal.amount + n * 0.5)) : Math.min(120, Math.max(5, goal.amount + n * 5)) });
   const cambia = (km: boolean) => {
     if (km === goal.km) return;
     // El equivalente, para no empezar de cero al cambiar.
     const m = g ? media(g.parts) : 2000;
     const min = g ? g.parts.reduce((t, p) => t + p.seconds, 0) / 60 : 20;
-    elige(km ? { km, amount: Math.max(0.5, Math.round(m / 500) / 2) } : { km, amount: Math.max(5, Math.round(min / 5) * 5) });
+    elige(km ? { km, amount: Math.max(0.5, Math.round(m / 500) / 2), run: goal.run } : { km, amount: Math.max(5, Math.round(min / 5) * 5), run: goal.run });
   };
   const vamos = () => invoke("belt_go", { userId: user.id, goal }).then(pedir, (e) => setMsg(frase(String(e))));
   return (
     <>
-      <h1>Caminar en la cinta</h1>
-      <p className="soft baja">{tarea ? (tarea.walked > 0 ? `Llevas ${tarea.walked} de ${tarea.minutes} minutos: quedan unos ${toca}. ` : `Hoy tocan ${toca} minutos. `) : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
+      <h1>{goal.run ? "Correr en la cinta" : "Caminar en la cinta"}</h1>
+      <p className="soft baja">{tarea ? (tarea.walked > 0 ? `Llevas ${tarea.walked} de ${tarea.minutes} minutos: quedan unos ${toca}. ` : `Hoy tocan ${toca} minutos. `) : ""}{goal.run ? "Ratos cortos de trote con ratos andando entre medias, que se alargan cada vez que terminas una. " : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
       <div className="bloque preparar">
+        <div className="filtros"><button aria-pressed={!goal.run} onClick={() => elige({ ...goal, run: false })}>Caminar</button><button aria-pressed={!!goal.run} onClick={() => elige({ ...goal, run: true })}>Correr</button></div>
         <div className="filtros"><button aria-pressed={!goal.km} onClick={() => cambia(false)}>Por tiempo</button><button aria-pressed={goal.km} onClick={() => cambia(true)}>Por distancia</button></div>
         <span className="paso"><button aria-label="Menos" onClick={() => pasa(-1)}>−</button><b className="num">{goal.km ? `${num(goal.amount)} km` : `${goal.amount} min`}</b><button aria-label="Más" onClick={() => pasa(1)}>+</button></span>
       </div>

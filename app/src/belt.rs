@@ -115,7 +115,7 @@ pub fn caps(db: &Connection) -> Caps {
 }
 
 pub fn set_caps(db: &Connection, c: Caps) -> Cmd<()> {
-    if !(3.0..=12.0).contains(&c.speed) || !(0.0..=15.0).contains(&c.incline) || !(0.0..=15.0).contains(&c.route) {
+    if !(3.0..=12.0).contains(&c.speed) || !(0.0..=15.0).contains(&c.incline) || !(0.0..=15.0).contains(&c.route) || !(5.0..=12.0).contains(&c.run) {
         return Err("la velocidad va de 3 a 12 km/h, y la inclinación, de 0 a 15 %".into());
     }
     settings::set_text(db, "belt-caps", &serde_json::to_string(&c).map_err(err)?).map_err(err)

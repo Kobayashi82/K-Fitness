@@ -14,7 +14,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::{activity::Activity, db, made, menu, pressure, progress, settings, train, walk};
+use crate::{activity::Activity, db, made, menu, pressure, progress, settings, train, waist, walk};
 
 pub const APP: &str = "weight-tracker-coop";
 pub const SERVER: &str = "fitness.share.kobayashi82.net";
@@ -36,6 +36,8 @@ pub struct Share {
     pub achievements: bool,
     pub weight: bool,
     pub pressure: bool,
+    /// La cintura, en cm: una medida por día.
+    pub waist: bool,
 }
 
 /// Un emoji, y nada más: ni letras ni texto largo.
@@ -466,6 +468,7 @@ pub fn detail(card: &Value, mine: &[Week], goals: &[progress::Goal], today: Naiv
         "goals": { "shared": s["achievements"].is_array(), "both": both, "theirs": only_theirs, "mine": only_mine },
         "weight": days(&h["weight"]).into_iter().filter(|(_, v)| v.first().is_some_and(|k| *k >= 20.0)).map(|(d, v)| json!([d.to_string(), v[0]])).collect::<Vec<_>>(),
         "pressure": days(&h["pressure"]).into_iter().filter(|(_, v)| v.len() >= 2 && v[0] >= 40.0 && v[1] >= 20.0).map(|(d, v)| json!([d.to_string(), v[0], v[1]])).collect::<Vec<_>>(),
+        "waist": waists(h).into_iter().map(|(d, cm)| json!([d.to_string(), cm])).collect::<Vec<_>>(),
         "copies": list(&s["routines"], 20).map(to_copy).collect::<Vec<_>>(),
     })
 }
@@ -550,6 +553,10 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
             s.pulse.map_or_else(|| json!([day, s.systolic, s.diastolic]), |p| json!([day, s.systolic, s.diastolic, p]))
         }).collect());
     }
+    if share.waist {
+        let days: BTreeMap<NaiveDate, f64> = waist::all(db, user)?.iter().map(|w| (walk::day(w.ts), w.cm)).filter(|(d, _)| *d >= since).collect();
+        body.insert("waist".into(), days.iter().map(|(d, cm)| json!([d.to_string(), (cm * 10.0).round() / 10.0])).collect());
+    }
     if !body.is_empty() {
         extra.insert("health".into(), body.into());
     }
@@ -631,7 +638,12 @@ fn days(v: &Value) -> Vec<(NaiveDate, Vec<f64>)> {
     l
 }
 
-/// Lo último que ha compartido de peso y tensión, y cuánto ha cambiado el peso en un mes.
+/// Cinturas que tienen sentido, en cm.
+fn waists(h: &Value) -> Vec<(NaiveDate, f64)> {
+    days(&h["waist"]).into_iter().filter_map(|(d, v)| v.first().filter(|cm| (40.0..=200.0).contains(*cm)).map(|cm| (d, *cm))).collect()
+}
+
+/// Lo último que ha compartido de peso, tensión y cintura, y cuánto ha cambiado el peso en un mes.
 fn health(h: &Value) -> Vec<Done> {
     let on = |d: NaiveDate| d.format("%d/%m/%Y").to_string();
     let mut out = Vec::new();
@@ -643,6 +655,9 @@ fn health(h: &Value) -> Vec<Done> {
     }
     if let Some((day, v)) = days(&h["pressure"]).iter().rfind(|(_, v)| v.len() >= 2 && v[0] >= 40.0 && v[1] >= 20.0) {
         out.push(Done { name: "Tensión".into(), detail: format!("{:.0}/{:.0} el {}", v[0], v[1], on(*day)) });
+    }
+    if let Some((day, cm)) = waists(h).last() {
+        out.push(Done { name: "Cintura".into(), detail: format!("{} cm el {}", comma(*cm), on(*day)) });
     }
     out
 }
@@ -837,6 +852,11 @@ mod tests {
         // Lo de hace más de 90 días y lo que no es mío no sale.
         assert_eq!(health(true, false), json!({ "weight": [[(today - Days::new(30)).to_string(), 81.0], [today.to_string(), 80.1]] }));
         assert_eq!(health(false, true), json!({ "pressure": [[today.to_string(), 121, 77, 62]] }));
+        waist::add(&c, 1, now - 100 * 86400, 99.0).unwrap();
+        waist::add(&c, 1, now, 92.44).unwrap();
+        let w = card(&c, 1, 175.0, &Share { waist: true, ..Share::default() }, &me()).unwrap()["share"]["health"].clone();
+        assert_eq!(w, json!({ "waist": [[today.to_string(), 92.4]] }));
+        assert_eq!(waists(&json!({ "waist": [["2027-01-10", 92.4], ["2027-01-11", 5], ["x", 90]] })), vec![("2027-01-10".parse().unwrap(), 92.4)]);
     }
 
     #[test]

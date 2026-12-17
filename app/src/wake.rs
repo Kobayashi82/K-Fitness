@@ -13,13 +13,13 @@ use kfitness_core::{
     alarm::{self, Action},
     settings,
 };
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use windows::Win32::{
     Media::Audio::{Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia, eRender},
     System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
 };
 
-use crate::{App, BROWSER_ARGS, now, pc, show_main};
+use crate::{App, BROWSER_ARGS, now, pc};
 
 /// Si nadie lo para, se calla solo.
 const MAX_RING: i64 = 30 * 60;
@@ -225,14 +225,9 @@ pub fn stop(app: &AppHandle, snooze: bool) -> Result<()> {
     settings::set(&st.db.lock().unwrap(), "snooze_until", if snooze { now() + SNOOZE } else { 0 })
 }
 
+/// Buenos días: la ventana se abre ya en el resumen del día, sin pasar por Hoy.
 pub fn greet(app: &AppHandle) {
-    show_main(app);
-    let app = app.clone();
-    // La ventana puede estar recién creada: se le da tiempo a cargar.
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(1200));
-        let _ = app.emit_to("main", "go", "dia");
-    });
+    crate::show_main_at(app, Some("dia"));
 }
 
 /// Empieza el día cuando toca, y vigila la siesta de «10 minutos más».
@@ -262,7 +257,7 @@ fn step(app: &AppHandle) -> Result<()> {
             (now() - snooze < MAX_RING).then_some(Action::Ring)
         } else {
             let local = Local::now().naive_local();
-            let action = alarm::load(&db).action(local, alarm::started(&db), active).filter(|a| *a == Action::Ring || !busy);
+            let action = alarm::load(&db).action(local, alarm::started(&db), active, pc::just_booted()).filter(|a| *a == Action::Ring || !busy);
             if action.is_some() {
                 alarm::start_day(&db, local.date())?;
             }

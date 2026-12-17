@@ -101,9 +101,8 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
   return (
     <>
       <h1>Resumen</h1>
-      <Mensajes t={t} />
       <div className="pie tres datos-salud">
-        <button onClick={() => empezar(conPeso())}><Figura id="peso" /><span><DatosPeso pesos={pesos} /><span className="hacer">Pesarme ahora</span></span></button>
+        <button onClick={() => empezar(conPeso())}><Figura id="peso" /><span><DatosPeso user={user} pesos={pesos} /><span className="hacer">Pesarme ahora</span></span></button>
         <button onClick={() => empezar(guiaTension())}><Figura id="tension" /><span><DatosTension t={t} /><span className="hacer">Tomármela ahora</span></span></button>
         <button onClick={() => empezar([CINTURA])}><Figura id="cintura" /><span><DatosCintura c={c} /><span className="hacer">Medirla ahora</span></span></button>
       </div>

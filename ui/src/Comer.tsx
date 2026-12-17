@@ -389,7 +389,7 @@ function Proteina({ p }: { p?: ProteinaDia }) {
       <div>
         <p><b>Proteína</b> <span className="num">{num(p.eaten, 0)} de {p.target} g</span></p>
         <span className="barra-prot" role="img" aria-label={`${num(p.eaten, 0)} de ${p.target} g`}><i style={{ width: pc(p.eaten, p.target) }} /><i className="viene" style={{ width: pc(p.pending, p.target) }} /></span>
-        <p className="soft">{p.pending > 0 && `Con ${y(p.pendingMeals)}, unos ${num(p.pending, 0)} g más. `}{p.left <= 5 ? "Con eso llegas." : `${p.pending > 0 ? "Aun así faltarían" : "Faltan"} unos ${num(p.left, 0)} g.`}
+        <p className="soft">{p.pending > 0 ? `Con ${y(p.pendingMeals)} llegas a unos ${num(p.eaten + p.pending, 0)} g${p.left <= 5 ? ": suficiente." : `; faltarían unos ${num(p.left, 0)}.`}` : p.left <= 5 ? "Ya llegas." : `Faltan unos ${num(p.left, 0)} g.`}
           {p.left > 5 && p.ideas.length > 0 && <> <button className="enlace dentro" aria-expanded={ideas} onClick={() => setIdeas(!ideas)}>{ideas ? "Ocultar ideas" : "Ideas sin cocinar"}</button></>}</p>
         {ideas && <div className="ideas-prot">{p.ideas.map((i) => <p key={i.text}>{i.text}: <b>{num(i.protein, 0)} g</b> <span className="soft">({i.kcal} kcal{i.home ? ", lo tienes en casa" : ""})</span></p>)}</div>}
         {p.unknown > 0 && <p className="soft">{p.unknown === 1 ? "Hay 1 cosa apuntada" : `Hay ${p.unknown} cosas apuntadas`} sin proteína conocida.</p>}
@@ -397,7 +397,7 @@ function Proteina({ p }: { p?: ProteinaDia }) {
       <div>
         <p><b>Fibra</b> <span className="num">{num(p.fiber, 0)} de {p.fiberTarget} g</span></p>
         <span className="barra-prot fibra" role="img" aria-label={`${num(p.fiber, 0)} de ${p.fiberTarget} g de fibra`}><i style={{ width: pc(p.fiber, p.fiberTarget) }} /><i className="viene" style={{ width: pc(p.fiberPending, p.fiberTarget) }} /></span>
-        <p className="soft">{p.fiberPending > 0 && `Con lo que queda, unos ${num(p.fiberPending, 0)} g más. `}{fibraFalta <= 2 ? "Con eso llegas." : "La suben la fruta, la verdura, las legumbres y el pan integral."}</p>
+        <p className="soft">{p.fiberPending > 0 && `Con lo que queda llegas a unos ${num(p.fiber + p.fiberPending, 0)} g${fibraFalta <= 2 ? ": suficiente." : "."} `}{fibraFalta <= 2 ? (p.fiberPending > 0 ? "" : "Ya llegas.") : "La suben la fruta, la verdura, las legumbres y el pan integral."}</p>
       </div>
     </div>
   );

@@ -10,8 +10,8 @@ import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, 
 
 type Props = { user: User; alGuardar: () => void; grupo?: string };
 
-/** Por temas: tú y tu día; el ejercicio y sus aparatos; la comida; los demás; y el programa. */
-const GRUPOS = [["perfil", "Perfil"], ["avisos", "Avisos y horario"], ["despertador", "Despertador"], ["ejercicio", "Ejercicio"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["comida", "Comida"], ["compartir", "Caminar juntos"], ["aspecto", "Aspecto"], ["datos", "Tus datos"]] as const;
+/** Por temas: tú y tu día; los aparatos; la comida; los demás; y el programa. */
+const GRUPOS = [["perfil", "Perfil"], ["avisos", "Avisos y horario"], ["despertador", "Despertador"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["comida", "Comida"], ["compartir", "Caminar juntos"], ["ia", "IA"], ["aspecto", "Aspecto"], ["datos", "Tus datos"]] as const;
 const RATOS = [["fuerza", "Tabla"], ["fuerza2", "Tabla, segunda parte"], ["cinta", "Caminar"]] as const;
 
 export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
@@ -58,12 +58,6 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
           <button className="go b" onClick={() => invoke("set_autostart", { on: !auto }).then(leer)}>{auto ? "Activado" : "Desactivado"}</button>
         </div>}
       </div>}
-      {grupo === "ejercicio" && <div className="ajustes">
-        {ej && <div>
-          <div><h2>Pantalla completa al hacer ejercicio</h2><p className="soft">En la ventana del PC. Al acabar vuelve a como estaba.</p></div>
-          <button className="go b" role="switch" aria-checked={ej.fullscreen} aria-label="Pantalla completa al hacer ejercicio" onClick={() => invoke("set_exercise_fullscreen", { on: !ej.fullscreen }).then(leerEj)}>{ej.fullscreen ? "Activado" : "Desactivado"}</button>
-        </div>}
-      </div>}
       {grupo === "cinta" && <div className="ajustes">
         {cinta && <div>
           <div><h2>Leer la cinta de andar</h2><p className="soft">{!cinta.on ? "Libre, para usarla con otra aplicación." : cinta.connected ? "Conectada." : "Buscándola. Tiene que estar encendida y sin otra aplicación conectada."}</p></div>
@@ -81,12 +75,12 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
           <div><h2>Enseñar la ruta en la cinta</h2><p className="soft">Por dónde vas y cuánto falta para la siguiente parada.</p></div>
           <button className="go b" role="switch" aria-checked={ej.route} aria-label="Enseñar la ruta en la cinta" onClick={() => invoke("set_belt_route", { on: !ej.route }).then(leerEj)}>{ej.route ? "Activado" : "Desactivado"}</button>
         </div>}
-        {ej && ([["speed", "Velocidad máxima en la cinta", "km/h", 3, 12, 0.5], ["incline", "Inclinación máxima en las cuestas de la app", "%", 0, 15, 1], ["route", "Inclinación máxima en las cuestas de la ruta", "%", 0, 15, 1]] as const).filter(([k]) => k === "speed" || (k === "route") === ej.ground).map(([k, t, u, min, max, d]) => (
+        {ej && ([["speed", "Velocidad máxima andando", "km/h", 3, 12, 0.5], ["run", "Velocidad máxima al correr", "km/h", 5, 12, 0.5], ["incline", "Inclinación máxima en las cuestas de la app", "%", 0, 15, 1], ["route", "Inclinación máxima en las cuestas de la ruta", "%", 0, 15, 1]] as const).filter(([k]) => k === "speed" || k === "run" || (k === "route") === ej.ground).map(([k, t, u, min, max, d]) => (
           <div key={k}>
             <div><h2>{t}</h2><p className="soft">Lo más que pone la app. Con los botones puedes pasarlo.</p></div>
             <span className="paso">
               <button aria-label={`Menos: ${t}`} disabled={ej.caps[k] <= min} onClick={() => invoke("set_belt_caps", { caps: { ...ej.caps, [k]: ej.caps[k] - d } }).then(leerEj)}>−</button>
-              <b className="num">{num(ej.caps[k], k === "speed" ? 1 : 0)} {u}</b>
+              <b className="num">{num(ej.caps[k], k === "speed" || k === "run" ? 1 : 0)} {u}</b>
               <button aria-label={`Más: ${t}`} disabled={ej.caps[k] >= max} onClick={() => invoke("set_belt_caps", { caps: { ...ej.caps, [k]: ej.caps[k] + d } }).then(leerEj)}>+</button>
             </span>
           </div>
@@ -101,7 +95,12 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
           <h2>Tema</h2>
           <div className="opciones temas">{TEMAS.map((t) => <button key={t.id} aria-pressed={color === t.id} onClick={() => (eligeTema(t.id), setColor(t.id))}><i style={{ background: t.fondo, borderColor: t.figura.c }} />{t.nombre}</button>)}</div>
         </div>
+        {ej && <div>
+          <div><h2>Pantalla completa al hacer ejercicio</h2><p className="soft">En la ventana del PC. Al acabar vuelve a como estaba.</p></div>
+          <button className="go b" role="switch" aria-checked={ej.fullscreen} aria-label="Pantalla completa al hacer ejercicio" onClick={() => invoke("set_exercise_fullscreen", { on: !ej.fullscreen }).then(leerEj)}>{ej.fullscreen ? "Activado" : "Desactivado"}</button>
+        </div>}
       </div>}
+      {grupo === "ia" && <Ia />}
       {grupo === "perfil" && <><Perfil key={user.id} user={user} alGuardar={alGuardar} /><Objetivo user={user} /></>}
       {grupo === "datos" && <><Automaticas /><Datos /></>}
     </>
@@ -168,6 +167,66 @@ function Datos() {
       )}
       {msg && <p role="status">{msg}</p>}
     </div>
+  );
+}
+
+type ConfigIa = { kind: "llama-swap" | "ollama"; url: string; model: string; start: string; gpuSwap: boolean; gpuUrl: string; resource: string; priority: "inmediata" | "rapida" | "fondo" };
+const SERVIDORES = { "llama-swap": { nombre: "Llama-Swap", url: "http://127.0.0.1:8082" }, ollama: { nombre: "Ollama", url: "http://127.0.0.1:11434" } } as const;
+const PRIORIDADES = [["inmediata", "Inmediata"], ["rapida", "Rápida"], ["fondo", "De fondo"]] as const;
+
+/** El modelo del PC para el coach y las calorías: Llama-Swap u Ollama, cuál de sus modelos y si se pide turno a GPU Swap. */
+function Ia() {
+  const { data: guardada, pedir } = usar<ConfigIa>("get_ai");
+  const [c, set] = useState<ConfigIa>();
+  const [modelos, setModelos] = useState<string[]>();
+  const [msg, setMsg] = useState("");
+  const v = c ?? guardada;
+  const url = v?.url;
+  useEffect(() => {
+    if (!enVentana || !url) return;
+    setModelos(undefined);
+    const t = setTimeout(() => void invoke<string[]>("ai_models", { url }).then(setModelos, (e) => (setModelos([]), setMsg(frase(String(e))))), 400);
+    return () => clearTimeout(t);
+  }, [url]);
+  if (!v) return null;
+  if (!enVentana) return <p className="soft nota">Solo desde la ventana de K-Fitness en el PC. Ahora: {SERVIDORES[v.kind].nombre}, {v.model}{v.gpuSwap ? ", con turno de GPU Swap" : ""}.</p>;
+  const cambia = (n: Partial<ConfigIa>) => (setMsg(""), set({ ...v, ...n }));
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    invoke("set_ai", { ai: v }).then(() => (setMsg("Guardado"), set(undefined), pedir()), (x) => setMsg(frase(String(x))));
+  };
+  const lista = modelos && !modelos.includes(v.model) && v.model ? [v.model, ...modelos] : modelos ?? [v.model];
+  return (
+    <form className="ajustes" onSubmit={guardar}>
+      <div>
+        <div><h2>Servidor</h2><p className="soft">Los dos hablan igual: cambia la dirección y la lista de modelos.</p></div>
+        <span className="filtros">{(Object.keys(SERVIDORES) as ConfigIa["kind"][]).map((k) => <button type="button" key={k} aria-pressed={v.kind === k} onClick={() => k !== v.kind && cambia({ kind: k, url: SERVIDORES[k].url, model: "", start: k === "ollama" ? "" : v.start })}>{SERVIDORES[k].nombre}</button>)}</span>
+      </div>
+      <div>
+        <div><h2>Dirección</h2></div>
+        <input value={v.url} onChange={(e) => cambia({ url: e.target.value })} aria-label="Dirección del servidor" />
+      </div>
+      <div>
+        <div><h2>Modelo</h2><p className="soft">{modelos === undefined ? "Buscando los modelos…" : modelos.length === 0 ? "No contesta, o no tiene modelos: escríbelo a mano." : `${modelos.length} disponibles.`}{v.kind === "llama-swap" && " Con «:nothink» contesta sin razonar, más rápido."}</p></div>
+        {modelos && modelos.length > 0
+          ? <Buscar etiqueta="Modelo" valor={v.model} cambia={(x) => cambia({ model: x })} opciones={lista} />
+          : <input value={v.model} onChange={(e) => cambia({ model: e.target.value })} aria-label="Modelo" />}
+      </div>
+      <div>
+        <div><h2>Arrancarlo si no contesta</h2><p className="soft">El programa que lo pone en marcha (un .vbs, .bat o .exe). Vacío, no se arranca.</p></div>
+        <input value={v.start} onChange={(e) => cambia({ start: e.target.value })} aria-label="Programa que lo arranca" placeholder="Sin arrancar" />
+      </div>
+      <div>
+        <div><h2>Pedir turno a GPU Swap</h2><p className="soft">Antes de usar el modelo se pide la gráfica, para no pisar a otros programas. Si GPU Swap no está en marcha, se sigue sin turno.</p></div>
+        <button type="button" className="go b" role="switch" aria-checked={v.gpuSwap} aria-label="Pedir turno a GPU Swap" onClick={() => cambia({ gpuSwap: !v.gpuSwap })}>{v.gpuSwap ? "Activado" : "Desactivado"}</button>
+      </div>
+      {v.gpuSwap && <>
+        <div><div><h2>Dirección de GPU Swap</h2></div><input value={v.gpuUrl} onChange={(e) => cambia({ gpuUrl: e.target.value })} aria-label="Dirección de GPU Swap" /></div>
+        <div><div><h2>Qué se le pide</h2><p className="soft">El nombre del recurso en GPU Swap.</p></div><input value={v.resource} onChange={(e) => cambia({ resource: e.target.value })} aria-label="Recurso de GPU Swap" /></div>
+        <div><div><h2>Prioridad</h2></div><span className="filtros">{PRIORIDADES.map(([k, t]) => <button type="button" key={k} aria-pressed={v.priority === k} onClick={() => cambia({ priority: k })}>{t}</button>)}</span></div>
+      </>}
+      <div className="fila"><button className="go" disabled={!c}>Guardar</button><span role="status">{msg}</span></div>
+    </form>
   );
 }
 

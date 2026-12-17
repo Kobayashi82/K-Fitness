@@ -27,7 +27,7 @@ export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
   const aqui = seccionDe(vista);
   return (
     <header>
-      <button className="logo" onClick={() => ver("hoy")} aria-label="K-Fitness, ir a Hoy"><strong>K-Fitness</strong></button>
+      <button className="logo" onClick={() => ver("hoy")} aria-label="K-Fitness, ir a Hoy"><img src="/icon.png" alt="" /><strong>K-Fitness</strong></button>
       <nav aria-label="Secciones">
         {SECCIONES.map((s) => (
           <button key={s.nombre} title={s.nombre} className={s === aqui ? "on" : ""} aria-current={s === aqui ? "page" : undefined} onClick={() => ver(s.vistas[0][0])}>
@@ -36,7 +36,7 @@ export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void
         ))}
       </nav>
       <button className={`engrane coach ${vista === "coach" ? "on" : ""}`} aria-label="Coach" title="Coach: pregúntale" aria-current={vista === "coach" ? "page" : undefined} onClick={() => ver("coach")}>
-        <svg viewBox="0 0 24 24" aria-hidden><path d="M4.5 5.5h15v10h-8l-4.5 4v-4h-2.5z" /><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" strokeWidth="2.6" /></svg>
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M12 3.5v3.5" /><circle cx="12" cy="3" r=".6" strokeWidth="2.2" /><rect x="4.5" y="7" width="15" height="12.5" rx="4" /><path d="M2.5 11.5v4M21.5 11.5v4" /><path d="M9.2 12h.01M14.8 12h.01" strokeWidth="2.8" /><path d="M10 16h4" /></svg>
       </button>
       <button className={`engrane ${vista === "ajustes" ? "on" : ""}`} aria-label="Ajustes" title="Ajustes" onClick={() => ver("ajustes")}>
         <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.3" /><circle cx="9" cy="17" r="2.3" /></svg>

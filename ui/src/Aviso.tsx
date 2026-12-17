@@ -39,6 +39,11 @@ function useOcultar(segundos: number, cerrar = () => void invoke("open_measure",
 }
 
 /** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio; 5, alguien me anima. */
+/** La X de arriba a la derecha. */
+const Cerrar = ({ titulo, onClick }: { titulo: string; onClick: () => void }) => (
+  <button className="cerrar-aviso" aria-label={titulo} title={titulo} onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+);
+
 export default function Aviso({ nivel }: { nivel: number }) {
   return nivel === 5 ? <AvisoAnimo /> : <AvisoNivel nivel={nivel} />;
 }
@@ -55,6 +60,7 @@ function AvisoSilla({ nivel }: { nivel: number }) {
   const fin = (si: boolean) => (medir ? invoke("open_measure", { go: si }) : invoke("answer_alert", { stand: si }));
   return (
     <div className={`aviso n${nivel || 1}`}>
+      <Cerrar titulo={medir ? "Ahora no" : "En 10 minutos"} onClick={() => fin(false)} />
       <Figura id={medir ? "tension" : "silla"} />
       <div>
         <h1>{titulo}</h1>
@@ -91,6 +97,7 @@ function AvisoAnimo() {
   if (!a) return null;
   return (
     <div className="aviso n5">
+      <Cerrar titulo="Cerrar" onClick={() => void invoke("cheer_hide")} />
       <Avatar icono={a.icon} color="var(--cardio)" />
       <div>
         <h1>{a.name} te anima 👏</h1>
@@ -122,6 +129,7 @@ function AvisoRato() {
   const otra = (m: number) => Math.ceil((ahoraMin() + m) / 15) * 15;
   return (
     <div className="aviso n4">
+      <Cerrar titulo="Cerrar" onClick={() => void invoke("open_measure", { go: false })} />
       <Figura id={cinta ? "cinta" : r.left[0]?.exercise ?? "sentadilla"} />
       <div>
         <h1>{falta > 0 ? `En ${falta} min: ${r.name.toLowerCase()}` : `Toca: ${r.name.toLowerCase()}`}</h1>

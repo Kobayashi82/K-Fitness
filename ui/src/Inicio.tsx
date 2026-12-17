@@ -119,7 +119,7 @@ export default function Inicio(p: Props) {
             </span>
           </div>
         )}
-        <BloquePeso pesos={pesos} c={c} ver={() => ver("pesarme")} />
+        <BloquePeso user={user} pesos={pesos} c={c} ver={() => ver("pesarme")} />
         <BloqueTension t={t} ver={() => ver("tomarme")} />
         <BloqueComida user={user} menu={menu} comido={comido ?? []} ver={ver} cambiado={() => (pedirM(), pedirC())} />
       </div>
@@ -191,8 +191,8 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
   );
 }
 
-function BloquePeso({ pesos, c, ver }: { pesos: Peso[]; c?: Cintura; ver: () => void }) {
-  return <button className="b-peso chico" onClick={ver}><DatosPeso pesos={pesos} c={c} /></button>;
+function BloquePeso({ user, pesos, c, ver }: { user: User; pesos: Peso[]; c?: Cintura; ver: () => void }) {
+  return <button className="b-peso chico" onClick={ver}><DatosPeso user={user} pesos={pesos} c={c} /></button>;
 }
 
 /** Un dibujo sencillo para cada comida. */

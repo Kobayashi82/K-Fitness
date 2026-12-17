@@ -11,6 +11,7 @@ const COSAS = [
   ["achievements", "Logros", "Los que vayas consiguiendo"],
   ["weight", "Peso", "El de cada día, de los últimos 90"],
   ["pressure", "Tensión", "Las tomas de los últimos 90 días"],
+  ["waist", "Cintura", "Las medidas de los últimos 90 días"],
 ] as const;
 
 export default function Compartir({ user }: { user: User }) {

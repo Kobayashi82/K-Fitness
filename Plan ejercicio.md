@@ -149,6 +149,10 @@ K-Fitness/
   No avanza en la ruta.
 - El cardio del día suma los minutos de caminar, correr y bici, también mezclados y en ratos. En Mi plan se puede cambiar
   la forma de hacerlo hoy («Hoy, caminar / correr / bici»); solo cambia el nombre, el muñeco y el botón.
+- Correr en la cinta (2026-12-17): sesión guiada de trote y andar para quien empieza (`guide::build_run`): calentar 5 min
+  andando, ratos de trote a su ritmo de correr (7 km/h al principio, aprende de los botones) con ratos andando entre medias,
+  aflojar 3 min; lo que sobra del tiempo, andando. Empieza con 6 × (1 min trotando + 2 andando) y cada sesión de correr
+  terminada sin bajarla pasa al escalón siguiente, hasta 25 min seguidos. Tope propio en Ajustes → Cinta (8 km/h).
 - La cámara puede comprobar que se está pedaleando y contar las pedaladas y el tiempo.
 
 ### 7. Pulso: Amazfit Helio Strap (opcional, aparcado)
@@ -311,8 +315,8 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
 
 - **Idea:** cada pantalla es un mosaico de bloques, con uno lleno de color para lo principal, números grandes y un color
   por disciplina (fuerza, cardio, comida y peso). Está en `ui/src/bloques.css`. El muñeco animado sale en todas partes.
-- **Temas (hecho):** en Ajustes, y cada dispositivo recuerda el suyo. Piscina (azul oscuro y turquesa, por defecto), Claro
-  y Pabellón (verde petróleo y amarillo). Cambian colores, formas y tamaños, no la disposición. Están en
+- **Temas (hecho):** en Ajustes, y cada dispositivo recuerda el suyo. Piscina (azul oscuro y turquesa, por defecto) y
+  Pabellón (verde petróleo y amarillo); el Claro se quitó el 2026-12-17, a petición suya. Cambian colores, formas y tamaños, no la disposición. Están en
   `ui/src/temas.ts` y `ui/src/temas.css`. La sesión va en grande en todos, porque se mira de lejos.
 - **Ejercicio → Mi plan (hecho, 2026-12-15):** lo de hoy en bloques llenos de color (Caminar y Tabla, que antes se
   llamaban «Cinta» y «Fuerza»; los identificadores internos siguen siendo `cinta` y `fuerza`). Debajo, «Hacer otra cosa»:
@@ -424,8 +428,8 @@ el usuario, 2026-12-13).
 - **Hecho (2026-12-16): cintura** (`core/src/waist.rs`). Salud → Cintura y tercera tarjeta en Resumen; guía con el muñeco (ombligo,
   recta alrededor, de pie). Una mañana a la semana: entra en el aviso de medirse y, si toca, se encadena tras pesarse. Cintura
   entre altura (menos de 0,5) y los límites de la OMS por sexo. No se comparte ni da logros.
-- **Hecho (2026-12-16): coach** (`app/src/chat.rs`, `ui/src/Coach.tsx`, icono de bocadillo junto a Ajustes). Charla con Qwen4
-  (GPU Swap, mismo turno que las calorías) con un resumen de los datos ya calculado: perfil, peso, cintura, tensión, hoy,
+- **Hecho (2026-12-16): coach** (`app/src/chat.rs`, `ui/src/Coach.tsx`, icono de robot junto a Ajustes, sin preguntas
+  hechas). Charla con el modelo del PC (Ajustes → IA: Llama-Swap u Ollama, modelo, turno de GPU Swap; Qwen4 por defecto) con un resumen de los datos ya calculado: perfil, peso, cintura, tensión, hoy,
   plan, ejercicio de 14 días, totales, silla, comida (hoy, 7 días, mañana), gustos, despensa y logros. Solo aconseja.
 - **Hecho (2026-12-16): exportar e importar** (Ajustes → Tus datos, `app/src/backup.rs`). Exportar: la base de datos entera
   (`.db`), con el diálogo de Windows para elegir dónde (o descargada en la web, `/datos/exportar`). Importar: solo en la ventana del PC, eligiendo la copia con el diálogo de Windows; guarda

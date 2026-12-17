@@ -187,8 +187,9 @@ async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): 
         }
         msgs.push(json!({ "role": if m.role == "assistant" { "assistant" } else { "user" }, "content": text }));
     }
-    let body = json!({ "model": ia::MODEL, "messages": msgs, "stream": true, "max_tokens": 900, "temperature": 0.6 });
-    let mut r = http.post(format!("{}/v1/chat/completions", ia::LLAMA)).json(&body).send().await.map_err(|e| anyhow!("no hay respuesta del modelo: {e}"))?;
+    let c = ia::config();
+    let body = json!({ "model": c.model, "messages": msgs, "stream": true, "max_tokens": 900, "temperature": 0.6 });
+    let mut r = http.post(format!("{}/v1/chat/completions", c.url)).json(&body).send().await.map_err(|e| anyhow!("no hay respuesta del modelo: {e}"))?;
     if !r.status().is_success() {
         bail!("el modelo ha contestado con un error ({})", r.status());
     }

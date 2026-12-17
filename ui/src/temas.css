@@ -33,25 +33,6 @@
   & .escena,& .mapa{border-radius:22px;border-color:transparent}
 }
 
-/* Claro: de día, con superficies blancas y esquinas redondas en vez de líneas. */
-:root[data-tema=claro]{--floor:#edf3f1;--deep:#fff;--zone:#dfeae7;--paint:#143c40;--soft:#55767a;--line:#143c401f;--raya:#143c4030;--fuerza:#c9481c;--cardio:#a86a00;--bloque:#fff;--alza:#edf3f1;--tinta:#143c40;--sobre:#fff;--b-fuerza:#ffb096;--b-cardio:#f8d266;--b-comida:#c3e3a6;--b-peso:#abd8f3;--comida:#3c7a2b;--peso:#1b6a9c;color-scheme:light;
-  & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}
-  & h1,& .num{font-stretch:100%;font-weight:650;letter-spacing:-.02em}& h2{font-stretch:100%}
-  & .go{background:#17666b;color:#fff;border-radius:12px}& .go:hover{background:#0f4d51}
-  & .go.b{background:#fff;color:var(--paint)}& .go.b:hover{background:var(--zone)}
-  & :is(.escena,.primero,.receta,.mapa,.nuevo,.ojo,.sm .esc){border-radius:18px}
-  & :is(.escena,.primero,.mapa){border-color:transparent}& .sm .esc{border-radius:0}
-  & :is(input,select,textarea,.combo-boton){border-radius:12px}& :is(.paso button,.dias button){border-radius:10px}& .casilla{border-radius:6px}
-  & :is(.dos,.opciones) button{border-radius:12px}
-  & :is(.dos,.opciones) :is([aria-pressed=true],[aria-checked=true]),& .dias [aria-checked=true],& .ajustes [role=switch][aria-checked=true]{background:#17666b;color:#fff}
-  & .tramo{border-radius:9px;color:#fff}& .tramo.pend{color:var(--paint)}
-  & :is(.avance i,.avanza,.avanza i,.ranking i){border-radius:9px}
-  & .mapa .suelo{stroke:#fff}
-  & .calle.hoyd{border-radius:14px}& .serie .cel i{border-radius:4px}
-  & .engrane{border-radius:12px}& .logros>div:not(.si) .icono{filter:grayscale(1) brightness(.75)}
-}
-@media(max-width:640px){:root[data-tema=claro]{& nav svg{border-radius:99px}& nav button.on svg{background:#17666b;color:#fff}}}
-
 /* Piscina: azul de noche, sin líneas, con bloques suaves y botones de píldora. */
 :root[data-tema=piscina]{--alza:#25447f;--floor:#0e1f3d;--deep:#091630;--zone:#18305a;--paint:#eaf4ff;--soft:#9db4d6;--line:#9db4d624;--raya:#9db4d633;--fuerza:#ff7d6b;--cardio:#5fe0d0;--comida:#b5e48c;--peso:#9cc4ff;
   & body{font-family:"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif}

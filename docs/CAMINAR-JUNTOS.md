@@ -134,6 +134,8 @@ los puede leer quien tenga el código de familia y quien lleve el servidor.
   pulso puede faltar.
 - Solo se enseña. Ningún programa da consejos médicos con los datos del otro, y no cuentan para los logros en común.
 - Un `health` con `alg` va cifrado, de una propuesta anterior, y no se lee.
+- Propuesto por K-Fitness (2026-12-17), con su propio interruptor: `"waist": [["2027-01-10", 92.4]]`, la cintura en cm,
+  una medida por día (la última), de los 90 últimos días. Quien no lo conozca lo ignora.
 
 ## Paso 3. Logros en común
 

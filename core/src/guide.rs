@@ -35,15 +35,26 @@ pub struct Caps {
     /// La inclinación, cuando las cuestas son las de la ruta.
     #[serde(default = "steepest")]
     pub route: f64,
+    /// Lo más rápido al correr: el tope de `speed` es para andar.
+    #[serde(default = "run_top")]
+    pub run: f64,
 }
 
 fn steepest() -> f64 {
     15.0
 }
 
+fn run_top() -> f64 {
+    8.0
+}
+
+fn run_start() -> f64 {
+    7.0
+}
+
 impl Default for Caps {
     fn default() -> Self {
-        Self { speed: 6.0, incline: 6.0, route: steepest() }
+        Self { speed: 6.0, incline: 6.0, route: steepest(), run: run_top() }
     }
 }
 
@@ -54,6 +65,11 @@ pub struct Level {
     pub incline: f64,
     /// Sesiones terminadas: cada vez toca otro tipo.
     pub done: i64,
+    /// Al correr: el trote cómodo y las sesiones de correr terminadas, que van alargando los ratos de trote.
+    #[serde(default = "run_start")]
+    pub run: f64,
+    #[serde(default)]
+    pub runs: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -62,6 +78,9 @@ pub struct Goal {
     pub km: bool,
     /// Kilómetros o minutos.
     pub amount: f64,
+    /// Correr: ratos de trote con ratos andando, en vez de un paseo.
+    #[serde(default)]
+    pub run: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -120,6 +139,9 @@ pub struct Guide {
     /// Las cuestas son las de la ruta.
     #[serde(default)]
     pub ground: bool,
+    /// De correr: lo que se ajusta es el trote.
+    #[serde(default)]
+    pub run: bool,
     /// Se ha llegado al final, sin cortarla antes.
     pub complete: bool,
     /// Milisegundos Unix del último cambio de estado.
@@ -135,10 +157,61 @@ pub struct Guide {
     count: i64,
 }
 
+/// Los ratos de correr según las sesiones de correr ya hechas: segundos trotando, segundos andando y cuántas veces.
+/// Empieza como los planes de «del sofá a 5 km»: un minuto de trote, dos andando, y sube poco a poco.
+const RUNS: [(f64, f64, usize); 12] = [
+    (60.0, 120.0, 6), (60.0, 90.0, 8), (90.0, 120.0, 6), (90.0, 90.0, 8), (120.0, 90.0, 6), (180.0, 90.0, 5),
+    (240.0, 120.0, 4), (300.0, 120.0, 4), (480.0, 120.0, 3), (600.0, 120.0, 3), (900.0, 120.0, 2), (1500.0, 0.0, 1),
+];
+
+/// Correr para quien empieza: calentar andando, ratos de trote con ratos andando entre medias, y aflojar. Lo que
+/// sobra del tiempo, andando. Sin cuestas. Cada sesión de correr terminada alarga un poco el trote.
+fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
+    let walk = level.speed.clamp(SLOWEST, caps.speed.max(SLOWEST));
+    let run = level.run.clamp(walk + 0.5, caps.run.max(walk + 0.5));
+    let part = |name: &str, speed: f64, seconds: f64| Part { name: name.into(), speed: (speed.max(SLOWEST) * 10.0).round() / 10.0, incline: 0.0, seconds };
+    let size = |p: &Part| if goal.km { p.meters() } else { p.seconds };
+    let total = if goal.km { goal.amount * 1000.0 } else { goal.amount * 60.0 };
+    let (on, off, times) = RUNS[(level.runs.max(0) as usize).min(RUNS.len() - 1)];
+    let mut parts = vec![part("Calentar", walk - 0.8, 120.0), part("Calentar", walk, 180.0)];
+    let cool = [part("Aflojar", walk - 0.5, 120.0), part("Aflojar", walk - 1.2, 60.0)];
+    let mut left = total - parts.iter().chain(&cool).map(size).sum::<f64>();
+    for i in 0..times {
+        let trot = part("Trotar", run, on);
+        if left < size(&trot) {
+            break;
+        }
+        left -= size(&trot);
+        parts.push(trot);
+        // Tras el último trote ya viene aflojar, o andar lo que sobra.
+        let rest = part("Andar", walk, off);
+        if i + 1 < times && off > 0.0 && left >= size(&rest) {
+            left -= size(&rest);
+            parts.push(rest);
+        }
+    }
+    if left > 1.0 {
+        let p = part("Andar", walk, 0.0);
+        let s = if goal.km { left / (p.speed / 3.6) } else { left };
+        match parts.last_mut() {
+            Some(l) if l.name == "Andar" => l.seconds += s,
+            _ => parts.push(Part { seconds: s, ..p }),
+        }
+    }
+    parts.extend(cool);
+    Ok(Guide {
+        title: "Correr: trote y andar".into(), ground: false, run: true, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
+        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0,
+    })
+}
+
 /// Los tramos de una sesión. `level.done` decide de qué tipo es, para que cada día sea distinta.
 pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     if !(if goal.km { 0.5..=15.0 } else { 5.0..=120.0 }).contains(&goal.amount) {
         return Err(anyhow!(if goal.km { "elige entre medio kilómetro y 15" } else { "elige entre 5 minutos y 2 horas" }));
+    }
+    if goal.run {
+        return build_run(level, caps, goal, now);
     }
     let part = |name: &str, speed: f64, incline: f64, seconds: f64| Part {
         name: name.into(),
@@ -176,7 +249,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     }
     parts.extend(cool);
     Ok(Guide {
-        title: title.into(), ground: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
+        title: title.into(), ground: false, run: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
         caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0,
     })
 }
@@ -188,6 +261,10 @@ pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, gr
     const LOOK: f64 = 15.0;
     const SHORT: f64 = 45.0;
     let mut g = build(level, caps, goal, now)?;
+    // Corriendo no se siguen las cuestas: se trota en llano.
+    if g.run {
+        return Ok(g);
+    }
     let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
     let (warm, cool) = (2, g.parts.len() - 2);
     let (mut out, mut meters, mut done): (Vec<Part>, f64, f64) = (vec![], 0.0, 0.0);
@@ -417,7 +494,7 @@ fn key(user: i64) -> String {
 }
 
 pub fn level(db: &Connection, user: i64) -> Level {
-    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Level { speed: 4.0, incline: 3.0, done: 0 })
+    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Level { speed: 4.0, incline: 3.0, done: 0, run: run_start(), runs: 0 })
 }
 
 /// Lo que enseña una sesión: si se acabó sin bajarla, la próxima es un poco más dura; y si se ajustó, va hacia ahí.
@@ -427,6 +504,12 @@ pub fn learn(db: &Connection, user: i64, g: &Guide) -> Result<()> {
     let half = |x: f64, max: f64| (x / 2.0).clamp(-max, max);
     // Cortarla pronto no dice que se quisiera más.
     let ease = |x: f64| if g.complete { x } else { x.min(0.0) };
+    if g.run {
+        // El ajuste vale para toda la sesión; lo que cuenta es el trote. Andar se queda como estaba.
+        l.run = (l.run + half(ease(g.more_speed), 0.4)).clamp(5.5, 12.0);
+        l.runs += up as i64;
+        return settings::set_text(db, &key(user), &serde_json::to_string(&l)?);
+    }
     l.speed = (l.speed + half(ease(g.more_speed), 0.4) + if up { 0.1 } else { 0.0 }).clamp(2.5, 10.0);
     // Las cuestas de la ruta no dicen nada de las que pone la app.
     let hills = if g.ground { 0.0 } else { 1.0 };
@@ -501,11 +584,11 @@ mod tests {
     }
 
     fn lv(done: i64) -> Level {
-        Level { speed: 4.0, incline: 3.0, done }
+        Level { speed: 4.0, incline: 3.0, done, run: 7.0, runs: 0 }
     }
 
     fn guide(done: i64, km: bool, amount: f64) -> Guide {
-        build(&lv(done), Caps::default(), Goal { km, amount }, 1_797_200_000_000).unwrap()
+        build(&lv(done), Caps::default(), Goal { km, amount, run: false }, 1_797_200_000_000).unwrap()
     }
 
     #[test]
@@ -519,7 +602,26 @@ mod tests {
                 assert!(amount < 10.0 || g.parts.windows(2).any(|w| w[0].speed != w[1].speed), "varía");
             }
         }
-        assert!(build(&lv(0), Caps::default(), Goal { km: false, amount: 1.0 }, 0).is_err());
+        assert!(build(&lv(0), Caps::default(), Goal { km: false, amount: 1.0, run: false }, 0).is_err());
+    }
+
+    #[test]
+    fn correr_alterna_trote_y_andar() {
+        let g = build(&lv(0), Caps::default(), Goal { km: false, amount: 45.0, run: true }, 0).unwrap();
+        let mins = g.parts.iter().map(|p| p.seconds).sum::<f64>() / 60.0;
+        assert!((mins - 45.0).abs() < 0.1, "{mins}");
+        let trot: Vec<_> = g.parts.iter().filter(|p| p.name == "Trotar").collect();
+        assert_eq!(trot.len(), 6);
+        assert!(trot.iter().all(|p| p.speed == 7.0 && p.seconds == 60.0));
+        assert!(g.parts.iter().filter(|p| p.name != "Trotar").all(|p| p.speed <= 6.0 && p.incline == 0.0));
+        // El tope de andar no frena el trote.
+        assert_eq!(g.caps.speed, 8.0);
+        // Más hechas, trotes más largos; en poco tiempo caben menos.
+        let g = build(&Level { runs: 5, ..lv(0) }, Caps::default(), Goal { km: false, amount: 20.0, run: true }, 0).unwrap();
+        assert!(g.parts.iter().filter(|p| p.name == "Trotar").all(|p| p.seconds == 180.0));
+        assert!((g.parts.iter().map(|p| p.seconds).sum::<f64>() - 1200.0).abs() < 1.0);
+        let g = build(&lv(0), Caps::default(), Goal { km: true, amount: 3.0, run: true }, 0).unwrap();
+        assert!((g.parts.iter().map(|p| p.meters()).sum::<f64>() - 3000.0).abs() < 5.0);
         assert_ne!(guide(0, false, 30.0).title, guide(1, false, 30.0).title);
     }
 
@@ -529,7 +631,7 @@ mod tests {
         let ground = |m: f64| 7.0 + 7.0 * (m / 40.0).sin();
         for done in 0..5 {
             for (km, amount) in [(false, 20.0), (false, 45.0), (false, 60.0), (true, 2.0), (true, 5.0)] {
-                let g = build_on(&lv(done), Caps::default(), Goal { km, amount }, 0, "La Alpujarra", ground).unwrap();
+                let g = build_on(&lv(done), Caps::default(), Goal { km, amount, run: false }, 0, "La Alpujarra", ground).unwrap();
                 let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
                 assert!((total - amount * if km { 1000.0 } else { 60.0 }).abs() < 1.0, "{total}");
                 assert!(g.parts.iter().all(|p| p.seconds >= 35.0), "{done} {amount}: {:?}", g.parts.iter().map(|p| p.seconds).collect::<Vec<_>>());
@@ -542,7 +644,7 @@ mod tests {
         // Medio kilómetro llano, 500 m al 9 % y después cuesta abajo.
         let ground = |m: f64| if m < 500.0 { 0.2 } else if m < 1000.0 { 9.0 } else { -7.0 };
         for (done, km, amount) in [(0, true, 1.5), (3, false, 25.0), (4, false, 60.0)] {
-            let mut g = build_on(&lv(done), Caps::default(), Goal { km, amount }, 1_797_200_000_000, "La Alpujarra", ground).unwrap();
+            let mut g = build_on(&lv(done), Caps::default(), Goal { km, amount, run: false }, 1_797_200_000_000, "La Alpujarra", ground).unwrap();
             let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
             assert!((total - amount * if km { 1000.0 } else { 60.0 }).abs() < 1.0, "{total}");
             let mut m = 0.0;
@@ -560,7 +662,7 @@ mod tests {
             assert_eq!((g.more_speed, g.more_incline), (0.0, 0.0));
         }
         let low = Caps { route: 4.0, ..Caps::default() };
-        let g = build_on(&lv(0), low, Goal { km: true, amount: 1.5 }, 0, "x", ground).unwrap();
+        let g = build_on(&lv(0), low, Goal { km: true, amount: 1.5, run: false }, 0, "x", ground).unwrap();
         assert!(g.parts.iter().all(|p| p.incline <= 4.0));
     }
 
@@ -698,7 +800,7 @@ mod tests {
         let mut g = guide(0, false, 20.0);
         g.complete = true;
         learn(&db, 1, &g).unwrap();
-        assert_eq!(level(&db, 1), Level { speed: 4.1, incline: 3.2, done: 1 });
+        assert_eq!(level(&db, 1), Level { speed: 4.1, incline: 3.2, done: 1, run: 7.0, runs: 0 });
         g.more_speed = -0.6;
         learn(&db, 1, &g).unwrap();
         assert!((level(&db, 1).speed - 3.8).abs() < 1e-9);

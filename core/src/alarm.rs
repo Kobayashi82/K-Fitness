@@ -66,8 +66,9 @@ impl Alarm {
         self.enabled && self.days[day.weekday().num_days_from_monday() as usize] && self.skip != Some(day)
     }
 
-    /// `started`: último día ya empezado. `active`: hay alguien usando el PC, no solo encendido.
-    pub fn action(&self, now: NaiveDateTime, started: Option<NaiveDate>, active: bool) -> Option<Action> {
+    /// `started`: último día ya empezado. `active`: hay alguien usando el PC, no solo encendido. `fresh`: el PC se acaba
+    /// de encender; si no lo ha encendido la Raspberry para el despertador, es que hay alguien, y se saluda ya.
+    pub fn action(&self, now: NaiveDateTime, started: Option<NaiveDate>, active: bool, fresh: bool) -> Option<Action> {
         let minute = (now.hour() * 60 + now.minute()) as i64;
         if minute < DAY_START || started == Some(now.date()) {
             return None;
@@ -80,7 +81,7 @@ impl Alarm {
                 return Some(Action::Ring);
             }
         }
-        active.then_some(Action::Greet)
+        (active || fresh).then_some(Action::Greet)
     }
 }
 
@@ -126,34 +127,41 @@ mod tests {
     fn wakes_once() {
         let a = on();
         // Encendido por la Raspberry a las 9:57, o encendido desde ayer: suena a su hora.
-        assert_eq!(a.action(at(1, 9, 58), None, false), None);
-        assert_eq!(a.action(at(1, 10, 0), None, false), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 9, 58), None, false, false), None);
+        assert_eq!(a.action(at(1, 10, 0), None, false, false), Some(Action::Ring));
         // Reinicio: el día ya ha empezado.
-        assert_eq!(a.action(at(1, 10, 5), Some(at(1, 0, 0).date()), false), None);
-        assert_eq!(a.action(at(2, 10, 0), Some(at(1, 0, 0).date()), false), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 10, 5), Some(at(1, 0, 0).date()), false, false), None);
+        assert_eq!(a.action(at(2, 10, 0), Some(at(1, 0, 0).date()), false, false), Some(Action::Ring));
     }
 
     #[test]
     fn no_noise_if_already_up() {
         let a = on();
-        assert_eq!(a.action(at(1, 9, 40), None, true), None);
-        assert_eq!(a.action(at(1, 10, 0), None, true), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 9, 40), None, true, false), None);
+        assert_eq!(a.action(at(1, 10, 0), None, true, false), Some(Action::Greet));
         // Encendido a mano a mediodía: ni suena ni saluda hasta que haya alguien.
-        assert_eq!(a.action(at(1, 12, 56), None, false), None);
-        assert_eq!(a.action(at(1, 12, 57), None, true), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 12, 56), None, false, false), None);
+        assert_eq!(a.action(at(1, 12, 57), None, true, false), Some(Action::Greet));
+        // Recién encendido a mano, sin despertador ese día o pasada su hora: saluda ya, sin esperar a que se toque nada.
+        assert_eq!(a.action(at(1, 12, 56), None, false, true), Some(Action::Greet));
+        assert_eq!(Alarm::default().action(at(1, 8, 0), None, false, true), Some(Action::Greet));
+        // La Raspberry lo enciende antes de la hora: espera a sonar.
+        assert_eq!(a.action(at(1, 9, 57), None, false, true), None);
+        assert_eq!(a.action(at(1, 10, 0), None, false, true), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 3, 0), None, false, true), None, "de madrugada no empieza el día");
     }
 
     #[test]
     fn nights_days_off_and_skips() {
         let mut a = on();
-        assert_eq!(a.action(at(1, 3, 0), None, true), None, "de madrugada sigue siendo ayer");
+        assert_eq!(a.action(at(1, 3, 0), None, true, false), None, "de madrugada sigue siendo ayer");
         a.skip = Some(at(1, 0, 0).date());
-        assert_eq!(a.action(at(1, 10, 0), None, false), None);
-        assert_eq!(a.action(at(1, 9, 0), None, true), Some(Action::Greet));
-        assert_eq!(a.action(at(2, 10, 0), None, false), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 10, 0), None, false, false), None);
+        assert_eq!(a.action(at(1, 9, 0), None, true, false), Some(Action::Greet));
+        assert_eq!(a.action(at(2, 10, 0), None, false, false), Some(Action::Ring));
         a.days[1] = false;
-        assert_eq!(a.action(at(2, 10, 0), None, false), None, "martes libre");
-        assert_eq!(Alarm::default().action(at(1, 10, 0), None, false), None);
+        assert_eq!(a.action(at(2, 10, 0), None, false, false), None, "martes libre");
+        assert_eq!(Alarm::default().action(at(1, 10, 0), None, false, false), None);
     }
 
     #[test]

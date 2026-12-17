@@ -18,6 +18,13 @@ pub fn mark_start() {
     START.get_or_init(|| unsafe { GetTickCount() });
 }
 
+/// ¿Se ha encendido Windows hace menos de 15 minutos?
+pub fn just_booted() -> bool {
+    // SAFETY: no tiene condiciones.
+    let up = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() };
+    up < 15 * 60 * 1000
+}
+
 /// ¿Se ha tocado algo desde que arrancó el programa? Recién encendido, Windows da por «tocado» el propio arranque.
 pub fn used_since_start() -> bool {
     let Some(start) = START.get() else { return false };

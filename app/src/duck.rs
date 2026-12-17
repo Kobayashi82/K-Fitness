@@ -30,7 +30,6 @@ use windows::{
 use crate::App;
 
 /// Cuánto queda la música: un 30 % de lo que tenía.
-const LEVEL: f32 = 0.3;
 const KEY: &str = "ducked";
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -89,13 +88,13 @@ fn name(pid: u32) -> Option<String> {
     }
 }
 
-fn lower() -> Result<Vec<Saved>> {
+fn lower(level: f32) -> Result<Vec<Saved>> {
     let mut saved = Vec::new();
     for (id, v) in sessions()? {
         // SAFETY: `v` es una interfaz válida y el nivel está entre 0 y 1.
         unsafe {
             let volume = v.GetMasterVolume()?;
-            v.SetMasterVolume(volume * LEVEL, std::ptr::null())?;
+            v.SetMasterVolume(volume * level, std::ptr::null())?;
             saved.push(Saved { id, volume });
         }
     }
@@ -138,7 +137,12 @@ pub fn set(handle: &AppHandle, seconds: f64) -> Result<()> {
         match st.as_mut() {
             Some((u, _)) => *u = until,
             None if seconds > 0.0 => {
-                let saved = lower()?;
+                // Ajustes → Voz: si bajar lo demás, y a cuánto.
+                let v = crate::voice::load(&app);
+                if !v.bajar {
+                    return Ok(());
+                }
+                let saved = lower(f32::from(v.bajada) / 100.0)?;
                 remember(&app.db.lock().unwrap(), &saved);
                 *st = Some((until, saved));
             }

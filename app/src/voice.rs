@@ -22,11 +22,25 @@ pub struct Voice {
     pub nivel: u8,
     pub contar: bool,
     pub volumen: u8,
+    /// Mientras habla, en el PC, lo demás que suena baja.
+    #[serde(default = "yes")]
+    pub bajar: bool,
+    /// A cuánto se queda lo demás, en %.
+    #[serde(default = "thirty")]
+    pub bajada: u8,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn thirty() -> u8 {
+    30
 }
 
 pub fn load(app: &App) -> Voice {
     let saved = settings::text(&app.db.lock().unwrap(), "voice").and_then(|s| serde_json::from_str(&s).ok());
-    let mut v = saved.unwrap_or(Voice { voz: String::new(), voces: vec![], nivel: 1, contar: true, volumen: 100 });
+    let mut v = saved.unwrap_or(Voice { voz: String::new(), voces: vec![], nivel: 1, contar: true, volumen: 100, bajar: true, bajada: thirty() });
     v.voces = std::fs::read_dir(app.dir.join("voz")).into_iter().flatten().flatten().filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect();
     v.voces.sort();
@@ -41,7 +55,7 @@ fn valid(voice: &str, recorded: &[String]) -> bool {
 }
 
 pub fn save(app: &App, mut v: Voice) -> Result<()> {
-    if v.nivel > 2 || v.volumen > 100 || !(v.voz.is_empty() || valid(&v.voz, &load(app).voces)) {
+    if v.nivel > 2 || v.volumen > 100 || !(5..=80).contains(&v.bajada) || !(v.voz.is_empty() || valid(&v.voz, &load(app).voces)) {
         return Err(anyhow!("esos ajustes de voz no son válidos"));
     }
     v.voces.clear();

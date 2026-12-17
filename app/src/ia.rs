@@ -3,6 +3,7 @@
 //! El modelo de texto del PC (Qwen4 por Llama-Swap, con turno de GPU Swap) solo separa los alimentos y estima los
 //! gramos. Las calorías salen de la tabla del recetario cuando el alimento está en ella; si no, de lo que diga el modelo.
 //! Si GPU Swap no está en marcha, se sigue sin turno; si Llama-Swap no contesta, se arranca.
+//! Servidor (Llama-Swap u Ollama), modelo y turno de GPU Swap se eligen en Ajustes → IA (`Config`).
 
 use std::{
     collections::HashMap,
@@ -19,9 +20,79 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const GPU_SWAP: &str = "http://127.0.0.1:8095";
-pub(crate) const LLAMA: &str = "http://127.0.0.1:8082";
-pub(crate) const MODEL: &str = "strata-qwen4-35b-a3b-shared:nothink";
+const LLAMA: &str = "http://127.0.0.1:8082";
+const MODEL: &str = "strata-qwen4-35b-a3b-shared:nothink";
 const LAUNCHER: &str = r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs";
+const KEY: &str = "ia";
+
+/// Con qué modelo se habla. Llama-Swap y Ollama entienden los dos la API de OpenAI (`/v1/...`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Config {
+    /// "llama-swap" u "ollama".
+    pub kind: String,
+    pub url: String,
+    pub model: String,
+    /// Lo que lo arranca si no contesta; vacío, no se arranca.
+    pub start: String,
+    /// Pedir turno de la gráfica a GPU Swap antes de usar el modelo.
+    pub gpu_swap: bool,
+    pub gpu_url: String,
+    /// Lo que se le pide a GPU Swap, y con qué prioridad: "inmediata", "rapida" o "fondo".
+    pub resource: String,
+    pub priority: String,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            kind: "llama-swap".into(), url: LLAMA.into(), model: MODEL.into(), start: LAUNCHER.into(),
+            gpu_swap: true, gpu_url: GPU_SWAP.into(), resource: "qwen4".into(), priority: "rapida".into(),
+        }
+    }
+}
+
+static CONFIG: std::sync::LazyLock<std::sync::RwLock<Config>> = std::sync::LazyLock::new(Default::default);
+
+pub fn config() -> Config {
+    CONFIG.read().unwrap().clone()
+}
+
+/// Al arrancar, lo guardado.
+pub fn load(db: &rusqlite::Connection) {
+    if let Some(c) = kfitness_core::settings::text(db, KEY).and_then(|t| serde_json::from_str(&t).ok()) {
+        *CONFIG.write().unwrap() = c;
+    }
+}
+
+pub fn save(db: &rusqlite::Connection, mut c: Config) -> Result<()> {
+    let web = |u: &str| u.starts_with("http://") || u.starts_with("https://");
+    c.url = c.url.trim().trim_end_matches('/').trim_end_matches("/v1").to_string();
+    c.gpu_url = c.gpu_url.trim().trim_end_matches('/').to_string();
+    (c.model, c.start, c.resource) = (c.model.trim().into(), c.start.trim().into(), c.resource.trim().into());
+    if !["llama-swap", "ollama"].contains(&c.kind.as_str()) || !web(&c.url) || (c.gpu_swap && !web(&c.gpu_url)) {
+        bail!("la dirección tiene que empezar por http:// o https://");
+    }
+    if c.model.is_empty() {
+        bail!("elige un modelo");
+    }
+    if !["inmediata", "rapida", "fondo"].contains(&c.priority.as_str()) {
+        bail!("esa prioridad no existe");
+    }
+    kfitness_core::settings::set_text(db, KEY, &serde_json::to_string(&c)?)?;
+    *CONFIG.write().unwrap() = c;
+    Ok(())
+}
+
+/// Los modelos que ofrece el servidor de `url`.
+pub async fn models(url: &str) -> Result<Vec<String>> {
+    let url = url.trim().trim_end_matches('/').trim_end_matches("/v1");
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
+    let v: Value = http.get(format!("{url}/v1/models")).send().await.map_err(|_| anyhow!("no contesta nadie en {url}"))?.error_for_status()?.json().await?;
+    let mut out: Vec<String> = v["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(str::to_string)).collect();
+    out.sort();
+    Ok(out)
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Bite {
@@ -108,55 +179,65 @@ async fn guess(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<Vec<Bite>> {
 
 /// Llama-Swap responde, o se arranca y se le espera un minuto.
 pub(crate) async fn ensure_llama(http: &reqwest::Client) -> Result<()> {
-    let up = || async { http.get(format!("{LLAMA}/v1/models")).timeout(Duration::from_secs(3)).send().await.is_ok_and(|r| r.status().is_success()) };
+    let c = config();
+    let name = if c.kind == "ollama" { "Ollama" } else { "Llama-Swap" };
+    let up = || async { http.get(format!("{}/v1/models", c.url)).timeout(Duration::from_secs(3)).send().await.is_ok_and(|r| r.status().is_success()) };
     if up().await {
         return Ok(());
     }
-    if !std::path::Path::new(LAUNCHER).exists() {
-        bail!("el modelo del PC (Llama-Swap) no está en marcha");
+    let start = std::path::Path::new(&c.start);
+    if c.start.is_empty() || !start.exists() {
+        bail!("el modelo del PC ({name}) no está en marcha");
     }
-    std::process::Command::new("wscript.exe").arg(LAUNCHER).spawn()?;
+    let script = start.extension().is_some_and(|e| e.eq_ignore_ascii_case("vbs"));
+    if script { std::process::Command::new("wscript.exe").arg(start).spawn()? } else { std::process::Command::new(start).spawn()? };
     for _ in 0..60 {
         tokio::time::sleep(Duration::from_secs(1)).await;
         if up().await {
             return Ok(());
         }
     }
-    bail!("el modelo del PC (Llama-Swap) no ha arrancado")
+    bail!("el modelo del PC ({name}) no ha arrancado")
 }
 
 /// Turno de GPU Swap. Sin GPU Swap en marcha, se sigue sin él.
 pub(crate) struct Turn {
     id: Option<String>,
+    url: String,
     pub(crate) cut: std::sync::Arc<AtomicBool>,
     done: std::sync::Arc<AtomicBool>,
 }
 
 impl Turn {
     pub(crate) async fn ask(http: &reqwest::Client) -> Result<Turn> {
-        let none = Turn { id: None, cut: Default::default(), done: Default::default() };
-        let body = json!({ "cliente": "k-fitness", "necesita": ["qwen4"], "prioridad": "rapida", "segundos_estimados": 20, "aviso": false, "espera": 20, "pid": std::process::id() });
-        let Ok(r) = http.post(format!("{GPU_SWAP}/turno")).json(&body).timeout(Duration::from_secs(30)).send().await else { return Ok(none) };
+        let c = config();
+        let none = Turn { id: None, url: String::new(), cut: Default::default(), done: Default::default() };
+        if !c.gpu_swap {
+            return Ok(none);
+        }
+        let gpu_swap = c.gpu_url.as_str();
+        let body = json!({ "cliente": "k-fitness", "necesita": [c.resource], "prioridad": c.priority, "segundos_estimados": 20, "aviso": false, "espera": 20, "pid": std::process::id() });
+        let Ok(r) = http.post(format!("{gpu_swap}/turno")).json(&body).timeout(Duration::from_secs(30)).send().await else { return Ok(none) };
         let mut d = read_turn(r).await?;
         let started = std::time::Instant::now();
         while matches!(d["estado"].as_str(), Some("esperando" | "avisando")) {
             let id = d["id"].as_str().unwrap_or_default().to_string();
             if started.elapsed() > Duration::from_secs(180) {
-                let _ = http.delete(format!("{GPU_SWAP}/turno/{id}")).send().await;
+                let _ = http.delete(format!("{gpu_swap}/turno/{id}")).send().await;
                 bail!("la gráfica lleva mucho rato ocupada; prueba más tarde");
             }
-            let Ok(r) = http.post(format!("{GPU_SWAP}/turno/{id}/esperar")).json(&json!({ "espera": 20 })).timeout(Duration::from_secs(30)).send().await else { return Ok(none) };
+            let Ok(r) = http.post(format!("{gpu_swap}/turno/{id}/esperar")).json(&json!({ "espera": 20 })).timeout(Duration::from_secs(30)).send().await else { return Ok(none) };
             d = read_turn(r).await?;
         }
         let id = d["id"].as_str().map(str::to_string);
-        let turn = Turn { id: id.clone(), cut: Default::default(), done: Default::default() };
+        let turn = Turn { id: id.clone(), url: gpu_swap.to_string(), cut: Default::default(), done: Default::default() };
         if let Some(id) = id {
             // Renovar escuchando: si GPU Swap corta, se sabe al momento.
-            let (http, cut, done) = (http.clone(), turn.cut.clone(), turn.done.clone());
+            let (http, cut, done, gpu_swap) = (http.clone(), turn.cut.clone(), turn.done.clone(), gpu_swap.to_string());
             let every = d["renovar_cada"].as_f64().unwrap_or(10.0);
             tauri::async_runtime::spawn(async move {
                 while !done.load(Ordering::Relaxed) {
-                    let r = http.post(format!("{GPU_SWAP}/turno/{id}/renovar")).json(&json!({ "espera": every })).timeout(Duration::from_secs_f64(every + 10.0)).send().await;
+                    let r = http.post(format!("{gpu_swap}/turno/{id}/renovar")).json(&json!({ "espera": every })).timeout(Duration::from_secs_f64(every + 10.0)).send().await;
                     match r {
                         Ok(r) => match r.json::<Value>().await {
                             Ok(v) if v["cancelar"].as_bool() == Some(true) => {
@@ -176,7 +257,7 @@ impl Turn {
     pub(crate) async fn release(self, http: &reqwest::Client) {
         self.done.store(true, Ordering::Relaxed);
         if let Some(id) = self.id {
-            let _ = http.delete(format!("{GPU_SWAP}/turno/{id}")).timeout(Duration::from_secs(5)).send().await;
+            let _ = http.delete(format!("{}/turno/{id}", self.url)).timeout(Duration::from_secs(5)).send().await;
         }
     }
 }
@@ -260,7 +341,7 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
         "required": ["items"]
     });
     let body = json!({
-        "model": MODEL,
+        "model": config().model,
         "messages": [{ "role": "system", "content": prompt() }, { "role": "user", "content": text }],
         "response_format": { "type": "json_schema", "json_schema": { "name": "comida", "schema": schema } },
         "max_tokens": 2000,
@@ -271,7 +352,7 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
         if cut.load(Ordering::Relaxed) {
             bail!("GPU Swap ha cortado el turno; prueba otra vez");
         }
-        let r = match http.post(format!("{LLAMA}/v1/chat/completions")).json(&body).send().await {
+        let r = match http.post(format!("{}/v1/chat/completions", config().url)).json(&body).send().await {
             Ok(r) => r,
             Err(e) => {
                 last = anyhow!("no hay respuesta del modelo: {e}");

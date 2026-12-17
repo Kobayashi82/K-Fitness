@@ -36,36 +36,30 @@ export default function Informe({ user }: { user: User }) {
   const generar = () => {
     setError("");
     void invoke("set_report_notes", { text: notas ?? "" });
-    invoke<Datos>("get_report", { userId: user.id, days: dias }).then((d) => (setDatos(d), setPaso(3)), (e) => setError(String(e)));
+    invoke<Datos>("get_report", { userId: user.id, days: dias }).then((d) => (setDatos(d), setPaso(1)), (e) => setError(String(e)));
   };
   const cambia = (p: Parte) => setPartes(partes.includes(p) ? partes.filter((x) => x !== p) : [...partes, p]);
 
-  if (paso === 3 && datos) return <Hoja d={datos} partes={partes} notas={notas ?? ""} dias={dias} volver={() => setPaso(2)} />;
+  if (paso === 1 && datos) return <Hoja d={datos} partes={partes} notas={notas ?? ""} dias={dias} volver={() => setPaso(0)} />;
   return (
     <div className="asistente-informe">
       <h1>Informe para el médico</h1>
-      <p className="soft baja">Te pregunto tres cosas y sale una hoja para imprimir o guardar como PDF.</p>
-      {paso === 0 && <div className="bloque">
+      <p className="soft baja">Sale una hoja para imprimir o guardar como PDF.</p>
+      <div className="bloque">
         <h2>¿De cuánto tiempo?</h2>
         <div className="opciones">{PERIODOS.map(([d, t]) => <button key={d} aria-pressed={dias === d} onClick={() => setDias(d)}>{t}</button>)}</div>
-        <div className="fila"><button className="go" onClick={() => setPaso(1)}>Seguir</button></div>
-      </div>}
-      {paso === 1 && <div className="bloque">
         <h2>¿Qué incluyo?</h2>
         <div className="opciones marcar">{PARTES.map(([k, t]) => (
           <button key={k} role="checkbox" aria-checked={partes.includes(k)} onClick={() => cambia(k)}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{t}
           </button>
         ))}</div>
-        <div className="fila"><button className="go b" onClick={() => setPaso(0)}>Atrás</button><button className="go" disabled={!partes.length} onClick={() => setPaso(2)}>Seguir</button></div>
-      </div>}
-      {paso === 2 && <div className="bloque">
         <h2>¿Algo que quieras contarle?</h2>
         <p className="soft">Síntomas (mareos, dolor de cabeza…), medicación que tomas o dudas. Sale al final de la hoja. Se guarda para la próxima vez.</p>
         <textarea rows={7} value={notas ?? ""} maxLength={3000} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" aria-label="Notas para el médico" />
         {error && <p className="error" role="alert">{error}</p>}
-        <div className="fila"><button className="go b" onClick={() => setPaso(1)}>Atrás</button><button className="go" onClick={generar}>Hacer el informe</button></div>
-      </div>}
+        <div className="fila"><button className="go" disabled={!partes.length} onClick={generar}>Hacer el informe</button></div>
+      </div>
     </div>
   );
 }

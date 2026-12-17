@@ -73,15 +73,15 @@ export type Amigo = {
 };
 /** El último ánimo de alguien. `owed`: sin devolver; `show`: además es de hoy y no lo he cerrado, así que se ofrece devolverlo. */
 export type Animado = { id: string; name: string; icon: string; at: string; owed: boolean; show: boolean };
-export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean };
+export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
 export type Paseo = { id: number; ts: number; seconds: number; meters: number; incline: number; kcal: number };
 /** Ajustes de la cinta y de los ejercicios. */
-export type AjustesEj = { fullscreen: boolean; route: boolean; ground: boolean; played: boolean; caps: { speed: number; incline: number; route: number } };
+export type AjustesEj = { fullscreen: boolean; route: boolean; ground: boolean; played: boolean; caps: { speed: number; incline: number; route: number; run: number } };
 export type Tramo = { name: string; speed: number; incline: number; seconds: number };
-export type Objetivo = { km: boolean; amount: number };
+export type Objetivo = { km: boolean; amount: number; run?: boolean };
 /** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */
 export type Guiada = {
   title: string; goal: Objetivo; parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
@@ -91,7 +91,7 @@ export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; don
 /** Un rato del día: la fuerza (o su primera y segunda parte) o la cinta, con su hora en minutos. */
 /** Cómo se hace el cardio del día. */
 export type Como = "walk" | "run" | "bike";
-export const COMO: Record<Como, { figura: string; haciendo: string }> = { walk: { figura: "cinta", haciendo: "andando" }, run: { figura: "correr", haciendo: "corriendo" }, bike: { figura: "bici", haciendo: "de bici" } };
+export const COMO: Record<Como, { figura: string; haciendo: string }> = { walk: { figura: "cinta", haciendo: "andando" }, run: { figura: "correr", haciendo: "trotando y andando" }, bike: { figura: "bici", haciendo: "de bici" } };
 export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
@@ -120,7 +120,7 @@ export type Bascula =
 /** En la ventana hay avisos y arranque con Windows; en la web, no. */
 export const enVentana = isTauri();
 
-const SOLO_VENTANA = ["open_measure", "duck", "report_pdf", "report_ready", "pick_backup_dir", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart"];
+const SOLO_VENTANA = ["open_measure", "duck", "report_pdf", "report_ready", "pick_backup_dir", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart", "set_ai", "ai_models"];
 
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);

@@ -11,7 +11,7 @@ type Copia = { exercise: string; sets: number; amount: number; rest: number };
 type Todo = {
   weeks: { from: string; mine: Sem | null; theirs: Sem | null }[]; stats: boolean;
   goals: { shared: boolean; both: DeLosDos[]; theirs: DeLosDos[]; mine: DeLosDos[] };
-  weight: [string, number][]; pressure: [string, number, number][]; copies: Copia[][];
+  weight: [string, number][]; pressure: [string, number, number][]; waist: [string, number][]; copies: Copia[][];
 };
 export const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
 
@@ -69,7 +69,7 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
   if (error) return <p className="error">{frase(error)}</p>;
   if (!t) return null;
   const ts = (d: string) => new Date(`${d}T12:00`).getTime() / 1000;
-  const nada = !a.exercise.length && !a.food.length && !a.routines.length && !t.stats && !t.goals.shared && !t.weight.length && !t.pressure.length;
+  const nada = !a.exercise.length && !a.food.length && !a.routines.length && !t.stats && !t.goals.shared && !t.weight.length && !t.pressure.length && !t.waist.length;
   if (nada) return <p className="soft baja">{a.name} no comparte nada más por ahora.</p>;
   return (
     <>
@@ -84,6 +84,7 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
       )}
       {t.stats && t.weeks.length > 0 && <Semanas t={t} a={a} color={color} />}
       {t.weight.length > 0 && <><h2 className="sep">Su peso</h2><Grafica titulo={`Peso de ${a.name}`} decimales={2} unidad="kg" series={[{ nombre: "Peso", color, puntos: t.weight.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
+      {t.waist.length > 0 && <><h2 className="sep">Su cintura</h2><Grafica titulo={`Cintura de ${a.name}`} decimales={1} unidad="cm" series={[{ nombre: "Cintura", color, puntos: t.waist.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
       {t.pressure.length > 0 && <><h2 className="sep">Su tensión</h2><Grafica titulo={`Tensión de ${a.name}`} unidad="mmHg" limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]} series={[{ nombre: "Alta (SYS)", color: "var(--peso)", puntos: t.pressure.map(([d, v]) => ({ ts: ts(d), v })) }, { nombre: "Baja (DIA)", color: "var(--comida)", puntos: t.pressure.map(([d, , v]) => ({ ts: ts(d), v })) }]} /></>}
       {t.goals.shared && <Logros t={t} a={a} />}
     </>

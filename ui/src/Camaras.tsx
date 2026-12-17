@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import Borrar from "./Borrar";
 import { Elegir } from "./Combo";
 import { type Camaras as Datos, frase, invoke, num, usar } from "./api";
 import { useMirada } from "./Ojo";
@@ -29,7 +30,7 @@ export default function Camaras() {
             <Elegir etiqueta={`Sitio de ${c.name}`} valor={c.place} opciones={SITIOS} cambia={(place) => haz("save_camera", { ...c, place })} />
             <Elegir etiqueta={`Vista de ${c.name}`} valor={c.view} opciones={VISTAS} cambia={(view) => haz("save_camera", { ...c, view })} />
             <button className="go b" aria-expanded={viendo === c.id} aria-pressed={viendo === c.id} onClick={() => ver(viendo === c.id ? "" : c.id)}>Ver</button>
-            <Quitar alQuitar={() => (viendo === c.id && ver(""), void haz("remove_camera", { id: c.id }))} />
+            <Borrar icono que={`la cámara ${c.name}`} si={() => (viendo === c.id && ver(""), void haz("remove_camera", { id: c.id }))} />
           </div>
           {c.place === "escritorio" && <p className="soft">{c.chair == null ? "Mira la silla un momento cada poco, para saber si estás sentado." : c.chair ? "Te veo en la silla." : "La silla está vacía."}</p>}
           {c.update !== "no" && <Nueva id={c.id} aMano={c.update === "hand"} alFallar={setFallo} />}
@@ -84,15 +85,6 @@ function Nombre({ valor, cambia }: { valor: string; cambia: (v: string) => void 
   return <input className="nombre" aria-label="Nombre de la cámara" maxLength={30} value={v} onChange={(e) => set(e.target.value)} onBlur={guarda} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
 }
 
-function Quitar({ alQuitar }: { alQuitar: () => void }) {
-  const [seguro, set] = useState(false);
-  useEffect(() => {
-    if (!seguro) return;
-    const t = setTimeout(() => set(false), 4000);
-    return () => clearTimeout(t);
-  }, [seguro]);
-  return <button className="enlace" onClick={() => (seguro ? alQuitar() : set(true))}>{seguro ? "¿Seguro?" : "Quitar"}</button>;
-}
 
 /** Lo que ve la cámara, con el esqueleto. Mientras está abierto, la cámara está encendida. */
 function Directo({ id, alFallar }: { id: string; alFallar: (e: string) => void }) {

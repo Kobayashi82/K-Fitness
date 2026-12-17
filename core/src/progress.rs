@@ -201,7 +201,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     let walks = || all.iter().filter(|a| walk::is_walk(a));
 
     add(o, WALK, "km", "km", &sum(walks().map(|a| (at(a), km(a)))), &[(1.0, "👟"), (10.0, "🥉"), (50.0, "🥈"), (100.0, "🥇"), (250.0, "🏆"), (500.0, "🏅"), (1000.0, "🌍")], |n| count(n, "Primer kilómetro", "{} km caminados"));
-    add(o, WALK, "paseo", "km", &best(walks().map(|a| (at(a), km(a)))), &[(3.0, "🚶"), (5.0, "🥾"), (10.0, "⛰️")], |n| format!("Un paseo de {n} km"));
+    add(o, WALK, "paseo", "km", &best(walks().map(|a| (at(a), km(a)))), &[(3.0, "🚶"), (5.0, "🥾"), (10.0, "⛰️"), (15.0, "🏕️"), (21.1, "🎌")], |n| if n == 21.1 { "Un paseo de media maratón, 21,1 km".into() } else { format!("Un paseo de {n} km") });
     // Las hechas en el programa, aparte: no cuentan para tenerlos todos. Si se ha quitado, solo queda si se terminó.
     for r in walk::routes() {
         let curve = sum(walks().filter(|a| a.route.as_deref() == Some(r.id.as_str())).map(|a| (at(a), a.route_meters() / 1000.0)));
@@ -223,11 +223,14 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, WALK, "pasos-dia", "pasos", &best(by_day()), &[(5000.0, "👣"), (10000.0, "🎽"), (15000.0, "🚀"), (20000.0, "🦸")], |n| format!("{} pasos en un día", big(n)));
     add(o, WALK, "pasos", "pasos", &sum(by_day()), &[(1e5, "🧭"), (5e5, "🛤️"), (1e6, "🌠")], |n| if n == 1e6 { "Un millón de pasos".into() } else { format!("{} pasos en total", big(n)) });
     add(o, WALK, "paseos", "paseos", &sum(walks().map(|a| (at(a), 1.0))), &[(10.0, "🔟"), (50.0, "🎒"), (100.0, "💯")], |n| format!("{n} paseos"));
-    add(o, WALK, "rato", "minutos", &best(walks().map(|a| (at(a), a.seconds as f64 / 60.0))), &[(30.0, "⏲️"), (60.0, "⌛")], |n| if n == 60.0 { "Una hora andando de un tirón".into() } else { format!("{n} minutos andando de un tirón") });
+    add(o, WALK, "rato", "minutos", &best(walks().map(|a| (at(a), a.seconds as f64 / 60.0))), &[(30.0, "⏲️"), (60.0, "⌛"), (90.0, "🕰️")], |n| if n == 90.0 { "Hora y media andando de un tirón".into() } else if n == 60.0 { "Una hora andando de un tirón".into() } else { format!("{n} minutos andando de un tirón") });
     let speed = walks().filter(|a| a.seconds >= 600).map(|a| (at(a), (km(a) * 36000.0 / a.seconds as f64).round() / 10.0));
     add(o, WALK, "ritmo", "km/h", &best(speed), &[(5.0, "🏎️"), (6.0, "💨")], |n| format!("10 minutos o más a {n} km/h de media"));
     once(o, WALK, "cuesta", "🧗‍♂️", "20 minutos con una cuesta del 5 % o más", walks().find(|a| a.seconds >= 1200 && a.incline.unwrap_or(0.0) >= 5.0).map(at));
-    add(o, WALK, "andar-seguidos", "días", &in_a_row(&days(walks().map(|a| a.ts))), &[(3.0, "🔥"), (7.0, "☄️")], |n| format!("Andar {n} días seguidos"));
+    add(o, WALK, "andar-seguidos", "días", &in_a_row(&days(walks().map(|a| a.ts))), &[(3.0, "🔥"), (7.0, "☄️"), (14.0, "🌋"), (30.0, "🌞")], |n| format!("Andar {n} días seguidos"));
+    let runs = || all.iter().filter(|a| a.kind == "run");
+    add(o, WALK, "correr", "km", &sum(runs().map(|a| (at(a), km(a)))), &[(1.0, "🏃"), (10.0, "🦌"), (50.0, "🐆"), (100.0, "🏁")], |n| count(n, "Primer kilómetro corriendo", "{} km corriendo"));
+    add(o, WALK, "correr-rato", "minutos", &best(runs().map(|a| (at(a), a.seconds as f64 / 60.0))), &[(5.0, "⏱️"), (15.0, "🎽"), (30.0, "🦅")], |n| format!("{n} minutos corriendo de un tirón"));
     let mut along: BTreeMap<&str, f64> = BTreeMap::new();
     let (mut climbs, mut stops) = (Vec::new(), Vec::new());
     for a in walks() {
@@ -243,7 +246,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
 
     let active = days(all.iter().map(|a| a.ts));
     add(o, HABIT, "dias", "días", &sum(active.iter().map(|d| (*d, 1.0))), &[(5.0, "🌱"), (20.0, "📅"), (50.0, "🔥"), (100.0, "💎"), (250.0, "🌳")], |n| format!("{n} días activos"));
-    add(o, HABIT, "seguidos", "días", &in_a_row(&active), &[(7.0, "🗓️")], |n| format!("Ejercicio {n} días seguidos"));
+    add(o, HABIT, "seguidos", "días", &in_a_row(&active), &[(7.0, "🗓️"), (14.0, "📌"), (30.0, "🏯")], |n| format!("Ejercicio {n} días seguidos"));
     let good = good_weeks(&active);
     add(o, HABIT, "racha", "semanas", &best(streaks(&good).iter().map(|(_, d, n)| (*d, *n as f64))), &[(2.0, "🔗"), (4.0, "⛓️"), (8.0, "🧗"), (12.0, "🚀"), (26.0, "🌟"), (52.0, "👑")], |n| format!("{n} semanas seguidas con {WEEK_DAYS} días activos"));
     let mut minutes: BTreeMap<NaiveDate, i64> = BTreeMap::new();
@@ -295,7 +298,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, STRENGTH, "sentadillas", "sentadillas", &of("squat"), &[(100.0, "🦵"), (1000.0, "🦿")], |n| format!("{n} sentadillas"));
     add(o, STRENGTH, "flexiones", "flexiones", &of("pushup"), &[(100.0, "🤜"), (1000.0, "🦍")], |n| format!("{n} flexiones"));
     add(o, STRENGTH, "abdominales", "abdominales", &of("crunch"), &[(500.0, "🔩")], |n| format!("{n} abdominales"));
-    add(o, STRENGTH, "bici", "km", &sum(all.iter().filter(|a| a.kind == "bike").map(|a| (at(a), km(a)))), &[(100.0, "🚴")], |n| format!("{n} km en bici"));
+    add(o, STRENGTH, "bici", "km", &sum(all.iter().filter(|a| a.kind == "bike").map(|a| (at(a), km(a)))), &[(10.0, "🚲"), (50.0, "🛞"), (100.0, "🚴"), (500.0, "🚵")], |n| format!("{n} km en bici"));
 
     let sits = sits(db)?;
     // El día de hoy aún puede estropearse.
@@ -312,6 +315,8 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     let tiers = [(4.0, "📋"), (12.0, "📒"), (26.0, "📚")];
     add(o, HEALTH, "peso", "semanas", &weekly(&days(weighed.into_iter())), &tiers, |n| format!("{n} semanas pesándote"));
     add(o, HEALTH, "tension", "semanas", &weekly(&days(pressure::all(db, user)?.iter().map(|r| r.ts))), &tiers, |n| format!("{n} semanas tomándote la tensión"));
+    let waists = crate::waist::all(db, user)?;
+    add(o, HEALTH, "cintura-semanas", "semanas", &weekly(&days(waists.iter().map(|w| w.ts))), &tiers[..2], |n| format!("{n} semanas midiéndote la cintura"));
 
     weight_goals(o, db, user, &scale)?;
 
@@ -337,6 +342,27 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     once(o, SECRET, "secreto-redondo", "🎱", "En el clavo: una pesada de kilos justos", scale.iter().find(|s| s.1 > 0.0 && s.1.fract() == 0.0).map(|s| walk::day(s.0)));
     once(o, SECRET, "secreto-ano", "🥂", "Año nuevo: pesarte el 1 de enero", weigh_days.iter().copied().find(|d| (d.month(), d.day()) == (1, 1)));
     once(o, SECRET, "secreto-vuelta", "🔙", "La vuelta: pesarte tras dos semanas o más sin hacerlo", weigh_days.iter().zip(weigh_days.iter().skip(1)).find(|(a, b)| (**b - **a).num_days() >= 14).map(|(_, b)| *b));
+    // Más secretos (2026-12-17).
+    let wd = |d: &NaiveDate| d.weekday();
+    once(o, SECRET, "secreto-pi", "🥧", "Número pi: un paseo de 3,14 km justos", walks().find(|a| (3.14..3.15).contains(&km(a))).map(at));
+    once(o, SECRET, "secreto-martes13", "🐈‍⬛", "Sin supersticiones: un paseo un martes 13", walks().map(at).find(|d| d.day() == 13 && wd(d) == chrono::Weekday::Tue));
+    once(o, SECRET, "secreto-verano", "🌻", "El día más largo: un paseo el 21 de junio", walks().map(at).find(|d| (d.month(), d.day()) == (6, 21)));
+    let birth = crate::db::users(db)?.into_iter().find(|u| u.id == user).and_then(|u| u.birth_date.parse::<NaiveDate>().ok());
+    once(o, SECRET, "secreto-cumple", "🎂", "Feliz cumpleaños: ejercicio el día de tu cumpleaños", birth.and_then(|b| active.iter().copied().find(|d| (d.month(), d.day()) == (b.month(), b.day()))));
+    once(o, SECRET, "secreto-finde", "🛋️", "Sin sofá: ejercicio el sábado y el domingo del mismo fin de semana", active.iter().copied().find(|d| wd(d) == chrono::Weekday::Sun && active.contains(&(*d - Days::new(1)))));
+    let lifted = days(sets().map(|a| a.ts));
+    once(o, SECRET, "secreto-completo", "🎛️", "Día completo: andar, hacer la tabla y pesarte el mismo día", per_day.keys().copied().find(|d| lifted.contains(d) && weigh_days.contains(d)));
+    let mut week_km: BTreeMap<NaiveDate, f64> = BTreeMap::new();
+    let mut marathon = None;
+    for a in walks() {
+        let k = week_km.entry(monday(at(a))).or_default();
+        *k += km(a);
+        if *k >= 42.195 && marathon.is_none() {
+            marathon = Some(at(a));
+        }
+    }
+    once(o, SECRET, "secreto-maraton", "🏛️", "Maratón por entregas: 42,2 km en una semana", marathon);
+    once(o, SECRET, "secreto-mezcla", "🎨", "Triatlón casero: andar, correr y bici en el mismo día", per_day.keys().copied().find(|d| [&["run"][..], &["bike"]].iter().all(|k| all.iter().any(|a| at(a) == *d && k.contains(&a.kind.as_str())))));
     out.push(crown(&out));
     Ok(out)
 }
@@ -407,7 +433,7 @@ pub fn earned(goals: &[Goal]) -> Vec<Achievement> {
 /// Los que se pueden enseñar a otros: ni la silla, ni las mediciones ni el peso (tampoco las secretas), ni la comida, que son cosa de
 /// cada uno.
 pub fn public(goals: &[Goal]) -> Vec<Achievement> {
-    let own = |g: &Goal| [CHAIR, HEALTH, WEIGHT, FOOD].contains(&g.group) || ["secreto-redondo", "secreto-ano", "secreto-vuelta"].contains(&g.id.as_str());
+    let own = |g: &Goal| [CHAIR, HEALTH, WEIGHT, FOOD].contains(&g.group) || ["secreto-redondo", "secreto-ano", "secreto-vuelta", "secreto-cumple", "secreto-completo"].contains(&g.id.as_str());
     earned(&goals.iter().filter(|g| !own(g)).cloned().collect::<Vec<_>>())
 }
 
@@ -640,7 +666,7 @@ mod tests {
         let g = of(&[walk(0, 0.4, "alpujarra"), walk(1, 0.7, "alpujarra"), walk(2, 50.0, "alpujarra")], 3);
         assert_eq!(get(&g, "km-1").date, Some(day(1).to_string()));
         let ids: BTreeSet<_> = earned(&g).into_iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["km-1", "km-10", "km-50", "paseo-3", "paseo-5", "paseo-10", "ruta-alpujarra", "ritmo-5", "ritmo-6", "pasos-dia-5000", "pasos-dia-10000", "pasos-dia-15000", "pasos-dia-20000", "andar-seguidos-3", "subida-100", "subida-1000", "paradas-1"].map(String::from).into());
+        assert_eq!(ids, ["km-1", "km-10", "km-50", "paseo-3", "paseo-5", "paseo-10", "paseo-15", "paseo-21.1", "secreto-maraton", "ruta-alpujarra", "ritmo-5", "ritmo-6", "pasos-dia-5000", "pasos-dia-10000", "pasos-dia-15000", "pasos-dia-20000", "andar-seguidos-3", "subida-100", "subida-1000", "paradas-1"].map(String::from).into());
         assert_eq!((get(&g, "km-100").now, &get(&g, "km-100").date), (51.1, &None));
         assert!(g.iter().all(|x| x.now <= x.target && (x.now >= x.target) == x.date.is_some()));
         let all: BTreeSet<_> = g.iter().map(|x| &x.id).collect();

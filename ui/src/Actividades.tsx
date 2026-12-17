@@ -44,13 +44,13 @@ export default function Actividades(p: Props) {
   const panel: Record<Clase, ReactNode> = {
     caminar: (
       <div className="dos-lados">
-        <div><h3>En la cinta</h3><p className="soft">La app lleva la velocidad y la cuesta; tú la arrancas. Lo andado cuenta en la ruta{p.ruta ? ` ${p.ruta}` : ""}.</p><div className="fila"><button className="go" onClick={p.caminar}>Empezar en la cinta</button></div></div>
+        <div><h3>En la cinta</h3><p className="soft">La app lleva la velocidad y la cuesta; tú la arrancas. Lo andado cuenta en la ruta{p.ruta ? ` ${p.ruta}` : ""}.</p><div className="fila"><button className="go" onClick={() => (sessionStorage.setItem("cinta-modo", "walk"), p.caminar())}>Empezar en la cinta</button></div></div>
         <div><h3>Fuera de casa</h3><Apuntar user={p.user} kind="walk" hecho={p.hecho} /></div>
       </div>
     ),
     correr: (
       <div className="dos-lados">
-        <div><h3>En la cinta</h3><p className="soft">Ponla tú a tu ritmo con sus botones. K-Fitness la lee y lo guarda solo: a partir de 7 km/h cuenta como correr, y también avanza en la ruta.</p></div>
+        <div><h3>En la cinta</h3><p className="soft">La app alterna ratos de trote con ratos andando y los alarga poco a poco. A partir de 7 km/h cuenta como correr, y también avanza en la ruta.</p><div className="fila"><button className="go" onClick={() => (sessionStorage.setItem("cinta-modo", "run"), p.caminar())}>Empezar en la cinta</button></div></div>
         <div><h3>Fuera de casa</h3><Apuntar user={p.user} kind="run" hecho={p.hecho} /></div>
       </div>
     ),

@@ -1,8 +1,12 @@
 import type { CSSProperties } from "react";
 import { type Amigo, num } from "./api";
 
-/** Los mismos que ofrece Weight Tracker, para que se vean igual en los dos programas. */
-export const AVATARES: [string, string][] = [["🚶", "Caminante"], ["🚶‍♀️", "Caminante, mujer"], ["🏃", "Corredor"], ["🏃‍♀️", "Corredora"], ["🚴", "Ciclista"], ["🦘", "Canguro"], ["🐢", "Tortuga"], ["🐕", "Perro"], ["🐈", "Gato"], ["🦊", "Zorro"], ["🐻", "Oso"], ["🐧", "Pingüino"], ["🦄", "Unicornio"], ["🦸", "Superhéroe"], ["🧙", "Mago"], ["🤖", "Robot"]];
+/** Los que ofrece Weight Tracker, y más. */
+export const AVATARES: [string, string][] = [["🚶", "Caminante"], ["🚶‍♀️", "Caminante, mujer"], ["🏃", "Corredor"], ["🏃‍♀️", "Corredora"], ["🚴", "Ciclista"], ["🦘", "Canguro"], ["🐢", "Tortuga"], ["🐕", "Perro"], ["🐈", "Gato"], ["🦊", "Zorro"], ["🐻", "Oso"], ["🐧", "Pingüino"], ["🦄", "Unicornio"], ["🦸", "Superhéroe"], ["🧙", "Mago"], ["🤖", "Robot"],
+  // Los de K-Fitness: Weight Tracker enseña igual cualquier emoji.
+  ["🏊", "Nadador"], ["🧗", "Escalador"], ["🤸", "Acróbata"], ["🏋️", "Pesas"], ["🧘", "Yoga"], ["⛹️", "Baloncesto"], ["🥷", "Ninja"], ["🧑‍🚀", "Astronauta"],
+  ["🦁", "León"], ["🐯", "Tigre"], ["🐼", "Panda"], ["🐨", "Koala"], ["🐺", "Lobo"], ["🦉", "Búho"], ["🦅", "Águila"], ["🐸", "Rana"],
+  ["🐬", "Delfín"], ["🐙", "Pulpo"], ["🦋", "Mariposa"], ["🐝", "Abeja"], ["🦖", "Dinosaurio"], ["🐉", "Dragón"], ["👽", "Extraterrestre"], ["👻", "Fantasma"]];
 
 export const Avatar = ({ icono, color }: { icono: string; color: string }) => <span className="avatar" style={{ "--c": color } as CSSProperties} aria-hidden="true">{icono}</span>;
 

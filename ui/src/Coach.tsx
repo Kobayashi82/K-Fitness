@@ -4,7 +4,21 @@ import { frase, invoke, type User, usar } from "./api";
 type Msg = { role: "user" | "assistant"; text: string; ts: number };
 type Job = { id: number; state: "working" | "done" | "error"; step: string; text: string };
 
-const IDEAS = ["¿Qué tal voy esta semana?", "¿Qué ceno hoy con lo que tengo en casa?", "¿Cómo voy de tensión y de peso?", "Hoy no me apetece nada: ¿qué hago?"];
+/** El coach: un robot. `piensa`, con la antena encendida y los ojos moviéndose. */
+export function Robot({ className = "", piensa }: { className?: string; piensa?: boolean }) {
+  return (
+    <svg className={`robot ${piensa ? "piensa" : ""} ${className}`} viewBox="0 0 64 64" aria-hidden>
+      <path className="r-palo" d="M32 6v9" />
+      <circle className="r-luz" cx="32" cy="6" r="4" />
+      <rect className="r-oreja" x="4" y="28" width="7" height="14" rx="3" />
+      <rect className="r-oreja" x="53" y="28" width="7" height="14" rx="3" />
+      <rect className="r-cabeza" x="9" y="15" width="46" height="40" rx="13" />
+      <rect className="r-cara" x="15" y="23" width="34" height="18" rx="9" />
+      <g className="r-ojos"><circle cx="25" cy="32" r="4" /><circle cx="39" cy="32" r="4" /></g>
+      <path className="r-boca" d="M26 47.5h12" />
+    </svg>
+  );
+}
 
 /** Hablar con Qwen4, que conoce los datos de K-Fitness. Solo aconseja. */
 export default function Coach({ user }: { user: User }) {
@@ -50,14 +64,12 @@ export default function Coach({ user }: { user: User }) {
   return (
     <div className="charla">
       <div className="cab">
-        <div><h1>Coach</h1><p className="soft baja">Qwen4, el modelo de tu PC. Conoce tus datos de K-Fitness y te aconseja, pero no cambia nada. No es tu médico. Cada día empieza una conversación nueva.</p></div>
+        <Robot className="grande" piensa={!!job} />
+        <div><h1>Coach</h1><p className="soft baja">El modelo de tu PC. Conoce tus datos de K-Fitness y te aconseja, pero no cambia nada. No es tu médico. Cada día empieza una conversación nueva.</p></div>
       </div>
-      {mensajes.length === 0 && !job && (
-        <div className="ideas">{IDEAS.map((i) => <button key={i} className="go b" onClick={() => enviar(i)}>{i}</button>)}</div>
-      )}
       <div className="mensajes">
-        {mensajes.map((m) => <p key={`${m.ts}${m.role}`} className={`msg ${m.role === "user" ? "yo" : "el"}`}>{m.text}</p>)}
-        {job && <p className="msg el" aria-live="polite">{job.text || <span className="soft">{job.step}…</span>}</p>}
+        {mensajes.map((m) => m.role === "user" ? <p key={`${m.ts}u`} className="msg yo">{m.text}</p> : <div key={`${m.ts}a`} className="con-robot"><Robot /><p className="msg el">{m.text}</p></div>)}
+        {job && <div className="con-robot"><Robot piensa /><p className="msg el" aria-live="polite">{job.text || <span className="soft">{job.step}…</span>}</p></div>}
         <div ref={fin} />
       </div>
       {error && <p className="error" role="alert">{frase(error)}</p>}

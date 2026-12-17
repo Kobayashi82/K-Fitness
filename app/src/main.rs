@@ -524,14 +524,23 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             arg(v, "pulse")?,
         )?),
         "get_waist" => out(get_waist(app, arg(v, "userId")?)?),
-        "add_waist" => out(waist::add(&app.db.lock().unwrap(), arg(v, "userId")?, now(), arg(v, "cm")?).map_err(err)?),
-        "delete_waist" => out(waist::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "add_waist" => {
+            waist::add(&app.db.lock().unwrap(), arg(v, "userId")?, now(), arg(v, "cm")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
+        "delete_waist" => {
+            waist::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
         "get_backup" => {
             let db = app.db.lock().unwrap();
             out(serde_json::json!({ "auto": backup::auto(&db), "last": backup::last(&db) }))
         }
         "set_backup" => out(backup::set_auto(&app.db.lock().unwrap(), &arg(v, "auto")?).map_err(err)?),
         "backup_now" => out(backup::now_and_record(app).map_err(err)?),
+        "get_ai" => out(ia::config()),
         "get_chat" => out(serde_json::json!({ "messages": chat::messages(&app.db.lock().unwrap()), "job": chat::JOBS.running() })),
         "chat_ask" => out(chat::ask(handle, arg(v, "userId")?, arg(v, "text")?).map_err(err)?),
         "chat_result" => out(chat::JOBS.get(arg(v, "id")?).ok_or("esa respuesta ya no está")?),
@@ -861,6 +870,18 @@ async fn import_data(handle: AppHandle, path: String) -> Cmd<String> {
     tauri::async_runtime::spawn_blocking(move || backup::import(&handle, std::path::Path::new(&path)).map(|p| p.display().to_string()).map_err(err)).await.map_err(err)?
 }
 
+/// Ajustes → IA, solo desde la ventana: uno de los campos es el programa que se arranca, y la web de la red no tiene contraseña.
+#[tauri::command]
+async fn set_ai(handle: AppHandle, ai: ia::Config) -> Cmd<()> {
+    ia::save(&handle.state::<App>().db.lock().unwrap(), ai).map_err(err)
+}
+
+/// Los modelos que ofrece un servidor, para elegir en Ajustes → IA.
+#[tauri::command]
+async fn ai_models(url: String) -> Cmd<Vec<String>> {
+    ia::models(&url).await.map_err(err)
+}
+
 /// Mientras habla la voz, en la ventana: la música del PC baja `seconds`; con 0, vuelve.
 #[tauri::command]
 async fn duck(handle: AppHandle, seconds: f64) -> Cmd<()> {
@@ -936,13 +957,21 @@ fn restore_sitting(app: &App) {
 }
 
 fn show_main(app: &AppHandle) {
+    show_main_at(app, None);
+}
+
+/// Abre la ventana en una pantalla: si ya está, se cambia antes de enseñarla; si no, se crea con ella.
+pub(crate) fn show_main_at(app: &AppHandle, view: Option<&str>) {
     if let Some(w) = app.get_webview_window("main") {
+        if let Some(v) = view {
+            let _ = app.emit_to("main", "go", v);
+        }
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
         return;
     }
-    let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(view.map_or_else(|| "index.html".into(), |v| format!("index.html#{v}")).into()))
         .title("K-Fitness")
         .inner_size(1320.0, 860.0)
         .min_inner_size(760.0, 560.0)
@@ -1166,6 +1195,7 @@ fn main() {
             let dir = std::env::var_os("KFITNESS_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?;
             let conn = open_db(&dir)?;
             made::load(&conn);
+            ia::load(&conn);
             let mut config = Config::default();
             if let Some(limit) = settings::number(&conn, "limit") {
                 config.limit = limit;
@@ -1251,7 +1281,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, report_pdf, report_ready, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, report_pdf, report_ready, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart, set_ai, ai_models])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

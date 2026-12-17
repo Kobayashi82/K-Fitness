@@ -4,7 +4,7 @@ import guion from "./voz-guion.json";
 import { archivo, type Dicho, elige, opciones, recuerda, vozDeSesion } from "./voz-logica";
 
 /** `voz`: la carpeta grabada que se usa, o `AL_AZAR`; vacía, solo se escribe. */
-export type AjustesVoz = { voz: string; voces: string[]; nivel: 0 | 1 | 2; contar: boolean; volumen: number };
+export type AjustesVoz = { voz: string; voces: string[]; nivel: 0 | 1 | 2; contar: boolean; volumen: number; bajar?: boolean; bajada?: number };
 
 const GUION: Record<string, string[]> = guion;
 const RECIENTES = "voz-recientes";
