@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type Agenda, type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar } from "./api";
+import { type Agenda, type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar, cuanto, enKm, llevado, llevas, quedaCardio } from "./api";
 import Etapa from "./Etapa";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -40,7 +40,9 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
   // Lo que queda del día, de 5 en 5: si ya se ha andado algo, no se empieza de cero.
   const tarea = plan?.days.find((x) => x.date === plan.today)?.tasks.find((t) => !t.item && !t.done);
-  const toca = tarea && Math.max(5, tarea.minutes - tarea.walked);
+  // Los días por distancia, los km que quedan (en décimas, desde medio km); si no, los minutos.
+  const porKm = !!tarea && enKm(tarea);
+  const toca = tarea && (porKm ? Math.max(0.5, Math.round(quedaCardio(tarea) * 10) / 10) : Math.max(5, tarea.minutes - tarea.walked));
   const { data: ajustes, pedir: pedirAj } = usar<AjustesEj>("get_exercise");
   const { data: rutas, pedir: pedirRutas } = usar<{ current: { id: string }; routes: { id: string; name: string; len: number; km: number }[] }>("get_route", { userId: user.id });
   const { data: agenda } = usar<Agenda | null>("get_agenda", { userId: user.id });
@@ -55,7 +57,7 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
     return m;
   });
   const hoyCorre = modo ? modo === "run" : agenda?.slots.find((r) => r.id === "cinta")?.how === "run";
-  const goal = elegido ?? { km: false, amount: toca ?? 20, run: hoyCorre };
+  const goal = elegido ?? { km: porKm, amount: toca ?? 20, run: hoyCorre };
   // `ground` solo para volver a pedirla al cambiar las cuestas.
   const enRuta = !!ajustes?.onRoute;
   const { data: g, error } = usar<Guiada>("belt_preview", { userId: user.id, goal, ground: ajustes?.ground, ruta: enRuta && rutas?.current.id });
@@ -88,7 +90,7 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
           <div className="fila vamos"><button className="go" disabled={!d.connected} onClick={seguir}>Seguir</button><span className="soft">{d.connected ? "Sigue en el tramo en que ibas." : "Cuando la cinta esté encendida."} O elige abajo otra sesión.</span></div>
         </div>
       )}
-      <p className="soft baja">{tarea ? (tarea.walked > 0 ? `Llevas ${tarea.walked} de ${tarea.minutes} minutos: quedan unos ${toca}. ` : `Hoy tocan ${toca} minutos. `) : ""}{goal.run ? "Ratos cortos de trote con ratos andando entre medias, que se alargan cada vez que terminas una. " : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
+      <p className="soft baja">{tarea ? (llevado(tarea) > 0 ? `${llevas(tarea)}: quedan ${cuanto(tarea, toca)}. ` : `Hoy tocan ${cuanto(tarea, toca)}. `) : ""}{goal.run ? "Ratos cortos de trote con ratos andando entre medias, que se alargan cada vez que terminas una. " : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
       <div className="bloque preparar">
         <div className="filtros"><button aria-pressed={!goal.run} onClick={() => elige({ ...goal, run: false })}>Caminar</button><button aria-pressed={!!goal.run} onClick={() => elige({ ...goal, run: true })}>Correr</button></div>
         {rutas && <label className="ruta-cinta">Ruta<Elegir etiqueta="Ruta" valor={enRuta ? rutas.current.id : ""} cambia={(id) => void ponRuta(id)}

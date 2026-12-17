@@ -54,6 +54,9 @@ K-Fitness/
   poco a poco.
 - Caminar: meta de 1 hora al día, repartida en ratos (por ejemplo, 3 de 20 minutos, que también cortan las horas sentado).
   Se llega poco a poco, empezando por 20-30 minutos.
+- Más o menos la mitad de los días de cardio van por kilómetros en vez de por minutos (al azar, fijo para cada fecha):
+  los minutos de ese día a su ritmo de andar, de medio en medio km. Hecho es llegar, al 100 %, en minutos o en km; la
+  bici cuenta en km a su ritmo de andar.
 - **Hecho** (`core/src/plan.rs`): primero el asistente (salud, molestias, tiempo y tres pruebas cortas); sin él no se propone
   nada. Da un escalón por zona: piernas, brazos, abdomen y espalda. Sube con cada semana cumplida, baja o sube según se
   diga que la sesión fue dura o fácil, y cada cuarta semana es más suave. Los ejercicios parecidos se van alternando.

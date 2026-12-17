@@ -1,11 +1,11 @@
 import { type CSSProperties, type FormEvent, useState } from "react";
 import { Accion } from "./platos";
 import { Apuntar } from "./Actividades";
-import { type Agenda, ahoraMin, COMO, type Como, diaDe, frase, hora, invoke, type Item, type Plan, type Rato, type Tarea, type User } from "./api";
+import { type Agenda, ahoraMin, COMO, type Como, diaDe, frase, hora, invoke, type Item, type Plan, type Rato, type Tarea, type User, cuanto, llevas, parteCardio } from "./api";
 import { Elegir, Hora } from "./Combo";
 import Figura from "./Figura";
 
-const detalle = (t: Tarea) => (t.item ? `${t.item.sets} × ${t.item.amount}${t.reps ? "" : " s"}` : `${t.minutes} min`);
+const detalle = (t: Tarea) => (t.item ? `${t.item.sets} × ${t.item.amount}${t.reps ? "" : " s"}` : cuanto(t));
 
 /** Sin saber cómo está la persona, no se propone nada. */
 export function Primero({ empezar }: { empezar: () => void }) {
@@ -49,16 +49,16 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
     invoke("agenda_do", { userId: user.id, what: "later", id: r.id, at: h * 60 + m }).then(() => (setAt(undefined), setMsg(""), cambiado()), (x) => setMsg(frase(String(x))));
   };
   const hechos = r.items.length - r.left.length;
-  const parte = cinta ? Math.min(1, r.walked / Math.max(1, r.minutes)) : hechos / Math.max(1, r.items.length);
+  const parte = cinta ? parteCardio(r) : hechos / Math.max(1, r.items.length);
   const empezado = !r.done && parte > 0;
   return (
     <section className={`b-plan ${cinta ? "es-cinta" : "es-fuerza"} ${r.done ? "hecho" : ""} ${r.skip ? "saltado" : ""}`}>
       <div className="b-plan-cab">
         <div>
           <small>{r.name} · {r.done ? "Hecho" : r.skip ? "Hoy no" : `A las ${hora(r.at)}`}</small>
-          <strong>{cinta ? `${r.minutes} min ${COMO[como].haciendo}` : `${suyas.length} ejercicios, unos ${r.minutes} min`}</strong>
+          <strong>{cinta ? `${cuanto(r)} ${COMO[como].haciendo}` : `${suyas.length} ejercicios, unos ${r.minutes} min`}</strong>
           <small>{r.done ? "Muy bien: hoy ya está." : cinta
-            ? `${empezado ? `Llevas ${r.walked} de ${r.minutes} min. ` : ""}${bici ? "Apúntala al terminar." : "En la cinta, la app lleva la velocidad y la cuesta."} Cuenta todo lo que camines, corras o hagas en bici, también mezclado y en ratos.`
+            ? `${empezado ? `${llevas(r)}. ` : ""}${bici ? "Apúntala al terminar." : "En la cinta, la app lleva la velocidad y la cuesta."} Cuenta todo lo que camines, corras o hagas en bici, también mezclado y en ratos.`
             : (empezado ? `Llevas ${hechos} de ${r.items.length}. ` : "") + "Primero los de pie, luego los de suelo. Pulsa uno para hacer solo ese."}</small>
           {(empezado || r.done) && <span className="avance" style={{ "--p": `${parte * 100}%` } as CSSProperties} />}
           {at !== undefined ? (
@@ -125,7 +125,7 @@ export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void 
         <h3>{d.date === plan.today ? "Hoy" : diaDe(d.date)}{d.tasks.length > 0 && d.tasks.every((t) => t.done) && <span className="soft"> · hecho ✓</span>}</h3>
         {d.tasks.length === 0 ? <p className="soft">{d.date < plan.fitness.date ? "Antes de empezar el plan." : "Descanso. Si te apetece, un paseo tranquilo."}</p> : (
           <div className="ejercicios-dia">
-            {cardio && <div className={`es-c ${cardio.done ? "lista" : ""}`}><Figura key={visto} id="cinta" /><b>{cardio.name}</b><span>{cardio.done ? "Hecho ✓" : `${cardio.minutes} min`}</span></div>}
+            {cardio && <div className={`es-c ${cardio.done ? "lista" : ""}`}><Figura key={visto} id="cinta" /><b>{cardio.name}</b><span>{cardio.done ? "Hecho ✓" : cuanto(cardio)}</span></div>}
             {fuerza.map((t) => <div key={`${visto}${t.kind}`} className={`es-f ${t.done ? "lista" : ""}`}><Figura id={t.kind} /><b>{t.name}</b><span>{t.done ? "Hecho ✓" : detalle(t)}</span></div>)}
           </div>
         )}

@@ -54,7 +54,17 @@ export type Alarma = {
 export type Ejercicio = { id: string; name: string; area: string; unit: "reps" | "seconds"; sets: number; amount: number; level: number; floor: boolean; cardio: boolean; gear: string | null; tips: string[] };
 export type Item = { exercise: string; sets: number; amount: number; rest: number };
 export type SesionHecha = { id: number | null; name: string; items: Item[] };
-export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; cardio: boolean; done: boolean; walked: number };
+export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; cardio: boolean; done: boolean; walked: number; km: number | null; kmDone: number };
+/** El cardio de un día en su unidad: minutos o, los días que van por distancia, kilómetros. */
+type Cardio = { minutes: number; walked: number; km: number | null; kmDone: number };
+export const enKm = (r: Cardio) => r.km !== null && r.km > 0;
+/** «2,5 km» o «45 min». */
+export const cuanto = (r: Cardio, n = enKm(r) ? r.km! : r.minutes) => (enKm(r) ? `${num(n)} km` : `${Math.round(n)} min`);
+export const llevado = (r: Cardio) => (enKm(r) ? r.kmDone : r.walked);
+export const quedaCardio = (r: Cardio) => Math.max(0, enKm(r) ? r.km! - r.kmDone : r.minutes - r.walked);
+/** «Llevas 1,2 de 2,5 km» o «Llevas 12 de 45 min». */
+export const llevas = (r: Cardio) => (enKm(r) ? `Llevas ${num(r.kmDone)} de ${num(r.km!)} km` : `Llevas ${r.walked} de ${r.minutes} min`);
+export const parteCardio = (r: Cardio) => Math.min(1, enKm(r) ? r.kmDone / r.km! : r.walked / Math.max(1, r.minutes));
 export type EnForma = { date: string; gentle: boolean; walking: number; steps: Record<string, number> };
 export type Plan = { number: number; easy: boolean; today: string; fitness: EnForma; retest: boolean; days: { date: string; title: string; tasks: Tarea[] }[] };
 export type Ruta = { id: string; name: string; stops: [string, number][]; legs: [number, number][][] };
@@ -94,7 +104,7 @@ export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; don
 /** Cómo se hace el cardio del día. */
 export type Como = "walk" | "run" | "bike";
 export const COMO: Record<Como, { figura: string; haciendo: string }> = { walk: { figura: "cinta", haciendo: "andando" }, run: { figura: "correr", haciendo: "trotando y andando" }, bike: { figura: "bici", haciendo: "de bici" } };
-export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
+export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; km: number | null; kmDone: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
 export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; ill_left: number; yesterday: Ayer | null };

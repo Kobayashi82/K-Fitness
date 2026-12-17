@@ -72,6 +72,10 @@ pub struct Slot {
     pub minutes: i64,
     /// Minutos ya andados hoy, si es la cinta.
     pub walked: i64,
+    /// Si hoy el cardio va por distancia: los kilómetros que tocan, y los hechos.
+    pub km: Option<f64>,
+    #[serde(rename = "kmDone")]
+    pub km_done: f64,
     /// Ejercicios; vacío si es caminar.
     pub items: Vec<Item>,
     pub names: Vec<String>,
@@ -273,11 +277,11 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Tabla, primera parte", "Tabla, segunda parte"] } else { ["Tabla"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
         let items: Vec<Item> = tasks.iter().filter_map(|t| t.item.clone()).collect();
         let left: Vec<Item> = tasks.iter().filter(|t| !t.done).filter_map(|t| t.item.clone()).collect();
-        slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
+        slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, km: None, km_done: 0.0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
     }
     for t in &walks {
         let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref()).unwrap_or_else(|| default_how(today));
-        slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
+        slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, km: t.km, km_done: t.km_done, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
     }
     let ate = eaten(db, user, today)?;
     let mut before: Option<(i64, i64)> = None;
@@ -598,7 +602,7 @@ mod tests {
     /// Hace lo que toque ese día.
     fn do_all(db: &Connection, n: u64) {
         for t in plan::on(db, 1, day(n)).unwrap().unwrap().tasks {
-            let a = Activity { kind: t.kind.clone(), ts: ts(at(n, 12, 0)), seconds: 60 * t.minutes.max(5) as i64, meters: None, incline: None, resistance: None, sets: t.item.map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None, played: 0.0 };
+            let a = Activity { kind: t.kind.clone(), ts: ts(at(n, 12, 0)), seconds: 60 * t.minutes.max(5) as i64, meters: t.km.map(|k| k * 1000.0), incline: None, resistance: None, sets: t.item.map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None, played: 0.0 };
             activity::add(db, 1, &a).unwrap();
         }
     }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type Agenda, ahoraMin, type Animado, type Cinta, hace, type Hoy, hora, invoke, type User, usar } from "./api";
+import { type Agenda, ahoraMin, type Animado, type Cinta, hace, type Hoy, hora, invoke, type User, usar, cuanto, llevado, llevas, quedaCardio } from "./api";
 import { Avatar, cara } from "./Avatares";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -133,7 +133,7 @@ function AvisoRato() {
       <Figura id={cinta ? "cinta" : r.left[0]?.exercise ?? "sentadilla"} />
       <div>
         <h1>{falta > 0 ? `En ${falta} min: ${r.name.toLowerCase()}` : `Toca: ${r.name.toLowerCase()}`}</h1>
-        <p>{cinta ? (r.walked > 0 ? `Llevas ${r.walked} de ${r.minutes} minutos: te quedan ${Math.max(0, r.minutes - r.walked)}.` : `${r.minutes} minutos de cinta.`) : `${r.names.slice(0, 3).join(", ")}${r.names.length > 3 ? ` y ${r.names.length - 3} más` : ""}. Unos ${r.minutes} min.`}</p>
+        <p>{cinta ? (llevado(r) > 0 ? `${llevas(r)}: te quedan ${cuanto(r, quedaCardio(r))}.` : `${cuanto(r)} de cinta.`) : `${r.names.slice(0, 3).join(", ")}${r.names.length > 3 ? ` y ${r.names.length - 3} más` : ""}. Unos ${r.minutes} min.`}</p>
         {mas ? (
           <div className="fila">
             {[30, 60, 120].map((m) => <button key={m} className="go b" onClick={() => haz("later", otra(m))}>{m < 60 ? `${m} min` : `${m / 60} h`}</button>)}

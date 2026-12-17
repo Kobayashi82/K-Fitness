@@ -395,13 +395,13 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
             s += "Hoy es día de descanso.\n";
         }
         for sl in &a.slots {
-            let state = if sl.done { "hecho".to_string() } else if sl.skip { "hoy no".to_string() } else if sl.items.is_empty() { format!("lleva {} de {} min", sl.walked, sl.minutes) } else { format!("quedan {} de {} ejercicios", sl.left.len(), sl.items.len()) };
+            let state = if sl.done { "hecho".to_string() } else if sl.skip { "hoy no".to_string() } else if sl.items.is_empty() { sl.km.map_or_else(|| format!("lleva {} de {} min", sl.walked, sl.minutes), |k| format!("lleva {} de {} km", n1(sl.km_done), n1(k))) } else { format!("quedan {} de {} ejercicios", sl.left.len(), sl.items.len()) };
             let how = match sl.how {
                 "run" => " (corriendo)",
                 "bike" => " (en bici)",
                 _ => "",
             };
-            s += &format!("- {}{how} a las {:02}:{:02}, {} min: {state}.", if sl.id == "cinta" { "Caminar" } else { "Tabla" }, sl.at / 60, sl.at % 60, sl.minutes);
+            s += &format!("- {}{how} a las {:02}:{:02}, {}: {state}.", if sl.id == "cinta" { "Caminar" } else { "Tabla" }, sl.at / 60, sl.at % 60, sl.km.map_or_else(|| format!("{} min", sl.minutes), |k| format!("{} km", n1(k))));
             if !sl.names.is_empty() {
                 s += &format!(" Ejercicios: {}.", sl.names.join(", "));
             }
@@ -438,7 +438,7 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
             s += " Toca repetir las pruebas.";
         }
         for d in &w.days {
-            let tasks: Vec<String> = d.tasks.iter().map(|t| format!("{}{}", if t.minutes > 0 { format!("{} {} min", t.name.to_lowercase(), t.minutes) } else { t.name.to_lowercase() }, if t.done { " (hecho)" } else { "" })).collect();
+            let tasks: Vec<String> = d.tasks.iter().map(|t| format!("{}{}", if t.minutes > 0 { t.km.map_or_else(|| format!("{} {} min", t.name.to_lowercase(), t.minutes), |k| format!("{} {} km", t.name.to_lowercase(), n1(k))) } else { t.name.to_lowercase() }, if t.done { " (hecho)" } else { "" })).collect();
             let name = d.date.parse::<NaiveDate>().map_or(d.date.clone(), date);
             s += &format!("\n- {name}: {}{}", d.title, if tasks.is_empty() { String::new() } else { format!(": {}", tasks.join(", ")) });
         }

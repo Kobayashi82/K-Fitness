@@ -83,6 +83,11 @@ pub struct Task {
     pub done: bool,
     /// Minutos ya andados ese día, si es caminar.
     pub walked: i32,
+    /// Los días de cardio por distancia: los kilómetros que tocan (los minutos, pasados a su ritmo de andar). Si no, `None`.
+    pub km: Option<f64>,
+    /// Kilómetros ya hechos ese día: andando y corriendo, y la bici pasada a km a su ritmo de andar.
+    #[serde(rename = "kmDone")]
+    pub km_done: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -189,7 +194,7 @@ fn item(area: &str, step: i64, turn: usize, avoid: &[String], easy: bool) -> Opt
 
 fn exercise_task(i: Item) -> Option<Task> {
     let e = train::exercise(&i.exercise)?;
-    Some(Task { kind: e.id.clone(), name: e.name.clone(), minutes: 0, reps: e.unit == "reps", cardio: e.cardio, item: Some(i), done: false, walked: 0 })
+    Some(Task { kind: e.id.clone(), name: e.name.clone(), minutes: 0, reps: e.unit == "reps", cardio: e.cardio, item: Some(i), done: false, walked: 0, km: None, km_done: 0.0 })
 }
 
 /// Lo que toca un día de la semana (0, lunes) tras `level` semanas cumplidas.
@@ -203,7 +208,7 @@ fn tasks(f: &Fitness, day: usize, level: i64, week: i64, easy: bool) -> (&'stati
     let share = if nth.is_some() { 0.6 } else if day == 5 { 1.3 } else { 1.0 };
     let base = (f.walking as i64 + level * 5).min(60) as f64 * share * if easy { 0.8 } else { 1.0 };
     let minutes = ((base / 5.0).round() * 5.0).clamp(10.0, 75.0) as i32;
-    let mut out = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes, item: None, reps: false, cardio: true, done: false, walked: 0 }];
+    let mut out = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes, item: None, reps: false, cardio: true, done: false, walked: 0, km: None, km_done: 0.0 }];
     let Some(nth) = nth else { return (if day == 5 { "Paseo largo" } else { "Caminar" }, out) };
 
     let mut items: Vec<Item> = Vec::new();
@@ -228,28 +233,49 @@ fn tasks(f: &Fitness, day: usize, level: i64, week: i64, easy: bool) -> (&'stati
     ("Tabla y paseo corto", out)
 }
 
-/// Marca lo hecho ese día. El cardio suma los ratos de caminar, correr y bici, también mezclados, y vale con el 80 %. Un ejercicio vale si se hizo otro de su zona.
-fn mark(tasks: &mut [Task], date: NaiveDate, all: &[Activity]) {
+/// ¿Ese día el cardio va por kilómetros en vez de por minutos? Más o menos la mitad de los días, al azar pero fijo
+/// para cada fecha: así no se sabe qué tocará, pero no cambia al volver a mirarlo.
+pub fn by_km(date: NaiveDate) -> bool {
+    (date.num_days_from_ce() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 63 == 1
+}
+
+/// Los kilómetros de un día por distancia: sus minutos a `pace` (km/h), de medio en medio.
+fn km_for(minutes: i32, pace: f64) -> f64 {
+    (((minutes as f64 * pace / 60.0) * 2.0).round() / 2.0).max(1.0)
+}
+
+/// Marca lo hecho ese día. El cardio suma los ratos de caminar, correr y bici, también mezclados, y vale al llegar (no
+/// antes): los minutos o, los días por distancia, los kilómetros (la bici, a `pace`). Un ejercicio vale si se hizo otro de su zona.
+fn mark(tasks: &mut [Task], date: NaiveDate, all: &[Activity], pace: f64) {
     let today: Vec<_> = all.iter().filter(|a| walk::day(a.ts) == date).collect();
     let walked: i64 = today.iter().filter(|a| walk::is_walk(a) || a.kind == "bike").map(|a| a.seconds).sum();
+    let meters: f64 = today.iter().map(|a| if walk::is_walk(a) { a.meters.unwrap_or(0.0) } else if a.kind == "bike" { a.seconds as f64 * pace / 3.6 } else { 0.0 }).sum();
     for t in tasks {
         let same = |k: &str| k == t.kind || (area_of(k).is_some() && area_of(k) == area_of(&t.kind));
         if t.item.is_none() {
             t.walked = (walked / 60) as i32;
+            t.km_done = (meters / 10.0).round() / 100.0;
         }
         t.done = match &t.item {
-            None => walked >= t.minutes as i64 * 48,
+            None => match t.km {
+                Some(km) => t.km_done + 1e-9 >= km,
+                None => walked >= t.minutes as i64 * 60,
+            },
             Some(i) => today.iter().filter(|a| same(&a.kind)).map(|a| a.sets.len() as i32).sum::<i32>() >= i.sets.min(2),
         };
     }
 }
 
-fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all: &[Activity]) -> Vec<Day> {
+/// `pace`: su ritmo de andar (km/h), para los días por distancia.
+fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all: &[Activity], pace: f64) -> Vec<Day> {
     (0..7)
         .map(|d| {
             let date = start + Days::new(d as u64);
             let (title, mut tasks) = tasks(f, d, level, week, easy);
-            mark(&mut tasks, date, all);
+            for t in tasks.iter_mut().filter(|t| t.item.is_none() && t.minutes > 0 && by_km(date)) {
+                t.km = Some(km_for(t.minutes, pace));
+            }
+            mark(&mut tasks, date, all, pace);
             Day { date: date.to_string(), title, tasks }
         })
         .collect()
@@ -257,13 +283,13 @@ fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all
 
 /// Semanas cumplidas (al menos el 60 %) antes de la número `n`. Las suaves no suben. La primera puede estar a medias: solo
 /// cuentan los días desde el asistente.
-fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity]) -> i64 {
+fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], pace: f64) -> i64 {
     let mut level = 0;
     for k in 0..n {
         if k % 4 == 3 {
             continue;
         }
-        let days = week_of(f, first + Days::new(k as u64 * 7), level, k, false, all);
+        let days = week_of(f, first + Days::new(k as u64 * 7), level, k, false, all, pace);
         let counted = days.iter().filter(|d| d.date >= f.date).flat_map(|d| &d.tasks);
         let (yes, total) = counted.fold((0, 0), |(y, t), x| (y + x.done as i64, t + 1));
         if total >= 5 && yes * 10 >= total * 6 {
@@ -283,7 +309,8 @@ pub fn on(db: &Connection, user: i64, date: NaiveDate) -> Result<Option<Day>> {
     }
     let all = walk::all(db, user)?;
     let n = (start - first).num_days() / 7;
-    Ok(week_of(&f, start, level(&f, first, n, &all), n, n % 4 == 3, &all).into_iter().find(|d| d.date == date.to_string()))
+    let pace = crate::guide::level(db, user).speed;
+    Ok(week_of(&f, start, level(&f, first, n, &all, pace), n, n % 4 == 3, &all, pace).into_iter().find(|d| d.date == date.to_string()))
 }
 
 /// La semana de hoy, o `None` si falta el asistente.
@@ -295,7 +322,8 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<Week>
     let all = walk::all(db, user)?;
     let n = (now - first).num_days() / 7;
     let easy = n % 4 == 3;
-    let mut days = week_of(&f, now, level(&f, first, n, &all), n, easy, &all);
+    let pace = crate::guide::level(db, user).speed;
+    let mut days = week_of(&f, now, level(&f, first, n, &all, pace), n, easy, &all, pace);
     // Lo anterior al asistente no estaba pendiente.
     for d in days.iter_mut().filter(|d| d.date < f.date) {
         d.tasks.retain(|t| t.done);
@@ -329,18 +357,37 @@ mod tests {
 
     fn did(date: NaiveDate, t: &Task) -> Activity {
         let ts = Local.from_local_datetime(&date.and_hms_opt(12, 0, 0).unwrap()).unwrap().timestamp();
-        Activity { kind: t.kind.clone(), ts, seconds: 60 * t.minutes.max(5) as i64, meters: None, incline: None, resistance: None, sets: t.item.as_ref().map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None, played: 0.0 }
+        Activity { kind: t.kind.clone(), ts, seconds: 60 * t.minutes.max(5) as i64, meters: t.item.is_none().then(|| t.minutes.max(5) as f64 * 100.0), incline: None, resistance: None, sets: t.item.as_ref().map_or(vec![], |i| vec![i.amount; i.sets as usize]), planned: true, source: "manual".into(), route: None, played: 0.0 }
     }
 
     #[test]
     fn cardio_mixes_walking_running_and_bike() {
-        let mut t = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes: 45, item: None, reps: false, cardio: true, done: false, walked: 0 }];
+        let mut t = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes: 45, item: None, reps: false, cardio: true, done: false, walked: 0, km: None, km_done: 0.0 }];
         let ts = |h: u32| mon().and_hms_opt(h, 0, 0).unwrap().and_local_timezone(chrono::Local).unwrap().timestamp();
         let a = |kind: &str, h, min: i64| Activity { kind: kind.into(), ts: ts(h), seconds: min * 60, meters: None, incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 };
-        mark(&mut t, mon(), &[a("walk", 10, 15), a("bike", 12, 10)]);
+        mark(&mut t, mon(), &[a("walk", 10, 15), a("bike", 12, 10)], 4.0);
         assert_eq!((t[0].walked, t[0].done), (25, false));
-        mark(&mut t, mon(), &[a("walk", 10, 15), a("bike", 12, 10), a("run", 18, 12)]);
-        assert_eq!((t[0].walked, t[0].done), (37, true), "con el 80 % vale");
+        mark(&mut t, mon(), &[a("walk", 10, 15), a("bike", 12, 10), a("run", 18, 12)], 4.0);
+        assert_eq!((t[0].walked, t[0].done), (37, false), "hecho es llegar, no el 80 %");
+        mark(&mut t, mon(), &[a("walk", 10, 15), a("bike", 12, 10), a("run", 18, 20)], 4.0);
+        assert_eq!((t[0].walked, t[0].done), (45, true));
+    }
+
+    #[test]
+    fn some_days_go_by_km() {
+        // Más o menos la mitad, y siempre lo mismo para la misma fecha.
+        let n = (0..120).filter(|d| by_km(mon() + Days::new(*d))).count();
+        assert!((40..=80).contains(&n), "{n}");
+        assert_eq!(by_km(mon()), by_km(mon()));
+        assert_eq!((km_for(45, 3.6), km_for(10, 3.6), km_for(35, 4.0)), (2.5, 1.0, 2.5));
+        // Un día por distancia: andando y corriendo con sus metros, la bici a su ritmo; hecho al llegar.
+        let mut t = vec![Task { kind: "walk".into(), name: "Caminar".into(), minutes: 45, item: None, reps: false, cardio: true, done: false, walked: 0, km: Some(2.5), km_done: 0.0 }];
+        let ts = |h: u32| mon().and_hms_opt(h, 0, 0).unwrap().and_local_timezone(chrono::Local).unwrap().timestamp();
+        let a = |kind: &str, h, min: i64, m: Option<f64>| Activity { kind: kind.into(), ts: ts(h), seconds: min * 60, meters: m, incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 };
+        mark(&mut t, mon(), &[a("walk", 10, 20, Some(1200.0)), a("bike", 12, 15, Some(5000.0))], 4.0);
+        assert_eq!((t[0].km_done, t[0].done), (2.2, false));
+        mark(&mut t, mon(), &[a("walk", 10, 20, Some(1200.0)), a("bike", 12, 15, Some(5000.0)), a("run", 18, 3, Some(300.0))], 4.0);
+        assert_eq!((t[0].km_done, t[0].done), (2.5, true));
     }
 
     #[test]
@@ -387,7 +434,7 @@ mod tests {
             for days in [2, 3] {
                 let f = fit(&Answers { minutes, days, ..answers() });
                 for lv in 0..80 {
-                    let w = week_of(&f, mon(), lv, lv, false, &[]);
+                    let w = week_of(&f, mon(), lv, lv, false, &[], 4.0);
                     assert_eq!(w.iter().filter(|d| d.tasks.len() > 1).count(), days);
                     assert!(w[6].tasks.is_empty());
                     for t in w.iter().flat_map(|d| &d.tasks) {
@@ -405,7 +452,7 @@ mod tests {
     #[test]
     fn there_is_variety() {
         let f = fit(&Answers { minutes: 45, chair: Some(16), plank: Some(25), ..answers() });
-        let seen: std::collections::BTreeSet<_> = (0..3).flat_map(|w| week_of(&f, mon(), w, w, false, &[])).flat_map(|d| d.tasks).map(|t| t.kind).collect();
+        let seen: std::collections::BTreeSet<_> = (0..3).flat_map(|w| week_of(&f, mon(), w, w, false, &[], 4.0)).flat_map(|d| d.tasks).map(|t| t.kind).collect();
         assert!(seen.len() >= 11, "{seen:?}");
         for (_, l) in LADDERS {
             assert!(l.iter().flat_map(|r| r.iter()).all(|e| train::exercise(e).is_some()));
@@ -416,12 +463,12 @@ mod tests {
     #[test]
     fn only_a_done_week_moves_on() {
         let f = fit(&answers());
-        let w = week_of(&f, mon(), 0, 0, false, &[]);
+        let w = week_of(&f, mon(), 0, 0, false, &[], 4.0);
         let all: Vec<_> = w.iter().enumerate().flat_map(|(d, x)| x.tasks.iter().map(move |t| did(mon() + Days::new(d as u64), t))).collect();
-        assert!(week_of(&f, mon(), 0, 0, false, &all).iter().flat_map(|d| &d.tasks).all(|t| t.done));
-        assert_eq!(level(&f, mon(), 1, &all), 1);
-        assert_eq!(level(&f, mon(), 1, &all[..5]), 0);
-        assert_eq!(level(&f, mon(), 3, &all), 1);
+        assert!(week_of(&f, mon(), 0, 0, false, &all, 4.0).iter().flat_map(|d| &d.tasks).all(|t| t.done));
+        assert_eq!(level(&f, mon(), 1, &all, 4.0), 1);
+        assert_eq!(level(&f, mon(), 1, &all[..5], 4.0), 0);
+        assert_eq!(level(&f, mon(), 3, &all, 4.0), 1);
     }
 
     #[test]

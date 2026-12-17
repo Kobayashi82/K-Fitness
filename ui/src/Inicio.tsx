@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { guardarOtra, LineaNutri } from "./Comer";
 import { Accion, type Apunte, Ayuda, cifras, comer, OtraCosa, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
-import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso } from "./api";
+import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso, cuanto, llevado, llevas, parteCardio, quedaCardio } from "./api";
 import HayQueComprar from "./HayQueComprar";
 import Ofertas from "./Ofertas";
 import { Avatar, cara } from "./Avatares";
@@ -166,18 +166,18 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
   const cinta = r.id === "cinta";
   // Lo empezado se sigue: queda lo que falta, no el rato entero.
   const hechos = r.items.length - r.left.length;
-  const empezado = !r.done && (cinta ? r.walked > 0 : hechos > 0);
-  const quedan = cinta ? Math.max(0, r.minutes - r.walked) : r.left.length;
+  const empezado = !r.done && (cinta ? llevado(r) > 0 : hechos > 0);
+  const quedan = cinta ? quedaCardio(r) : r.left.length;
   const cuando = r.done ? "Hecho" : r.skip ? "Hoy no" : empezado ? "A medias" : falta > 0 ? `A las ${hora(r.at)}` : falta > -60 ? "Ahora" : `Tocaba a las ${hora(r.at)}`;
   const nombres = (empezado ? r.left.map((i) => r.names[r.items.findIndex((x) => x.exercise === i.exercise)] ?? "") : r.names).filter(Boolean);
   return (
     <div className={`b-rato ${cinta ? "es-cinta" : "es-fuerza"} ${r.done ? "hecho" : ""} ${r.skip ? "saltado" : ""}`}>
       <small>{r.name} · {cuando}</small>
-      <strong>{cinta ? (empezado ? `Quedan ${quedan} min` : `${r.minutes} min ${COMO[(r.how || "walk") as Como].haciendo}`) : empezado ? `Quedan ${quedan} de ${r.items.length}` : `${r.names.length} ejercicios`}</strong>
+      <strong>{cinta ? (empezado ? `Quedan ${cuanto(r, quedan)}` : `${cuanto(r)} ${COMO[(r.how || "walk") as Como].haciendo}`) : empezado ? `Quedan ${quedan} de ${r.items.length}` : `${r.names.length} ejercicios`}</strong>
       <small>{cinta
-        ? (r.done ? `${r.walked} min hoy.` : empezado ? `Llevas ${r.walked} de ${r.minutes} min.` : r.how === "bike" ? "Apúntala al terminar. Cuenta también lo que camines." : "En la cinta, la app lleva la velocidad y la cuesta.")
+        ? (r.done ? `${cuanto(r, llevado(r))} hoy.` : empezado ? `${llevas(r)}.` : r.how === "bike" ? "Apúntala al terminar. Cuenta también lo que camines." : "En la cinta, la app lleva la velocidad y la cuesta.")
         : `${nombres.slice(0, 3).join(", ")}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ""}.${empezado ? "" : ` Unos ${r.minutes} min.`}`}</small>
-      {(empezado || (cinta && r.done)) && <span className="avance" style={{ "--p": `${Math.min(100, cinta ? (r.walked / r.minutes) * 100 : (hechos / r.items.length) * 100)}%` } as CSSProperties} />}
+      {(empezado || (cinta && r.done)) && <span className="avance" style={{ "--p": `${Math.min(100, cinta ? parteCardio(r) * 100 : (hechos / r.items.length) * 100)}%` } as CSSProperties} />}
       {!r.done && (r.skip ? (
         <span className="fila acciones"><Accion ico="volver" titulo="Al final, sí" texto="Vuelve a contar para hoy" onClick={() => haz("unskip")} /></span>
       ) : (
