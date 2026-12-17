@@ -9,6 +9,8 @@ báscula y alimentación en un solo programa para Windows.
 
 **Español** · [English](README.en.md)
 
+![K-Fitness: la pantalla Hoy, con datos de ejemplo](docs/images/k-fitness.png)
+
 </div>
 
 > **En desarrollo**, pero ya se puede usar. Falta afinar con personas la detección de ejercicios por cámara: casi todos se han

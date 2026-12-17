@@ -9,6 +9,8 @@ scale and food in a single Windows program.
 
 [Español](README.md) · **English**
 
+![K-Fitness: the Today screen, with sample data](docs/images/k-fitness.png)
+
 </div>
 
 > **In development**, but ready to use. Camera exercise detection still needs tuning with real people: most exercises have
