@@ -39,7 +39,7 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
   // Lo que queda del día, de 5 en 5: si ya se ha andado algo, no se empieza de cero.
   const tarea = plan?.days.find((x) => x.date === plan.today)?.tasks.find((t) => !t.item && !t.done);
-  const toca = tarea && Math.max(5, Math.ceil((tarea.minutes - tarea.walked) / 5) * 5);
+  const toca = tarea && Math.max(5, tarea.minutes - tarea.walked);
   const { data: ajustes } = usar<AjustesEj>("get_exercise");
   const { data: agenda } = usar<Agenda | null>("get_agenda", { userId: user.id });
   const [elegido, elige] = useState<Objetivo>();
@@ -63,9 +63,19 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
     elige(km ? { km, amount: Math.max(0.5, Math.round(m / 500) / 2), run: goal.run } : { km, amount: Math.max(5, Math.round(min / 5) * 5), run: goal.run });
   };
   const vamos = () => invoke("belt_go", { userId: user.id, goal }).then(pedir, (e) => setMsg(frase(String(e))));
+  const seguir = () => invoke("belt_carry_on").then(pedir, (e) => setMsg(frase(String(e))));
+  const l = d.left;
   return (
     <>
       <h1>{goal.run ? "Correr en la cinta" : "Caminar en la cinta"}</h1>
+      {l && (
+        <div className="bloque seguir-cinta">
+          <div className="cab"><h2>Sigue donde lo dejaste</h2>
+            <p className="soft">{l.title} · llevas {l.goal.km ? `${num(l.meters / 1000, 2)} de ${num(l.goal.amount)} km` : `${Math.floor(l.seconds / 60)} de ${l.goal.amount} min`}: te {l.goal.km ? `quedan ${num(Math.max(0, l.goal.amount - l.meters / 1000), 2)} km` : `quedan ${Math.max(1, Math.round(l.goal.amount - l.seconds / 60))} min`}</p></div>
+          <Perfil parts={l.parts} part={l.part} within={l.within} />
+          <div className="fila vamos"><button className="go" disabled={!d.connected} onClick={seguir}>Seguir</button><span className="soft">{d.connected ? "Sigue en el tramo en que ibas." : "Cuando la cinta esté encendida."} O elige abajo otra sesión.</span></div>
+        </div>
+      )}
       <p className="soft baja">{tarea ? (tarea.walked > 0 ? `Llevas ${tarea.walked} de ${tarea.minutes} minutos: quedan unos ${toca}. ` : `Hoy tocan ${toca} minutos. `) : ""}{goal.run ? "Ratos cortos de trote con ratos andando entre medias, que se alargan cada vez que terminas una. " : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
       <div className="bloque preparar">
         <div className="filtros"><button aria-pressed={!goal.run} onClick={() => elige({ ...goal, run: false })}>Caminar</button><button aria-pressed={!!goal.run} onClick={() => elige({ ...goal, run: true })}>Correr</button></div>

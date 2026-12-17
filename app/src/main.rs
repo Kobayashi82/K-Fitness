@@ -621,6 +621,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "set_treadmill" => out(belt::set_on(app, arg(v, "on")?)?),
         "belt_preview" => out(belt::preview(app, arg(v, "userId")?, arg(v, "goal")?)?),
         "belt_go" => out(belt::go(handle, app, arg(v, "userId")?, arg(v, "goal")?)?),
+        "belt_carry_on" => out(belt::carry_on(handle, app)?),
         "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
         "get_exercise" => {
             let db = app.db.lock().unwrap();

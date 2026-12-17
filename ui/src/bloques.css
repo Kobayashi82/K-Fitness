@@ -465,3 +465,5 @@
 :root[data-tema]{& .botones-ses,& .botones-ses>.mirilla{align-items:center}}
 /* El resumen al terminar la cinta: Seguir y Hecho, como los botones de la sesión. */
 :root[data-tema]{& .resumen-ses{justify-content:flex-start;margin-top:18px}}
+/* La sesión de la cinta cortada hoy, para seguirla. */
+:root[data-tema]{& .seguir-cinta{margin:14px 0 18px;box-shadow:inset 0 0 0 2px var(--cardio)}& .seguir-cinta .cab{align-items:baseline;flex-wrap:wrap;gap:4px 14px}& .seguir-cinta h2{margin:0}& .seguir-cinta .perfil{height:150px;margin:12px 0}& .seguir-cinta .vamos{margin:4px 0 0}}

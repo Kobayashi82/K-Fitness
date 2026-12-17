@@ -87,7 +87,9 @@ export type Guiada = {
   title: string; goal: Objetivo; parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
   seconds: number; meters: number; kcal: number; ground: boolean; moreSpeed: number; moreIncline: number; complete: boolean;
 };
-export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null; /** Lo que ve la cámara de la cinta; `null` sin cámara o si aún no lo sabe. */ walking: boolean | null };
+export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null; /** Lo que ve la cámara de la cinta; `null` sin cámara o si aún no lo sabe. */ walking: boolean | null;
+  /** La cortada hoy antes de acabar, para seguirla donde se dejó. */
+  left?: { title: string; goal: Objetivo; parts: Tramo[]; part: number; within: number; seconds: number; meters: number } | null };
 /** Un rato del día: la fuerza (o su primera y segunda parte) o la cinta, con su hora en minutos. */
 /** Cómo se hace el cardio del día. */
 export type Como = "walk" | "run" | "bike";

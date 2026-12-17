@@ -66,8 +66,50 @@ pub fn moving(app: &App) -> bool {
     app.belt.state.lock().unwrap().recorder.walk.as_ref().is_some_and(|w| w.speed > 0.0)
 }
 
+/// Una sesión cortada antes de acabar y ya cerrada: se puede seguir el mismo día donde se dejó.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Left {
+    day: String,
+    guide: Guide,
+}
+
+fn left(db: &Connection) -> Option<Guide> {
+    read::<Left>(db, "guide-left").filter(|l| l.day == walk::today().to_string()).map(|l| l.guide)
+}
+
+fn forget_left(db: &Connection) {
+    if settings::text(db, "guide-left").is_some_and(|t| t != "null") && let Err(e) = settings::set_text(db, "guide-left", "null") {
+        eprintln!("no se pudo olvidar la sesión a medias: {e:#}");
+    }
+}
+
+/// «Sigue donde lo dejaste»: vuelve la sesión cortada hoy, con lo andado y el tramo en que iba.
+pub fn carry_on(handle: &AppHandle, app: &App) -> Cmd<()> {
+    if !app.belt.on.load(Ordering::Relaxed) {
+        return Err("la lectura de la cinta está desactivada en Ajustes".into());
+    }
+    let mut g = left(&app.db.lock().unwrap()).ok_or("ya no está la sesión de antes")?;
+    g.reopen(millis());
+    {
+        let mut s = app.belt.state.lock().unwrap();
+        if s.guide.as_ref().is_some_and(Guide::active) {
+            return Err("ya hay una sesión en marcha".into());
+        }
+        s.guide = Some(g.clone());
+        s.away = false;
+    }
+    forget_left(&app.db.lock().unwrap());
+    keep(app, Some(&g));
+    stage(handle, app);
+    Ok(())
+}
+
 pub fn info(app: &App, user: i64) -> Value {
-    let done = treadmill::pending(&app.db.lock().unwrap(), user);
+    let (done, before) = {
+        let db = app.db.lock().unwrap();
+        (treadmill::pending(&db, user), left(&db))
+    };
+    let left = before.map(|g| json!({ "title": g.title, "goal": g.goal, "parts": g.parts, "part": g.part, "within": g.within(), "seconds": g.seconds, "meters": g.meters, "progress": g.progress() }));
     let on = app.belt.on.load(Ordering::Relaxed);
     let s = app.belt.state.lock().unwrap();
     let guide = s.guide.as_ref().map(|g| {
@@ -76,7 +118,7 @@ pub fn info(app: &App, user: i64) -> Value {
             "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "ground": g.ground, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
         })
     });
-    json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide, "walking": s.walking })
+    json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide, "walking": s.walking, "left": left })
 }
 
 /// Para el enlace: si está conectada, lo último que ha marcado y si hay una sesión guiada que la está llevando.
@@ -152,6 +194,8 @@ pub fn go(handle: &AppHandle, app: &App, user: i64, goal: Goal) -> Cmd<()> {
         return Err("la lectura de la cinta está desactivada en Ajustes".into());
     }
     let g = preview(app, user, goal)?;
+    // Empezar otra deja la de antes.
+    forget_left(&app.db.lock().unwrap());
     {
         let mut s = app.belt.state.lock().unwrap();
         if s.guide.as_ref().is_some_and(Guide::active) {
@@ -180,6 +224,7 @@ fn stage(handle: &AppHandle, app: &App) {
 /// `resume`: seguir con la que se quedó a medias. `later`: dejarla para luego. `end`: terminar ya. `close`: quitar la terminada.
 pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
     let t = millis();
+    let mut cut = None;
     let (g, early) = {
         let mut s = app.belt.state.lock().unwrap();
         let Some(g) = s.guide.as_mut() else { return Ok(()) };
@@ -189,7 +234,13 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
             "reopen" => g.reopen(t),
             "later" => s.away = true,
             "end" => g.end(t),
-            "close" if !g.active() => s.guide = None,
+            "close" if !g.active() => {
+                // Cortada antes de acabar: se guarda (fuera del cerrojo) para seguirla hoy donde se dejó.
+                if g.state == Stage::Done && !g.complete && g.seconds >= 30.0 {
+                    cut = Some(Left { day: walk::today().to_string(), guide: g.clone() });
+                }
+                s.guide = None;
+            }
             _ => return Err("la sesión sigue en marcha".into()),
         }
         let early = s.guide.as_ref().is_some_and(|g| g.state == Stage::Done) && before != Stage::Done;
@@ -197,6 +248,11 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
     };
     if early && let Some(g) = &g {
         learn(app, g);
+    }
+    if let Some(left) = cut
+        && let Err(e) = serde_json::to_string(&left).map_err(Into::into).and_then(|t| settings::set_text(&app.db.lock().unwrap(), "guide-left", &t))
+    {
+        eprintln!("no se pudo guardar la sesión a medias: {e:#}");
     }
     keep(app, g.as_ref());
     // Al terminarla, la ventana se queda con el resumen; se cierra al cerrarlo, al dejarla para luego o si se queda de otro día.
