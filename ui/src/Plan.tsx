@@ -2,7 +2,7 @@ import { type CSSProperties, type FormEvent, useState } from "react";
 import { Accion } from "./platos";
 import { Apuntar } from "./Actividades";
 import { type Agenda, ahoraMin, COMO, type Como, diaDe, frase, hora, invoke, type Item, type Plan, type Rato, type Tarea, type User } from "./api";
-import { Elegir } from "./Combo";
+import { Elegir, Hora } from "./Combo";
 import Figura from "./Figura";
 
 const detalle = (t: Tarea) => (t.item ? `${t.item.sets} × ${t.item.amount}${t.reps ? "" : " s"}` : `${t.minutes} min`);
@@ -62,7 +62,7 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
             : (empezado ? `Llevas ${hechos} de ${r.items.length}. ` : "") + "Primero los de pie, luego los de suelo. Pulsa uno para hacer solo ese."}</small>
           {(empezado || r.done) && <span className="avance" style={{ "--p": `${parte * 100}%` } as CSSProperties} />}
           {at !== undefined ? (
-            <form className="fila otra-hora" onSubmit={cambia}><input type="time" aria-label="Nueva hora" value={at} onChange={(e) => setAt(e.target.value)} />
+            <form className="fila otra-hora" onSubmit={cambia}><Hora etiqueta="Nueva hora" valor={at} cambia={setAt} />
               <button className="accion principal" aria-label="Cambiar la hora"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
               <Accion ico="cerrar" titulo="Cancelar" sinAyuda onClick={() => setAt(undefined)} /></form>
           ) : !r.done && (

@@ -72,10 +72,10 @@ function Instalar() {
   if (!a) return <div className="fila"><button className="go b" onClick={() => invoke<typeof a>("camera_app").then(setA, (e) => setFallo(frase(String(e))))}>Instalar en un móvil</button>{fallo && <span className="error" role="alert">{fallo}</span>}</div>;
   return (
     <section className="bloque instalar">
+      <Accion ico="cerrar" className="cerrar-receta" titulo="Cerrar" sinAyuda onClick={() => setA(undefined)} />
       <div ref={(x) => { if (x) x.innerHTML = atob(a.qr); }} role="img" aria-label="Código QR para bajar K-Cámara" />
       <div><h2>K-Cámara {a.version}</h2>
-        <ol><li><span>Con el móvil en la wifi de casa, escanea el código o abre <a href={a.url}>{a.url}</a>. Si dice que no es compatible, prueba con la <a href={a.url.replace("K-Camara.apk", "K-Camara-ligera.apk")}>versión ligera</a>.</span></li><li>Instálala, ábrela y dale permiso para la cámara.</li><li>Pulsa «Quitar el ahorro de batería» en la app. En un Xiaomi, activa también su inicio automático.</li><li>Vuelve aquí y pulsa «Buscar cámaras».</li></ol>
-        <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setA(undefined)} /></div>
+        <ol><li><span>Con el móvil en la wifi de casa, escanea el código o abre <a href={a.url}>{a.url}</a>. Si dice que no es compatible, prueba con la <a href={a.url.replace("K-Camara.apk", "K-Camara-ligera.apk")}>versión ligera</a>.</span></li><li>Instálala, ábrela y dale permiso para la cámara.</li><li>Pulsa «Quitar el ahorro de batería» en la app. En un Xiaomi, activa también su inicio automático.</li><li>Vuelve aquí y pulsa «Buscar cámaras».</li></ol></div>
     </section>
   );
 }

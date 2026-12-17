@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { Buscar, Elegir } from "./Combo";
+import { Buscar, Elegir, Fecha, Hora } from "./Combo";
 import Camaras from "./Camaras";
 import Compartir from "./Compartir";
 import Despertador from "./Despertador";
@@ -51,7 +51,7 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
         {horas && RATOS.map(([k, t]) => (
           <div key={k}>
             <div><h2>Hora de partida: {t.toLowerCase()}</h2><p className="soft">{k === "fuerza2" ? "Solo si la sesión es larga y se parte en dos." : "Se mueve sola si has comido hace poco. Avisa 10 minutos antes."}</p></div>
-            <input type="time" aria-label={`Hora de ${t.toLowerCase()}`} value={hora(horas[k])} onChange={(e) => e.target.value && invoke("set_hour", { id: k, at: +e.target.value.slice(0, 2) * 60 + +e.target.value.slice(3) }).then(leerHoras)} />
+            <Hora etiqueta={`Hora de ${t.toLowerCase()}`} valor={hora(horas[k])} cambia={(x) => void invoke("set_hour", { id: k, at: +x.slice(0, 2) * 60 + +x.slice(3) }).then(leerHoras)} />
           </div>
         ))}
         {enVentana && <div>
@@ -114,6 +114,7 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
   const guardar = (e: FormEvent) => {
     e.preventDefault();
     if (!v.sex) return setMsg("Elige el sexo: hace falta para calcular las calorías.");
+    if (!v.birthDate) return setMsg("Pon la fecha de nacimiento: hace falta para calcular las calorías.");
     invoke("save_user", { user: { ...v, id: user?.id ?? null, heightCm: +v.heightCm.replace(",", "."), color: user?.color ?? "#a6daf5" } })
       .then(() => (setMsg("Guardado"), alGuardar()), (x) => setMsg(String(x)));
   };
@@ -124,7 +125,7 @@ export function Perfil({ user, alGuardar }: { user?: User; alGuardar: () => void
         <label>Sexo
           <Elegir etiqueta="Sexo" valor={v.sex} cambia={(x) => set({ ...v, sex: x })} opciones={[{ valor: "male", texto: "Hombre" }, { valor: "female", texto: "Mujer" }]} />
         </label>
-        <label>Nacimiento<input required type="date" value={v.birthDate} onChange={(e) => set({ ...v, birthDate: e.target.value })} /></label>
+        <label>Nacimiento<Fecha etiqueta="Nacimiento" hasta={new Date().getFullYear()} valor={v.birthDate} cambia={(x) => set({ ...v, birthDate: x })} /></label>
         <label>Altura (cm)<input required inputMode="decimal" value={v.heightCm} onChange={(e) => set({ ...v, heightCm: e.target.value })} /></label>
       </div>
       <div className="fila"><button className="go">Guardar</button><span role="status">{msg}</span></div>

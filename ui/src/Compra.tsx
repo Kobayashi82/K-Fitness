@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Buscar } from "./Combo";
+import { Buscar, Fecha } from "./Combo";
 import { Accion, Ayuda } from "./platos";
 import { numero } from "./numeros";
 import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, type Linea, type User, usar, hoyIso } from "./api";
@@ -406,8 +406,8 @@ export function EnCasaVista() {
               setEd({ ...ed, enG: !ed.enG, packs: String(v).replace(".", ",") });
             }}>{ed.enG ? "g" : f.pack[2]}</button></span>
           : <input maxLength={40} aria-label="Cantidad" placeholder="1 paquete" value={ed.amount} onChange={(e) => setEd({ ...ed, amount: e.target.value })} />}
-        <input type="date" aria-label="Comprado" value={ed.bought} onChange={(e) => setEd({ ...ed, bought: e.target.value })} />
-        <input type="date" aria-label="Caduca" value={ed.expires} onChange={(e) => setEd({ ...ed, expires: e.target.value })} />
+        <Fecha etiqueta="Comprado" vacia valor={ed.bought} cambia={(x) => setEd({ ...ed, bought: x })} />
+        <Fecha etiqueta="Caduca" vacia valor={ed.expires} cambia={(x) => setEd({ ...ed, expires: x })} />
         <span className="acciones-casa">
           <button hidden aria-hidden tabIndex={-1} />
           {ed.key && <Accion ico="papelera" titulo="Ya no queda" texto="Sale de la lista" donde="arriba-dcha" onClick={() => void quitar(ed.key)} />}

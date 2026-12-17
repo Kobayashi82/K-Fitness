@@ -135,6 +135,7 @@ function Animos({ user, ver }: { user: User; ver: (v: Vista) => void }) {
   if (!l.length) return ofertas;
   return (<>{ofertas}
     <div className="bloque animos">
+      <Accion ico="cerrar" className="cerrar-receta" titulo="Cerrar" sinAyuda onClick={() => void invoke("cheer_seen").then(pedir)} />
       {l.map((a) => (
         <div key={a.id}>
           <Avatar icono={cara(a)} color="var(--cardio)" />
@@ -142,7 +143,6 @@ function Animos({ user, ver }: { user: User; ver: (v: Vista) => void }) {
           <button className="go" onClick={() => invoke("cheer", { to: a.id }).then(pedir)}>Devolvérselo</button>
         </div>
       ))}
-      <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => void invoke("cheer_seen").then(pedir)} />
     </div></>
   );
 }

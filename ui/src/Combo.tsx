@@ -69,7 +69,7 @@ export function Elegir({ valor, opciones, cambia, etiqueta, placeholder = "Elige
         <span>{elegida?.texto ?? placeholder}</span><Flecha />
       </button>
       {abierto && (
-        <ul className="combo-lista" role="listbox" id={id} ref={lista} aria-label={etiqueta}>
+        <ul className="combo-lista" role="listbox" id={id} ref={lista} aria-label={etiqueta} onMouseDown={(e) => e.preventDefault()}>
           {opciones.map((o, n) => (
             <li key={o.valor} id={`${id}-${n}`} data-i={n} role="option" aria-selected={o.valor === valor} aria-disabled={o.desactivada || undefined}
               className={n === i ? "activa" : ""} onPointerEnter={() => setI(n)} onClick={() => pon(n)}>{o.texto}</li>
@@ -120,3 +120,77 @@ export function Buscar({ valor, cambia, opciones, placeholder, etiqueta, require
 }
 
 const Flecha = () => <svg className="combo-flecha" viewBox="0 0 24 24" aria-hidden><path d="M6 9.5l6 6 6-6" /></svg>;
+
+const dos = (n: number) => String(n).padStart(2, "0");
+
+/** En lugar de `<input type="time">` (su reloj no sigue el tema): la hora y los minutos, de `paso` en `paso`, en dos desplegables. `valor`: «HH:MM». */
+export function Hora({ valor, cambia, etiqueta, paso = 5, className = "" }: { valor: string; cambia: (v: string) => void; etiqueta: string; paso?: number; className?: string }) {
+  const [h, m] = (valor || "00:00").split(":").map(Number);
+  const minutos = Array.from({ length: 60 / paso }, (_, k) => k * paso);
+  if (!minutos.includes(m)) minutos.push(m), minutos.sort((a, b) => a - b);
+  return (
+    <span className={`hora-combo ${className}`} role="group" aria-label={etiqueta}>
+      <Elegir etiqueta={`${etiqueta}: hora`} valor={dos(h)} cambia={(x) => cambia(`${x}:${dos(m)}`)} opciones={Array.from({ length: 24 }, (_, k) => ({ valor: dos(k), texto: dos(k) }))} />
+      <b aria-hidden>:</b>
+      <Elegir etiqueta={`${etiqueta}: minutos`} valor={dos(m)} cambia={(x) => cambia(`${dos(h)}:${x}`)} opciones={minutos.map((k) => ({ valor: dos(k), texto: dos(k) }))} />
+    </span>
+  );
+}
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const iso = (d: Date) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+
+/**
+ * En lugar de `<input type="date">` (su calendario no sigue el tema): un calendario propio, con el mes y el año en
+ * desplegables para ir lejos deprisa (un nacimiento). `valor`: «AAAA-MM-DD» o "" si `vacia` lo permite.
+ */
+export function Fecha({ valor, cambia, etiqueta, desde = 1920, hasta = new Date().getFullYear() + 5, vacia, className = "" }: {
+  valor: string; cambia: (v: string) => void; etiqueta: string; desde?: number; hasta?: number; vacia?: boolean; className?: string;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const hoy = new Date();
+  const elegida = valor ? new Date(`${valor}T12:00`) : undefined;
+  const [mes, setMes] = useState(() => new Date((elegida ?? hoy).getFullYear(), (elegida ?? hoy).getMonth(), 1));
+  const caja = useFuera(abierto, () => setAbierto(false));
+  const abrir = () => (setMes(new Date((elegida ?? hoy).getFullYear(), (elegida ?? hoy).getMonth(), 1)), setAbierto(true));
+  const pon = (v: string) => (cambia(v), setAbierto(false));
+  const otro = (d: number) => setMes(new Date(mes.getFullYear(), mes.getMonth() + d, 1));
+  // Las casillas del mes, empezando en lunes.
+  const hueco = (mes.getDay() + 6) % 7;
+  const dias = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate();
+  const casillas = [...Array.from({ length: hueco }, () => 0), ...Array.from({ length: dias }, (_, k) => k + 1)];
+  return (
+    <span className={`combo fecha-combo ${className}`} ref={caja}>
+      <button type="button" className={`combo-boton ${elegida ? "" : "vacio"}`} aria-haspopup="dialog" aria-expanded={abierto} aria-label={`${etiqueta}${elegida ? `: ${elegida.toLocaleDateString("es")}` : ""}`}
+        onClick={() => (abierto ? setAbierto(false) : abrir())} onKeyDown={(e) => e.key === "Escape" && setAbierto(false)}>
+        <span>{elegida ? elegida.toLocaleDateString("es", { day: "numeric", month: "short", ...(elegida.getFullYear() === hoy.getFullYear() ? {} : { year: "numeric" }) }) : "Sin fecha"}</span>
+        <svg className="combo-flecha" viewBox="0 0 24 24" aria-hidden><path d="M4.5 7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2zM4.5 10h15M8.5 3v4M15.5 3v4" /></svg>
+      </button>
+      {abierto && (
+        <div className="combo-lista calendario-combo" role="dialog" aria-label={etiqueta} onKeyDown={(e) => e.key === "Escape" && setAbierto(false)}
+          // Tocar dentro no quita el foco: las filas que se guardan al perderlo (En casa) no se cierran a medias.
+          onMouseDown={(e) => e.preventDefault()}>
+          <div className="cab-calendario">
+            <button type="button" aria-label="Mes anterior" onClick={() => otro(-1)}><svg viewBox="0 0 24 24" aria-hidden><path d="M14.5 6l-6 6 6 6" /></svg></button>
+            <Elegir etiqueta="Mes" valor={String(mes.getMonth())} cambia={(x) => setMes(new Date(mes.getFullYear(), +x, 1))} opciones={MESES.map((n, k) => ({ valor: String(k), texto: n }))} />
+            <Elegir etiqueta="Año" valor={String(mes.getFullYear())} cambia={(x) => setMes(new Date(+x, mes.getMonth(), 1))}
+              opciones={Array.from({ length: hasta - desde + 1 }, (_, k) => String(hasta - k)).map((a) => ({ valor: a, texto: a }))} />
+            <button type="button" aria-label="Mes siguiente" onClick={() => otro(1)}><svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 6l6 6-6 6" /></svg></button>
+          </div>
+          <div className="dias-calendario">
+            {["L", "M", "X", "J", "V", "S", "D"].map((l) => <small key={l} aria-hidden>{l}</small>)}
+            {casillas.map((d, k) => {
+              if (!d) return <span key={`h${k}`} />;
+              const v = iso(new Date(mes.getFullYear(), mes.getMonth(), d));
+              return <button type="button" key={v} aria-pressed={v === valor} className={v === iso(hoy) ? "es-hoy" : ""} onClick={() => pon(v)}>{d}</button>;
+            })}
+          </div>
+          <div className="pie-calendario">
+            <button type="button" onClick={() => pon(iso(hoy))}>Hoy</button>
+            {vacia && valor && <button type="button" onClick={() => pon("")}>Sin fecha</button>}
+          </div>
+        </div>
+      )}
+    </span>
+  );
+}

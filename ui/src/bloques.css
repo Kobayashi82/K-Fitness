@@ -441,3 +441,23 @@
 & .editor .fichas .en-sesion{box-shadow:inset 0 0 0 2px var(--cardio)}& .editor .fichas .en-sesion .soft{color:var(--cardio)}}
 @media(max-width:980px){:root[data-tema]{& .actividad.abierta>canvas{display:none}& .actividad.abierta>:not(canvas):not(.cab){max-width:none}& .actividad.abierta{min-height:0}}}
 :root[data-tema]{& .actividad.abierta>canvas{width:190px}& .actividad.abierta>:not(canvas):not(.cab){max-width:calc(100% - 200px)}& .nombre-comido{display:flex;flex-direction:column;gap:6px}& .nombre-comido input{width:min(100%,520px)}}
+/* Los botones de la sesión de la cinta: iconos redondos grandes con una palabra debajo (se mira de lejos). */
+:root[data-tema]{& .botones-ses{display:flex;align-items:flex-end;gap:16px;flex:none}& .botones-ses>.mirilla{flex-direction:row;align-items:flex-end;gap:16px}
+& .boton-ses,& .mirilla .boton-ses,& .dicho .boton-ses{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:76px;padding:0;border:0;background:none;color:var(--paint);font-size:15px;text-align:center}
+& .boton-ses span{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--floor);box-shadow:inset 0 0 0 2px var(--raya);transition:background .15s}& .boton-ses:hover span{background:var(--alza)}
+& .boton-ses svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+& .boton-ses small{font-size:14px;font-weight:600;color:var(--soft);white-space:nowrap}
+& .dicho .boton-ses.seguro{background:none;color:var(--tinta)}& .boton-ses.seguro span{background:var(--b-fuerza);box-shadow:none}& .boton-ses.seguro small{color:var(--b-fuerza)}}
+@media(max-width:640px){:root[data-tema]{& .botones-ses{grid-column:1/-1;justify-content:center;gap:22px}& .botones-ses>.mirilla{display:none}& .boton-ses span{width:54px;height:54px}}}
+/* Paneles con la X arriba a la derecha, como la receta: la ficha de un ejercicio, instalar K-Cámara y los ánimos de Hoy. */
+:root[data-tema]{& .instalar,& .animos{position:relative}& .ficha h1{padding-right:40px}& .instalar h2,& .animos>div:first-of-type{padding-right:40px}}
+/* Hora y fecha propias (los del navegador no siguen el tema). */
+:root[data-tema]{& .hora-combo{display:inline-flex;align-items:center;gap:6px}& .hora-combo .combo-boton{min-width:84px;width:auto}& .hora-combo>b{font-size:20px}
+& .fecha-combo .combo-boton{min-width:170px;width:auto}& .calendario-combo{width:300px;padding:10px;white-space:normal}& .calendario-combo li{white-space:nowrap}
+& .cab-calendario{display:flex;align-items:center;gap:4px;margin-bottom:8px}& .cab-calendario .combo{flex:1}& .cab-calendario .combo-boton{width:100%;min-width:0;height:36px;font-size:15px;padding:4px 8px}
+& .cab-calendario>button,& .dias-calendario button,& .pie-calendario button{border:0;background:none;color:var(--paint-base);cursor:pointer;border-radius:8px}
+& .cab-calendario>button{display:grid;place-items:center;width:32px;height:32px;flex:none}& .cab-calendario>button:hover{background:var(--alza)}& .cab-calendario svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+& .dias-calendario{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}& .dias-calendario small{font-size:12px;font-weight:700;color:var(--soft);padding:4px 0}
+& .dias-calendario button{height:34px;font-size:15px}& .dias-calendario button:hover{background:var(--alza)}& .dias-calendario .es-hoy{box-shadow:inset 0 0 0 1.5px var(--cardio)}& .dias-calendario [aria-pressed=true]{background:var(--cardio);color:var(--deep);font-weight:700}
+& .pie-calendario{display:flex;justify-content:space-between;margin-top:6px}& .pie-calendario button{font-size:14px;padding:6px 8px;text-decoration:underline;text-underline-offset:3px}& .pie-calendario button:hover{background:var(--alza)}}
+:root[data-tema]{& .fila-casa .fecha-combo{display:block;min-width:0}& .fila-casa .fecha-combo .combo-boton{min-width:0;width:100%;height:34px;padding:2px 8px;font-size:15px}& .fila-casa .fecha-combo .combo-flecha{display:none}& .fila-casa .calendario-combo{left:auto;right:0}}

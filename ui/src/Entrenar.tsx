@@ -162,6 +162,7 @@ function Ficha({ e, cerrar, hacer, sesion }: { e: Ejercicio; cerrar: () => void;
     <aside className="receta ficha" ref={(x) => {
       x?.scrollIntoView({ block: innerWidth < 1100 ? "start" : "nearest", behavior: "smooth" });
     }}>
+      <Accion ico="cerrar" className="cerrar-receta" titulo="Cerrar" sinAyuda onClick={cerrar} />
       <Figura id={e.id} />
       <h1>{e.name}</h1>
       <p className="soft">{e.area}, {e.cardio ? "cardio" : "fuerza"}. {["Fácil", "Intermedio", "Difícil"][e.level - 1]}.{e.gear ? ` Necesitas: ${e.gear.toLowerCase()}.` : ""}</p>
@@ -172,7 +173,6 @@ function Ficha({ e, cerrar, hacer, sesion }: { e: Ejercicio; cerrar: () => void;
         <button className="go" onClick={() => hacer(i)}>Hacerlo ahora</button>
         <button className="go b" onClick={() => sesion(i)}>Crear sesión con él</button>
       </div>
-      <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={cerrar} />
     </aside>
   );
 }

@@ -1,3 +1,4 @@
+import { Hora } from "./Combo";
 import { invoke as tauri } from "@tauri-apps/api/core";
 import { Accion } from "./platos";
 import { useEffect, useRef, useState } from "react";
@@ -165,8 +166,7 @@ export default function Despertador() {
         </div>
         <div>
           <h2>Hora</h2>
-          <input type="time" aria-label="Hora del despertador" value={hora(a.minute)}
-            onChange={(e) => e.target.value && cambia({ minute: +e.target.value.slice(0, 2) * 60 + +e.target.value.slice(3) })} />
+          <Hora etiqueta="Hora del despertador" valor={hora(a.minute)} cambia={(x) => cambia({ minute: +x.slice(0, 2) * 60 + +x.slice(3) })} />
         </div>
         <div>
           <h2>Días</h2>

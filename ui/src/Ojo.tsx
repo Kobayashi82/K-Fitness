@@ -1,3 +1,4 @@
+import { BotonSes } from "./platos";
 import { useEffect, useRef, useState } from "react";
 import { type Camaras, frase, invoke, usar } from "./api";
 
@@ -93,7 +94,7 @@ export default function Ojo({ sitio }: { sitio: "ejercicio" | "cinta" }) {
     <div className="mirilla">
       {abierto && <canvas ref={lienzo} width={640} height={480} hidden={!viendo} role="img" aria-label="Lo que ve la cámara, con el esqueleto" />}
       {abierto && !viendo && <p>{m?.stage === "lost" ? "No encuentro la cámara" : "Encendiendo la cámara…"}</p>}
-      <button onClick={cambia}>{abierto ? "Ocultar" : "Ver la cámara"}</button>
+      {sitio === "cinta" ? <BotonSes ico="camara" texto={abierto ? "Sin cámara" : "Cámara"} onClick={cambia} /> : <button onClick={cambia}>{abierto ? "Ocultar" : "Ver la cámara"}</button>}
     </div>
   );
 }

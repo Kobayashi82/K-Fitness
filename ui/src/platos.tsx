@@ -32,7 +32,7 @@ export function comer(user: User, c: Comida, minutesAgo = 0) {
 }
 
 /** Iconos de las acciones de una comida. */
-const ICONOS: Record<string, ReactNode> = {
+export const ICONOS: Record<string, ReactNode> = {
   // Un plato con una marca: comido.
   comido: <><circle cx="12" cy="12" r="9" /><path d="M7.8 12.3l2.9 2.9 5.6-6" /></>,
   // Dos flechas que se cruzan: otra cosa en su lugar.
@@ -81,6 +81,12 @@ const ICONOS: Record<string, ReactNode> = {
   // Un lápiz: cambiarlo.
   lapiz: <path d="M4.5 19.5l1-4.3L16 4.7a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.8 18.5zM14 6.7l3.3 3.3" />,
   subir: <path d="M12 19V5M6 11l6-6 6 6" />,
+  // Una cámara: verla.
+  camara: <><path d="M3.5 8.5a2 2 0 0 1 2-2h2.300l1.700-2.200h5l1.700 2.200h2.300a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.600" /></>,
+  // Un cuadrado: parar del todo.
+  parar: <rect x="6.5" y="6.5" width="11" height="11" rx="1.500" />,
+  // Hacia abajo: quitarlo de en medio.
+  ocultar: <path d="M6 9.5l6 6 6-6" />,
   // Tres rayas y una flecha: ordenar.
   ordenar: <path d="M4 6h9M4 12h7M4 18h5M17.5 5v14M14.5 16l3 3 3-3" />,
   bajar: <path d="M12 5v14M6 13l6 6 6-6" />,
@@ -119,6 +125,15 @@ export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, 
       role={radio ? "radio" : undefined} aria-checked={radio ? !!pulsado : undefined} aria-pressed={radio ? undefined : pulsado} disabled={disabled} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg>
       {!sinAyuda && <Ayuda titulo={titulo} texto={texto} donde={donde} />}
+    </button>
+  );
+}
+
+/** Los botones de una sesión, que se mira de lejos: icono redondo grande y una palabra debajo. */
+export function BotonSes({ ico, texto, onClick, rojo }: { ico: keyof typeof ICONOS; texto: string; onClick: () => void; rojo?: boolean }) {
+  return (
+    <button type="button" className={`boton-ses ${rojo ? "seguro" : ""}`} onClick={onClick}>
+      <span><svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg></span><small>{texto}</small>
     </button>
   );
 }
