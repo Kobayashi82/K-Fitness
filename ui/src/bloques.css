@@ -343,3 +343,5 @@
 :root[data-tema]{& .premio .accion{box-shadow:none;background:none;opacity:.75}& .premio .accion:hover{opacity:1;background:var(--alza);box-shadow:none}& .premio .go{white-space:nowrap}& .premio .romper-seguro{padding-inline:12px}}
 :root[data-tema]{& .premio .accion.principal{background:var(--cardio);color:#1d2a2b;opacity:1}& .premio .accion.principal:hover{background:var(--cardio);filter:brightness(1.1)}& .premio .accion.aviso-rojo{opacity:1;color:#1d2a2b;background:#ff8a78}& .premio.vale .acciones-vale{gap:14px}}
 :root[data-tema]{& .premio .accion svg{width:22px;height:22px}}
+:root[data-tema]{& .atajo.vale-atajo{grid-template-columns:34px 1fr}& .atajo.vale-atajo .dibujo-premio{grid-row:1/3;width:34px;height:34px}}
+:root[data-tema]{& .premio-comido .dos{display:flex;flex-wrap:wrap;gap:8px}& .premio-comido .dos button{white-space:nowrap;display:inline-flex;align-items:center}}

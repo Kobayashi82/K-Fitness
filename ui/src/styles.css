@@ -224,3 +224,6 @@ header .monedas{margin-right:auto;display:inline-flex;align-items:center;gap:7px
 .premio{display:flex;flex-direction:column;align-items:center}.premio>.go,.premio>.acciones-vale{margin-top:auto}.premio>.quedan{margin-bottom:8px}
 .no-interesan{gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}.premio .acciones-vale .accion{width:34px;height:34px}
 .premio .acciones-vale{flex-wrap:nowrap;gap:6px}.premio.chica .go.chico{padding-inline:10px}
+.vales-otra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 10px}.vale-chip{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:99px;background:var(--deep);color:var(--paint);outline:2px dashed var(--cardio);outline-offset:-2px}.vale-chip .dibujo-premio{width:38px;height:38px}.vale-chip:hover{background:var(--alza)}
+.atajo.vale-atajo{outline:2px dashed var(--cardio);outline-offset:-4px}.atajo.vale-atajo .dibujo-premio{width:30px;height:30px}
+.premio .reservado{color:var(--cardio);font-weight:600}

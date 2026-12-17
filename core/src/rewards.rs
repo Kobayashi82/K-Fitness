@@ -27,7 +27,8 @@ pub(crate) const SCHEMA: &str = "
         week TEXT NOT NULL,
         state TEXT NOT NULL,
         eaten_id INTEGER,
-        shop INTEGER NOT NULL
+        shop INTEGER NOT NULL,
+        reserved TEXT
     );
     CREATE INDEX IF NOT EXISTS rewards_user ON rewards(user_id);";
 
@@ -223,6 +224,8 @@ pub struct Voucher {
     pub item: Item,
     pub price: i64,
     pub day: String,
+    /// Guardado para una comida que aún no se ha comido: «2026-12-17|cena».
+    pub reserved: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -235,11 +238,11 @@ pub struct Wallet {
     pub max_held: usize,
 }
 
-/// (id, item, price, ts, state, eaten_id)
-type Row = (i64, String, i64, i64, String, Option<i64>);
+/// (id, item, price, ts, state, reserved)
+type Row = (i64, String, i64, i64, String, Option<String>);
 
 fn rows(db: &Connection, user: i64) -> Result<Vec<Row>> {
-    let mut st = db.prepare("SELECT id, item, price, ts, state, eaten_id FROM rewards WHERE user_id=?1 ORDER BY ts, id")?;
+    let mut st = db.prepare("SELECT id, item, price, ts, state, reserved FROM rewards WHERE user_id=?1 ORDER BY ts, id")?;
     let r = st.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?;
     Ok(r.collect::<rusqlite::Result<_>>()?)
 }
@@ -273,7 +276,7 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
         }
     }
     let mut held = vec![];
-    for (id, it, price, ts, state, _) in rows(db, user)? {
+    for (id, it, price, ts, state, reserved) in rows(db, user)? {
         let day = walk::day(ts).to_string();
         // `gift`: puntos dados a mano para probar (precio negativo).
         let what = match state.as_str() { "broken" => format!("Vale roto: {}", name_of(&it)), "gift" => "Puntos de prueba".into(), _ => format!("Premio: {}", name_of(&it)) };
@@ -281,7 +284,7 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
         if state == "held"
             && let Some(i) = item(&it)
         {
-            held.push(Voucher { id, item: i.clone(), price, day });
+            held.push(Voucher { id, item: i.clone(), price, day, reserved });
         }
     }
     let points = moves.iter().map(|m| m.points).sum();
@@ -506,6 +509,33 @@ pub fn claim(db: &Connection, user: i64, item_id: &str, eaten: i64, voucher: Opt
     Ok(())
 }
 
+fn slot(day: &str, meal: &str) -> String {
+    format!("{day}|{meal}")
+}
+
+/// Guarda un vale para una comida del menú cambiada por otra cosa que aún no se ha comido.
+pub fn reserve(db: &Connection, user: i64, voucher: i64, day: &str, meal: &str) -> Result<()> {
+    if db.execute("UPDATE rewards SET reserved=?1 WHERE id=?2 AND user_id=?3 AND state='held' AND reserved IS NULL", params![slot(day, meal), voucher, user])? == 0 {
+        return Err(anyhow!("ese vale ya no está"));
+    }
+    Ok(())
+}
+
+/// Esa comida ya no lleva lo de los vales (se vuelve a la receta o se cambia otra vez): quedan libres.
+pub fn unreserve(db: &Connection, user: i64, day: &str, meal: &str) -> Result<()> {
+    db.execute("UPDATE rewards SET reserved=NULL WHERE user_id=?1 AND state='held' AND reserved=?2", params![user, slot(day, meal)])?;
+    Ok(())
+}
+
+/// Se ha comido algo de esa comida: los vales guardados para ella se gastan.
+pub(crate) fn eaten_slot(db: &Connection, user: i64, day: NaiveDate, meal: &str, eaten: i64) -> Result<()> {
+    db.execute(
+        "UPDATE rewards SET state='eaten', eaten_id=?1, reserved=NULL WHERE user_id=?2 AND state='held' AND reserved=?3",
+        params![eaten, user, slot(&day.to_string(), meal)],
+    )?;
+    Ok(())
+}
+
 /// Se ha quitado de lo comido: si era un premio, el vale vuelve sin gastar.
 pub(crate) fn uneaten(db: &Connection, user: i64, eaten: i64) -> Result<()> {
     db.execute("UPDATE rewards SET state='held', eaten_id=NULL WHERE eaten_id=?1 AND user_id=?2", params![eaten, user])?;
@@ -632,9 +662,24 @@ mod tests {
         smash(&db, 1, v).unwrap();
         let w = wallet(&db, 1, &[], &[], walk::day(ts)).unwrap();
         assert_eq!((w.points, w.held.len()), (-o.price, 0), "roto: no vuelven los puntos");
+        // Guardado para la cena: se gasta al apuntarla; volver a la receta lo suelta.
+        buy(&db, 1, &o.item.id, ts, &rich).unwrap();
+        let v = wallet(&db, 1, &[], &[], walk::day(ts)).unwrap().held[0].id;
+        let day = walk::day(ts).to_string();
+        reserve(&db, 1, v, &day, "cena").unwrap();
+        assert!(reserve(&db, 1, v, &day, "comida").is_err(), "ya está guardado");
+        assert_eq!(wallet(&db, 1, &[], &[], walk::day(ts)).unwrap().held[0].reserved, Some(format!("{day}|cena")));
+        unreserve(&db, 1, &day, "cena").unwrap();
+        reserve(&db, 1, v, &day, "cena").unwrap();
+        agenda::eat(&db, 1, ts, "picoteo", "Otra cosa", Amounts::default(), false).unwrap();
+        assert_eq!(wallet(&db, 1, &[], &[], walk::day(ts)).unwrap().held.len(), 1, "lo de otra comida no lo gasta");
+        let e = agenda::eat(&db, 1, ts, "cena", "Pizza", Amounts::default(), false).unwrap();
+        assert!(wallet(&db, 1, &[], &[], walk::day(ts)).unwrap().held.is_empty());
+        agenda::uneat(&db, 1, e).unwrap();
+        smash(&db, 1, v).unwrap();
         // Pagado desde Comer, a precio entero y aunque no llegue.
         claim(&db, 1, "pizza", 99, None, ts).unwrap();
-        assert_eq!(wallet(&db, 1, &[], &[], walk::day(ts)).unwrap().points, -o.price - 670);
+        assert_eq!(wallet(&db, 1, &[], &[], walk::day(ts)).unwrap().points, -2 * o.price - 670);
     }
 
     #[test]

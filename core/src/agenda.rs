@@ -495,7 +495,9 @@ pub fn eat(db: &Connection, user: i64, ts: i64, meal: &str, name: &str, n: Amoun
         "INSERT INTO eaten (user_id, ts, meal, name, kcal, planned, protein, carbs, fat, fiber) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![user, ts, meal, name, n.kcal, planned, r1(n.protein), r1(n.carbs), r1(n.fat), r1(n.fiber)],
     )?;
-    Ok(db.last_insert_rowid())
+    let id = db.last_insert_rowid();
+    crate::rewards::eaten_slot(db, user, walk::day(ts), meal, id)?;
+    Ok(id)
 }
 
 pub fn eaten(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<Eaten>> {

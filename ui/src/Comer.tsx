@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtras } from "./atras";
 import { type Atajo, kcalAtajo, nutriAtajo } from "./Picoteo";
+import { avisaMonedas, DibujoPremio } from "./premio";
 import { Accion, AccionCompra, type Apunte, cifras, comer, enLista, Falta, NOMBRES, OtraCosa, plato } from "./platos";
-import { type Alimento, caduca, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
+import { type Alimento, caduca, type Comida, comidaPasada, type Comido, diaDe, type Monedero, falta, frase, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
 
 const ORDEN = ["desayuno", "comida", "merienda", "cena"];
 
@@ -232,6 +233,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
   const { data: deAyer } = usar<Comido[]>("get_eaten", { userId: user.id, day: ayer });
   const { data: foods } = usar<Alimento[]>("get_foods");
   const { data: atajos } = usar<Atajo[]>("get_snacks");
+  const { data: monedero, pedir: pedirM } = usar<Monedero>("get_wallet", { userId: user.id });
   const { data: pronto, pedir: pedirP } = usar<Pronto[]>("get_use_soon", { userId: user.id }, 60000);
   const { data: prot, pedir: pedirN } = usar<ProteinaDia>("get_day_protein", { userId: user.id }, 60000);
   // Desde Hoy, al tocar una comida: viene con su receta abierta.
@@ -248,7 +250,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
   const hoy = c1 === 0;
   const del = s.meals.filter((m) => m.day === dia);
   const err = (e: unknown) => setFallo(frase(String(e)));
-  const todo = () => (setFallo(""), pedir(), pedirC(), pedirP(), pedirN());
+  const todo = () => (setFallo(""), pedir(), pedirC(), pedirP(), pedirN(), pedirM());
   const saltar = (m: Comida, on: boolean) => invoke("menu_skip", { userId: user.id, day: m.day, meal: m.meal, on }).then(todo, err);
   /** «Al final no lo he comido»: quita lo apuntado y, si era la receta, la vuelve a dejar sin hacer. */
   const descomer = (m: Comida, ya: Comido[]) => Promise.all(ya.map((x) => invoke("uneat", { userId: user.id, id: x.id })))
@@ -353,7 +355,11 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
           <div className="cab-picoteo">
             <h2>Picoteo {picoteo.length > 0 && <small className="soft">· hoy {picoteo.reduce((t, x) => t + (x.kcal ?? 0), 0)} kcal</small>}</h2>
           </div>
-          <div className="atajos">{(atajos ?? []).map((x, i) => {
+          <div className="atajos">{(monedero?.held ?? []).filter((v) => !v.reserved).map((v) => (
+            <button key={`v${v.id}`} className="atajo vale-atajo" title="Gastar el vale y apuntarlo" onClick={() => void invoke("reward_eat", { userId: user.id, id: v.id }).then(() => (avisaMonedas(), pedirM(), todo()), err)}>
+              <DibujoPremio p={v.item} /><b>{v.item.name}</b><small>Vale · {v.item.kcal} kcal</small>
+            </button>
+          ))}{(atajos ?? []).map((x, i) => {
             const k = kcalAtajo(x, foods ?? []);
             return (
               <button key={i} className="atajo" onClick={() => void guardarOtra(user, { meal: "picoteo", name: x.qty ? `${x.name} (${x.qty})` : x.name, n: nutriAtajo(x, foods ?? []), hace: 0 }).then(todo, err)}>

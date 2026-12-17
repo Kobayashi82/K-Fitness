@@ -463,6 +463,20 @@ fn claim(db: &Connection, user: i64, v: &Value, eaten: i64, ts: i64) -> Cmd<()> 
     Ok(())
 }
 
+/// Cambiada por otra cosa que aún no se ha comido: sus vales quedan guardados para esa comida.
+fn reserve(db: &Connection, user: i64, v: &Value, day: &str, meal: &str) -> Cmd<()> {
+    #[derive(serde::Deserialize)]
+    struct Claim {
+        voucher: Option<i64>,
+    }
+    for c in arg::<Option<Vec<Claim>>>(v, "rewards")?.unwrap_or_default().into_iter().take(12) {
+        if let Some(id) = c.voucher {
+            rewards::reserve(db, user, id, day, meal).map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
 fn goals(db: &Connection, user_id: i64) -> Cmd<Vec<progress::Goal>> {
     progress::goals(db, user_id, &walk::all(db, user_id).map_err(err)?, kfitness_core::walk::today()).map_err(err)
 }
@@ -778,6 +792,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let db = app.db.lock().unwrap();
             let tx = db.unchecked_transaction().map_err(err)?;
             menu::set_custom(&tx, user, &day, &meal, Some(custom.clone())).map_err(err)?;
+            rewards::unreserve(&tx, user, &day, &meal).map_err(err)?;
+            if ago.is_none() {
+                reserve(&tx, user, v, &day, &meal)?;
+            }
             if let Some(ago) = ago {
                 let ts = now() - ago * 60;
                 if walk::day(ts).to_string() != day {
@@ -798,6 +816,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let db = app.db.lock().unwrap();
             let tx = db.unchecked_transaction().map_err(err)?;
             menu::set_custom(&tx, user, &day, &meal, None).map_err(err)?;
+            rewards::unreserve(&tx, user, &day, &meal).map_err(err)?;
             agenda::uneat_other(&tx, user, day.parse().map_err(err)?, &meal).map_err(err)?;
             tx.commit().map_err(err)?;
             drop(db);

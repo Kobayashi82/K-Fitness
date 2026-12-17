@@ -233,7 +233,7 @@ export const falta = (m: string[]) => {
 export type Premio = { id: string; name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; group: string; words: string[]; rare: boolean; season: string | null; boost: string[] };
 export type OfertaPremio = { item: Premio; price: number; was: number | null; stock: number; left: number };
 export type Tienda = { week: string; next: string; always: OfertaPremio[]; window: OfertaPremio[]; seasons: string[]; hidden: Premio[] };
-export type Vale = { id: number; item: Premio; price: number; day: string };
+export type Vale = { id: number; item: Premio; price: number; day: string; reserved: string | null };
 export type Monedero = { points: number; moves: { day: string; what: string; points: number }[]; held: Vale[]; max_held: number };
 
 const llano = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

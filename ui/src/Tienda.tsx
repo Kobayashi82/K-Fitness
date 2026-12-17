@@ -6,6 +6,13 @@ import { avisaMonedas, DibujoPremio, Moneda } from "./premio";
 /** «14 de diciembre», de una fecha «2026-12-14». */
 const fechaCorta = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString("es", { day: "numeric", month: "long" });
 
+const COMIDAS: Record<string, string> = { desayuno: "el desayuno", comida: "la comida", merienda: "la merienda", cena: "la cena" };
+/** «la cena del 17 de diciembre», de «2026-12-17|cena». */
+const reservaDe = (r: string) => {
+  const [dia, comida] = r.split("|");
+  return `${COMIDAS[comida] ?? comida} del ${fechaCorta(dia)}`;
+};
+
 const GRUPOS: Record<string, string> = { salado: "Salado", bolleria: "Bollería y postres", dulces: "Dulces", helados: "Helados y batidos", bebidas: "Bebidas" };
 
 /** En la cabecera, junto al logo: los puntos. Al tocarlos, a la tienda. */
@@ -70,8 +77,9 @@ export default function Tienda({ user }: { user: User }) {
               <b>{v.item.name}</b>
               <small className="soft">{v.item.portion} · {v.item.kcal} kcal</small>
               <small className="soft">Comprado el {fechaCorta(v.day)}</small>
+              {v.reserved && <small className="reservado">Guardado para {reservaDe(v.reserved)}</small>}
               <span className="fila acciones-vale">
-                <Accion ico="comido" principal titulo="Me lo como" texto="Lo apunta en lo que has comido hoy, como picoteo" donde="arriba" onClick={() => void hecho(invoke("reward_eat", { userId: user.id, id: v.id }))} />
+                {!v.reserved && <Accion ico="comido" principal titulo="Me lo como" texto="Lo apunta en lo que has comido hoy, como picoteo" donde="arriba" onClick={() => void hecho(invoke("reward_eat", { userId: user.id, id: v.id }))} />}
                 <Romper si={() => void hecho(invoke("reward_smash", { userId: user.id, id: v.id }))} />
               </span>
             </div>

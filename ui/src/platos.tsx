@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import { piezaDe } from "./Picoteo";
-import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, isoDia, type Monedero, type Nutri, type Premio, premioDe, type User, usar } from "./api";
+import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, isoDia, type Monedero, type Nutri, type Premio, premioDe, type User, usar, type Vale } from "./api";
 import { avisaMonedas, DibujoPremio, Moneda } from "./premio";
 
 export const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
@@ -158,6 +158,9 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   const { data: monedero } = usar<Monedero>("get_wallet", { userId: user.id });
   // Lo elegido para cada premio: gastar su vale, pagarlo o nada.
   const [cobro, setCobro] = useState<Record<string, "vale" | "pagar" | "no">>({});
+  // Los vales que se han añadido tocando su dibujo.
+  const [vales, setVales] = useState<number[]>([]);
+  const libres = (monedero?.held ?? []).filter((v) => !v.reserved && !vales.includes(v.id));
   // Fuera del menú, siempre como picoteo: para cambiar una comida está «Comes algo distinto» en su tarjeta.
   const meal = en?.meal ?? meal0;
   const [name, setName] = useState("");
@@ -226,6 +229,13 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   }
   const comido = hace !== null;
   const pendiente = comido && premios.some((p) => !cobro[p.id]);
+  /** Tocar el dibujo de un vale: lo añade como un alimento más, con su ración, y lo paga con ese vale. */
+  const usarVale = (v: Vale) => {
+    const r = v.item;
+    setVales([...vales, v.id]);
+    setCobro({ ...cobro, [r.id]: "vale" });
+    pon([...bocados, { name: r.name.toLowerCase(), food: null, grams: 100, kcal100: r.kcal, protein100: r.protein, carbs100: r.carbs, fat100: r.fat, fiber100: r.fiber, unit: { one: "ración", many: "raciones", grams: 100 }, cuantas: "1", reward: r.id }]);
+  };
   const enviar = (e: FormEvent) => {
     e.preventDefault();
     if (pendiente) return setAviso("Di si gastas un vale o pagas los premios.");
@@ -234,12 +244,18 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
     if (!texto) return setAviso("Escribe qué has comido.");
     setEnviando(true);
     const usados = new Set<number>();
-    const rewards: Cobro[] = comido ? premios.flatMap((p) => {
-      if (cobro[p.id] === "no") return [];
-      const v = cobro[p.id] === "vale" ? monedero?.held.find((x) => x.item.id === p.id && !usados.has(x.id)) : undefined;
+    // Un vale de cada premio: primero los añadidos con su dibujo, luego cualquiera libre.
+    const valeDe = (p: Premio) => {
+      const v = monedero?.held.find((x) => x.item.id === p.id && vales.includes(x.id) && !usados.has(x.id)) ?? monedero?.held.find((x) => x.item.id === p.id && !x.reserved && !usados.has(x.id));
       if (v) usados.add(v.id);
-      return [{ item: p.id, voucher: v?.id ?? null }];
-    }) : [];
+      return v;
+    };
+    // Sin comer aún, solo cuentan los vales: se guardan para esa comida.
+    const rewards: Cobro[] = premios.flatMap((p) => {
+      if (cobro[p.id] === "no" || (!comido && cobro[p.id] !== "vale")) return [];
+      const v = cobro[p.id] === "vale" ? valeDe(p) : undefined;
+      return comido || v ? [{ item: p.id, voucher: v?.id ?? null }] : [];
+    });
     guardar({ meal, name: texto.slice(0, 200), n, hace: hace === null ? null : +hace, rewards }).then(() => rewards.length && avisaMonedas()).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
   };
   // La lista de alimentos, solo si el cálculo no ha podido (la IA entiende cualquier cosa escrita).
@@ -253,6 +269,11 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
         <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
           <button type="button" key={x.id} className="go b" onClick={() => (setName(`Sobras: ${x.name}`), setKcal(String(x.kcal ?? "")), setBocados([]), setSobra(x), setCalc(undefined))}>{x.name}</button>
         ))}</div>
+      )}
+      {libres.length > 0 && (
+        <div className="vales-otra"><span className="soft">Tus vales:</span>
+          {libres.map((v) => <button key={v.id} type="button" className="vale-chip" title={`Añadir ${v.item.name.toLowerCase()} (${v.item.portion}) con su vale`} onClick={() => usarVale(v)}><DibujoPremio p={v.item} /><span>{v.item.name}</span></button>)}
+        </div>
       )}
       <label className="que-comido">{en ? "Qué vas a comer" : "Qué has comido"}
         <span className="escribir-comida">
@@ -286,7 +307,11 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
                 <td className="num">{Math.round((b.carbs100 * b.grams) / 100)} g</td>
                 <td className="num">{Math.round((b.fiber100 * b.grams) / 100)} g</td>
                 <td className="num">{Math.round((b.fat100 * b.grams) / 100)} g</td>
-                <td><Accion ico="cerrar" className="mini" titulo="Quitar" donde="arriba-dcha" onClick={() => pon(bocados.filter((_, j) => j !== i))} /></td>
+                <td><Accion ico="cerrar" className="mini" titulo="Quitar" donde="arriba-dcha" onClick={() => {
+                  const quedan = bocados.filter((_, j) => j !== i);
+                  pon(quedan);
+                  if (b.reward && !quedan.some((x) => x.reward === b.reward)) setVales(vales.filter((id) => monedero?.held.find((x) => x.id === id)?.item.id !== b.reward));
+                }} /></td>
               </tr>
             ))}
           </tbody>
@@ -295,8 +320,9 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
           </tfoot>
         </table>
       )}
+      {!comido && premios.some((p) => cobro[p.id] === "vale") && <p className="soft">El vale se guarda para esta comida y se gasta cuando la apuntes como comida.</p>}
       {comido && premios.map((p) => {
-        const vale = monedero?.held.some((x) => x.item.id === p.id);
+        const vale = monedero?.held.some((x) => x.item.id === p.id && (!x.reserved || vales.includes(x.id)));
         const precio = catalogo?.find((c) => c.item.id === p.id)?.price ?? 0;
         return (
           <div key={p.id} className="premio-comido">

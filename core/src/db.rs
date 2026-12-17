@@ -88,6 +88,9 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='route'")?.exists([])? {
         db.execute("ALTER TABLE activities ADD COLUMN route TEXT", [])?;
     }
+    if !db.prepare("SELECT 1 FROM pragma_table_info('rewards') WHERE name='reserved'")?.exists([])? {
+        db.execute("ALTER TABLE rewards ADD COLUMN reserved TEXT", [])?;
+    }
     if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='played'")?.exists([])? {
         db.execute("ALTER TABLE activities ADD COLUMN played REAL NOT NULL DEFAULT 0", [])?;
     }
