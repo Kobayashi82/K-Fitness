@@ -65,15 +65,15 @@ export const puntosDe = (r: Ruta, places: [string, number][]) =>
 export type Oferta = { by: string; icon: string; id: string; rev: number; name: string; len: number; stops: [string, number][]; update: boolean };
 type Cosa = { name: string; detail: string };
 export type Amigo = {
-  id: string; name: string; icon: string; updated: string; route: string; routeName: string; km: number; len: number; stops: [string, number][]; routes: Record<string, number>; todaySteps: number;
+  id: string; name: string; icon: string; photo: string | null; updated: string; route: string; routeName: string; km: number; len: number; stops: [string, number][]; routes: Record<string, number>; todaySteps: number;
   weekSteps: number | null; lastWeekSteps: number | null; weekKm: number | null; lastWeekKm: number | null; famKm: number; fromLanjaron: boolean;
   /** Sus días con ejercicio de las dos últimas semanas (AAAA-MM-DD). */
   activeDays: string[];
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
 /** El último ánimo de alguien. `owed`: sin devolver; `show`: además es de hoy y no lo he cerrado, así que se ofrece devolverlo. */
-export type Animado = { id: string; name: string; icon: string; at: string; owed: boolean; show: boolean };
-export type Compartido = { enabled: boolean; code: string; name: string; icon: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
+export type Animado = { id: string; name: string; icon: string; photo: string | null; at: string; owed: boolean; show: boolean };
+export type Compartido = { enabled: boolean; code: string; name: string; icon: string; photo: string; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
@@ -129,7 +129,7 @@ export type Bascula =
 /** En la ventana hay avisos y arranque con Windows; en la web, no. */
 export const enVentana = isTauri();
 
-const SOLO_VENTANA = ["open_measure", "duck", "report_pdf", "report_ready", "pick_backup_dir", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart", "set_ai", "ai_models"];
+const SOLO_VENTANA = ["open_measure", "duck", "report_pdf", "report_ready", "pick_backup_dir", "export_data", "pick_backup", "import_data", "toggle_fullscreen", "exercise_fullscreen", "get_autostart", "set_autostart", "set_ai", "ai_models", "ai_test"];
 
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const r = await pide<T>(cmd, args);

@@ -29,6 +29,8 @@ pub struct Share {
     pub name: String,
     /// Mi avatar: un emoji de los que ofrece la interfaz.
     pub icon: String,
+    /// O una foto mía, ya pequeña: `data:image/webp;base64,…`. Va con el emoji, para quien no la entienda.
+    pub photo: String,
     pub exercise: bool,
     pub routines: bool,
     pub food: bool,
@@ -50,6 +52,19 @@ impl Share {
     pub fn avatar(&self) -> &str {
         emoji(&self.icon).unwrap_or("🏃")
     }
+
+    pub fn photo(&self) -> Option<&str> {
+        photo(&self.photo)
+    }
+}
+
+/// Lo más que ocupa una foto de avatar, en caracteres (unos 18 KB de imagen).
+pub const PHOTO_MAX: usize = 24_000;
+
+/// Una foto pequeña en `data:` (webp, jpeg o png) y nada más: ni enlaces ni otra cosa.
+pub fn photo(s: &str) -> Option<&str> {
+    let body = ["data:image/webp;base64,", "data:image/jpeg;base64,", "data:image/png;base64,"].iter().find_map(|p| s.strip_prefix(p))?;
+    (s.len() <= PHOTO_MAX && !body.is_empty() && body.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))).then_some(s)
 }
 
 /// Lo que no decide la persona: quién soy en la familia y los ánimos.
@@ -228,6 +243,9 @@ pub fn save(db: &Connection, user: i64, s: &Share) -> Result<()> {
             return Err(anyhow!("pon el nombre con el que te verán"));
         }
     }
+    if !s.photo.is_empty() && photo(&s.photo).is_none() {
+        return Err(anyhow!("esa imagen no vale: prueba con otra"));
+    }
     settings::set_text(db, &format!("share:{user}"), &serde_json::to_string(s)?)
 }
 
@@ -260,6 +278,7 @@ pub struct Cheered {
     pub id: String,
     pub name: String,
     pub icon: String,
+    pub photo: Option<String>,
     pub at: String,
     /// Aún no se lo he devuelto.
     pub owed: bool,
@@ -273,7 +292,7 @@ pub fn cheered(state: &State, friends: &[Friend], now: DateTime<Utc>) -> Vec<Che
     let mut list: Vec<_> = friends.iter().filter_map(|f| {
         let at = state.seen.get(&f.id)?.clone();
         let owed = !state.sent.iter().any(|c| c.to == f.id && c.at > at);
-        Some(Cheered { id: f.id.clone(), name: f.name.clone(), icon: f.icon.clone(), owed, show: owed && at > day_ago && at > state.closed, at })
+        Some(Cheered { id: f.id.clone(), name: f.name.clone(), icon: f.icon.clone(), photo: f.photo.clone(), owed, show: owed && at > day_ago && at > state.closed, at })
     }).collect();
     list.sort_by(|a, b| b.at.cmp(&a.at));
     list
@@ -499,6 +518,9 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
         "cheers": state.sent,
     });
+    if let Some(p) = share.photo() {
+        c["photo"] = json!(p);
+    }
     let made = made::for_card(db);
     if !made.is_empty() {
         c["myRoutes"] = made.into();
@@ -581,6 +603,8 @@ pub struct Friend {
     pub id: String,
     pub name: String,
     pub icon: String,
+    /// Su foto, si manda una (campo `photo`).
+    pub photo: Option<String>,
     pub updated: String,
     pub route: String,
     pub route_name: String,
@@ -704,6 +728,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
         id: id.to_lowercase(),
         name: Some(text(&c["name"], 40)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Sin nombre".into()),
         icon: emoji(c["icon"].as_str().unwrap_or("")).unwrap_or("🚶").into(),
+        photo: photo(c["photo"].as_str().unwrap_or("")).map(str::to_string),
         updated: DateTime::parse_from_rfc3339(c["updated"].as_str().unwrap_or("")).map(|d| iso(d.to_utc())).unwrap_or_default(),
         route_name: walk::route(&route).map_or_else(|| text(&r["name"], 80), |x| x.name.clone()),
         km: number(&r["km"], 1e5),
@@ -824,6 +849,20 @@ mod tests {
         let find = |k: &str| v["share"]["exercise"].as_array().unwrap().iter().find(|x| x["kind"] == k).unwrap().clone();
         assert!(find("plank")["seconds"] == json!([20]) && find("plank").get("sets").is_none());
         assert_eq!(find("crunch")["sets"], json!([20]));
+    }
+
+    #[test]
+    fn photos() {
+        let ok = "data:image/webp;base64,UklGRg+/=";
+        assert_eq!(photo(ok), Some(ok));
+        for bad in ["", "https://x/y.png", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/webp;base64,<script>", &format!("data:image/webp;base64,{}", "A".repeat(PHOTO_MAX))] {
+            assert_eq!(photo(bad), None, "{bad:.40}");
+        }
+        assert_eq!(friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "photo": ok })).unwrap().photo.as_deref(), Some(ok));
+        let c = db::test_db();
+        let s = Share { photo: ok.into(), ..Share::default() };
+        assert_eq!(card(&c, 1, 175.0, &s, &me()).unwrap()["photo"], ok);
+        assert!(card(&c, 1, 175.0, &Share::default(), &me()).unwrap()["photo"].is_null());
     }
 
     #[test]

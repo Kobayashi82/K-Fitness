@@ -1,4 +1,4 @@
-import { Avatar } from "./Avatares";
+import { Avatar, cara } from "./Avatares";
 import { type Amigo, num, logica } from "./api";
 
 export type Mio = { weekKm: number; lastWeekKm: number; famKm: number };
@@ -9,7 +9,7 @@ const LARGO = CAMINO.at(-1)![1];
 
 /** El duelo de la semana y el camino entre todos. */
 export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mio; juntados: [string, number] | null; icono: string; gente: Amigo[]; colores: string[] }) {
-  const todos = [{ id: "yo", nombre: "Tú", icono, color: "var(--cardio)", deLanjaron: true, ...yo }, ...gente.map((f, i) => ({ id: f.id, nombre: f.name, icono: f.icon, color: colores[i % colores.length], weekKm: f.weekKm, lastWeekKm: f.lastWeekKm, famKm: f.famKm, deLanjaron: f.fromLanjaron }))];
+  const todos = [{ id: "yo", nombre: "Tú", icono, color: "var(--cardio)", deLanjaron: true, ...yo }, ...gente.map((f, i) => ({ id: f.id, nombre: f.name, icono: cara(f), color: colores[i % colores.length], weekKm: f.weekKm, lastWeekKm: f.lastWeekKm, famKm: f.famKm, deLanjaron: f.fromLanjaron }))];
   const semana = todos.filter((x) => x.weekKm !== null).sort((a, b) => b.weekKm! - a.weekKm!);
   const pasada = todos.filter((x) => x.lastWeekKm !== null).sort((a, b) => b.lastWeekKm! - a.lastWeekKm!);
   const gano = pasada.length > 1 && pasada[0].lastWeekKm! > pasada[1].lastWeekKm! ? pasada[0] : null;

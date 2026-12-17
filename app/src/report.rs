@@ -103,7 +103,8 @@ pub fn build(db: &Connection, user: i64, days: u64) -> Result<Value> {
     let sitting = json!({ "days": sit.len(), "hours": mean(&sit).map(|s| r1(s / 3600.0)), "longest": longest / 60 });
 
     Ok(json!({
-        "name": u.name, "age": db::age_at(&u.birth_date, crate::now())?, "sex": u.sex, "height": u.height_cm,
+        // El nombre de la hoja, si se ha puesto uno (el de verdad, con apellidos); si no, el del perfil.
+        "name": kfitness_core::settings::text(db, "report-name").filter(|n| !n.trim().is_empty()).unwrap_or(u.name), "age": db::age_at(&u.birth_date, crate::now())?, "sex": u.sex, "height": u.height_cm,
         "from": from.to_string(), "to": today.to_string(), "made": crate::now(),
         "tension": tension, "weight": weight, "exercise": exercise, "food": food, "sitting": sitting,
     }))

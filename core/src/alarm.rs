@@ -78,6 +78,11 @@ impl Alarm {
         let up = active && (pc.slept || pc.fresh);
         if self.rings_on(now.date()) {
             if minute < self.minute {
+                // Recién encendido sin tocar nada poco antes de la hora: es la Raspberry, y suena en cuanto arranca (su
+                // decisión, 2026-12-17: no esperar a la hora en punto).
+                if pc.fresh && pc.idle.is_none() && minute >= self.minute - EARLY {
+                    return Some(Action::Ring);
+                }
                 // Levantado poco antes de la hora: ya no suena, y buenos días.
                 return (up && minute >= self.minute - BEFORE).then_some(Action::Greet);
             }
@@ -103,6 +108,8 @@ pub struct Pc {
 
 /// Usarlo hace menos de esto es estar delante, en segundos.
 const ACTIVE: i64 = 10 * 60;
+/// Encendido sin tocar nada en estos minutos antes de la hora, suena ya. La Raspberry lo enciende 4 minutos antes.
+const EARLY: i64 = 10;
 /// Usado en estos minutos antes de la hora, el despertador ya no suena.
 const BEFORE: i64 = 30;
 /// Tanto rato sin tocar el PC es haber dormido, en segundos.
@@ -177,8 +184,9 @@ mod tests {
         // Recién encendido a mano, sin despertador ese día o pasada su hora: saluda ya, sin esperar a que se toque nada.
         assert_eq!(a.action(at(1, 12, 56), None, pc(false, true)), Some(Action::Greet));
         assert_eq!(Alarm::default().action(at(1, 8, 0), None, pc(false, true)), Some(Action::Greet));
-        // La Raspberry lo enciende antes de la hora: espera a sonar.
-        assert_eq!(a.action(at(1, 9, 57), None, pc(false, true)), None);
+        // La Raspberry lo enciende antes de la hora: suena en cuanto arranca.
+        assert_eq!(a.action(at(1, 9, 57), None, pc(false, true)), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 9, 40), None, pc(false, true)), None, "demasiado pronto: no es la Raspberry");
         assert_eq!(a.action(at(1, 10, 0), None, pc(false, true)), Some(Action::Ring));
         assert_eq!(a.action(at(1, 3, 0), None, pc(false, true)), None, "de madrugada no empieza el día");
     }

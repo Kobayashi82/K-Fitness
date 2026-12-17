@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { AVATARES } from "./Avatares";
+import { Avatar, AVATARES, fotoAvatar } from "./Avatares";
 import { type Amigo, type Compartido, frase, invoke, type User, usar } from "./api";
 
 type Datos = { share: Compartido; icon: string; friends: Amigo[]; error: string; connected: boolean };
@@ -28,7 +28,16 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
     <>
       <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Todos los de la familia ponen el mismo código. Es como una contraseña: pásalo solo en privado.</p>
       <div className="ajustes">
-        <div className="alto"><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo</p></div>
+        <div className="alto"><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo. Con una foto, el emoji lo ve quien no pueda ver fotos.</p>
+          <div className="foto-avatar">
+            {d.share.photo && <Avatar icono={d.share.photo} color="var(--cardio)" />}
+            <label className="go b">{d.share.photo ? "Cambiar la foto" : "Usar una foto"}<input type="file" accept="image/*" hidden onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void fotoAvatar(f).then((photo) => guarda({ photo }), (x) => setError(String(x)));
+            }} /></label>
+            {d.share.photo && <button type="button" className="enlace dentro" onClick={() => guarda({ photo: "" })}>Quitar la foto</button>}
+          </div></div>
           <div className="avatares" role="radiogroup" aria-label="Tu avatar">{AVATARES.map(([i, n]) => <button key={i} type="button" role="radio" aria-checked={i === d.icon} aria-label={n} title={n} onClick={() => guarda({ icon: i })}>{i}</button>)}</div></div>
         <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>
           <div className="campos">

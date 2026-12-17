@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Agenda, ahoraMin, type Animado, type Cinta, hace, type Hoy, hora, invoke, type User, usar } from "./api";
-import { Avatar } from "./Avatares";
+import { Avatar, cara } from "./Avatares";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
 
@@ -98,7 +98,7 @@ function AvisoAnimo() {
   return (
     <div className="aviso n5">
       <Cerrar titulo="Cerrar" onClick={() => void invoke("cheer_hide")} />
-      <Avatar icono={a.icon} color="var(--cardio)" />
+      <Avatar icono={cara(a)} color="var(--cardio)" />
       <div>
         <h1>{a.name} te anima 👏</h1>
         <p className="soft">{hace(a.at)}</p>

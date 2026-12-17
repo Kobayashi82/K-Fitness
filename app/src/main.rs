@@ -551,6 +551,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_weekly" => out(weekly::get(&app.db.lock().unwrap(), arg(v, "userId")?, false).map_err(err)?),
         "weekly_seen" => out(weekly::seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "monday")?).map_err(err)?),
         "get_report" => out(report::build(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "days")?).map_err(err)?),
+        "get_report_name" => out(settings::text(&app.db.lock().unwrap(), "report-name").unwrap_or_default()),
+        "set_report_name" => out(settings::set_text(&app.db.lock().unwrap(), "report-name", arg::<String>(v, "name")?.trim().chars().take(100).collect::<String>().as_str()).map_err(err)?),
         "get_report_notes" => out(settings::text(&app.db.lock().unwrap(), "report-notes").unwrap_or_default()),
         "set_report_notes" => out(settings::set_text(&app.db.lock().unwrap(), "report-notes", &arg::<String>(v, "text")?.chars().take(3000).collect::<String>()).map_err(err)?),
         "get_day_protein" => {
@@ -877,7 +879,13 @@ async fn set_ai(handle: AppHandle, ai: ia::Config) -> Cmd<()> {
     ia::save(&handle.state::<App>().db.lock().unwrap(), ai).map_err(err)
 }
 
-/// Los modelos que ofrece un servidor, para elegir en Ajustes → IA.
+/// Probar la conexión con lo que hay en Ajustes → Coach, aunque no esté guardado.
+#[tauri::command]
+async fn ai_test(ai: ia::Config) -> Cmd<Vec<ia::Check>> {
+    Ok(ia::test(ai).await)
+}
+
+/// Los modelos que ofrece un servidor, para elegir en Ajustes → Coach.
 #[tauri::command]
 async fn ai_models(url: String) -> Cmd<Vec<String>> {
     ia::models(&url).await.map_err(err)
@@ -1282,7 +1290,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, report_pdf, report_ready, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart, set_ai, ai_models])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, report_pdf, report_ready, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart, set_ai, ai_models, ai_test])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {

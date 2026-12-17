@@ -5,7 +5,7 @@ import ResumenSemana from "./ResumenSemana";
 import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso } from "./api";
 import HayQueComprar from "./HayQueComprar";
 import Ofertas from "./Ofertas";
-import { Avatar } from "./Avatares";
+import { Avatar, cara } from "./Avatares";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
 import { DatosPeso, DatosTension } from "./DatosSalud";
@@ -137,7 +137,7 @@ function Animos({ user, ver }: { user: User; ver: (v: Vista) => void }) {
     <div className="bloque animos">
       {l.map((a) => (
         <div key={a.id}>
-          <Avatar icono={a.icon} color="var(--cardio)" />
+          <Avatar icono={cara(a)} color="var(--cardio)" />
           <p><b><button className="enlace dentro" onClick={() => verGente(a.id, ver)}>{a.name}</button> te ha animado 👏</b> <span className="soft">{hace(a.at)}</span></p>
           <button className="go" onClick={() => invoke("cheer", { to: a.id }).then(pedir)}>Devolvérselo</button>
         </div>

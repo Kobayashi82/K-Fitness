@@ -136,6 +136,9 @@ los puede leer quien tenga el código de familia y quien lleve el servidor.
 - Un `health` con `alg` va cifrado, de una propuesta anterior, y no se lee.
 - Propuesto por K-Fitness (2026-12-17), con su propio interruptor: `"waist": [["2027-01-10", 92.4]]`, la cintura en cm,
   una medida por día (la última), de los 90 últimos días. Quien no lo conozca lo ignora.
+- Propuesto por K-Fitness (2026-12-17): `"photo": "data:image/webp;base64,…"` en la raíz de la tarjeta, la foto del avatar
+  (cuadrada, 128 px, webp o jpeg; png también se acepta), de 24.000 caracteres como mucho. Va **además** de `icon`, que
+  sigue siendo el emoji para quien no enseñe fotos. Solo se aceptan `data:image/webp|jpeg|png;base64,`: nunca un enlace.
 
 ## Paso 3. Logros en común
 

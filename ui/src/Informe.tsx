@@ -26,6 +26,11 @@ export default function Informe({ user }: { user: User }) {
   const [dias, setDias] = useState(28);
   const [partes, setPartes] = useState<Parte[]>(["tension", "peso", "ejercicio"]);
   const [notas, setNotas] = useState<string>();
+  const [nombre, setNombre] = useState<string>();
+  const { data: nombreGuardado } = usar<string>("get_report_name");
+  useEffect(() => {
+    if (nombreGuardado !== undefined && nombre === undefined) setNombre(nombreGuardado);
+  }, [nombreGuardado]);
   const [datos, setDatos] = useState<Datos>();
   const [error, setError] = useState("");
   const { data: guardadas } = usar<string>("get_report_notes");
@@ -35,8 +40,9 @@ export default function Informe({ user }: { user: User }) {
   useAtras(paso > 0, () => setPaso(paso - 1));
   const generar = () => {
     setError("");
-    void invoke("set_report_notes", { text: notas ?? "" });
-    invoke<Datos>("get_report", { userId: user.id, days: dias }).then((d) => (setDatos(d), setPaso(1)), (e) => setError(String(e)));
+    // El nombre se guarda antes: la hoja (y el PDF) lo leen de ahí.
+    Promise.all([invoke("set_report_notes", { text: notas ?? "" }), invoke("set_report_name", { name: nombre ?? "" })])
+      .then(() => invoke<Datos>("get_report", { userId: user.id, days: dias })).then((d) => (setDatos(d), setPaso(1)), (e) => setError(String(e)));
   };
   const cambia = (p: Parte) => setPartes(partes.includes(p) ? partes.filter((x) => x !== p) : [...partes, p]);
 
@@ -46,6 +52,9 @@ export default function Informe({ user }: { user: User }) {
       <h1>Informe para el médico</h1>
       <p className="soft baja">Sale una hoja para imprimir o guardar como PDF.</p>
       <div className="bloque">
+        <h2>Tu nombre en el informe</h2>
+        <p className="soft">El de verdad, con apellidos. Vacío, sale el de tu perfil ({user.name}). Se guarda para la próxima vez.</p>
+        <input className="nombre-informe" value={nombre ?? ""} maxLength={100} onChange={(e) => setNombre(e.target.value)} placeholder={user.name} aria-label="Tu nombre en el informe" />
         <h2>¿De cuánto tiempo?</h2>
         <div className="opciones">{PERIODOS.map(([d, t]) => <button key={d} aria-pressed={dias === d} onClick={() => setDias(d)}>{t}</button>)}</div>
         <h2>¿Qué incluyo?</h2>

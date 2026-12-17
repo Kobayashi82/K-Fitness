@@ -377,8 +377,8 @@ comparar.
 - El día empieza a las 5:00 en todo el programa (plan, racha, comida, pasos, tensión, coach; `walk::day_of`, y `logica`
   en la interfaz): lo de la madrugada cuenta para el día anterior.
 - K-Fitness decide, una vez al día (`alarm::Alarm::action`):
-  - A su hora, si nadie ha tocado el PC en la media hora de antes (recién encendido por la Raspberry, o encendido desde
-    ayer): música que sube poco a poco. Si se ha usado en esa media hora, no suena: buenos días con el resumen.
+  - Recién encendido por la Raspberry (sin tocar nada, hasta 10 minutos antes de la hora): suena en cuanto arranca.
+  - A su hora, si nadie ha tocado el PC en la media hora de antes (encendido desde ayer): música que sube poco a poco. Si se ha usado en esa media hora, no suena: buenos días con el resumen.
   - Usándolo en la media hora antes de la hora, tras haber dormido: buenos días y ya no suena.
   - Sin despertador ese día o pasada su hora: PC recién encendido, buenos días enseguida; si ya estaba encendido, cuando
     se use tras haber dormido (3 horas o más sin tocarlo desde las 5:00). Despierto toda la noche, no hay buenos días.

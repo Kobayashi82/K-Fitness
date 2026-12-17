@@ -11,7 +11,7 @@ import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, 
 type Props = { user: User; alGuardar: () => void; grupo?: string };
 
 /** Por temas: tú y tu día; los aparatos; la comida; los demás; y el programa. */
-const GRUPOS = [["perfil", "Perfil"], ["avisos", "Avisos y horario"], ["despertador", "Despertador"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["comida", "Comida"], ["compartir", "Caminar juntos"], ["ia", "IA"], ["aspecto", "Aspecto"], ["datos", "Tus datos"]] as const;
+const GRUPOS = [["perfil", "Perfil"], ["aspecto", "Aspecto"], ["avisos", "Avisos y horario"], ["despertador", "Despertador"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["comida", "Comida"], ["compartir", "Juntos"], ["ia", "Coach"], ["datos", "Tus datos"]] as const;
 const RATOS = [["fuerza", "Tabla"], ["fuerza2", "Tabla, segunda parte"], ["cinta", "Caminar"]] as const;
 
 export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
@@ -180,6 +180,7 @@ function Ia() {
   const [c, set] = useState<ConfigIa>();
   const [modelos, setModelos] = useState<string[]>();
   const [msg, setMsg] = useState("");
+  const [prueba, setPrueba] = useState<{ ok: boolean; text: string }[] | "probando">();
   const v = c ?? guardada;
   const url = v?.url;
   useEffect(() => {
@@ -225,7 +226,9 @@ function Ia() {
         <div><div><h2>Qué se le pide</h2><p className="soft">El nombre del recurso en GPU Swap.</p></div><input value={v.resource} onChange={(e) => cambia({ resource: e.target.value })} aria-label="Recurso de GPU Swap" /></div>
         <div><div><h2>Prioridad</h2></div><span className="filtros">{PRIORIDADES.map(([k, t]) => <button type="button" key={k} aria-pressed={v.priority === k} onClick={() => cambia({ priority: k })}>{t}</button>)}</span></div>
       </>}
-      <div className="fila"><button className="go" disabled={!c}>Guardar</button><span role="status">{msg}</span></div>
+      <div className="fila"><button className="go" disabled={!c}>Guardar</button><button type="button" className="go b" disabled={prueba === "probando"} onClick={() => (setPrueba("probando"), invoke<{ ok: boolean; text: string }[]>("ai_test", { ai: v }).then(setPrueba, (e) => setPrueba([{ ok: false, text: frase(String(e)) }])))}>{prueba === "probando" ? "Probando…" : "Probar la conexión"}</button><span role="status">{msg}</span></div>
+      {prueba === "probando" && <p className="soft">Si el modelo no está cargado, la primera vez tarda (unos 20 segundos con Qwen4).</p>}
+      {Array.isArray(prueba) && <ul className="prueba-ia">{prueba.map((x) => <li key={x.text} className={x.ok ? "bien" : "mal"}>{x.text}</li>)}</ul>}
     </form>
   );
 }

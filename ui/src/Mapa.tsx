@@ -1,7 +1,7 @@
 import { type CSSProperties, type PointerEvent as PE, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { tema } from "./temas";
 import { enVentana, num, puntosDe, type Ruta as R } from "./api";
-import { lugar } from "./Avatares";
+import { lugar, CaraSvg } from "./Avatares";
 import mapas from "./mapas.json";
 import { acerca, type Caja, cuadros, dentro, enPlano, metrosPorPixel, nivel } from "./teselas";
 
@@ -339,7 +339,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
           return (
             <g key={x.id} className="punto" {...pasa({ n: x.nombre, k: x.km, parada: false, x: a, y: b - 14 * u, ...(x.id === "yo" ? { yo: true } : { otro: lugar(r.stops, x.km) }) })}>
               {(a !== x.en[0] || b !== x.en[1]) && <><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={3 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={5 * u} fill={x.color} /></>}
-              <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="25" fill="var(--floor)" stroke={x.color} strokeWidth="5" /><text className="cara" textAnchor="middle" dominantBaseline="central">{x.icono}</text><text className="quien" y="46" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
+              <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="25" fill="var(--floor)" stroke={x.color} strokeWidth="5" /><CaraSvg id={x.id} r={21} icono={x.icono} className="cara" textAnchor="middle" dominantBaseline="central" /><text className="quien" y="46" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
             </g>
           );
         }).reverse()}

@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Amigo, fechaHora, frase, invoke, num, type Oferta, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
-import { Avatar, lugar, OtraRuta } from "./Avatares";
+import { Avatar, lugar, OtraRuta, cara, Cara } from "./Avatares";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import Cinta from "./Cinta";
@@ -14,7 +14,7 @@ import NuevaRuta, { type Hecha } from "./NuevaRuta";
 import Ofertas from "./Ofertas";
 import Perfil from "./Perfil";
 
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; error: string; connected: boolean; played: boolean; maps?: string[]; fine?: boolean; world?: boolean; made?: Mia[]; offers?: Oferta[] };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; photo: string | null; error: string; connected: boolean; played: boolean; maps?: string[]; fine?: boolean; world?: boolean; made?: Mia[]; offers?: Oferta[] };
 /** Una ruta hecha en el programa, y por dónde va lo que falta por preparar. */
 type Mia = Propia & { name: string; by: string; share: boolean; maps: boolean; ready: boolean; spain: boolean | null; job: { step: string; done: number; total: number; error: string } | null };
 
@@ -43,7 +43,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   const i = puntos.findIndex((x) => x.k > km);
   // En mi ruta, aunque ahora anden por otra, si alguna vez han pasado por aquí.
   const aqui = d.friends.map((f, i) => ({ f, color: COLORES[i % COLORES.length], km: f.route === r.id ? f.km : f.routes[r.id] })).filter((x) => x.km !== undefined) as { f: Amigo; color: string; km: number }[];
-  const gente = [{ id: "yo", nombre: "Tú", icono: d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: x.f.icon, km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))];
+  const gente = [{ id: "yo", nombre: "Tú", icono: d.photo || d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: cara(x.f), km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))];
   const fuera = d.friends.map((f, i) => ({ f, color: COLORES[i % COLORES.length] })).filter((x) => x.f.route !== r.id);
   const juntos = km + aqui.reduce((t, x) => t + x.km, 0);
   const sig = puntos.find((x) => x.k > km);
@@ -109,12 +109,12 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
           <div key={x.id} className="carril">
             <div className="andador" style={{ left: `${Math.min(100, (x.km / len) * 100)}%` }}><Figura id="andar" /></div>
             <i style={{ width: `${Math.min(100, (x.km / len) * 100)}%`, background: x.color }} />
-            <p><b>{x.icono} {x.nombre}</b> {num(x.km)} km{x.pasos > 0 && <span className="soft">, {x.pasos.toLocaleString("es")} pasos hoy</span>}</p>
+            <p><b><Cara icono={x.icono} /> {x.nombre}</b> {num(x.km)} km{x.pasos > 0 && <span className="soft">, {x.pasos.toLocaleString("es")} pasos hoy</span>}</p>
           </div>
         ))}
       </div>}
 
-      {d.mine && d.friends.length > 0 && <Juntos yo={d.mine} juntados={d.met} icono={d.icon} gente={d.friends} colores={COLORES} />}
+      {d.mine && d.friends.length > 0 && <Juntos yo={d.mine} juntados={d.met} icono={d.photo || d.icon} gente={d.friends} colores={COLORES} />}
 
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 

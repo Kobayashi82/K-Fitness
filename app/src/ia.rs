@@ -84,6 +84,70 @@ pub fn save(db: &rusqlite::Connection, mut c: Config) -> Result<()> {
     Ok(())
 }
 
+/// Una línea de la prueba de conexión.
+#[derive(Debug, Clone, Serialize)]
+pub struct Check {
+    pub ok: bool,
+    pub text: String,
+}
+
+/// Prueba la conexión con lo que hay en el formulario, guardado o no: servidor, modelo, GPU Swap y una respuesta corta.
+pub async fn test(mut c: Config) -> Vec<Check> {
+    c.url = c.url.trim().trim_end_matches('/').trim_end_matches("/v1").to_string();
+    c.gpu_url = c.gpu_url.trim().trim_end_matches('/').to_string();
+    let mut out = Vec::new();
+    let mut say = |ok: bool, text: String| out.push(Check { ok, text });
+    let Ok(http) = reqwest::Client::builder().timeout(Duration::from_secs(240)).build() else { return out };
+    let name = if c.kind == "ollama" { "Ollama" } else { "Llama-Swap" };
+    let started = std::time::Instant::now();
+    if let Err(e) = ensure_with(&http, &c).await {
+        say(false, format!("{e:#}"));
+        return out;
+    }
+    say(true, format!("{name} contesta en {}", c.url));
+    match models(&c.url).await {
+        Ok(l) if l.contains(&c.model) => say(true, format!("Tiene el modelo {}", c.model)),
+        Ok(l) => say(false, format!("No tiene el modelo «{}» ({} modelos disponibles)", c.model, l.len())),
+        Err(e) => say(false, format!("No da la lista de modelos: {e:#}")),
+    }
+    let turn = if c.gpu_swap {
+        let up = http.get(format!("{}/estado", c.gpu_url)).timeout(Duration::from_secs(3)).send().await.is_ok_and(|r| r.status().is_success());
+        if !up {
+            say(false, format!("GPU Swap no contesta en {}: se sigue sin turno", c.gpu_url));
+        }
+        match Turn::ask_with(&http, &c).await {
+            Ok(t) => {
+                if up {
+                    say(true, format!("GPU Swap da turno para «{}»", c.resource));
+                }
+                Some(t)
+            }
+            Err(e) => {
+                say(false, format!("GPU Swap: {e:#}"));
+                return out;
+            }
+        }
+    } else {
+        None
+    };
+    let asked = std::time::Instant::now();
+    let body = json!({ "model": c.model, "messages": [{ "role": "user", "content": "Contesta solo con la palabra: hola" }], "max_tokens": 20, "temperature": 0.0 });
+    let r = http.post(format!("{}/v1/chat/completions", c.url)).json(&body).send().await;
+    match r {
+        Ok(r) if r.status().is_success() => {
+            let v: Value = r.json().await.unwrap_or_default();
+            let text = v["choices"][0]["message"]["content"].as_str().unwrap_or_default().trim().chars().take(40).collect::<String>();
+            say(true, format!("Responde «{text}» en {:.1} s ({:.1} s en total, con la carga)", asked.elapsed().as_secs_f64(), started.elapsed().as_secs_f64()));
+        }
+        Ok(r) => say(false, format!("El modelo ha contestado con un error ({})", r.status())),
+        Err(e) => say(false, format!("No hay respuesta del modelo: {e}")),
+    }
+    if let Some(t) = turn {
+        t.release(&http).await;
+    }
+    out
+}
+
 /// Los modelos que ofrece el servidor de `url`.
 pub async fn models(url: &str) -> Result<Vec<String>> {
     let url = url.trim().trim_end_matches('/').trim_end_matches("/v1");
@@ -179,7 +243,10 @@ async fn guess(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<Vec<Bite>> {
 
 /// Llama-Swap responde, o se arranca y se le espera un minuto.
 pub(crate) async fn ensure_llama(http: &reqwest::Client) -> Result<()> {
-    let c = config();
+    ensure_with(http, &config()).await
+}
+
+async fn ensure_with(http: &reqwest::Client, c: &Config) -> Result<()> {
     let name = if c.kind == "ollama" { "Ollama" } else { "Llama-Swap" };
     let up = || async { http.get(format!("{}/v1/models", c.url)).timeout(Duration::from_secs(3)).send().await.is_ok_and(|r| r.status().is_success()) };
     if up().await {
@@ -210,7 +277,10 @@ pub(crate) struct Turn {
 
 impl Turn {
     pub(crate) async fn ask(http: &reqwest::Client) -> Result<Turn> {
-        let c = config();
+        Self::ask_with(http, &config()).await
+    }
+
+    async fn ask_with(http: &reqwest::Client, c: &Config) -> Result<Turn> {
         let none = Turn { id: None, url: String::new(), cut: Default::default(), done: Default::default() };
         if !c.gpu_swap {
             return Ok(none);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Amigo, type Animado, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
-import { Avatar, lugar } from "./Avatares";
+import { Avatar, lugar, Cara, cara } from "./Avatares";
 import Grafica from "./Grafica";
 import type { Vista } from "./Menu";
 
@@ -36,7 +36,7 @@ export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vis
   return (
     <>
       {d.error && <p className="error">{frase(d.error)}</p>}
-      {d.friends.length > 1 && <div className="filtros">{d.friends.map((f) => <button key={f.id} aria-pressed={f === a} onClick={() => elige(f.id)}>{f.icon} {f.name}</button>)}</div>}
+      {d.friends.length > 1 && <div className="filtros">{d.friends.map((f) => <button key={f.id} aria-pressed={f === a} onClick={() => elige(f.id)}><Cara icono={cara(f)} /> {f.name}</button>)}</div>}
       <Persona key={a.id} a={a} user={user} color={COLORES[i % COLORES.length]} animado={d.cheered.find((c) => c.id === a.id)} ver={ver} />
       <Detalle key={`d${a.id}`} a={a} user={user} color={COLORES[i % COLORES.length]} />
     </>
@@ -47,7 +47,7 @@ function Persona({ a, color, animado, ver }: { a: Amigo; user: User; color: stri
   const donde = a.stops.length > 1 ? lugar(a.stops, a.km) : "";
   return (
     <section className="bloque persona">
-      <Avatar icono={a.icon} color={color} />
+      <Avatar icono={cara(a)} color={color} />
       <div>
         <h1>{a.name}</h1>
         <p>{a.routeName}, kilómetro {num(a.km)}{donde && <span className="soft">, {donde}</span>}</p>
