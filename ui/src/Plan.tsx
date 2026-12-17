@@ -1,4 +1,5 @@
 import { type CSSProperties, type FormEvent, useState } from "react";
+import { Accion } from "./platos";
 import { Apuntar } from "./Actividades";
 import { type Agenda, ahoraMin, COMO, type Como, diaDe, frase, hora, invoke, type Item, type Plan, type Rato, type Tarea, type User } from "./api";
 import { Elegir } from "./Combo";
@@ -65,7 +66,7 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
             <form className="fila" onSubmit={cambia}><input type="time" aria-label="Nueva hora" value={at} onChange={(e) => setAt(e.target.value)} /><button className="go">Cambiar</button><button type="button" className="go b" onClick={() => setAt(undefined)}>Cancelar</button></form>
           ) : !r.done && (
             <span className="fila">
-              {cinta ? (bici ? <button className="go" onClick={() => setApunta(!apunta)}>{apunta ? "Cerrar" : "Apuntar la bici"}</button> : <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button>) : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
+              {cinta ? (bici ? (apunta ? <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setApunta(false)} /> : <button className="go" onClick={() => setApunta(true)}>Apuntar la bici</button>) : <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button>) : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
               <button className="go b" onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))}>Otra hora</button>
               {cinta && <Elegir className="chico" etiqueta="Cambiar por" valor={como} cambia={(h) => invoke("agenda_do", { userId: user.id, what: "how", id: "cinta", how: h }).then(cambiado)}
                 opciones={[{ valor: "walk", texto: "Hoy, caminar" }, { valor: "run", texto: "Hoy, correr" }, { valor: "bike", texto: "Hoy, bici" }]} />}

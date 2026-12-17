@@ -113,7 +113,7 @@ export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, 
   radio?: boolean;
 }) {
   return (
-    <button type="button" className={`accion ${sinAyuda ? "" : "con-ayuda"} ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""} ${className}`} aria-label={texto ? `${titulo}. ${texto}` : titulo}
+    <button type="button" className={`accion ${sinAyuda ? "" : "con-ayuda"} ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""} ${ico === "cerrar" && !radio && !className.includes("mini") ? "x-cerrar" : ""} ${className}`} aria-label={texto ? `${titulo}. ${texto}` : titulo}
       role={radio ? "radio" : undefined} aria-checked={radio ? !!pulsado : undefined} aria-pressed={radio ? undefined : pulsado} disabled={disabled} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg>
       {!sinAyuda && <Ayuda titulo={titulo} texto={texto} donde={donde} />}

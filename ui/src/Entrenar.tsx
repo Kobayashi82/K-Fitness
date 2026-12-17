@@ -1,4 +1,5 @@
 import { type FormEvent, useRef, useState } from "react";
+import { Accion } from "./platos";
 import { type Agenda, type Ejercicio, frase, invoke, type Item, OTROS, type Plan, type SesionHecha, type User, usar } from "./api";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
@@ -174,7 +175,7 @@ function Ficha({ e, cerrar, hacer, sesion }: { e: Ejercicio; cerrar: () => void;
         <button className="go" onClick={() => hacer(i)}>Hacerlo ahora</button>
         <button className="go b" onClick={() => sesion(i)}>Crear sesión con él</button>
       </div>
-      <button className="enlace" onClick={cerrar}>Cerrar</button>
+      <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={cerrar} />
     </aside>
   );
 }

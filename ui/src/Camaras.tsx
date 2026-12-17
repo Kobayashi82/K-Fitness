@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { Accion } from "./platos";
 import Borrar from "./Borrar";
 import { Elegir } from "./Combo";
 import { type Camaras as Datos, frase, invoke, num, usar } from "./api";
@@ -74,7 +75,7 @@ function Instalar() {
       <div ref={(x) => { if (x) x.innerHTML = atob(a.qr); }} role="img" aria-label="Código QR para bajar K-Cámara" />
       <div><h2>K-Cámara {a.version}</h2>
         <ol><li><span>Con el móvil en la wifi de casa, escanea el código o abre <a href={a.url}>{a.url}</a>. Si dice que no es compatible, prueba con la <a href={a.url.replace("K-Camara.apk", "K-Camara-ligera.apk")}>versión ligera</a>.</span></li><li>Instálala, ábrela y dale permiso para la cámara.</li><li>Pulsa «Quitar el ahorro de batería» en la app. En un Xiaomi, activa también su inicio automático.</li><li>Vuelve aquí y pulsa «Buscar cámaras».</li></ol>
-        <button className="enlace" onClick={() => setA(undefined)}>Cerrar</button></div>
+        <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setA(undefined)} /></div>
     </section>
   );
 }

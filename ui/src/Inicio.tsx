@@ -142,7 +142,7 @@ function Animos({ user, ver }: { user: User; ver: (v: Vista) => void }) {
           <button className="go" onClick={() => invoke("cheer", { to: a.id }).then(pedir)}>Devolvérselo</button>
         </div>
       ))}
-      <button className="enlace dentro" onClick={() => invoke("cheer_seen").then(pedir)}>Cerrar</button>
+      <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => void invoke("cheer_seen").then(pedir)} />
     </div></>
   );
 }

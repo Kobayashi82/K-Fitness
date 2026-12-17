@@ -1,4 +1,5 @@
 import { invoke as tauri } from "@tauri-apps/api/core";
+import { Accion } from "./platos";
 import { useEffect, useRef, useState } from "react";
 import { type Alarma, hora, invoke, usar } from "./api";
 import { useAtras } from "./atras";
@@ -123,8 +124,8 @@ function Explorar({ desde, lista, anadir, cerrar }: { desde: string; lista: stri
     <div className="explorar">
       <form className="fila" onSubmit={(e) => (e.preventDefault(), escrito?.trim() && ir(escrito.trim().replace(/^"|"$/g, "")))}>
         <input ref={ruta} className="ancho" aria-label="Carpeta" placeholder="Discos del PC" value={escrito ?? c?.path ?? dir} onChange={(e) => setEscrito(e.target.value)} />
-        {escrito !== undefined && <button className="go b chico">Ir</button>}
-        <button type="button" className="go b chico" onClick={cerrar}>Cerrar</button>
+        {escrito !== undefined && <Accion ico="listo" principal titulo="Ir a esa carpeta" sinAyuda onClick={() => escrito?.trim() && ir(escrito.trim().replace(/^"|"$/g, ""))} />}
+        <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={cerrar} />
       </form>
       <div className="fila">
         {arriba !== null && <button className="go b chico" onClick={() => ir(arriba)}>Subir</button>}

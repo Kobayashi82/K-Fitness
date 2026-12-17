@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Accion } from "./platos";
 import { Elegir } from "./Combo";
 import { diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
 
@@ -305,7 +306,7 @@ export function Nuevos({ l, ver, cerrar }: { l: Logro[]; ver: () => void; cerrar
       <span className="icono" aria-hidden>{l.length === 1 ? l[0].icon : "🏅"}</span>
       <div><b>{l.length === 1 ? "Logro conseguido" : `${l.length} logros conseguidos`}</b><p>{l.slice(0, 3).map((x) => x.title).join(" · ")}{l.length > 3 && ` y ${l.length - 3} más`}</p></div>
       <button className="go chico" onClick={ver}>Ver</button>
-      <button className="enlace" onClick={cerrar}>Cerrar</button>
+      <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={cerrar} />
     </div>
   );
 }

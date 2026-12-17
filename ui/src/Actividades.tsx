@@ -85,7 +85,7 @@ export default function Actividades(p: Props) {
           if (abierta === c.id)
             return (
               <section key={c.id} ref={caja} className={`actividad abierta ${c.color}`} aria-label={c.nombre}>
-                <div className="cab"><b>{c.nombre}</b><button className="go b chico" onClick={() => abrir(undefined)}>Cerrar</button></div>
+                <div className="cab"><b>{c.nombre}</b><Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => abrir(undefined)} /></div>
                 <small className="ultima">{ultima}</small>
                 {panel[c.id]}
               </section>
