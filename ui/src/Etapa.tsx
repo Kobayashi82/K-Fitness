@@ -6,9 +6,10 @@ type Datos = { current: Ruta; places: [string, number][]; routes: { id: string; 
 /**
  * Por dónde va la ruta: el tramo actual, de un pueblo al siguiente, y debajo la ruta entera.
  * `metros`, lo que se está andando y aún no se ha guardado; `quedan`, lo que falta de la sesión, para señalar dónde acabará. `hoy`: decir también cuánto es.
+ * `ruta`: la elegida, si se sabe; al cambiar, la pide en el momento sin dejar de enseñar la anterior (no salta nada).
  */
-export default function Etapa({ user, metros, quedan, hoy }: { user: User; metros: number; quedan: number; hoy?: boolean }) {
-  const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 10000);
+export default function Etapa({ user, metros, quedan, hoy, ruta }: { user: User; metros: number; quedan: number; hoy?: boolean; ruta?: string }) {
+  const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id, ruta }, 10000);
   // Al guardarse el paseo, lo andado pasa de la cinta a la ruta.
   useEffect(() => void pedir(), [metros > 0]);
   if (!d) return null;
