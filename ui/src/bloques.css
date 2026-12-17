@@ -463,3 +463,5 @@
 :root[data-tema]{& .fila-casa .fecha-combo{display:block;min-width:0}& .fila-casa .fecha-combo .combo-boton{min-width:0;width:100%;height:34px;padding:2px 8px;font-size:15px}& .fila-casa .fecha-combo .combo-flecha{display:none}& .fila-casa .calendario-combo{left:auto;right:0}}
 /* Con la cámara abierta, los botones siguen centrados (no se bajan a su pie). */
 :root[data-tema]{& .botones-ses,& .botones-ses>.mirilla{align-items:center}}
+/* El resumen al terminar la cinta: Seguir y Hecho, como los botones de la sesión. */
+:root[data-tema]{& .resumen-ses{justify-content:flex-start;margin-top:18px}}

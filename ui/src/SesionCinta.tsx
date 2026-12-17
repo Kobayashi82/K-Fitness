@@ -199,16 +199,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     : d.walking === false && (w?.speed ?? 0) > 0 ? "No te veo andar: la sesión espera y no cuenta."
     : dicho || (g.moreSpeed || g.moreIncline ? "Seguimos con tu ajuste." : sig ? "" : "Último tramo.");
 
-  if (g.state === "done")
-    return (
-      <>
-        <h1>{g.complete ? "Hecho" : "Lo dejamos aquí"}</h1>
-        <div className="cuerpo">{[["Distancia", `${num(g.meters / 1000, 2)} km`], ["Tiempo", reloj(g.seconds)], ["Calorías", num(g.kcal, 0)]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
-        <p className="baja">{g.moreSpeed < -0.05 || g.moreIncline < -0.5 ? "La próxima será un poco más suave." : g.complete && g.moreSpeed > 0.05 ? "Has ido más rápido de lo previsto: la próxima lo tendrá en cuenta." : g.complete ? "La próxima subirá un poquito." : ""}{g.seconds >= 60 ? " El paseo queda en tu historial." : ""}</p>
-        {msg && <p className="error" role="alert">{msg}</p>}
-        <div className="fila"><button className="go" onClick={cerrar}>Terminar</button></div>
-      </>
-    );
+  if (g.state === "done") return <Resumen g={g} msg={msg} seguir={() => void haz("reopen")} cerrar={() => void cerrar()} />;
   const cifras: [string, string, string][] = [
     ["Velocidad", num(w?.speed ?? 0), "km/h"],
     ["Cuesta", num(w?.incline ?? 0, 0), "%"],
@@ -235,5 +226,28 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Al terminar: lo hecho y, si se cortó antes, «Seguir» donde se quedó. Al salir sin pulsar nada (otra página, se cierra
+ * la ventana) se cierra igual: si no, saldría otra vez al volver a la cinta.
+ */
+function Resumen({ g, msg, seguir, cerrar }: { g: Guiada; msg: string; seguir: () => void; cerrar: () => void }) {
+  const ya = useRef(false);
+  useEffect(() => () => {
+    if (!ya.current) void invoke("belt_do", { what: "close" }).then(() => dispatchEvent(new Event("apuntado")), () => {});
+  }, []);
+  return (
+    <>
+      <h1>{g.complete ? "Hecho" : "Lo dejamos aquí"}</h1>
+      <div className="cuerpo">{[["Distancia", `${num(g.meters / 1000, 2)} km`], ["Tiempo", reloj(g.seconds)], ["Calorías", num(g.kcal, 0)]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
+      <p className="baja">{g.moreSpeed < -0.05 || g.moreIncline < -0.5 ? "La próxima será un poco más suave." : g.complete && g.moreSpeed > 0.05 ? "Has ido más rápido de lo previsto: la próxima lo tendrá en cuenta." : g.complete ? "La próxima subirá un poquito." : ""}{g.seconds >= 60 ? " El paseo queda en tu historial." : ""}</p>
+      {msg && <p className="error" role="alert">{msg}</p>}
+      <div className="botones-ses resumen-ses">
+        {!g.complete && <BotonSes ico="empezar" texto="Seguir" onClick={() => ((ya.current = true), seguir())} />}
+        <BotonSes ico="listo" texto="Hecho" onClick={() => ((ya.current = true), cerrar())} />
+      </div>
+    </>
   );
 }

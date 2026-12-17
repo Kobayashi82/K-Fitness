@@ -142,6 +142,8 @@ K-Fitness/
   - La app nunca la arranca. Si se para, espera, y al arrancar sigue en el mismo punto, a cualquier hora de ese día. Otro día hay que
     pulsar «Seguir».
   - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. También ajusta las siguientes.
+  - Al terminarla sale el resumen; si se cortó antes, «Seguir» la retoma donde iba (lo andado y el tramo se quedan, y el
+    nivel no se ajusta dos veces). Salir del resumen la cierra: no vuelve a salir.
   - «Seguir luego» quita la pantalla; al arrancar la cinta vuelve a salir sola.
   - En marcha, las cifras y los tramos van arriba y grandes: andando, la parte de arriba es la que mejor se ve.
   - Las calorías las calcula K-Fitness (fórmulas del ACSM, con el último peso, la velocidad y la cuesta; incluyen las de reposo).

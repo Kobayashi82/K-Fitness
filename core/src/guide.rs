@@ -146,6 +146,9 @@ pub struct Guide {
     pub complete: bool,
     /// Milisegundos Unix del último cambio de estado.
     pub since: i64,
+    /// Ya se ha ajustado el nivel con ella: al seguirla después de terminarla, no se ajusta otra vez.
+    #[serde(default)]
+    pub learned: bool,
     caps: Caps,
     asked: Option<(f64, f64)>,
     asked_at: i64,
@@ -201,7 +204,7 @@ fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: "Correr: trote y andar".into(), ground: false, run: true, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0,
+        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, learned: false,
     })
 }
 
@@ -250,7 +253,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: title.into(), ground: false, run: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0,
+        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, learned: false,
     })
 }
 
@@ -331,6 +334,14 @@ impl Guide {
     /// Seguir con una que se quedó a medias.
     pub fn resume(&mut self, now: i64) {
         if self.state == State::Parked {
+            self.go(State::Waiting, now);
+        }
+    }
+
+    /// Seguir con una que se terminó antes de tiempo: lo andado y el tramo en que iba se quedan.
+    pub fn reopen(&mut self, now: i64) {
+        if self.state == State::Done && !self.complete {
+            self.learned = true;
             self.go(State::Waiting, now);
         }
     }
@@ -603,6 +614,21 @@ mod tests {
             }
         }
         assert!(build(&lv(0), Caps::default(), Goal { km: false, amount: 1.0, run: false }, 0).is_err());
+    }
+
+    #[test]
+    fn terminada_antes_se_puede_seguir() {
+        let mut g = guide(0, false, 20.0);
+        (g.part, g.at, g.seconds, g.meters) = (2, 30.0, 400.0, 500.0);
+        g.end(1);
+        assert_eq!(g.state, State::Done);
+        g.reopen(2);
+        assert_eq!((g.state, g.part, g.seconds, g.meters, g.learned), (State::Waiting, 2, 400.0, 500.0, true));
+        // Una acabada del todo no se vuelve a abrir.
+        let mut h = guide(0, false, 20.0);
+        (h.state, h.complete) = (State::Done, true);
+        h.reopen(3);
+        assert_eq!(h.state, State::Done);
     }
 
     #[test]

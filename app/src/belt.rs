@@ -186,6 +186,7 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
         let before = g.state;
         match what {
             "resume" => g.resume(t),
+            "reopen" => g.reopen(t),
             "later" => s.away = true,
             "end" => g.end(t),
             "close" if !g.active() => s.guide = None,
@@ -198,17 +199,18 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
         learn(app, g);
     }
     keep(app, g.as_ref());
-    if what == "resume" {
+    // Al terminarla, la ventana se queda con el resumen; se cierra al cerrarlo, al dejarla para luego o si se queda de otro día.
+    if what == "resume" || what == "reopen" {
         stage(handle, app);
-    } else if what == "later" || g.is_none_or(|g| !g.active()) {
+    } else if what == "later" || g.as_ref().is_none_or(|g| g.state == Stage::Parked) {
         window::exercise(handle, false);
     }
     Ok(())
 }
 
 fn learn(app: &App, g: &Guide) {
-    // Sin haber andado no se aprende nada.
-    if g.seconds < 60.0 {
+    // Sin haber andado no se aprende nada; y una ya terminada y seguida luego, solo la primera vez.
+    if g.seconds < 60.0 || g.learned {
         return;
     }
     let db = app.db.lock().unwrap();
