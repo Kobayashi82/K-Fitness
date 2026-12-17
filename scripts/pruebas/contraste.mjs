@@ -15,6 +15,11 @@ const cmd = (method, params = {}) => new Promise((r) => { const i = ++id; wait.s
 const w = +ancho;
 await cmd("Emulation.setDeviceMetricsOverride", { width: w, height: 1000, deviceScaleFactor: 1, mobile: w < 600 });
 await cmd("Runtime.enable");
+// Lo que solo sale a ratos (logros nuevos), para revisarlo también: el proxy no los da.
+await cmd("Page.enable");
+await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const f = window.fetch; window.fetch = async (u, o) => String(u).endsWith("/api/new_goals")
+  ? new Response(JSON.stringify([{ id: "prueba-1", title: "Logro de prueba", icon: "🏅", date: "2026-12-17" }, { id: "prueba-2", title: "Otro de prueba", icon: "🎯", date: "2026-12-17" }]), { headers: { "Content-Type": "application/json" } })
+  : f(u, o); })()` });
 const ev = async (expr) => (await cmd("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.result?.value;
 
 const AUDIT = `(() => {

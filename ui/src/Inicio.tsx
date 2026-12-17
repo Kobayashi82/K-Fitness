@@ -28,7 +28,7 @@ const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill
 const COMODIN = (queda: boolean, reserva = 0): [string, string] => {
   const comprados = (n: number) => (n === 1 ? "uno comprado" : `${n} comprados`);
   if (queda) return ["Comodín de la semana: lo tienes", `Si un día no haces lo que toca, salva la racha.${reserva > 0 ? ` Y tienes ${comprados(reserva)} de reserva.` : ""}`];
-  if (reserva > 0) return [`Comodín: ${comprados(reserva)}`, "El de la semana está gastado (vuelve el lunes); el siguiente fallo lo paga uno comprado."];
+  if (reserva > 0) return [`Comodín: ${comprados(reserva)}`, "El de la semana está gastado (vuelve el lunes)."];
   return ["Comodín de la semana: gastado", "Vuelve el lunes. Se pueden comprar en la Tienda."];
 };
 const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;

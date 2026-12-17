@@ -475,3 +475,5 @@
 @media(max-width:640px){:root[data-tema]{& .comodin-tienda{grid-template-columns:auto 1fr;gap:10px 14px}& .comodin-tienda .precio{grid-column:1/2}}}
 /* Comprar en dos toques: el primero lo deja marcado en naranja. */
 :root[data-tema]{& .accion.comprar-seguro,& .accion.comprar-seguro:hover:not(:disabled){background:#f0a830;color:#1b1400;box-shadow:none}}
+/* El aviso de logros nuevos es un bloque de color: su X, en su tinta (antes, clara sobre el verde). */
+:root[data-tema]{& .nuevo .accion.x-cerrar{color:var(--tinta);opacity:.85}& .nuevo .accion.x-cerrar:hover{opacity:1;background:color-mix(in srgb,var(--tinta) 12%,transparent)}}
