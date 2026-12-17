@@ -97,7 +97,16 @@ export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
 export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; ill_left: number; yesterday: Ayer | null };
 export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
-export const ahoraMin = () => new Date().getHours() * 60 + new Date().getMinutes();
+/** El día empieza a las 5:00, como en el PC (walk.rs): la madrugada es todavía el día anterior. */
+const INICIO_DIA = 5 * 3600000;
+/** La fecha del día al que pertenece un momento (en ms): sus horas no valen, solo el día. */
+export const logica = (ms = Date.now()) => new Date(ms - INICIO_DIA);
+/** Hoy, «AAAA-MM-DD». `mas`: días después. */
+export const hoyIso = (mas = 0) => isoDia(logica(Date.now() + mas * 86400000));
+/** La hora del día: de madrugada, 24 en adelante. */
+export const horaLogica = () => { const h = new Date().getHours(); return h < 5 ? h + 24 : h; };
+/** Minutos del día: de madrugada, 1440 en adelante. */
+export const ahoraMin = () => horaLogica() * 60 + new Date().getMinutes();
 export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {
   totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;
@@ -198,7 +207,7 @@ export const fechaHora = (ts: number) =>
 /** Hora a la que se da por pasada cada comida. */
 const PASA: Record<string, number> = { desayuno: 12, comida: 17, merienda: 20, cena: 24 };
 /** Si una comida del menú ya ha pasado: un día anterior, o hoy pasada su hora. */
-export const comidaPasada = (day: string, meal: string, today: string) => day < today || (day === today && new Date().getHours() >= (PASA[meal] ?? 24));
+export const comidaPasada = (day: string, meal: string, today: string) => day < today || (day === today && horaLogica() >= (PASA[meal] ?? 24));
 export type EnCesta = { day: string; meal: string; name: string };
 export type Envase = [number, string, string];
 export type EnCasa = { key: string; name: string; amount: string; grams: number | null; pack: Envase | null; bought: string | null; expires: string | null; left: number | null; in_grams: boolean };

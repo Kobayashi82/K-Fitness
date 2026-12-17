@@ -245,7 +245,8 @@ fn day_of(ts: i64) -> NaiveDate {
 }
 
 fn start_of(d: NaiveDate) -> i64 {
-    Local.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest().map_or(0, |t| t.timestamp())
+    // El día empieza a las 5:00.
+    Local.from_local_datetime(&d.and_time(NaiveTime::from_hms_opt(walk::DAY_START_HOUR, 0, 0).expect("hora válida"))).earliest().map_or(0, |t| t.timestamp())
 }
 
 fn minutes(s: i64) -> String {
@@ -283,7 +284,7 @@ fn activity(a: &Activity) -> String {
 pub fn summary(db: &Connection, user: i64) -> (String, String) {
     let Some(u) = db::users(db).ok().and_then(|l| l.into_iter().find(|u| u.id == user)) else { return ("el usuario".into(), "Aún no hay perfil.".into()) };
     let now = Local::now();
-    let today = now.date_naive();
+    let today = walk::day_of(now.naive_local());
     let all = walk::all(db, user).unwrap_or_default();
     let mut out = vec![format!("Ahora: {}, {:02}:{:02}.", date(today), now.hour(), now.minute())];
     let mut part = |title: &str, f: &dyn Fn() -> Result<String>| match f() {

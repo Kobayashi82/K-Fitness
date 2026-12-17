@@ -6,7 +6,7 @@
 use std::{collections::BTreeMap, sync::{LazyLock, RwLock}};
 
 use anyhow::{Result, anyhow};
-use chrono::{Local, NaiveDate, TimeZone};
+use chrono::{Local, NaiveDate, NaiveDateTime, TimeDelta, TimeZone, Timelike};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
@@ -107,13 +107,42 @@ pub fn all(db: &Connection, user: i64) -> Result<Vec<Activity>> {
     Ok(all)
 }
 
+/// El día empieza a las 5:00: lo de la madrugada es todavía el día anterior, en todo el programa (y en el despertador).
+pub const DAY_START_HOUR: u32 = 5;
+
+/// El día al que pertenece un momento (hora local).
+pub fn day_of(t: NaiveDateTime) -> NaiveDate {
+    (t - TimeDelta::hours(DAY_START_HOUR as i64)).date()
+}
+
+/// Minutos desde la medianoche del día al que pertenece: la madrugada sigue el día anterior, de 1440 en adelante.
+pub fn minute_of(t: NaiveDateTime) -> i64 {
+    let m = (t.hour() * 60 + t.minute()) as i64;
+    if t.hour() < DAY_START_HOUR { m + 24 * 60 } else { m }
+}
+
+/// Hoy, según la hora del PC.
+pub fn today() -> NaiveDate {
+    day_of(Local::now().naive_local())
+}
+
 pub fn day(ts: i64) -> NaiveDate {
-    Local.timestamp_opt(ts, 0).earliest().expect("fecha no válida").date_naive()
+    day_of(Local.timestamp_opt(ts, 0).earliest().expect("fecha no válida").naive_local())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_day_starts_at_five() {
+        let t = |d: u32, h: u32, m: u32| NaiveDate::from_ymd_opt(2027, 3, d).unwrap().and_hms_opt(h, m, 0).unwrap();
+        assert_eq!(day_of(t(2, 3, 0)), t(1, 0, 0).date(), "a las 3 de la madrugada sigue siendo ayer");
+        assert_eq!(day_of(t(2, 4, 59)), t(1, 0, 0).date());
+        assert_eq!(day_of(t(2, 5, 0)), t(2, 0, 0).date());
+        assert_eq!(day_of(t(2, 23, 59)), t(2, 0, 0).date());
+        assert_eq!((minute_of(t(2, 1, 30)), minute_of(t(2, 10, 0))), (25 * 60 + 30, 600));
+    }
 
     fn walk(ts: i64, km: f64, route: &str) -> Activity {
         Activity { kind: "walk".into(), ts, seconds: 600, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: Some(route.into()), played: 0.0 }

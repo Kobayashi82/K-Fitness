@@ -156,7 +156,7 @@ export default function Despertador() {
   const manana = a.skip === tomorrow;
   return (
     <>
-      <p className="soft nota">La Raspberry enciende el PC unos minutos antes y K-Fitness te despierta con música. Si ya estás usando el PC, no suena. Deja puesta también la alarma del móvil.</p>
+      <p className="soft nota">La Raspberry enciende el PC unos minutos antes y K-Fitness te despierta con música a la hora. Si has usado el PC en la media hora de antes, no suena: sale el resumen del día. El día empieza a las 5:00. Deja puesta también la alarma del móvil.</p>
       <div className="ajustes">
         <div>
           <h2>Despertarme</h2>

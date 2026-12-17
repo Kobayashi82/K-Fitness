@@ -4,7 +4,7 @@
 //! días). Después, una mañana a la semana. Orienta, no diagnostica.
 
 use anyhow::{Result, anyhow};
-use chrono::{Local, NaiveDate, TimeZone, Timelike};
+use chrono::{Local, NaiveDate, TimeZone};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -110,8 +110,9 @@ pub fn sessions(readings: &[Reading]) -> Vec<Session> {
 
 /// Día y momento (hora local) de una toma. Hasta las 14:00 es la de la mañana.
 pub fn slot(ts: i64) -> (NaiveDate, Moment) {
-    let t = Local.timestamp_opt(ts, 0).earliest().expect("fecha no válida");
-    (t.date_naive(), if t.hour() < 14 { Moment::Morning } else { Moment::Evening })
+    let t = Local.timestamp_opt(ts, 0).earliest().expect("fecha no válida").naive_local();
+    // La de madrugada es la de la noche del día anterior.
+    (crate::walk::day_of(t), if crate::walk::minute_of(t) < 14 * 60 { Moment::Morning } else { Moment::Evening })
 }
 
 /// ¿Cuántas tomas faltan ahora? `readings`, por orden de fecha.

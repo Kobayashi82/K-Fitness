@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { guardarOtra, LineaNutri } from "./Comer";
 import { Accion, type Apunte, Ayuda, cifras, comer, OtraCosa, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
-import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, isoDia, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta } from "./api";
+import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso } from "./api";
 import HayQueComprar from "./HayQueComprar";
 import Ofertas from "./Ofertas";
 import { Avatar } from "./Avatares";
@@ -59,7 +59,7 @@ export default function Inicio(p: Props) {
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
   const { data: c } = usar<Cintura>("get_waist", { userId: user.id }, 60000);
   const { data: menu, pedir: pedirM } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
-  const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: isoDia(new Date()) }, 60000);
+  const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: hoyIso() }, 60000);
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
   // Todo en minutos completos y a partir del mismo dato: así cambian a la vez y «47 min» + «Aviso en 3 min» suman el límite.
@@ -250,7 +250,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
   });
   const receta = (meal: string) => (sessionStorage.setItem("abrir-comida", meal), ver("comer"));
   // Por la tarde, si falta proteína aun con lo que queda, se dice (y en Comida están las ideas).
-  const tarde = new Date().getHours() >= 17;
+  const tarde = horaLogica() >= 17;
   const falta = tarde && prot && prot.left > 5 ? Math.round(prot.left) : 0;
   // La fibra, solo si también falta (aun con lo que queda por comer).
   const faltaFibra = tarde && prot ? Math.round(Math.max(0, prot.fiberTarget - prot.fiber - prot.fiberPending)) : 0;

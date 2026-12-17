@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAtras } from "./atras";
 import { type Atajo, kcalAtajo, nutriAtajo } from "./Picoteo";
 import { Accion, AccionCompra, type Apunte, cifras, comer, enLista, Falta, NOMBRES, OtraCosa, plato } from "./platos";
-import {
-  type Alimento, caduca, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar,
-} from "./api";
+import { type Alimento, caduca, type Comida, comidaPasada, type Comido, diaDe, falta, frase, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
 
 const ORDEN = ["desayuno", "comida", "merienda", "cena"];
 
@@ -188,7 +186,7 @@ export default function Comer({ user }: { user: User }) {
 }
 
 const HORAS: Record<string, [number, number]> = { desayuno: [5, 12], comida: [12, 17], merienda: [17, 20], cena: [20, 29] };
-const ahoraToca = () => Object.entries(HORAS).find(([, [a, b]]) => new Date().getHours() >= a && new Date().getHours() < b)?.[0] ?? "cena";
+const ahoraToca = () => Object.entries(HORAS).find(([, [a, b]]) => horaLogica() >= a && horaLogica() < b)?.[0] ?? "cena";
 const horaDe = (ts: number) => new Date(ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 
 /** Guarda lo apuntado en «Otra cosa»: en lugar de esa comida del menú (comido ya o por comer) o como algo más. */
@@ -223,12 +221,12 @@ export function LineaNutri({ p }: { p?: ProteinaDia }) {
 
 /** Hoy o mañana: las cuatro comidas del menú, la receta al pulsar y, hoy, «He comido» con la hora. */
 export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
-  const fecha = new Date(Date.now() + c1 * 86400000);
+  const fecha = logica(Date.now() + c1 * 86400000);
   const dia = isoDia(fecha);
-  const ayer = isoDia(new Date(Date.now() - 86400000));
+  const ayer = hoyIso(-1);
   // Mañana puede ser ya la semana que viene.
   const lunes = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return +x; };
-  const offset = lunes(fecha) > lunes(new Date()) ? 1 : 0;
+  const offset = lunes(fecha) > lunes(logica()) ? 1 : 0;
   const { data: s, pedir } = usar<Semana>("get_menu", { userId: user.id, offset });
   const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: dia }, 30000);
   const { data: deAyer } = usar<Comido[]>("get_eaten", { userId: user.id, day: ayer });
@@ -262,7 +260,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
   const picoteo = comido.filter((x) => x.meal === "picoteo");
   const extras = comido.filter((x) => x.meal === "extra");
   // Donde poner una receta para gastar algo: la primera comida de ese tipo, hoy o mañana, que aún esté libre.
-  const hueco = (meal: string) => s.meals.find((m) => m.meal === meal && !m.done && !m.leftover_of && !m.custom && !comidaPasada(m.day, m.meal, s.today) && m.day <= isoDia(new Date(Date.now() + 86400000)));
+  const hueco = (meal: string) => s.meals.find((m) => m.meal === meal && !m.done && !m.leftover_of && !m.custom && !comidaPasada(m.day, m.meal, s.today) && m.day <= hoyIso(1));
   const sobrasAyer = (deAyer ?? []).filter((x) => (x.meal === "comida" || x.meal === "cena") && x.kcal);
   return (
     <>

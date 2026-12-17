@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type SesionHecha, type User } from "./api";
+import { type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type SesionHecha, type User, logica } from "./api";
 import { Elegir } from "./Combo";
 import { Paso } from "./Entrenar";
 import Figura from "./Figura";
@@ -19,8 +19,8 @@ const esDe = (c: Clase, kind: string, de: Map<string, Ejercicio>) =>
 
 /** «hoy», «ayer», «el martes» o «el 3 dic». */
 export const cuandoFue = (ts: number) => {
-  const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts * 1000).setHours(0, 0, 0, 0)) / 86400000);
-  const f = new Date(ts * 1000);
+  const d = Math.round((logica().setHours(0, 0, 0, 0) - logica(ts * 1000).setHours(0, 0, 0, 0)) / 86400000);
+  const f = logica(ts * 1000);
   return d === 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? `el ${f.toLocaleDateString("es", { weekday: "long" })}` : `el ${f.toLocaleDateString("es", { day: "numeric", month: "short" })}`;
 };
 const resumen = (a: Hecha) => (a.sets.length ? `${a.sets.length} ${a.sets.length === 1 ? "serie" : "series"}` : [a.meters && `${num(a.meters / 1000)} km`, rato(a.seconds)].filter(Boolean).join(", "));

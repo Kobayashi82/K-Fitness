@@ -1,4 +1,4 @@
-import { mediaPorDias, num, type Peso, type Plan, type Semana, type Tension, type User, usar } from "./api";
+import { mediaPorDias, num, type Peso, type Plan, type Semana, type Tension, type User, usar, logica } from "./api";
 import Figura from "./Figura";
 
 const DIA = 86400;
@@ -19,7 +19,7 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id });
   if (!t || !s || !pesos || plan === undefined) return null;
   const toca = plan?.days.find((x) => x.date === plan.today);
-  const d = new Date();
+  const d = logica();
   const hoy = s.meals.filter((m) => m.day === s.today);
   const marcadas = hoy.filter((m) => m.chosen);
   const ten = tendencia(pesos);

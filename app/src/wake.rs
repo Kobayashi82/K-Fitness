@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use chrono::Local;
+use chrono::{Local, Timelike};
 use serde::Serialize;
 use kfitness_core::{
     alarm::{self, Action},
@@ -230,6 +230,19 @@ pub fn greet(app: &AppHandle) {
     crate::show_main_at(app, Some("dia"));
 }
 
+/// ¿Ha dormido? Hoy (desde las 5:00) ha pasado 3 horas o más sin tocar el PC, o lo ha encendido después de las 5.
+fn slept(idle: i64) -> bool {
+    static SLEPT: std::sync::Mutex<Option<chrono::NaiveDate>> = std::sync::Mutex::new(None);
+    let today = kfitness_core::walk::today();
+    let mut s = SLEPT.lock().unwrap();
+    // El encendido cuenta si ha sido hoy, ya pasadas las 5.
+    let booted_today = pc::just_booted() && chrono::Local::now().naive_local().hour() >= kfitness_core::walk::DAY_START_HOUR;
+    if idle >= alarm::SLEEP || booted_today {
+        *s = Some(today);
+    }
+    *s == Some(today)
+}
+
 /// Empieza el día cuando toca, y vigila la siesta de «10 minutos más».
 pub fn watch(app: AppHandle) {
     loop {
@@ -247,7 +260,7 @@ fn step(app: &AppHandle) -> Result<()> {
         return if now() - since > MAX_RING { stop(app, false) } else { Ok(()) };
     }
     let (idle, busy) = pc::seen();
-    let active = pc::used_since_start() && idle < 10 * 60;
+    let pc = alarm::Pc { idle: pc::used_since_start().then_some(idle), fresh: pc::just_booted(), slept: slept(idle) };
     let action = {
         let db = st.db.lock().unwrap();
         let snooze = settings::number(&db, "snooze_until").unwrap_or(0);
@@ -257,7 +270,7 @@ fn step(app: &AppHandle) -> Result<()> {
             (now() - snooze < MAX_RING).then_some(Action::Ring)
         } else {
             let local = Local::now().naive_local();
-            let action = alarm::load(&db).action(local, alarm::started(&db), active, pc::just_booted()).filter(|a| *a == Action::Ring || !busy);
+            let action = alarm::load(&db).action(local, alarm::started(&db), pc).filter(|a| *a == Action::Ring || !busy);
             if action.is_some() {
                 alarm::start_day(&db, local.date())?;
             }

@@ -57,7 +57,7 @@ fn r1(x: f64) -> f64 {
 }
 
 pub fn day(db: &Connection, user: i64, now: NaiveDateTime, target: f64, kcal: f64) -> Result<Day> {
-    let today = now.date();
+    let today = crate::walk::day_of(now);
     let eaten = agenda::eaten(db, user, today)?;
     let got: f64 = eaten.iter().filter_map(|e| e.protein).sum();
     let fiber: f64 = eaten.iter().filter_map(|e| e.fiber).sum();

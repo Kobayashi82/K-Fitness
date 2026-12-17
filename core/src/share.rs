@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use chrono::{DateTime, Days, Local, NaiveDate, SecondsFormat, Utc};
+use chrono::{DateTime, Days, NaiveDate, SecondsFormat, Utc};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -286,7 +286,7 @@ pub fn close_cheers(state: &mut State) {
 
 pub fn cheer(state: &mut State, to: &str) {
     state.sent_total = state.sent_total.max(state.sent.len() as i64) + 1;
-    state.reach("sent", state.sent_total as f64, Local::now().date_naive());
+    state.reach("sent", state.sent_total as f64, crate::walk::today());
     state.sent.push(Cheer { to: to.into(), at: iso(Utc::now()) });
     let extra = state.sent.len().saturating_sub(20);
     state.sent.drain(..extra);
@@ -475,7 +475,7 @@ pub fn detail(card: &Value, mine: &[Week], goals: &[progress::Goal], today: Naiv
 
 pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &State) -> Result<Value> {
     let all = walk::all(db, user)?;
-    let today = Local::now().date_naive();
+    let today = crate::walk::today();
     let monday = menu::monday(today);
     let walks = |from| all.iter().filter(move |a| walk::is_walk(a) && walk::day(a.ts) >= from).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum::<f64>();
     let round = |v: f64| (v * 100.0).round() / 100.0;
@@ -667,7 +667,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
     if c["app"] != APP {
         return None;
     }
-    let monday = menu::monday(Local::now().date_naive());
+    let monday = menu::monday(crate::walk::today());
     let week_of = |day: NaiveDate| {
         let day = day.to_string();
         [("week", "weekSteps"), ("lastWeek", "lastWeekSteps")].iter().find(|(w, _)| c[*w] == day.as_str()).map(|(_, n)| number(&c[*n], 2e6) as i64)
@@ -678,7 +678,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
         let key = [("week", "weekKm"), ("lastWeek", "lastWeekKm")].into_iter().find(|(w, _)| c[*w] == day.as_str())?.1;
         Some(c[key].as_f64().map_or_else(|| week_of(day.parse().ok()?).map(|s| s as f64 * 0.00075), |k| Some(k.clamp(0.0, 2000.0)))?)
     };
-    let today = Local::now().date_naive().to_string();
+    let today = crate::walk::today().to_string();
     let s = &c["share"];
     let spanish = c["lang"] != "en";
     // Lo del día solo vale si es de hoy.
@@ -726,7 +726,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
         exercise: list(&fresh["exercise"], 30).map(|x| Done { name: exercise_name(x, spanish), detail: amount(x) }).collect(),
         routines: list(&s["routines"], 20).map(|x| Done { name: text(&x["name"], 60), detail: list(&x["items"], 30).map(plan).collect::<Vec<_>>().join(" · ") }).collect(),
         food: list(&fresh["food"], 10).map(|x| Done { name: text(&x["name"], 80), detail: match number(&x["kcal"], 9999.0) { 0.0 => String::new(), k => format!("{k:.0} kcal") } }).collect(),
-        week: Some(&s["stats"]["weeks"][0]).filter(|w| w.is_object() && w["from"] == menu::monday(Local::now().date_naive()).to_string().as_str())
+        week: Some(&s["stats"]["weeks"][0]).filter(|w| w.is_object() && w["from"] == menu::monday(crate::walk::today()).to_string().as_str())
             .map(|w| format!("{} km y {:.0} minutos esta semana", comma(number(&w["km"], 9999.0)), number(&w["minutes"], 10080.0))),
         achievements: list(&s["achievements"], 8).map(|x| Done { name: text(&x["title"], 80), detail: text(&x["date"], 10) }).collect(),
         health: health(&s["health"]),
@@ -748,7 +748,7 @@ pub fn receive(members: &Value, state: &mut State) -> Vec<Friend> {
         out.push(f);
     }
     if state.since.is_empty() && !out.is_empty() {
-        state.since = Local::now().date_naive().to_string();
+        state.since = crate::walk::today().to_string();
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     out
@@ -757,6 +757,7 @@ pub fn receive(members: &Value, state: &mut State) -> Vec<Friend> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Local;
     use crate::{activity, db};
 
     fn me() -> State {
@@ -807,7 +808,7 @@ mod tests {
 
     #[test]
     fn exercise_by_seconds_and_without_name() {
-        let today = Local::now().date_naive().to_string();
+        let today = crate::walk::today().to_string();
         let f = friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "share": { "date": today, "exercise": [
             { "kind": "plank", "seconds": [30, 25] }, { "kind": "row", "meters": 500, "minutes": 3 }, { "kind": "crunch", "name": "Crunches", "sets": [15] }, { "kind": "xyz" },
         ] } })).unwrap();
@@ -841,7 +842,7 @@ mod tests {
     fn weight_and_pressure_only_if_on() {
         let c = db::test_db();
         let now = Local::now().timestamp();
-        let today = Local::now().date_naive();
+        let today = crate::walk::today();
         for (ago, kg, user) in [(200, 90.0, 1), (30, 81.04, 1), (0, 80.1, 1), (1, 60.0, 0)] {
             let a = db::add_measurement(&c, now - ago * 86400, kg, 0, 0, "manual").unwrap().unwrap();
             db::assign(&c, a.id, (user == 1).then_some(1)).unwrap();
@@ -965,7 +966,7 @@ mod tests {
     #[test]
     fn duel_and_family_road() {
         let c = db::test_db();
-        let today = Local::now().date_naive();
+        let today = crate::walk::today();
         let monday = menu::monday(today);
         let at = |d: NaiveDate| d.and_hms_opt(12, 0, 0).unwrap().and_local_timezone(Local).unwrap().timestamp();
         for (day, m) in [(monday, 1000.0), (monday - Days::new(1), 2000.0), (monday - Days::new(8), 4000.0)] {

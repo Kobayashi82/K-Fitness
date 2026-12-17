@@ -123,7 +123,7 @@ fn verdict(l: &Week, b: &Week, goals: usize) -> (String, String) {
 
 /// El de la semana pasada, si aún no se ha dado por visto. `force`: aunque se haya visto (para el coach).
 pub fn get(db: &Connection, user: i64, force: bool) -> Result<Option<Summary>> {
-    let today = Local::now().date_naive();
+    let today = kfitness_core::walk::today();
     let monday = menu::monday(today) - Days::new(7);
     if !force && settings::text(db, &key(user)).is_some_and(|s| s == monday.to_string()) {
         return Ok(None);

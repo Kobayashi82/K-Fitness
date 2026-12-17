@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Buscar } from "./Combo";
 import { Accion, Ayuda } from "./platos";
 import { numero } from "./numeros";
-import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
+import { type Alimento, caduca, diaDe, type EnCasa, frase, invoke, type Linea, type User, usar, hoyIso } from "./api";
 
 // La lista se guarda en el móvil: en la tienda puede no haber cobertura, o el PC estar apagado. Lo que se marque sin
 // conexión se envía cuando vuelva.
@@ -55,8 +55,8 @@ const TACHADO = "compra-tachado";
 
 /** «Cena de hoy», «Comida del jueves». */
 function cual(day: string, meal: string) {
-  const hoy = isoDia(new Date());
-  const manana = isoDia(new Date(Date.now() + 86400000));
+  const hoy = hoyIso();
+  const manana = hoyIso(1);
   const nombre = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena" }[meal] ?? meal;
   return day === hoy ? `${nombre} de hoy` : day === manana ? `${nombre} de mañana` : `${nombre} del ${diaDe(day).toLowerCase()}`;
 }
@@ -70,7 +70,7 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
   const [lista, setLista] = useState<Linea[] | null>(() => leer<Linea[] | null>(LISTA, null));
   const [dias, setDiasYa] = useState<number>(() => leer<number>(DIAS_K, 3));
   const actual = useRef(dias);
-  const [tachado, setTachadoYa] = useState<{ dia: string; l: Linea[] }>(() => leer(TACHADO, { dia: isoDia(new Date()), l: [] as Linea[] }));
+  const [tachado, setTachadoYa] = useState<{ dia: string; l: Linea[] }>(() => leer(TACHADO, { dia: hoyIso(), l: [] as Linea[] }));
   const [sin, setSin] = useState(false);
   const [editando, setEditandoYa] = useState<string>();
   const [enGramos, setEnGramos] = useState(false);
@@ -91,7 +91,7 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
   const { data: foods } = usar<Alimento[]>("get_foods");
   const ocupado = useRef(false);
   const alto = useAlto();
-  const hoy = isoDia(new Date());
+  const hoy = hoyIso();
   const tachados = tachado.dia === hoy ? tachado.l : [];
   const setTachado = (l: Linea[]) => {
     const v = { dia: hoy, l };
@@ -357,7 +357,7 @@ export function EnCasaVista() {
   const alto = useAlto();
   if (error && !l) return <p className="error">{frase(error)}</p>;
   if (!l || !foods) return null;
-  const hoy = isoDia(new Date());
+  const hoy = hoyIso();
   // Por pasillos (como la cesta), en orden alfabético; o todo junto, primero lo que caduca antes.
   const pasillo = (x: EnCasa) => (x.key.startsWith("i:") ? foods.find((f) => `i:${f.id}` === x.key)?.aisle : undefined) ?? "Otras cosas";
   const grupos: [string, EnCasa[]][] = orden === "caduca"

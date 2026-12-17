@@ -7,8 +7,9 @@
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use anyhow::{Result, anyhow};
-use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, Days, NaiveDate, NaiveDateTime};
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::walk;
 use serde::{Deserialize, Serialize};
 
 pub(crate) const SCHEMA: &str = "
@@ -728,7 +729,7 @@ pub fn missing(db: &Connection, now: NaiveDateTime) -> Result<BTreeMap<(String, 
         db.prepare("SELECT item, grams FROM pantry")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     let mut rows: Vec<(String, String, i64, String, bool, f64)> = db
         .prepare("SELECT day, meal, user_id, recipe, chosen, portions FROM menu WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?
-        .query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+        .query_map([walk::day_of(now).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
         .collect::<rusqlite::Result<_>>()?;
     rows.retain(|(d, m, ..)| !passed(d, m, now));
     rows.sort_by_key(|(d, m, u, _, chosen, _)| (!*chosen, d.clone(), MEALS.iter().position(|x| x == m), *u));
@@ -763,13 +764,13 @@ const PASSES: [u32; 4] = [12, 17, 20, 24];
 
 /// Si una comida ya ha pasado: de un día anterior, o de hoy y pasada su hora.
 pub fn passed(day: &str, meal: &str, now: NaiveDateTime) -> bool {
-    let today = now.date().to_string();
-    day < today.as_str() || (day == today && MEALS.iter().position(|m| *m == meal).is_some_and(|i| now.hour() >= PASSES[i]))
+    let today = walk::day_of(now).to_string();
+    day < today.as_str() || (day == today && MEALS.iter().position(|m| *m == meal).is_some_and(|i| walk::minute_of(now) >= PASSES[i] as i64 * 60))
 }
 
 /// Las comidas marcadas y aún sin hacer que no han pasado, de todos los perfiles.
 pub fn basket(db: &Connection, now: NaiveDateTime) -> Result<Vec<InBasket>> {
-    let today = now.date();
+    let today = walk::day_of(now);
     let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE chosen AND NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
     let rows = st.query_map([today.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
     let mut out: Vec<InBasket> = rows
@@ -793,7 +794,7 @@ pub fn shopping(db: &Connection, now: NaiveDateTime, days: &[String], meals: &[S
 pub fn to_buy(db: &Connection, now: NaiveDateTime, last: NaiveDate, skip: &[(String, String)]) -> Result<Vec<Line>> {
     let last = last.to_string();
     let l = lines(db, now, |day, meal, chosen| (chosen || day <= last.as_str()) && !skip.iter().any(|(d, m)| d == day && m == meal))?;
-    let fixes = buy_fixes(db, now.date());
+    let fixes = buy_fixes(db, walk::day_of(now));
     let mut hand = manuals(db);
     let mut out: Vec<Line> = l
         .into_iter()
@@ -881,7 +882,7 @@ fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) ->
     let mut uses: BTreeMap<&str, Vec<(String, String, String)>> = BTreeMap::new();
     let mut st = db.prepare("SELECT day, meal, recipe, portions, chosen FROM menu WHERE NOT done AND NOT skipped AND NOT nobuy AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
     let rows: Vec<(String, String, String, f64, bool)> =
-        st.query_map([now.date().to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
+        st.query_map([walk::day_of(now).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
     for (day, meal, id, portions, chosen) in rows {
         if passed(&day, &meal, now) || !pick(&day, &meal, chosen) {
             continue;
@@ -1124,6 +1125,14 @@ pub fn foods() -> Vec<Food> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dinner_lasts_until_five() {
+        let t = |d: u32, h: u32| NaiveDate::from_ymd_opt(2027, 3, d).unwrap().and_hms_opt(h, 0, 0).unwrap();
+        assert!(!passed("2027-03-01", "cena", t(1, 23)));
+        assert!(passed("2027-03-01", "cena", t(2, 1)), "a la 1 la cena de ayer ya ha pasado");
+        assert!(!passed("2027-03-02", "desayuno", t(2, 1)), "y el desayuno de hoy aún no ha llegado: hoy sigue siendo ayer");
+    }
     use crate::{body::Sex, db};
 
     fn mem() -> (Connection, i64) {

@@ -181,7 +181,7 @@ mod tests {
     #[ignore]
     fn lowers_and_restores() {
         let before: Vec<(String, f32)> = sessions().unwrap().into_iter().map(|(id, v)| (id, unsafe { v.GetMasterVolume().unwrap() })).collect();
-        let saved = lower().unwrap();
+        let saved = lower(0.3).unwrap();
         let low: Vec<f32> = sessions().unwrap().into_iter().map(|(_, v)| unsafe { v.GetMasterVolume().unwrap() }).collect();
         std::thread::sleep(std::time::Duration::from_millis(400));
         restore(&saved).unwrap();

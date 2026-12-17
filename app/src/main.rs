@@ -94,10 +94,11 @@ fn now() -> i64 {
     Local::now().timestamp()
 }
 
-/// Comienzo y fin del día de hoy.
+/// Comienzo y fin del día de hoy: de las 5:00 a las 5:00.
 fn today() -> (i64, i64) {
-    let day = Local::now().date_naive();
-    let at = |d: chrono::NaiveDate| Local.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest().map_or(0, |t| t.timestamp());
+    let day = kfitness_core::walk::today();
+    let start = NaiveTime::from_hms_opt(walk::DAY_START_HOUR, 0, 0).expect("hora válida");
+    let at = |d: chrono::NaiveDate| Local.from_local_datetime(&d.and_time(start)).earliest().map_or(0, |t| t.timestamp());
     (at(day), at(day + Days::new(1)))
 }
 
@@ -261,7 +262,7 @@ fn get_waist(app: &App, user_id: i64) -> Cmd<WaistView> {
     let list = waist::all(&db, user_id).map_err(err)?;
     let ratio = list.last().map(|w| waist::ratio(w.cm, user.height_cm));
     Ok(WaistView {
-        due: waist::due(&list, Local::now().date_naive()),
+        due: waist::due(&list, kfitness_core::walk::today()),
         height: user.height_cm,
         ratio,
         level: ratio.map(waist::level),
@@ -287,7 +288,7 @@ fn get_trend(app: &App, user: i64) -> Cmd<Value> {
     let db = app.db.lock().unwrap();
     let scale: Vec<(i64, f64)> = db::measurements(&db).map_err(err)?.into_iter().filter(|m| m.user_id == Some(user)).map(|m| (m.timestamp, m.weight)).collect();
     let goal = goal_weight(&db, user);
-    out(serde_json::json!({ "goal": goal, "trend": forecast::trend(&forecast::daily(&scale), Local::now().date_naive(), goal) }))
+    out(serde_json::json!({ "goal": goal, "trend": forecast::trend(&forecast::daily(&scale), kfitness_core::walk::today(), goal) }))
 }
 
 fn get_scale(app: &App) -> Scale {
@@ -316,7 +317,7 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
         return Err("solo se ven esta semana y las tres siguientes".into());
     }
     let db = app.db.lock().unwrap();
-    let today = Local::now().date_naive();
+    let today = kfitness_core::walk::today();
     let monday = menu::monday(today) + Days::new(offset as u64 * 7);
     let (kcal, protein) = day_target(&db, user_id).map_err(err)?;
     let mut meals = menu::week(&db, user_id, monday, kcal).map_err(err)?;
@@ -332,7 +333,7 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
 fn get_to_buy(app: &App, user_id: i64, days: u64) -> Cmd<Vec<Line>> {
     let db = app.db.lock().unwrap();
     let now = Local::now().naive_local();
-    let today = now.date();
+    let today = walk::day_of(now);
     let skip: Vec<(String, String)> = agenda::eaten(&db, user_id, today).map_err(err)?.into_iter().map(|e| (today.to_string(), e.meal)).collect();
     menu::to_buy(&db, now, today + Days::new(days.clamp(1, 7) - 1), &skip).map_err(err)
 }
@@ -352,7 +353,7 @@ struct AlarmView {
 
 fn get_alarm(app: &App) -> AlarmView {
     let alarm = alarm::load(&app.db.lock().unwrap());
-    AlarmView { sources: wake::sources(&alarm.music), alarm, tomorrow: Local::now().date_naive() + Days::new(1) }
+    AlarmView { sources: wake::sources(&alarm.music), alarm, tomorrow: kfitness_core::walk::today() + Days::new(1) }
 }
 
 /// Para despertar, el programa tiene que arrancar con Windows: al activarlo se deja puesto.
@@ -432,17 +433,17 @@ fn get_activities(app: &App, user_id: i64) -> Cmd<Value> {
     let db = app.db.lock().unwrap();
     let all = walk::all(&db, user_id).map_err(err)?;
     let last: Vec<_> = all.iter().rev().take(60).collect();
-    out(serde_json::json!({ "last": last, "achievements": progress::earned(&progress::goals(&db, user_id, &all, Local::now().date_naive()).map_err(err)?) }))
+    out(serde_json::json!({ "last": last, "achievements": progress::earned(&progress::goals(&db, user_id, &all, kfitness_core::walk::today()).map_err(err)?) }))
 }
 
 fn get_progress(app: &App, user_id: i64, days: u64) -> Cmd<Value> {
     let db = app.db.lock().unwrap();
     let all = walk::all(&db, user_id).map_err(err)?;
-    out(progress::stats(&db, &all, Local::now().date_naive(), days.min(3650)).map_err(err)?)
+    out(progress::stats(&db, &all, kfitness_core::walk::today(), days.min(3650)).map_err(err)?)
 }
 
 fn goals(db: &Connection, user_id: i64) -> Cmd<Vec<progress::Goal>> {
-    progress::goals(db, user_id, &walk::all(db, user_id).map_err(err)?, Local::now().date_naive()).map_err(err)
+    progress::goals(db, user_id, &walk::all(db, user_id).map_err(err)?, kfitness_core::walk::today()).map_err(err)
 }
 
 /// Las rutas con lo andado en cada una. El trazado, solo el de la actual: los demás no hacen falta.
@@ -639,14 +640,14 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "set_dislike" => {
             let (user, kind, id, on): (i64, String, String, bool) = (arg(v, "userId")?, arg(v, "kind")?, arg(v, "id")?, arg(v, "on")?);
-            let res = menu::dislike(&app.db.lock().unwrap(), user, &kind, &id, on, Local::now().date_naive());
+            let res = menu::dislike(&app.db.lock().unwrap(), user, &kind, &id, on, kfitness_core::walk::today());
             app.together.changed();
             out(res.map_err(err)?)
         }
         "get_foods" => out(menu::foods()),
         "get_snacks" => out(snacks::load(&app.db.lock().unwrap())),
         "set_snacks" => out(snacks::save(&app.db.lock().unwrap(), &arg::<Vec<snacks::Snack>>(v, "snacks")?).map_err(err)?),
-        "get_stock" => out(menu::stock(&app.db.lock().unwrap(), Local::now().date_naive()).map_err(err)?),
+        "get_stock" => out(menu::stock(&app.db.lock().unwrap(), kfitness_core::walk::today()).map_err(err)?),
         "set_stock" => {
             let (key, name, amount): (String, Option<String>, Option<String>) = (arg(v, "key")?, arg(v, "name")?, arg(v, "amount")?);
             let (grams, bought, expires): (Option<f64>, Option<String>, Option<String>) = (arg(v, "grams")?, arg(v, "bought")?, arg(v, "expires")?);
@@ -659,12 +660,12 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(())
         }
         "drop_stock" => out(menu::drop_stock(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
-        "get_use_soon" => out(menu::use_soon(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive(), 2).map_err(err)?),
+        "get_use_soon" => out(menu::use_soon(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today(), 2).map_err(err)?),
         "food_guess" => out(ia::GUESSES.start(arg(v, "text")?)?),
         "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
         // Cambiar lo que se compra de algo en la lista: `packs` envases, `null` para quitarlo, o `clear` para volver a lo que diga el menú.
-        "set_buy" => out(menu::set_buy(&app.db.lock().unwrap(), &arg::<String>(v, "item")?, arg(v, "packs")?, arg::<Option<bool>>(v, "grams")?.unwrap_or(false), arg::<Option<bool>>(v, "clear")?.unwrap_or(false), Local::now().date_naive()).map_err(err)?),
+        "set_buy" => out(menu::set_buy(&app.db.lock().unwrap(), &arg::<String>(v, "item")?, arg(v, "packs")?, arg::<Option<bool>>(v, "grams")?.unwrap_or(false), arg::<Option<bool>>(v, "clear")?.unwrap_or(false), kfitness_core::walk::today()).map_err(err)?),
         // Apuntar algo a mano en la cesta: un alimento (`item`, en `packs` envases o, con `grams`, en gramos) o cualquier
         // otra cosa (`name` y `amount` escrita). `drop_buy` lo quita.
         "add_buy" => out(menu::add_buy(&app.db.lock().unwrap(), arg::<Option<String>>(v, "item")?.as_deref(), &arg::<Option<String>>(v, "name")?.unwrap_or_default(), arg::<Option<f64>>(v, "packs")?.unwrap_or(0.0), arg::<Option<bool>>(v, "grams")?.unwrap_or(false), &arg::<Option<String>>(v, "amount")?.unwrap_or_default()).map_err(err)?),
@@ -673,7 +674,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_basket" => out(menu::basket(&app.db.lock().unwrap(), Local::now().naive_local()).map_err(err)?),
         "set_have" => {
             let (item, grams): (String, f64) = (arg(v, "item")?, arg(v, "grams")?);
-            out(menu::set_have(&app.db.lock().unwrap(), &item, grams, Local::now().date_naive()).map_err(err)?)
+            out(menu::set_have(&app.db.lock().unwrap(), &item, grams, kfitness_core::walk::today()).map_err(err)?)
         }
         "get_alarm" => out(get_alarm(app)),
         "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),
@@ -764,10 +765,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(())
         }
         "uneat" => out(agenda::uneat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
-        "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().date_naive()).map_err(err)?),
+        "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
         "get_voice" => out(voice::load(app)),
         "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),
-        "assess" => out(plan::assess(&app.db.lock().unwrap(), arg(v, "userId")?, &arg(v, "answers")?, Local::now().date_naive()).map_err(err)?),
+        "assess" => out(plan::assess(&app.db.lock().unwrap(), arg(v, "userId")?, &arg(v, "answers")?, kfitness_core::walk::today()).map_err(err)?),
         "session_feedback" => {
             let (user, list, feel): (i64, Vec<String>, i64) = (arg(v, "userId")?, arg(v, "exercises")?, arg(v, "feel")?);
             out(plan::feedback(&app.db.lock().unwrap(), user, &list, feel).map_err(err)?)

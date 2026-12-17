@@ -17,7 +17,7 @@ fn mean(v: &[f64]) -> Option<f64> {
 
 pub fn build(db: &Connection, user: i64, days: u64) -> Result<Value> {
     let u = db::users(db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("ese perfil no existe"))?;
-    let today = Local::now().date_naive();
+    let today = kfitness_core::walk::today();
     let from = today - Days::new(days.clamp(7, 365) - 1);
     let inside = |ts: i64| walk::day(ts) >= from;
     let h = u.height_cm / 100.0;

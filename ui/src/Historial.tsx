@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Elegir } from "./Combo";
-import { type Ejercicio, invoke, num, OTROS, rato, type User, usar } from "./api";
+import { type Ejercicio, invoke, num, OTROS, rato, type User, usar, logica } from "./api";
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
 
@@ -27,7 +27,7 @@ export default function Historial({ user }: { user: User }) {
   const visto = l.filter((h) => !cual || h.kind === cual);
 
   // Las 12 últimas semanas, de la más antigua a esta.
-  const hoy = lunes(new Date());
+  const hoy = lunes(logica());
   const semanas = Array.from({ length: 12 }, (_, i) => {
     const desde = new Date(hoy);
     desde.setDate(desde.getDate() - 7 * (11 - i));

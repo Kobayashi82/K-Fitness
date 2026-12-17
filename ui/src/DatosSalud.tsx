@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { type Cintura, diaDe, hora, isoDia, num, type Peso, type Tension, type User } from "./api";
+import { type Cintura, diaDe, hora, isoDia, num, type Peso, type Tension, type User, logica } from "./api";
 
 /** Verde, amarillo o rojo: una pastilla que se lee igual sobre cualquier fondo de tarjeta. */
 type Nivel = "bien" | "ojo" | "mal";
@@ -18,12 +18,12 @@ const NIVEL_C: Record<string, Nivel> = { normal: "bien", borderline: "ojo", high
 
 /** Lo que dicen las tarjetas de Peso, Tensión y Cintura: las mismas en Hoy y en Salud → Resumen. */
 const DIA = 86400;
-const mismoDia = (ts: number) => new Date(ts * 1000).toDateString() === new Date().toDateString();
+const mismoDia = (ts: number) => logica(ts * 1000).toDateString() === logica().toDateString();
 
 /** «hoy», «ayer» o el día de la semana. */
 const cuando = (ts: number) => {
-  const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts * 1000).setHours(0, 0, 0, 0)) / (DIA * 1000));
-  return d === 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? diaDe(isoDia(new Date(ts * 1000))).toLowerCase() : `hace ${d} días`;
+  const d = Math.round((logica().setHours(0, 0, 0, 0) - logica(ts * 1000).setHours(0, 0, 0, 0)) / (DIA * 1000));
+  return d === 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? diaDe(isoDia(logica(ts * 1000))).toLowerCase() : `hace ${d} días`;
 };
 
 type Barra = { v: number; dia: string; titulo: string };

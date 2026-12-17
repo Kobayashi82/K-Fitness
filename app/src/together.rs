@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use chrono::{Local, Utc};
+use chrono::Utc;
 use kfitness_core::{
     db,
     progress,
@@ -124,7 +124,7 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
     if state.cheers > before && share::cheered(&state, &friends, Utc::now()).iter().any(|c| c.show) {
         app.together.cheered.store(true, Ordering::Relaxed);
     }
-    let today = Local::now().date_naive();
+    let today = kfitness_core::walk::today();
     let all = walk::all(&db, m.user)?;
     let mine = share::mine(&all, m.height_cm, &state, today);
     share::meet(&mut state, mine.fam_km, &friends, today);
@@ -215,7 +215,7 @@ pub fn friend(app: &App, user: i64, id: &str) -> Result<Value> {
     let card = app.together.view.lock().unwrap().cards.iter().find(|c| c["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case(id))).cloned().ok_or_else(|| anyhow!("esa persona ya no está"))?;
     let db = app.db.lock().unwrap();
     let height = db::users(&db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("no hay ningún perfil"))?.height_cm;
-    let (all, today) = (walk::all(&db, user)?, Local::now().date_naive());
+    let (all, today) = (walk::all(&db, user)?, kfitness_core::walk::today());
     Ok(share::detail(&card, &share::weeks(&all, height, today), &progress::goals(&db, user, &all, today)?, today))
 }
 
@@ -223,7 +223,7 @@ pub fn info(app: &App, user: i64) -> Value {
     let db = app.db.lock().unwrap();
     let (share, state) = (share::load(&db, user), share::state(&db, user));
     let height = db::users(&db).ok().and_then(|u| u.into_iter().find(|u| u.id == user)).map(|u| u.height_cm);
-    let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, Local::now().date_naive())));
+    let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, kfitness_core::walk::today())));
     drop(db);
     let v = app.together.view();
     json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "icon": share.avatar(), "share": share, "cheers": state.cheers, "cheered": share::cheered(&state, &v.friends, Utc::now()), "friends": v.friends, "error": v.error, "connected": v.connected })

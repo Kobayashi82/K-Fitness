@@ -66,24 +66,47 @@ impl Alarm {
         self.enabled && self.days[day.weekday().num_days_from_monday() as usize] && self.skip != Some(day)
     }
 
-    /// `started`: último día ya empezado. `active`: hay alguien usando el PC, no solo encendido. `fresh`: el PC se acaba
-    /// de encender; si no lo ha encendido la Raspberry para el despertador, es que hay alguien, y se saluda ya.
-    pub fn action(&self, now: NaiveDateTime, started: Option<NaiveDate>, active: bool, fresh: bool) -> Option<Action> {
+    /// Qué toca hacer ahora. `started`: último día ya empezado. `pc`: cómo se está usando el PC.
+    pub fn action(&self, now: NaiveDateTime, started: Option<NaiveDate>, pc: Pc) -> Option<Action> {
         let minute = (now.hour() * 60 + now.minute()) as i64;
         if minute < DAY_START || started == Some(now.date()) {
             return None;
         }
+        let idle = pc.idle.unwrap_or(i64::MAX);
+        let active = idle < ACTIVE;
+        // Ha dormido, o acaba de encender el PC: si lo usa, es que se ha levantado. Si sigue despierto de la noche, no.
+        let up = active && (pc.slept || pc.fresh);
         if self.rings_on(now.date()) {
             if minute < self.minute {
-                return None;
+                // Levantado poco antes de la hora: ya no suena, y buenos días.
+                return (up && minute >= self.minute - BEFORE).then_some(Action::Greet);
             }
-            if !active && minute < self.minute + LATE {
-                return Some(Action::Ring);
+            if minute < self.minute + LATE {
+                // Si ha usado el PC en la última media hora, está despierto: no suena.
+                return if idle >= BEFORE * 60 { Some(Action::Ring) } else { up.then_some(Action::Greet) };
             }
         }
-        (active || fresh).then_some(Action::Greet)
+        (up || (pc.fresh && pc.idle.is_none())).then_some(Action::Greet)
     }
 }
+
+/// Cómo se está usando el PC.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Pc {
+    /// Segundos sin tocar nada; `None` si no se ha tocado desde que arrancó el programa.
+    pub idle: Option<i64>,
+    /// Se acaba de encender.
+    pub fresh: bool,
+    /// Hoy (desde las 5:00) ha pasado 3 horas o más sin tocarlo: ha dormido.
+    pub slept: bool,
+}
+
+/// Usarlo hace menos de esto es estar delante, en segundos.
+const ACTIVE: i64 = 10 * 60;
+/// Usado en estos minutos antes de la hora, el despertador ya no suena.
+const BEFORE: i64 = 30;
+/// Tanto rato sin tocar el PC es haber dormido, en segundos.
+pub const SLEEP: i64 = 3 * 3600;
 
 pub fn load(db: &Connection) -> Alarm {
     settings::text(db, "alarm").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
@@ -123,45 +146,64 @@ mod tests {
         Alarm { enabled: true, ..Alarm::default() }
     }
 
+    /// `active`: lo está usando, tras haber dormido. Si no, lleva horas sin tocarlo (o no lo ha tocado desde que se encendió).
+    fn pc(active: bool, fresh: bool) -> Pc {
+        Pc { idle: if active { Some(60) } else if fresh { None } else { Some(4 * 3600) }, fresh, slept: true }
+    }
+
     #[test]
     fn wakes_once() {
         let a = on();
         // Encendido por la Raspberry a las 9:57, o encendido desde ayer: suena a su hora.
-        assert_eq!(a.action(at(1, 9, 58), None, false, false), None);
-        assert_eq!(a.action(at(1, 10, 0), None, false, false), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 9, 58), None, pc(false, false)), None);
+        assert_eq!(a.action(at(1, 10, 0), None, pc(false, false)), Some(Action::Ring));
         // Reinicio: el día ya ha empezado.
-        assert_eq!(a.action(at(1, 10, 5), Some(at(1, 0, 0).date()), false, false), None);
-        assert_eq!(a.action(at(2, 10, 0), Some(at(1, 0, 0).date()), false, false), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 10, 5), Some(at(1, 0, 0).date()), pc(false, false)), None);
+        assert_eq!(a.action(at(2, 10, 0), Some(at(1, 0, 0).date()), pc(false, false)), Some(Action::Ring));
     }
 
     #[test]
     fn no_noise_if_already_up() {
         let a = on();
-        assert_eq!(a.action(at(1, 9, 40), None, true, false), None);
-        assert_eq!(a.action(at(1, 10, 0), None, true, false), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 9, 20), None, pc(true, false)), None, "muy pronto: puede volver a dormirse");
+        // Usándolo en la media hora de antes: ya está levantado, no suena.
+        assert_eq!(a.action(at(1, 9, 40), None, pc(true, false)), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 10, 0), None, pc(true, false)), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 10, 0), None, Pc { idle: Some(20 * 60), ..pc(true, false) }), None, "lo usó hace 20 minutos: no suena");
+        assert_eq!(a.action(at(1, 10, 0), None, Pc { idle: Some(40 * 60), ..pc(true, false) }), Some(Action::Ring));
         // Encendido a mano a mediodía: ni suena ni saluda hasta que haya alguien.
-        assert_eq!(a.action(at(1, 12, 56), None, false, false), None);
-        assert_eq!(a.action(at(1, 12, 57), None, true, false), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 12, 56), None, pc(false, false)), None);
+        assert_eq!(a.action(at(1, 12, 57), None, pc(true, false)), Some(Action::Greet));
         // Recién encendido a mano, sin despertador ese día o pasada su hora: saluda ya, sin esperar a que se toque nada.
-        assert_eq!(a.action(at(1, 12, 56), None, false, true), Some(Action::Greet));
-        assert_eq!(Alarm::default().action(at(1, 8, 0), None, false, true), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 12, 56), None, pc(false, true)), Some(Action::Greet));
+        assert_eq!(Alarm::default().action(at(1, 8, 0), None, pc(false, true)), Some(Action::Greet));
         // La Raspberry lo enciende antes de la hora: espera a sonar.
-        assert_eq!(a.action(at(1, 9, 57), None, false, true), None);
-        assert_eq!(a.action(at(1, 10, 0), None, false, true), Some(Action::Ring));
-        assert_eq!(a.action(at(1, 3, 0), None, false, true), None, "de madrugada no empieza el día");
+        assert_eq!(a.action(at(1, 9, 57), None, pc(false, true)), None);
+        assert_eq!(a.action(at(1, 10, 0), None, pc(false, true)), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 3, 0), None, pc(false, true)), None, "de madrugada no empieza el día");
+    }
+
+    #[test]
+    fn up_all_night() {
+        // Con el PC encendido y usándolo toda la noche: ni suena ni da los buenos días hasta que duerma.
+        let awake = Pc { idle: Some(60), fresh: false, slept: false };
+        assert_eq!(on().action(at(1, 5, 0), None, awake), None);
+        assert_eq!(on().action(at(1, 10, 0), None, awake), None);
+        assert_eq!(Alarm::default().action(at(1, 7, 0), None, awake), None);
+        assert_eq!(Alarm::default().action(at(1, 14, 0), None, Pc { slept: true, ..awake }), Some(Action::Greet));
     }
 
     #[test]
     fn nights_days_off_and_skips() {
         let mut a = on();
-        assert_eq!(a.action(at(1, 3, 0), None, true, false), None, "de madrugada sigue siendo ayer");
+        assert_eq!(a.action(at(1, 3, 0), None, pc(true, false)), None, "de madrugada sigue siendo ayer");
         a.skip = Some(at(1, 0, 0).date());
-        assert_eq!(a.action(at(1, 10, 0), None, false, false), None);
-        assert_eq!(a.action(at(1, 9, 0), None, true, false), Some(Action::Greet));
-        assert_eq!(a.action(at(2, 10, 0), None, false, false), Some(Action::Ring));
+        assert_eq!(a.action(at(1, 10, 0), None, pc(false, false)), None);
+        assert_eq!(a.action(at(1, 9, 0), None, pc(true, false)), Some(Action::Greet));
+        assert_eq!(a.action(at(2, 10, 0), None, pc(false, false)), Some(Action::Ring));
         a.days[1] = false;
-        assert_eq!(a.action(at(2, 10, 0), None, false, false), None, "martes libre");
-        assert_eq!(Alarm::default().action(at(1, 10, 0), None, false, false), None);
+        assert_eq!(a.action(at(2, 10, 0), None, pc(false, false)), None, "martes libre");
+        assert_eq!(Alarm::default().action(at(1, 10, 0), None, pc(false, false)), None);
     }
 
     #[test]

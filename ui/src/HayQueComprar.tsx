@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { diaDe, frase, invoke, isoDia, type Linea, type User, usar } from "./api";
+import { diaDe, frase, invoke, type Linea, type User, usar, hoyIso } from "./api";
 import { diasCompra, NOMBRES } from "./platos";
 
 
 /** «la cena de hoy», «la comida de mañana», «el desayuno del jueves». */
 function cual(day: string, meal: string) {
-  const hoy = isoDia(new Date());
-  const manana = isoDia(new Date(Date.now() + 86400000));
+  const hoy = hoyIso();
+  const manana = hoyIso(1);
   const cuando = day === hoy ? "hoy" : day === manana ? "mañana" : diaDe(day).toLowerCase();
   return `${NOMBRES[meal]} ${day === hoy || day === manana ? "de " : "del "}${cuando}`;
 }

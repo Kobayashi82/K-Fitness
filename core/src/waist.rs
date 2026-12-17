@@ -5,7 +5,7 @@
 //! OMS para adultos europeos (94 y 102 en hombres, 80 y 88 en mujeres). Orienta, no diagnostica.
 
 use anyhow::{Result, anyhow};
-use chrono::{Local, NaiveDate, TimeZone};
+use chrono::NaiveDate;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
@@ -60,7 +60,7 @@ pub fn delete(db: &Connection, user_id: i64, id: i64) -> Result<()> {
 }
 
 fn day(ts: i64) -> NaiveDate {
-    Local.timestamp_opt(ts, 0).earliest().expect("fecha no válida").date_naive()
+    crate::walk::day(ts)
 }
 
 /// ¿Toca medirla hoy? Si no hay ninguna, o la última es de hace una semana o más.
@@ -91,6 +91,7 @@ pub fn limits(male: bool) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{Local, TimeZone};
     use crate::db;
 
     fn at(d: u32) -> i64 {

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Result, anyhow};
-use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, Days, NaiveDate, NaiveDateTime};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -240,7 +240,7 @@ fn streak(days: &[(NaiveDate, State)], today: NaiveDate) -> (i64, i64, bool, Vec
 }
 
 pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agenda>> {
-    let today = now.date();
+    let today = walk::day_of(now);
     let marks = sync(db, user, today)?;
     let Some(day) = plan::on(db, user, today)? else { return Ok(None) };
     let hours = hours(db);
@@ -352,11 +352,11 @@ fn quarter(m: i64) -> i64 {
 
 fn minute_of(ts: i64) -> i64 {
     use chrono::TimeZone;
-    chrono::Local.timestamp_opt(ts, 0).earliest().map_or(0, |t| (t.hour() * 60 + t.minute()) as i64)
+    chrono::Local.timestamp_opt(ts, 0).earliest().map_or(0, |t| walk::minute_of(t.naive_local()))
 }
 
 fn change(db: &Connection, user: i64, now: NaiveDateTime, id: &str, f: impl FnOnce(&mut Mark)) -> Result<()> {
-    let mut m = sync(db, user, now.date())?;
+    let mut m = sync(db, user, walk::day_of(now))?;
     if !SLOTS.iter().any(|s| s.0 == id) {
         return Err(anyhow!("eso no está en el plan de hoy"));
     }
@@ -366,7 +366,7 @@ fn change(db: &Connection, user: i64, now: NaiveDateTime, id: &str, f: impl FnOn
 
 /// «Más tarde», o a una hora elegida.
 pub fn move_to(db: &Connection, user: i64, now: NaiveDateTime, id: &str, at: i64) -> Result<()> {
-    let m = (now.hour() * 60 + now.minute()) as i64;
+    let m = walk::minute_of(now);
     if at <= m || at >= 24 * 60 {
         return Err(anyhow!("tiene que ser más tarde, y hoy"));
     }
@@ -411,7 +411,7 @@ pub fn seen(db: &Connection, user: i64, day: &str) -> Result<()> {
 }
 
 pub fn ill(db: &Connection, user: i64, now: NaiveDateTime, on: bool) -> Result<()> {
-    let mut m = sync(db, user, now.date())?;
+    let mut m = sync(db, user, walk::day_of(now))?;
     m.ill = on;
     store(db, user, &m)
 }
@@ -422,7 +422,7 @@ pub fn notice(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<&
     if a.ill {
         return Ok(None);
     }
-    let m = (now.hour() * 60 + now.minute()) as i64;
+    let m = walk::minute_of(now);
     let marks = load(db, user);
     for s in a.slots.iter().filter(|s| !s.done && !s.skip) {
         let told = marks.slots.get(s.id).map_or(0, |x| x.told);

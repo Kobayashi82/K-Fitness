@@ -374,11 +374,16 @@ comparar.
 
 - La Raspberry (`rpi/despertador.py`) solo enciende el PC, 4 y 2 minutos antes. Aprende la hora de K-Fitness mientras el
   PC está encendido.
-- K-Fitness decide, una vez al día (el día empieza a las 5:00):
-  - PC recién encendido, o encendido desde ayer sin nadie delante: música que sube poco a poco.
-  - Alguien ya lo está usando: no suena, solo los buenos días con el resumen.
+- El día empieza a las 5:00 en todo el programa (plan, racha, comida, pasos, tensión, coach; `walk::day_of`, y `logica`
+  en la interfaz): lo de la madrugada cuenta para el día anterior.
+- K-Fitness decide, una vez al día (`alarm::Alarm::action`):
+  - A su hora, si nadie ha tocado el PC en la media hora de antes (recién encendido por la Raspberry, o encendido desde
+    ayer): música que sube poco a poco. Si se ha usado en esa media hora, no suena: buenos días con el resumen.
+  - Usándolo en la media hora antes de la hora, tras haber dormido: buenos días y ya no suena.
+  - Sin despertador ese día o pasada su hora: PC recién encendido, buenos días enseguida; si ya estaba encendido, cuando
+    se use tras haber dormido (3 horas o más sin tocarlo desde las 5:00). Despierto toda la noche, no hay buenos días.
+  - Los buenos días abren la ventana directamente en el resumen del día.
   - Reinicio: el día ya ha empezado y no se repite.
-  - PC encendido a mano más de 30 minutos tarde: solo el resumen, cuando haya alguien.
 - Hora, días, saltar mañana, volumen, música y 10 minutos más. Se calla solo a los 30 minutos.
 - Música: una lista de carpetas y canciones sueltas, que se eligen con un explorador de las carpetas del PC (también desde
   el móvil). Sale una al azar entre todas sus canciones, todas con las mismas posibilidades; mientras suena no repite,

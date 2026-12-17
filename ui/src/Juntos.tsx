@@ -1,5 +1,5 @@
 import { Avatar } from "./Avatares";
-import { type Amigo, num } from "./api";
+import { type Amigo, num, logica } from "./api";
 
 export type Mio = { weekKm: number; lastWeekKm: number; famKm: number };
 
@@ -13,7 +13,7 @@ export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mi
   const semana = todos.filter((x) => x.weekKm !== null).sort((a, b) => b.weekKm! - a.weekKm!);
   const pasada = todos.filter((x) => x.lastWeekKm !== null).sort((a, b) => b.lastWeekKm! - a.lastWeekKm!);
   const gano = pasada.length > 1 && pasada[0].lastWeekKm! > pasada[1].lastWeekKm! ? pasada[0] : null;
-  const quedan = 7 - ((new Date().getDay() + 6) % 7);
+  const quedan = 7 - ((logica().getDay() + 6) % 7);
   // Cada lado sale de una punta, y se acaba donde se encuentran. El kilómetro 0 es Londres.
   const norte = todos.filter((x) => !x.deLanjaron);
   const sur = todos.filter((x) => x.deLanjaron);
