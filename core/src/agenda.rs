@@ -209,8 +209,11 @@ fn sync(db: &Connection, user: i64, today: NaiveDate) -> Result<Marks> {
     Ok(fresh)
 }
 
+/// Los días cerrados con cómo quedaron, y los que pagó el comodín.
+pub type Closed = (Vec<(NaiveDate, State)>, Vec<NaiveDate>);
+
 /// Los días ya cerrados y los que ha pagado el comodín, para los premios.
-pub fn closed(db: &Connection, user: i64, today: NaiveDate) -> Result<(Vec<(NaiveDate, State)>, Vec<NaiveDate>)> {
+pub fn closed(db: &Connection, user: i64, today: NaiveDate) -> Result<Closed> {
     sync(db, user, today)?;
     let days = log(db, user)?;
     let paid = streak(&days, today).3;

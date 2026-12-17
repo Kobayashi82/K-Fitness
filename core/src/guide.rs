@@ -23,7 +23,7 @@ const GAP: i64 = 5_000;
 /// Sin datos tanto rato, ya no está andando.
 const LOST: i64 = 15 * 60_000;
 /// La del día anterior no sigue sola, salvo que se parara hace menos de esto: puede haber dado la medianoche.
-const NIGHT: i64 = 3600_000;
+const NIGHT: i64 = 3_600_000;
 /// Cambio de velocidad en cada orden.
 const STEP: f64 = 0.5;
 const SLOWEST: f64 = 1.5;
@@ -717,7 +717,7 @@ mod tests {
         assert!(g.state == State::Going && b.sent.len() > n, "el mismo día, sigue sola");
         b.pause();
         b.run(&mut g, 2);
-        b.now += 24 * 3600_000;
+        b.now += 24 * 3_600_000;
         b.run(&mut g, 2);
         assert_eq!(g.state, State::Parked);
         let n = b.sent.len();

@@ -43,7 +43,7 @@ impl People {
         let rows = view.as_slice().ok_or_else(|| anyhow!("salida rara"))?;
         let cells = [8usize, 16, 32].into_iter().flat_map(|s| (0..(SIDE / s) * (SIDE / s)).map(move |i| ((i % (SIDE / s)) as f32, (i / (SIDE / s)) as f32, s as f32)));
         // Cada fila: centro, tamaño (en logaritmo), si hay algo, y de qué es; la primera clase, persona.
-        let best = rows.chunks_exact(85).zip(cells).filter(|(r, c)| r[3].exp() * c.2 * k >= tall * img.h as f32).max_by(|a, b| (a.0[4] * a.0[5]).total_cmp(&(b.0[4] * b.0[5])));
+        let best = rows.as_chunks::<85>().0.iter().zip(cells).filter(|(r, c)| r[3].exp() * c.2 * k >= tall * img.h as f32).max_by(|a, b| (a.0[4] * a.0[5]).total_cmp(&(b.0[4] * b.0[5])));
         Ok(best.map_or((0.0, [0.0; 4]), |(r, (x, y, s))| (r[4] * r[5], [(r[0] + x) * s * k, (r[1] + y) * s * k, r[2].exp() * s * k, r[3].exp() * s * k])))
     }
 

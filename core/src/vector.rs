@@ -457,7 +457,7 @@ fn contours(at: At, dem: &Patch, c: &Colors, svg: &mut String, names: &mut Vec<L
                 Some(((p.0 as f64 + (r.0 as f64 - p.0 as f64) * t) * step, (p.1 as f64 + (r.1 as f64 - p.1 as f64) * t) * step))
             }).collect();
             let master = ((level / each).round() as i64).rem_euclid(5) == 0;
-            for pair in cuts.chunks_exact(2) {
+            for pair in cuts.as_chunks::<2>().0 {
                 let d = if master { &mut thick } else { &mut thin };
                 let _ = write!(d, "M{:.1} {:.1}L{:.1} {:.1}", pair[0].0, pair[0].1, pair[1].0, pair[1].1);
             }
@@ -574,7 +574,8 @@ pub fn draw(at: At, topo: bool, theme: &str, dem: Option<&Patch>, get: &dyn Fn(A
     names.retain(|l| l.at.0 > -SIDE && l.at.0 < 2.0 * SIDE && l.at.1 > -SIDE && l.at.1 < 2.0 * SIDE);
     // El orden no puede depender del cuadro: si no, un rótulo saldría en uno y no en el de al lado.
     names.sort_by(|a, b| a.rank.total_cmp(&b.rank).then_with(|| a.text.cmp(&b.text)).then_with(|| a.at.0.total_cmp(&b.at.0)));
-    let mut taken: Vec<((f64, f64), (f64, f64), usize)> = Vec::new();
+    // Lo ocupado por cada rótulo puesto: esquina, otra esquina y su rango.
+    let mut taken: Vec<Taken> = Vec::new();
     let mut texts = String::new();
     for (i, l) in names.iter().enumerate() {
         let (w, h) = l.half();
@@ -602,6 +603,9 @@ pub fn draw(at: At, topo: bool, theme: &str, dem: Option<&Patch>, get: &dyn Fn(A
     let _ = write!(s, r#"<g font-family="Segoe UI,Roboto,Arial,sans-serif" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="{}" stroke-width="2.6" stroke-linejoin="round">{texts}</g></svg>"#, c.halo);
     Some(s)
 }
+
+
+type Taken = ((f64, f64), (f64, f64), usize);
 
 #[cfg(test)]
 mod tests {

@@ -62,9 +62,12 @@ pub(crate) const LATER: [(&str, &str, &str); 13] = [
     ("pantry", "expires", "TEXT"),
 ];
 
+/// Un ingrediente tal como está en recetas.json (por posición).
+type RawIngredient = (String, String, String, f64, f64, f64, String, String);
+
 #[derive(Deserialize)]
 struct Raw {
-    ingredientes: Vec<(String, String, String, f64, f64, f64, String, String)>,
+    ingredientes: Vec<RawIngredient>,
     basicos: Vec<(String, String, f64, f64)>,
     recetas: Vec<Recipe>,
     /// Lo que no sale en ninguna receta pero se come: para apuntarlo y para que el modelo cuadre las calorías.
@@ -1324,7 +1327,7 @@ mod tests {
         let next = (mon() + Days::new(1)).to_string();
         assert_eq!(basket(&c, at9(mon())).unwrap().len(), 2);
         assert_eq!(basket(&c, at9(mon() + Days::new(1))).unwrap().len(), 1, "lo de días pasados ya no está");
-        assert!(!shopping(&c, at9(mon()), &[next.clone()], &["comida".into()]).unwrap().is_empty());
+        assert!(!shopping(&c, at9(mon()), std::slice::from_ref(&next), &["comida".into()]).unwrap().is_empty());
         assert!(shopping(&c, at9(mon()), &[next], &["cena".into()]).unwrap().is_empty(), "solo lo de las cenas");
         let late = (mon() + Days::new(1)).and_hms_opt(18, 0, 0).unwrap();
         assert!(basket(&c, late).unwrap().is_empty(), "pasada la hora de comer, la comida de ese día ya no se compra");
@@ -1363,7 +1366,7 @@ mod tests {
         let first = meals(&c)[1].recipe.id.clone();
         dislike(&c, u, "recipe", &first, true, mon()).unwrap();
         assert_ne!(meals(&c)[1].recipe.id, first);
-        assert_eq!(dislikes(&c, u).unwrap().recipes, [first.clone()]);
+        assert_eq!(dislikes(&c, u).unwrap().recipes, std::slice::from_ref(&first));
         dislike(&c, u, "recipe", &first, false, mon()).unwrap();
         assert!(dislikes(&c, u).unwrap().recipes.is_empty());
         assert!(dislike(&c, u, "ingredient", "sal", true, mon()).is_err(), "los básicos, no");

@@ -109,6 +109,8 @@ fn clamp_resistance(r: i32) -> i32 {
 }
 
 /// Grasa corporal (%) por impedancia a doble frecuencia (calBodyfatDoubleFrequencyV2).
+// Las comparaciones negadas son las del original: con NaN dan otro resultado que su contraria, y así se queda.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn body_fat(h: f64, w: f64, age: i32, male: bool, r50: i32, r500: i32) -> f64 {
     if r50 == 0 {
         return 0.0;
@@ -134,6 +136,8 @@ fn body_fat(h: f64, w: f64, age: i32, male: bool, r50: i32, r500: i32) -> f64 {
 }
 
 /// Puntuación global (calcScore): media de las de peso, grasa e IMC.
+// Las comparaciones negadas son las del original: con NaN dan otro resultado que su contraria, y así se queda.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn score(male: bool, w: f64, fat: f64, bmi: f64, h: f64) -> f64 {
     let sw = if male { (h + -80.0) * 0.7 } else { (h * 1.37 + -110.0) * 0.45 };
     let linear = |lim: f64| (-50.0 / (sw - lim).abs()) * (sw - w).abs() + 100.0;
@@ -206,6 +210,8 @@ fn body_age(age: i32, score: f64) -> i32 {
 }
 
 /// Calcula la composición corporal igual que la app Goodvibes (method 4, sin modo atleta).
+// Las comparaciones negadas son las del original: con NaN dan otro resultado que su contraria, y así se queda.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub fn compose(profile: &Profile, m: &Measurement) -> Composition {
     const METHOD: i32 = 4;
 

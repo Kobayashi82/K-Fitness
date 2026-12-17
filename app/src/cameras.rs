@@ -192,7 +192,7 @@ impl Watch {
     fn wants(&self, now: i64, idle: i64) -> bool {
         match self.empty {
             Some(t) => now - t < PATIENT || idle < RESTLESS,
-            None => (idle >= RESTLESS && idle < PATIENT) || self.taken.is_some_and(|t| idle >= PATIENT && now - t < SILENT) || self.heard.is_none_or(|t| now - t >= EVERY),
+            None => (RESTLESS..PATIENT).contains(&idle) || self.taken.is_some_and(|t| idle >= PATIENT && now - t < SILENT) || self.heard.is_none_or(|t| now - t >= EVERY),
         }
     }
 
@@ -639,7 +639,10 @@ fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<Peopl
     })
 }
 
-fn watch(live: &Live, slot: &(Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar), finder: &mut Finder, people: Option<&People>, only: bool) -> Result<()> {
+/// La última foto de una cámara (o su error), con el aviso de que hay otra.
+type Slot = (Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar);
+
+fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>, only: bool) -> Result<()> {
     let mut looked = None::<Instant>;
     let (mut smooth, mut steps) = (Smooth::default(), Steps::default());
     let (mut last, mut seen, mut from, mut turn) = (0, 0, Instant::now(), 0u32);

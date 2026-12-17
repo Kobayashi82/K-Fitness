@@ -547,7 +547,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "set_paused" => out(set_paused(app, arg(v, "paused")?)?),
         "answer_alert" => out(answer_alert(handle, app, arg(v, "stand")?)?),
         // «Al final no me levanto»: otro toque en la tarjeta de la silla.
-        "cancel_stand" => out(app.tracker.lock().unwrap().unpromise()),
+        "cancel_stand" => {
+            app.tracker.lock().unwrap().unpromise();
+            out(())
+        }
         "get_users" => out(get_users(app)?),
         "save_user" => out(save_user(app, arg(v, "user")?)?),
         "get_weights" => out(get_weights(app, arg(v, "userId")?)?),

@@ -5,9 +5,12 @@ use crate::{POINTS, Point};
 const STILL: f32 = 1.2;
 const FAST: f32 = 25.0;
 
+/// Los últimos puntos y su velocidad.
+type Last = ([Point; POINTS], [(f32, f32); POINTS]);
+
 #[derive(Default)]
 pub struct Smooth {
-    last: Option<([Point; POINTS], [(f32, f32); POINTS])>,
+    last: Option<Last>,
 }
 
 fn weight(cutoff: f32, dt: f32) -> f32 {

@@ -344,7 +344,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     once(o, SECRET, "secreto-vuelta", "🔙", "La vuelta: pesarte tras dos semanas o más sin hacerlo", weigh_days.iter().zip(weigh_days.iter().skip(1)).find(|(a, b)| (**b - **a).num_days() >= 14).map(|(_, b)| *b));
     // Más secretos (2026-12-17).
     let wd = |d: &NaiveDate| d.weekday();
-    once(o, SECRET, "secreto-pi", "🥧", "Número pi: un paseo de 3,14 km justos", walks().find(|a| (3.14..3.15).contains(&km(a))).map(at));
+    once(o, SECRET, "secreto-pi", "🥧", "Número pi: un paseo de 3,14 km justos", walks().find(|a| (3140.0..3150.0).contains(&(km(a) * 1000.0))).map(at));
     once(o, SECRET, "secreto-martes13", "🐈‍⬛", "Sin supersticiones: un paseo un martes 13", walks().map(at).find(|d| d.day() == 13 && wd(d) == chrono::Weekday::Tue));
     once(o, SECRET, "secreto-verano", "🌻", "El día más largo: un paseo el 21 de junio", walks().map(at).find(|d| (d.month(), d.day()) == (6, 21)));
     let birth = crate::db::users(db)?.into_iter().find(|u| u.id == user).and_then(|u| u.birth_date.parse::<NaiveDate>().ok());

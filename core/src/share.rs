@@ -707,7 +707,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
     let km_of = |day: NaiveDate| {
         let day = day.to_string();
         let key = [("week", "weekKm"), ("lastWeek", "lastWeekKm")].into_iter().find(|(w, _)| c[*w] == day.as_str())?.1;
-        Some(c[key].as_f64().map_or_else(|| week_of(day.parse().ok()?).map(|s| s as f64 * 0.00075), |k| Some(k.clamp(0.0, 2000.0)))?)
+        c[key].as_f64().map_or_else(|| week_of(day.parse().ok()?).map(|s| s as f64 * 0.00075), |k| Some(k.clamp(0.0, 2000.0)))
     };
     let today = crate::walk::today().to_string();
     let s = &c["share"];
@@ -782,7 +782,7 @@ pub fn receive(members: &Value, state: &mut State) -> Vec<Friend> {
     if state.since.is_empty() && !out.is_empty() {
         state.since = crate::walk::today().to_string();
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|a| a.name.to_lowercase());
     out
 }
 

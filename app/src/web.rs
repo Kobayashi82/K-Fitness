@@ -96,7 +96,7 @@ async fn export(State(app): State<AppHandle>) -> Response {
 
 /// El informe en PDF, para descargarlo: `?s=` lleva lo elegido (JSON).
 async fn report(State(app): State<AppHandle>, uri: Uri) -> Response {
-    let spec = uri.query().and_then(|q| q.strip_prefix("s=")).map(|s| percent_decode(s)).unwrap_or_default();
+    let spec = uri.query().and_then(|q| q.strip_prefix("s=")).map(percent_decode).unwrap_or_default();
     match tokio::task::spawn_blocking(move || crate::pdf::make(&app, &spec)).await {
         Ok(Ok(b)) => ([(header::CONTENT_TYPE, "application/pdf".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", crate::pdf::name())), (header::CACHE_CONTROL, "no-store".to_string())], b).into_response(),
         Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")).into_response(),

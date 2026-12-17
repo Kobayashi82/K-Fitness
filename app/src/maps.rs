@@ -76,9 +76,9 @@ pub fn keep_dem(id: &str, p: &Patch) -> Result<()> {
 
 fn read_dem(id: &str) -> Option<Patch> {
     let b = std::fs::read(dem_file(id)?).ok()?;
-    let at: Vec<f64> = b.get(..32)?.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().expect("son 8"))).collect();
-    let size: Vec<usize> = b.get(32..40)?.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().expect("son 4")) as usize).collect();
-    let data: Vec<f32> = b[40..].chunks_exact(2).map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 4.0).collect();
+    let at: Vec<f64> = b.get(..32)?.as_chunks::<8>().0.iter().map(|c| f64::from_le_bytes(*c)).collect();
+    let size: Vec<usize> = b.get(32..40)?.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c) as usize).collect();
+    let data: Vec<f32> = b[40..].as_chunks::<2>().0.iter().map(|c| f32::from(i16::from_le_bytes(*c)) / 4.0).collect();
     (data.len() == size[0].checked_mul(size[1])? && !data.is_empty()).then(|| Patch { at: [at[0], at[1], at[2], at[3]], w: size[0], h: size[1], data })
 }
 
