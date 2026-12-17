@@ -132,8 +132,9 @@ export function Apuntar({ user, kind, hecho }: { user: User; kind: "walk" | "run
         <label>Minutos<input inputMode="decimal" required value={v.min} onChange={(e) => set({ ...v, min: e.target.value })} /></label>
         <label>Kilómetros<input inputMode="decimal" required={!bici} placeholder={bici ? "Opcional" : undefined} value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
         <label>Cuándo<Elegir etiqueta="Cuándo" valor={v.dias} cambia={(d) => set({ ...v, dias: d })} opciones={CUANDO} /></label>
+        <Accion ico="listo" principal className="enviar-apuntar" titulo="Apuntar" sinAyuda onClick={() => forma.current?.requestSubmit()} />
       </div>
-      <div className="fila"><Accion ico="listo" principal titulo="Apuntar" donde="arriba" onClick={() => forma.current?.requestSubmit()} /><span role="status" className="soft">{msg}</span></div>
+      {msg && <p role="status" className="soft">{msg}</p>}
       {bici && <p className="soft nota">La bici no avanza en la ruta: va a tu historial y a tu progreso como cardio, con sus calorías.</p>}
     </form>
   );

@@ -174,6 +174,11 @@ export type Cobro = { item: string; voucher: number | null };
  * Escribir o elegir lo que se come (con el cálculo del modelo del PC o la tabla) y lo que lleva.
  * `en`: en lugar de esa comida del menú (se elige si ya se ha comido o aún no). Sin él, algo más (se elige la comida).
  */
+/** Lo que se dice mientras la IA calcula, y si falla o no entiende: igual en todas partes. */
+export const Calculando = () => <p className="calculando"><i className="girando" aria-hidden />Calculando lo que lleva. Puede tardar unos segundos.</p>;
+export const NO_CALCULA = "No se ha podido calcular ahora. Prueba otra vez en un momento, o elige los alimentos de la lista.";
+export const NO_ENTIENDE = "No se ha entendido. Escríbelo de otra forma o elige los alimentos de la lista.";
+
 export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "" }: {
   user: User; en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string;
 }) {
@@ -305,9 +310,9 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
           <Accion ico="calcular" titulo="Calcular lo que lleva" texto="Lo separa en alimentos con sus calorías, proteína y fibra" donde="arriba-dcha" disabled={!name.trim() || calc?.state === "working"} onClick={() => void calcular()} />
         </span>
       </label>
-      {calc?.state === "working" && <p className="calculando"><i className="girando" aria-hidden />Calculando lo que lleva. Puede tardar unos segundos.</p>}
-      {calc?.state === "error" && <p className="error">No se ha podido calcular ahora. Prueba otra vez en un momento, o elige los alimentos de la lista.</p>}
-      {calc?.state === "done" && calc.items.length === 0 && <p className="soft">No se ha entendido. Escríbelo de otra forma o elige los alimentos de la lista.</p>}
+      {calc?.state === "working" && <Calculando />}
+      {calc?.state === "error" && <p className="error">{NO_CALCULA}</p>}
+      {calc?.state === "done" && calc.items.length === 0 && <p className="soft">{NO_ENTIENDE}</p>}
       {conLista && (
         <div className="fila elegir">
           <Buscar className="ancho" valor={busca} cambia={setBusca} alElegir={(v) => elegir(v)} placeholder="Elige de la lista" etiqueta="Alimento de la lista" opciones={[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.name)} />
