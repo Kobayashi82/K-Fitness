@@ -168,11 +168,14 @@ const RUNS: [(f64, f64, usize); 12] = [
 ];
 
 /// Correr para quien empieza: calentar andando, ratos de trote con ratos andando entre medias, y aflojar. Lo que
-/// sobra del tiempo, andando. Sin cuestas. Cada sesión de correr terminada alarga un poco el trote.
+/// sobra del tiempo, andando. Cada sesión de correr terminada alarga un poco el trote. Cuestas del plan: el trote al
+/// 1 % (como fuera), los ratos andando a media cuesta y lo que sobra, cuesta y llano cada 2 minutos; calentar y aflojar, en llano.
 fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     let walk = level.speed.clamp(SLOWEST, caps.speed.max(SLOWEST));
     let run = level.run.clamp(walk + 0.5, caps.run.max(walk + 0.5));
     let part = |name: &str, speed: f64, seconds: f64| Part { name: name.into(), speed: (speed.max(SLOWEST) * 10.0).round() / 10.0, incline: 0.0, seconds };
+    let up = |p: Part, incline: f64| Part { incline: incline.clamp(0.0, caps.incline).round(), ..p };
+    let hill = level.incline.clamp(1.0, caps.incline.max(1.0));
     let size = |p: &Part| if goal.km { p.meters() } else { p.seconds };
     let total = if goal.km { goal.amount * 1000.0 } else { goal.amount * 60.0 };
     let (on, off, times) = RUNS[(level.runs.max(0) as usize).min(RUNS.len() - 1)];
@@ -180,26 +183,29 @@ fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     let cool = [part("Aflojar", walk - 0.5, 120.0), part("Aflojar", walk - 1.2, 60.0)];
     let mut left = total - parts.iter().chain(&cool).map(size).sum::<f64>();
     for i in 0..times {
-        let trot = part("Trotar", run, on);
+        let trot = up(part("Trotar", run, on), 1.0);
         if left < size(&trot) {
             break;
         }
         left -= size(&trot);
         parts.push(trot);
         // Tras el último trote ya viene aflojar, o andar lo que sobra.
-        let rest = part("Andar", walk, off);
+        let rest = up(part("Andar", walk, off), (hill / 2.0).max(1.0));
         if i + 1 < times && off > 0.0 && left >= size(&rest) {
             left -= size(&rest);
             parts.push(rest);
         }
     }
-    if left > 1.0 {
-        let p = part("Andar", walk, 0.0);
-        let s = if goal.km { left / (p.speed / 3.6) } else { left };
-        match parts.last_mut() {
-            Some(l) if l.name == "Andar" => l.seconds += s,
-            _ => parts.push(Part { seconds: s, ..p }),
-        }
+    // Lo que sobra, andando: 2 minutos de cuesta y 2 de llano, y así; un resto muy corto se suma al último.
+    let mut cuesta = true;
+    while left > 1.0 {
+        let p = up(part("Andar", walk, 120.0), if cuesta { hill } else { 0.0 });
+        let s = size(&p);
+        let take = if left < s * 1.4 { left } else { s };
+        let seconds = if goal.km { take / (p.speed / 3.6) } else { take };
+        parts.push(Part { seconds, ..p });
+        left -= take;
+        cuesta = !cuesta;
     }
     parts.extend(cool);
     Ok(Guide {
@@ -664,7 +670,11 @@ mod tests {
         let trot: Vec<_> = g.parts.iter().filter(|p| p.name == "Trotar").collect();
         assert_eq!(trot.len(), 6);
         assert!(trot.iter().all(|p| p.speed == 7.0 && p.seconds == 60.0));
-        assert!(g.parts.iter().filter(|p| p.name != "Trotar").all(|p| p.speed <= 6.0 && p.incline == 0.0));
+        assert!(g.parts.iter().filter(|p| p.name != "Trotar").all(|p| p.speed <= 6.0));
+        // Cuestas del plan: el trote al 1 %, andando hay cuestas, y calentar y aflojar van en llano.
+        assert!(g.parts.iter().filter(|p| p.name == "Trotar").all(|p| p.incline == 1.0));
+        assert!(g.parts.iter().any(|p| p.name == "Andar" && p.incline >= 2.0));
+        assert!(g.parts.iter().filter(|p| p.name == "Calentar" || p.name == "Aflojar").all(|p| p.incline == 0.0));
         // El tope de andar no frena el trote.
         assert_eq!(g.caps.speed, 8.0);
         // Más hechas, trotes más largos; en poco tiempo caben menos.
