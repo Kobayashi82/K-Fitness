@@ -97,14 +97,14 @@ function AvisoAnimo() {
   if (!a) return null;
   return (
     <div className="aviso n5">
-      <Cerrar titulo="Cerrar" onClick={() => void invoke("cheer_hide")} />
+      {/* La X lo da por visto y cierra la ventana: sale de Hoy también. */}
+      <Cerrar titulo="Cerrar" onClick={() => void invoke("cheer_seen")} />
       <Avatar icono={cara(a)} color="var(--cardio)" />
       <div>
         <h1>{a.name} te anima 👏</h1>
         <p className="soft">{hace(a.at)}</p>
         <div className="fila">
           <button className="go" onClick={() => invoke("cheer", { to: a.id })}>Devolvérselo</button>
-          <button className="go b" onClick={() => invoke("cheer_seen")}>Cerrar</button>
         </div>
       </div>
     </div>
