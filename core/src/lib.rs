@@ -14,6 +14,7 @@ pub mod pressure;
 pub mod progress;
 pub mod protein;
 pub mod relief;
+pub mod rewards;
 pub mod settings;
 pub mod share;
 pub mod snacks;

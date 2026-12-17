@@ -277,7 +277,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
         <p className="recien">{hecho.texto} <button className="enlace dentro" onClick={hecho.deshacer}>Deshacer</button></p>
       )}
       {toca && p && cambia === toca.id ? (
-        <OtraCosa className="en-panel" en={toca.c} foods={foods ?? []} guardar={(a) => otra(toca.c!, a)} cancelar={() => setCambia(undefined)} />
+        <OtraCosa user={user} className="en-panel" en={toca.c} foods={foods ?? []} guardar={(a) => otra(toca.c!, a)} cancelar={() => setCambia(undefined)} />
       ) : toca && p ? (
         <div className="toca">
           <svg viewBox="0 0 24 24" aria-hidden>{ICONO[toca.id]}</svg>

@@ -216,7 +216,7 @@ export type Alimento = { id: string; name: string; aisle: string; kcal: number; 
 /** Una pieza de algo que se come por piezas: «huevo», «huevos» y lo que pesa una. */
 export type Pieza = { one: string; many: string; grams: number };
 /** `cuantas`: si se cuenta por piezas, lo escrito («2», «1,5»); sin esto, va en gramos. */
-export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number; carbs100: number; fat100: number; fiber100: number; unit?: Pieza | null; cuantas?: string };
+export type Bocado = { name: string; food: string | null; grams: number; kcal100: number; protein100: number; carbs100: number; fat100: number; fiber100: number; unit?: Pieza | null; cuantas?: string; reward?: string | null };
 export type Calculo = { state: "working"; step: string } | { state: "done"; items: Bocado[] } | { state: "error"; error: string };
 export type NoGusta = { recipes: [string, string][]; ingredients: [string, string][] };
 /** AAAA-MM-DD de una fecha local. */
@@ -228,3 +228,21 @@ export const falta = (m: string[]) => {
   const l = m.map((x) => x.toLowerCase());
   return l.length === 0 ? "Lo tienes todo en casa" : `Falta: ${l.length > 1 ? `${l.slice(0, -1).join(", ")} y ${l.at(-1)}` : l[0]}`;
 };
+
+/** Un premio de la tienda (core/src/premios.json). Su dibujo, en /premios/<id>.svg. */
+export type Premio = { id: string; name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; group: string; words: string[]; rare: boolean; months: number[] };
+export type OfertaPremio = { item: Premio; price: number; was: number | null; stock: number; left: number };
+export type Tienda = { week: string; next: string; always: OfertaPremio[]; window: OfertaPremio[] };
+export type Vale = { id: number; item: Premio; price: number; day: string };
+export type Monedero = { points: number; moves: { day: string; what: string; points: number }[]; held: Vale[]; max_held: number };
+
+const llano = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+/** El premio de algo escrito («pizza 4 quesos» → la pizza), igual que `rewards::find`: la palabra más larga que encaje entera. */
+export function premioDe(texto: string, catalogo: { item: Premio }[]): Premio | undefined {
+  const t = ` ${llano(texto).replace(/[^a-z0-9ñ]+/g, " ")} `;
+  let mejor: [number, Premio] | undefined;
+  for (const { item } of catalogo)
+    for (const w of [...item.words, item.name].map(llano))
+      if (t.includes(` ${w} `) && (!mejor || w.length > mejor[0])) mejor = [w.length, item];
+  return mejor?.[1];
+}

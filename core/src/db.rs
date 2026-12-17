@@ -83,6 +83,7 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     db.execute_batch(crate::menu::SCHEMA)?;
     db.execute_batch(crate::train::SCHEMA)?;
     db.execute_batch(crate::agenda::SCHEMA)?;
+    db.execute_batch(crate::rewards::SCHEMA)?;
     // Columnas añadidas después: las bases de datos anteriores no las tienen.
     if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='route'")?.exists([])? {
         db.execute("ALTER TABLE activities ADD COLUMN route TEXT", [])?;

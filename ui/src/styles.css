@@ -204,3 +204,20 @@ header .logo strong{display:inline-flex;align-items:baseline;letter-spacing:.01e
 header .logo .guion{position:relative;top:-.12em}
 /* Coach y Ajustes, como las secciones: sin círculo; la abierta, en el color de las secciones abiertas. */
 .engrane.on,:root[data-tema] .engrane.on{box-shadow:none!important;background:none!important;color:var(--cardio)}
+
+/* Premios: los puntos en la cabecera, la tienda y la pregunta al apuntar un premio en Comer. */
+.moneda{width:1.15em;height:1.15em;flex:none;fill:var(--cardio);stroke:#7a5a10;stroke-width:1.6;stroke-linecap:round}.moneda circle+circle{fill:#fbe08a}.moneda.en-linea{vertical-align:-.2em;margin:0 3px 0 6px}
+header .logo:has(+.monedas){margin-right:22px}
+header .monedas{margin-right:auto;display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 8px;border-radius:99px;background:var(--zone);color:var(--paint);font-size:calc(18px*var(--e))}header .monedas:hover{background:var(--deep)}header .monedas.negativo .num{color:#ff9d8a}
+.saldo{display:grid;grid-template-columns:auto auto;align-items:center;gap:0 10px;justify-items:start}.saldo .moneda{grid-row:1/3;width:44px;height:44px}.saldo b{font-size:calc(40px*var(--e));line-height:1}.saldo small{color:var(--soft)}.saldo.negativo b{color:#ff9d8a}
+.premios{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin:4px 0 8px}.premios.chicos{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.premio{position:relative;display:grid;justify-items:center;align-content:start;gap:3px;text-align:center;background:var(--zone);border-radius:18px;padding:14px 12px 12px}.premio .dibujo-premio{width:132px;height:132px;margin-bottom:4px}.premio.chica .dibujo-premio{width:92px;height:92px}
+.premio b{font-weight:500;line-height:1.2}.premio small{font-size:14px;line-height:1.3}.premio .go{margin-top:6px}
+.premio .precio{display:inline-flex;align-items:center;gap:6px;font-size:20px;font-weight:600;margin-top:4px}.premio .precio s{color:var(--soft);font-weight:400;font-size:15px}.premio .quedan{color:var(--soft)}
+.premio.agotado .dibujo-premio{filter:grayscale(1);opacity:.45}
+.premio .oferta,.premio .raro{position:absolute;top:10px;left:10px;font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--fuerza);color:#1d2a2b}.premio .raro{left:auto;right:10px;background:#c9a5ff}
+.premio.vale{outline:2px dashed var(--cardio);outline-offset:-6px}.acciones-vale{gap:10px;align-items:center;margin-top:6px}.acciones-vale .go{margin-top:0}
+.movimientos{border-collapse:collapse;width:min(620px,100%)}.movimientos td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}.movimientos td:first-child{white-space:nowrap;width:1%}.movimientos .num{text-align:right;font-weight:600}.movimientos .suma{color:var(--comida)}.movimientos .resta{color:#ff9d8a}
+.nota-premios{margin-top:22px}
+.premio-comido{display:grid;grid-template-columns:64px 1fr;gap:4px 14px;align-items:center;background:var(--deep);border-radius:14px;padding:10px 14px;margin:10px 0}.premio-comido .dibujo-premio{width:64px;height:64px;grid-row:1/3}.premio-comido small{display:block}.premio-comido .dos{grid-column:2}
+@media(max-width:640px){header .logo:has(+.monedas){margin-right:10px}header .monedas{padding:4px 10px 4px 6px;font-size:16px}.premios{grid-template-columns:1fr 1fr;gap:10px}.premios.chicos{grid-template-columns:1fr 1fr}.premio .dibujo-premio{width:104px;height:104px}.premio.chica .dibujo-premio{width:76px;height:76px}.premio-comido{grid-template-columns:52px 1fr}.premio-comido .dibujo-premio{width:52px;height:52px}.premio-comido .dos{grid-column:1/-1}}

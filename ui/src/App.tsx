@@ -16,6 +16,7 @@ import Inicio from "./Inicio";
 import Medirme from "./Medirme";
 import { Cabecera, esVista, Pestanas, type Vista } from "./Menu";
 import Progreso, { Nuevos } from "./Progreso";
+import Tienda, { Monedas } from "./Tienda";
 import Ruta from "./Ruta";
 
 const deLaRuta = (): Vista => {
@@ -103,7 +104,7 @@ export default function App() {
   const entreno = { user, caminar: () => ver("cinta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial"), verLogros: () => ver("logros") };
   return (
     <>
-      <Cabecera vista={vista} ver={ver} />
+      <Cabecera vista={vista} ver={ver} monedas={<Monedas user={user} ver={() => ver("tienda")} />} />
       {!asiste && <Pestanas vista={vista} ver={ver} />}
       <main>
         <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"), setRecien(nuevos.map((l) => l.id)))} cerrar={vistos} />
@@ -123,6 +124,7 @@ export default function App() {
         {(vista === "medirme" || vista === "tension" || vista === "peso" || vista === "cintura") && <Medirme key={vista + user.id + vez} user={user} solo={vista === "medirme" ? undefined : vista} />}
         {(vista === "pesarme" || vista === "tomarme" || vista === "medircintura") && <Medirme key={vista + user.id} user={user} empezar={vista === "pesarme" ? "peso" : vista === "tomarme" ? "tension" : "cintura"} />}
         {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} recien={recien} />}
+        {vista === "tienda" && <Tienda key={user.id} user={user} />}
         {vista === "historial" && <Historial key={user.id} user={user} />}
         {vista === "coach" && <Coach key={user.id} user={user} />}
         {vista === "informe" && <Informe key={user.id} user={user} />}

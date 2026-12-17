@@ -46,7 +46,7 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
           </div></div>
         <div className="emojis-avatar">
           <div className="avatares" role="radiogroup" aria-label="Tu avatar, un emoji">
-            {AVATARES.map(([i, n]) => <button key={i} type="button" role="radio" aria-checked={i === d.icon && !fotoSi} aria-label={n} title={n} onClick={() => guarda({ icon: i, photoOn: false })}>{i}</button>)}
+            {AVATARES.map(([i, n, id]) => <button key={id} type="button" role="radio" className="dibujo" aria-checked={i === d.icon && !fotoSi} aria-label={n} title={n} onClick={() => guarda({ icon: i, photoOn: false })}><img src={`/avatares/${id}.svg`} alt="" /></button>)}
           </div></div>
         <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>
           <div className="campos">

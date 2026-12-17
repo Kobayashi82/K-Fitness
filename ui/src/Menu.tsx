@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type Vista = "hoy" | "dia" | "cinta" | "entrenar" | "ejercicios" | "ruta" | "gente" | "progreso" | "logros" | "historial" | "comer" | "manana" | "semana" | "compra" | "encasa" | "medirme" | "pesarme" | "tomarme" | "medircintura" | "peso" | "tension" | "cintura" | "informe" | "coach" | "ajustes";
+export type Vista = "hoy" | "dia" | "cinta" | "entrenar" | "ejercicios" | "ruta" | "gente" | "progreso" | "logros" | "tienda" | "historial" | "comer" | "manana" | "semana" | "compra" | "encasa" | "medirme" | "pesarme" | "tomarme" | "medircintura" | "peso" | "tension" | "cintura" | "informe" | "coach" | "ajustes";
 type Seccion = { nombre: string; icono: ReactNode; /** La primera es la que se abre. */ vistas: [Vista, string][] };
 
 /** Progreso: tres barras que crecen y una flecha que sube. */
@@ -12,7 +12,7 @@ const SECCIONES: Seccion[] = [
   { nombre: "Ruta", icono: <><path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z" /><circle cx="12" cy="10" r="2.300" /></>, vistas: [["ruta", "Mapa"]] },
   { nombre: "Comida", icono: <path d="M3 11.5h18a9 9 0 0 1-5.5 8.300h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.200-1.5 1.200-3M12 8c0-1.5 1.200-1.5 1.200-3M16 8c0-1.5 1.200-1.5 1.200-3" />, vistas: [["comer", "Hoy"], ["semana", "Semana"], ["compra", "Cesta"], ["encasa", "En casa"]] },
   { nombre: "Salud", icono: <path d="M12 20S3.5 15 3.5 9.200A4.600 4.600 0 0 1 12 6.800a4.600 4.600 0 0 1 8.5 2.400C20.5 15 12 20 12 20zM6.5 12H10l1.5-2.5L13.5 14l1-2h3" />, vistas: [["medirme", "Resumen"], ["peso", "Peso"], ["tension", "Tensión"], ["cintura", "Cintura"], ["informe", "Informe"]] },
-  { nombre: "Progreso", icono: SUBE, vistas: [["progreso", "Estadísticas"], ["logros", "Logros"], ["gente", "Juntos"]] },
+  { nombre: "Progreso", icono: SUBE, vistas: [["progreso", "Estadísticas"], ["logros", "Logros"], ["tienda", "Tienda"], ["gente", "Juntos"]] },
 ];
 /** Páginas sin pestaña propia: el resumen de la mañana sale solo. Los ajustes van en su icono. */
 const DENTRO: Partial<Record<Vista, Vista>> = { manana: "semana", dia: "hoy", cinta: "entrenar", pesarme: "medirme", tomarme: "medirme", medircintura: "medirme" };
@@ -23,11 +23,12 @@ export const esVista = (v: string): v is Vista => v in DENTRO || v === "ajustes"
 
 
 /** En el PC, solo iconos, con su nombre al pasar el ratón. En el móvil, las secciones van abajo con su nombre. */
-export function Cabecera({ vista, ver }: { vista: Vista; ver: (v: Vista) => void }) {
+export function Cabecera({ vista, ver, monedas }: { vista: Vista; ver: (v: Vista) => void; monedas?: ReactNode }) {
   const aqui = seccionDe(vista);
   return (
     <header>
       <button className="logo" onClick={() => ver("hoy")} aria-label="K-Fitness, ir a Hoy"><strong aria-hidden="true"><LetraK /><span className="guion">-</span><LetraF />itness</strong></button>
+      {monedas}
       <nav aria-label="Secciones">
         {SECCIONES.map((s) => (
           <button key={s.nombre} title={s.nombre} className={s === aqui ? "on" : ""} aria-current={s === aqui ? "page" : undefined} onClick={() => ver(s.vistas[0][0])}>

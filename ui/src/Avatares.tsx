@@ -1,12 +1,21 @@
 import type { CSSProperties, SVGProps } from "react";
 import { type Amigo, num } from "./api";
 
-/** Los que ofrece Weight Tracker, y más. */
-export const AVATARES: [string, string][] = [["🚶", "Caminante"], ["🚶‍♀️", "Caminante, mujer"], ["🏃", "Corredor"], ["🏃‍♀️", "Corredora"], ["🚴", "Ciclista"], ["🦘", "Canguro"], ["🐢", "Tortuga"], ["🐕", "Perro"], ["🐈", "Gato"], ["🦊", "Zorro"], ["🐻", "Oso"], ["🐧", "Pingüino"], ["🦄", "Unicornio"], ["🦸", "Superhéroe"], ["🧙", "Mago"], ["🤖", "Robot"],
-  // Los de K-Fitness: Weight Tracker enseña igual cualquier emoji.
-  ["🏊", "Nadador"], ["🧗", "Escalador"], ["🤸", "Acróbata"], ["🏋️", "Pesas"], ["🧘", "Yoga"], ["⛹️", "Baloncesto"], ["🥷", "Ninja"], ["🧑‍🚀", "Astronauta"],
-  ["🦁", "León"], ["🐯", "Tigre"], ["🐼", "Panda"], ["🐨", "Koala"], ["🐺", "Lobo"], ["🦉", "Búho"], ["🦅", "Águila"], ["🐸", "Rana"],
-  ["🐬", "Delfín"], ["🐙", "Pulpo"], ["🦋", "Mariposa"], ["🐝", "Abeja"], ["🦖", "Dinosaurio"], ["🐉", "Dragón"], ["👽", "Extraterrestre"], ["👻", "Fantasma"]];
+/** Los avatares dibujados (ui/public/avatares/<id>.svg): deportistas y animales que tienen que ver con moverse. Cada uno va con un
+ * emoji, que es lo que se envía (Weight Tracker enseña el emoji); aquí, ese emoji se ve con su dibujo, venga de quien venga. */
+export const AVATARES: [string, string, string][] = [
+  ["🏃", "Corredor", "corredor"], ["🏃‍♀️", "Corredora", "corredora"], ["🚶", "Caminante", "caminante"], ["🚶‍♀️", "Caminante", "caminante-mujer"],
+  ["🚴", "Ciclista", "ciclista"], ["🏊‍♀️", "Nadadora", "nadadora"], ["🧗", "Montañero", "montanero"], ["🏋️", "Fuerza", "pesas"],
+  ["🧘", "Yoga", "yoga"], ["🧓", "Andarín veterano", "veterano"],
+  ["🐢", "Tortuga: sin prisa pero sin pausa", "tortuga"], ["🐇", "Liebre: rapidez", "liebre"], ["🐆", "Guepardo: el más rápido", "guepardo"],
+  ["🐐", "Cabra montés: las cuestas", "cabra"], ["🦁", "León: fuerza", "leon"], ["🐻", "Oso: aguante", "oso"], ["🦉", "Búho: de noche", "buho"],
+  ["🐼", "Panda", "panda"], ["🦊", "Zorro", "zorro"], ["🐕", "Perro: el compañero de paseos", "perro"],
+];
+
+const sinVariante = (e: string) => e.replace(/\uFE0F/g, "");
+const DIBUJOS = new Map(AVATARES.map(([e, , id]) => [sinVariante(e), `/avatares/${id}.svg`]));
+/** El dibujo de un emoji, si lo tiene. */
+export const dibujo = (icono: string) => DIBUJOS.get(sinVariante(icono));
 
 /** Una foto para el avatar: recortada al centro en cuadrado, a 128 px y comprimida (webp; si no se puede, jpeg) para
  * que quepa en la tarjeta que se envía a la familia (como mucho 24.000 caracteres, igual que en share.rs). */
@@ -31,20 +40,25 @@ export async function fotoAvatar(f: File): Promise<string> {
 export const cara = (x: { icon: string; photo?: string | null }) => x.photo || x.icon;
 const esFoto = (icono: string) => icono.startsWith("data:image/");
 
-export const Avatar = ({ icono, color }: { icono: string; color: string }) => (
-  <span className={`avatar ${esFoto(icono) ? "con-foto" : ""}`} style={{ "--c": color } as CSSProperties} aria-hidden="true">{esFoto(icono) ? <img src={icono} alt="" /> : icono}</span>
-);
+/** La foto o el dibujo de alguien, si lo tiene. */
+const imagen = (icono: string) => (esFoto(icono) ? icono : dibujo(icono));
+
+export const Avatar = ({ icono, color }: { icono: string; color: string }) => {
+  const img = imagen(icono);
+  return <span className={`avatar ${img ? "con-foto" : ""}`} style={{ "--c": color } as CSSProperties} aria-hidden="true">{img ? <img src={img} alt="" /> : icono}</span>;
+};
 
 /** En una línea de texto: el emoji tal cual, o la foto pequeña y redonda. */
-export const Cara = ({ icono }: { icono: string }) => (esFoto(icono) ? <img className="cara-linea" src={icono} alt="" /> : <>{icono}</>);
+export const Cara = ({ icono }: { icono: string }) => { const img = imagen(icono); return img ? <img className="cara-linea" src={img} alt="" /> : <>{icono}</>; };
 
 /** Dentro de un SVG, centrada en 0,0 con radio `r`. */
 export function CaraSvg({ icono, r, id, ...p }: { icono: string; r: number; id: string } & SVGProps<SVGTextElement>) {
-  if (!esFoto(icono)) return <text {...p}>{icono}</text>;
+  const img = imagen(icono);
+  if (!img) return <text {...p}>{icono}</text>;
   return (
     <>
       <clipPath id={`cara-${id}`}><circle r={r} /></clipPath>
-      <image href={icono} x={-r} y={-r} width={2 * r} height={2 * r} clipPath={`url(#cara-${id})`} preserveAspectRatio="xMidYMid slice" />
+      <image href={img} x={-r} y={-r} width={2 * r} height={2 * r} clipPath={`url(#cara-${id})`} preserveAspectRatio="xMidYMid slice" />
     </>
   );
 }

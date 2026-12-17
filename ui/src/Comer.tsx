@@ -193,8 +193,8 @@ const horaDe = (ts: number) => new Date(ts * 1000).toLocaleTimeString("es", { ho
 export function guardarOtra(user: User, a: Apunte, en?: Comida) {
   const { kcal, protein, carbs, fat, fiber } = a.n;
   return en
-    ? invoke("menu_other", { userId: user.id, day: en.day, meal: en.meal, custom: { name: a.name, kcal, protein, carbs, fat, fiber }, minutesAgo: a.hace })
-    : invoke("eat", { userId: user.id, meal: a.meal, name: a.name, kcal, protein, carbs, fat, fiber, planned: false, minutesAgo: a.hace ?? 0 });
+    ? invoke("menu_other", { userId: user.id, day: en.day, meal: en.meal, custom: { name: a.name, kcal, protein, carbs, fat, fiber }, minutesAgo: a.hace, rewards: a.rewards })
+    : invoke("eat", { userId: user.id, meal: a.meal, name: a.name, kcal, protein, carbs, fat, fiber, planned: false, minutesAgo: a.hace ?? 0, rewards: a.rewards });
 }
 
 /** Las calorías del día en una barra: lo que llevas, lo que traerá lo que queda del menú y lo que falta hasta la referencia. */
@@ -310,7 +310,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
                 </div>
                 {ya.map((x) => <p key={x.id} className="soft comido">Comido a las {horaDe(x.ts)}{x.planned || otraYa || (m.custom && x.name === m.custom.name) ? "" : `: ${x.name}${x.kcal ? `, ${x.kcal} kcal` : ""}`}</p>)}
                 {cambiando ? (
-                  <OtraCosa en={m} pasada={paso} foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a, m)} cancelar={() => setOtro(undefined)} />
+                  <OtraCosa user={user} en={m} pasada={paso} foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a, m)} cancelar={() => setOtro(undefined)} />
                 ) : (
                   <span className="fila acciones">
                     {!m.skipped && hoy && (ya.length > 0 || m.done
@@ -345,7 +345,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
         </div>
       )}
       {hoy && otro === "extra" && (
-        <OtraCosa className="bloque" meal="extra" foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
+        <OtraCosa user={user} className="bloque" meal="extra" foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
       )}
       {hoy && <Proteina p={prot} />}
       {hoy && (

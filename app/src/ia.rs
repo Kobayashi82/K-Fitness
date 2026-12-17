@@ -15,7 +15,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, bail};
-use kfitness_core::menu;
+use kfitness_core::{menu, rewards};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -171,6 +171,8 @@ pub struct Bite {
     pub fiber100: f64,
     /// Si se come por piezas: cómo se llama una, y varias, y lo que pesa cada una.
     pub unit: Option<Unit>,
+    /// El premio de la tienda que es, si lo es (una pizza, un donut…).
+    pub reward: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -373,6 +375,8 @@ struct RawBite {
     units: String,
     #[serde(default, rename = "unitGrams")]
     unit_grams: f64,
+    #[serde(default)]
+    reward: String,
 }
 
 fn prompt() -> String {
@@ -389,9 +393,13 @@ fn prompt() -> String {
          una pieza en singular y en plural (\"huevo\", \"huevos\") y los gramos de una, sin cáscara ni hueso. Si no se cuenta \
          por piezas (arroz, aceite, patatas fritas, un plato de lentejas), \"\", \"\" y 0.\n\
          Si algo va frito, rebozado o con salsa, añade aparte el aceite que absorbe (food \"aceite\") y el rebozado (harina, huevo).\n\
+         - reward: si es un capricho de la lista de premios de abajo (cualquier pizza es «pizza-media», salvo que sea \
+         entera; cualquier hamburguesa, «hamburguesa»), su identificador; si no, \"\".\n\
          No añadas nada que no haya dicho.\n\n\
-         Lista (por 100 g):\n{}",
-        list.join("\n")
+         Lista (por 100 g):\n{}\n\n\
+         Premios:\n{}",
+        list.join("\n"),
+        rewards::catalog().iter().map(|i| format!("{}: {} ({})", i.id, i.name, i.portion)).collect::<Vec<_>>().join("\n")
     )
 }
 
@@ -404,9 +412,10 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
                 "name": { "type": "string" }, "food": { "type": "string" }, "grams": { "type": "number" },
                 "kcal100": { "type": "number" }, "protein100": { "type": "number" },
                 "carbs100": { "type": "number" }, "fat100": { "type": "number" }, "fiber100": { "type": "number" },
-                "unit": { "type": "string" }, "units": { "type": "string" }, "unitGrams": { "type": "number" }
+                "unit": { "type": "string" }, "units": { "type": "string" }, "unitGrams": { "type": "number" },
+                "reward": { "type": "string" }
             },
-            "required": ["name", "food", "grams", "kcal100", "protein100", "carbs100", "fat100", "fiber100", "unit", "units", "unitGrams"]
+            "required": ["name", "food", "grams", "kcal100", "protein100", "carbs100", "fat100", "fiber100", "unit", "units", "unitGrams", "reward"]
         } } },
         "required": ["items"]
     });
@@ -452,7 +461,10 @@ fn fix(a: Answer) -> Vec<Bite> {
         .take(12)
         .map(|b| {
             let known = foods.get(&b.food);
+            // Lo que diga el modelo, si existe; si no, por las palabras.
+            let reward = rewards::item(b.reward.trim()).or_else(|| rewards::find(&b.name)).map(|i| i.id.clone());
             Bite {
+                reward,
                 name: b.name.trim().chars().take(60).collect(),
                 food: known.map(|f| f.id.clone()),
                 grams: b.grams.clamp(1.0, 2000.0).round(),
@@ -479,10 +491,10 @@ mod tests {
     fn the_book_wins() {
         let a = Answer {
             items: vec![
-                RawBite { name: "huevos".into(), food: "huevo".into(), grams: 110.0, kcal100: 999.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: " Huevo".into(), units: "huevos".into(), unit_grams: 55.0 },
-                RawBite { name: "calabacín rebozado".into(), food: "".into(), grams: 150.0, kcal100: 120.0, protein100: 3.0, carbs100: 12.0, fat100: 7.0, fiber100: 20.0, unit: "".into(), units: "".into(), unit_grams: 0.0 },
-                RawBite { name: "nada".into(), food: "".into(), grams: 0.0, kcal100: 1.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "".into(), units: "".into(), unit_grams: 0.0 },
-                RawBite { name: "raro".into(), food: "no_existe".into(), grams: 9999.0, kcal100: 5000.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "pieza".into(), units: "".into(), unit_grams: 0.0 },
+                RawBite { name: "huevos".into(), food: "huevo".into(), grams: 110.0, kcal100: 999.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: " Huevo".into(), units: "huevos".into(), unit_grams: 55.0, reward: String::new() },
+                RawBite { name: "calabacín rebozado".into(), food: "".into(), grams: 150.0, kcal100: 120.0, protein100: 3.0, carbs100: 12.0, fat100: 7.0, fiber100: 20.0, unit: "".into(), units: "".into(), unit_grams: 0.0, reward: String::new() },
+                RawBite { name: "nada".into(), food: "".into(), grams: 0.0, kcal100: 1.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "".into(), units: "".into(), unit_grams: 0.0, reward: String::new() },
+                RawBite { name: "raro".into(), food: "no_existe".into(), grams: 9999.0, kcal100: 5000.0, protein100: 1.0, carbs100: 0.0, fat100: 0.0, fiber100: 0.0, unit: "pieza".into(), units: "".into(), unit_grams: 0.0, reward: String::new() },
             ],
         };
         let b = fix(a);

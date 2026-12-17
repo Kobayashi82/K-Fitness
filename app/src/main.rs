@@ -28,6 +28,7 @@ use kfitness_core::{
     activity::{self, Activity},
     agenda,
     made,
+    rewards,
     terrain,
     snacks,
     alarm::{self, Alarm},
@@ -442,6 +443,26 @@ fn get_progress(app: &App, user_id: i64, days: u64) -> Cmd<Value> {
     out(progress::stats(&db, &all, kfitness_core::walk::today(), days.min(3650)).map_err(err)?)
 }
 
+/// Los puntos y los vales.
+fn wallet(db: &Connection, user_id: i64) -> Cmd<rewards::Wallet> {
+    let (all, today) = (walk::all(db, user_id).map_err(err)?, kfitness_core::walk::today());
+    let goals = progress::goals(db, user_id, &all, today).map_err(err)?;
+    rewards::wallet(db, user_id, &all, &goals, today).map_err(err)
+}
+
+/// Lo apuntado lleva premios de la tienda (`rewards`: cada premio y, si se gasta uno, su vale).
+fn claim(db: &Connection, user: i64, v: &Value, eaten: i64, ts: i64) -> Cmd<()> {
+    #[derive(serde::Deserialize)]
+    struct Claim {
+        item: String,
+        voucher: Option<i64>,
+    }
+    for c in arg::<Option<Vec<Claim>>>(v, "rewards")?.unwrap_or_default().into_iter().take(12) {
+        rewards::claim(db, user, &c.item, eaten, c.voucher, ts).map_err(err)?;
+    }
+    Ok(())
+}
+
 fn goals(db: &Connection, user_id: i64) -> Cmd<Vec<progress::Goal>> {
     progress::goals(db, user_id, &walk::all(db, user_id).map_err(err)?, kfitness_core::walk::today()).map_err(err)
 }
@@ -687,6 +708,16 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let (user, db) = (arg(v, "userId")?, app.db.lock().unwrap());
             out(progress::unseen(&db, user, &goals(&db, user)?).map_err(err)?)
         }
+        "get_wallet" => out(wallet(&app.db.lock().unwrap(), arg(v, "userId")?)?),
+        "get_shop" => out(rewards::shop(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
+        "get_rewards" => out(rewards::catalog().iter().map(|i| serde_json::json!({ "item": i, "price": rewards::price(i) })).collect::<Vec<_>>()),
+        "reward_buy" => {
+            let (user, id, db): (i64, String, _) = (arg(v, "userId")?, arg(v, "item")?, app.db.lock().unwrap());
+            let w = wallet(&db, user)?;
+            out(rewards::buy(&db, user, &id, now(), &w).map_err(err)?)
+        }
+        "reward_smash" => out(rewards::smash(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "reward_eat" => out(rewards::eat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?, now()).map_err(err)?),
         "seen_goals" => out(progress::mark_seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),
         "get_agenda" => out(agenda::get(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local()).map_err(err)?),
         "agenda_do" => {
@@ -728,7 +759,9 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             if planned && n.protein.is_none() {
                 n = agenda::Amounts { kcal, ..planned_amounts(&db, user, walk::day(ts), &meal).unwrap_or_default() };
             }
-            out(agenda::eat(&db, user, ts, &meal, &name, n, planned).map_err(err)?)
+            let id = agenda::eat(&db, user, ts, &meal, &name, n, planned).map_err(err)?;
+            claim(&db, user, v, id, ts)?;
+            out(id)
         }
         // Otra cosa en lugar de la receta: ya comida (`minutesAgo`) o por comer (sin él).
         "menu_other" => {
@@ -747,7 +780,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                     return Err("solo se apunta como comido lo de hoy".into());
                 }
                 let n = agenda::Amounts { kcal: custom.kcal, protein: custom.protein, carbs: custom.carbs, fat: custom.fat, fiber: custom.fiber };
-                agenda::eat(&tx, user, ts, &meal, &custom.name, n, false).map_err(err)?;
+                let id = agenda::eat(&tx, user, ts, &meal, &custom.name, n, false).map_err(err)?;
+                claim(&tx, user, v, id, ts)?;
             }
             tx.commit().map_err(err)?;
             drop(db);

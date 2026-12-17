@@ -1,7 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import { piezaDe } from "./Picoteo";
-import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, isoDia, type Nutri, type User } from "./api";
+import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, isoDia, type Monedero, type Nutri, type Premio, premioDe, type User, usar } from "./api";
+import { avisaMonedas, DibujoPremio, Moneda } from "./premio";
 
 export const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
 
@@ -63,6 +64,8 @@ const ICONOS: Record<string, ReactNode> = {
   mas: <path d="M6 12h12M12 6v12" />,
   // Empezar.
   empezar: <path d="M8 5.5v13l10.5-6.5z" />,
+  // Un vale partido en dos: romperlo.
+  romper: <path d="M10.5 6.5H3.5V9a2.5 2.5 0 0 1 0 5v2.5h7l-1-2.5 1.5-2-1.5-2zM14 6.5h6.5V9a2.5 2.5 0 0 0 0 5v2.5H14l1-2.5-1.5-2 1.5-2z" />,
   // Hoy no: un círculo tachado.
   no: <><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></>,
 };
@@ -140,15 +143,21 @@ function racion(f: Alimento) {
 const CUANDO = [["0", "Ahora"], ["30", "Hace media hora"], ["60", "Hace una hora"], ["120", "Hace dos horas"], ["240", "Hace cuatro horas"]].map(([valor, texto]) => ({ valor, texto }));
 
 /** Lo que se apunta: para qué comida, qué, lo que lleva y, si ya se ha comido, hace cuántos minutos (`null`: aún no). */
-export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null };
+export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null; rewards?: Cobro[] };
+/** Un premio de la tienda en lo apuntado: con su vale (`voucher`) o pagado con puntos. */
+export type Cobro = { item: string; voucher: number | null };
 
 /**
  * Escribir o elegir lo que se come (con el cálculo del modelo del PC o la tabla) y lo que lleva.
  * `en`: en lugar de esa comida del menú (se elige si ya se ha comido o aún no). Sin él, algo más (se elige la comida).
  */
-export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "" }: {
-  en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string;
+export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "" }: {
+  user: User; en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string;
 }) {
+  const { data: catalogo } = usar<{ item: Premio; price: number }[]>("get_rewards");
+  const { data: monedero } = usar<Monedero>("get_wallet", { userId: user.id });
+  // Lo elegido para cada premio: gastar su vale, pagarlo o nada.
+  const [cobro, setCobro] = useState<Record<string, "vale" | "pagar" | "no">>({});
   // Fuera del menú, siempre como picoteo: para cambiar una comida está «Comes algo distinto» en su tarjeta.
   const meal = en?.meal ?? meal0;
   const [name, setName] = useState("");
@@ -209,13 +218,29 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
     kcal: kcal ? Math.round(+kcal.replace(",", ".")) : null,
     protein: gramos("protein100", sobra?.protein), carbs: gramos("carbs100", sobra?.carbs), fat: gramos("fat100", sobra?.fat), fiber: gramos("fiber100", sobra?.fiber),
   };
+  // Los premios de lo apuntado: lo que diga el cálculo o, escrito a mano, por sus palabras.
+  const premios: Premio[] = [];
+  for (const id of bocados.length ? bocados.map((b) => b.reward) : [premioDe(name, catalogo ?? [])?.id]) {
+    const p = catalogo?.find((c) => c.item.id === id)?.item;
+    if (p && !premios.includes(p)) premios.push(p);
+  }
+  const comido = hace !== null;
+  const pendiente = comido && premios.some((p) => !cobro[p.id]);
   const enviar = (e: FormEvent) => {
     e.preventDefault();
+    if (pendiente) return setAviso("Di si gastas un vale o pagas los premios.");
     const escrito = name.trim() || bocados.map((b) => `${b.name} (${cantidad(b)})`).join(", ");
     const texto = escrito.charAt(0).toUpperCase() + escrito.slice(1);
     if (!texto) return setAviso("Escribe qué has comido.");
     setEnviando(true);
-    guardar({ meal, name: texto.slice(0, 200), n, hace: hace === null ? null : +hace }).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
+    const usados = new Set<number>();
+    const rewards: Cobro[] = comido ? premios.flatMap((p) => {
+      if (cobro[p.id] === "no") return [];
+      const v = cobro[p.id] === "vale" ? monedero?.held.find((x) => x.item.id === p.id && !usados.has(x.id)) : undefined;
+      if (v) usados.add(v.id);
+      return [{ item: p.id, voucher: v?.id ?? null }];
+    }) : [];
+    guardar({ meal, name: texto.slice(0, 200), n, hace: hace === null ? null : +hace, rewards }).then(() => rewards.length && avisaMonedas()).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
   };
   // La lista de alimentos, solo si el cálculo no ha podido (la IA entiende cualquier cosa escrita).
   const conLista = calc?.state === "error" || (calc?.state === "done" && calc.items.length === 0);
@@ -270,6 +295,21 @@ export function OtraCosa({ en, pasada, meal: meal0 = "comida", sobras = [], food
           </tfoot>
         </table>
       )}
+      {comido && premios.map((p) => {
+        const vale = monedero?.held.some((x) => x.item.id === p.id);
+        const precio = catalogo?.find((c) => c.item.id === p.id)?.price ?? 0;
+        return (
+          <div key={p.id} className="premio-comido">
+            <DibujoPremio p={p} />
+            <span><b>{p.name}</b> es un premio de la tienda.<small className="soft">{vale ? "Tienes un vale." : `Tienes ${(monedero?.points ?? 0).toLocaleString("es")} puntos.`}</small></span>
+            <div className="dos" role="radiogroup" aria-label={`${p.name}: cómo lo pagas`}>
+              {vale && <button type="button" role="radio" aria-checked={cobro[p.id] === "vale"} onClick={() => setCobro({ ...cobro, [p.id]: "vale" })}>Usar el vale</button>}
+              <button type="button" role="radio" aria-checked={cobro[p.id] === "pagar"} onClick={() => setCobro({ ...cobro, [p.id]: "pagar" })}>Pagar <Moneda className="en-linea" />{precio}</button>
+              <button type="button" role="radio" aria-checked={cobro[p.id] === "no"} onClick={() => setCobro({ ...cobro, [p.id]: "no" })}>No</button>
+            </div>
+          </div>
+        );
+      })}
       <div className="campos">
         {bocados.length === 0 && <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="Si las sabes" /></label>}
         {en && !pasada && (

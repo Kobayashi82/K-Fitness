@@ -160,7 +160,7 @@ pub fn set_hour(db: &Connection, id: &str, at: i64) -> Result<()> {
 }
 
 /// Minutos aproximados, descansos incluidos.
-fn minutes(items: &[Item]) -> i64 {
+pub(crate) fn minutes(items: &[Item]) -> i64 {
     let seconds: f64 = items
         .iter()
         .map(|i| {
@@ -209,6 +209,14 @@ fn sync(db: &Connection, user: i64, today: NaiveDate) -> Result<Marks> {
     Ok(fresh)
 }
 
+/// Los días ya cerrados y los que ha pagado el comodín, para los premios.
+pub fn closed(db: &Connection, user: i64, today: NaiveDate) -> Result<(Vec<(NaiveDate, State)>, Vec<NaiveDate>)> {
+    sync(db, user, today)?;
+    let days = log(db, user)?;
+    let paid = streak(&days, today).3;
+    Ok((days, paid))
+}
+
 fn log(db: &Connection, user: i64) -> Result<Vec<(NaiveDate, State)>> {
     let mut st = db.prepare("SELECT day, result FROM day_log WHERE user_id=?1 ORDER BY day")?;
     let rows = st.query_map([user], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
@@ -221,13 +229,14 @@ fn log(db: &Connection, user: i64) -> Result<Vec<(NaiveDate, State)>> {
 }
 
 /// (racha, la mejor, si queda el comodín de la semana de `today`, días que ha pagado el comodín). El descanso y la
-/// enfermedad ni suman ni rompen; el primer fallo de cada semana lo perdona el comodín.
+/// enfermedad ni suman ni rompen; el primer fallo de cada semana lo perdona el comodín, haya racha o no (también paga los
+/// puntos de ese día).
 fn streak(days: &[(NaiveDate, State)], today: NaiveDate) -> (i64, i64, bool, Vec<NaiveDate>) {
     let (mut n, mut best, mut used, mut paid) = (0, 0, None, vec![]);
     for (d, s) in days {
         match s {
             State::Done => n += 1,
-            State::Missed if n > 0 && used != Some(monday(*d)) => {
+            State::Missed if used != Some(monday(*d)) => {
                 used = Some(monday(*d));
                 paid.push(*d);
             }
@@ -501,7 +510,7 @@ pub fn eaten(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<Eaten>> {
 
 pub fn uneat(db: &Connection, user: i64, id: i64) -> Result<()> {
     db.execute("DELETE FROM eaten WHERE id=?1 AND user_id=?2", params![id, user])?;
-    Ok(())
+    crate::rewards::uneaten(db, user, id)
 }
 
 /// Quita lo apuntado de una comida de un día que no era el plato del menú (al volver a la receta).
