@@ -34,6 +34,33 @@ pub(crate) const SCHEMA: &str = "
 
 /// Vales sin gastar que se pueden tener a la vez.
 pub const MAX_HELD: usize = 3;
+/// El comodín de la tienda: se guarda en `rewards` con este id y paga un fallo de la racha cuando ya no queda el de la semana.
+pub const JOKER: &str = "comodin";
+/// Como mucho, tantos guardados.
+pub const MAX_JOKERS: i64 = 3;
+
+/// Lo que cuesta el próximo: 500 el primero y 250 más por cada uno que ya se tenga guardado.
+pub fn joker_price(held: i64) -> i64 {
+    500 + 250 * held
+}
+
+/// Compra un comodín, si no hay ya los que caben y llegan los puntos.
+pub fn buy_joker(db: &Connection, user: i64, ts: i64, wallet: &Wallet) -> Result<()> {
+    let today = walk::day(ts);
+    let held = agenda::reserve(db, user, today)?;
+    if held >= MAX_JOKERS {
+        return Err(anyhow!("ya tienes {MAX_JOKERS} comodines guardados"));
+    }
+    let price = joker_price(held);
+    if wallet.points < price {
+        return Err(anyhow!("no tienes puntos suficientes"));
+    }
+    db.execute(
+        "INSERT INTO rewards (user_id, item, price, ts, week, state, shop) VALUES (?1, ?2, ?3, ?4, ?5, 'joker', 0)",
+        params![user, JOKER, price, ts, monday(today).to_string()],
+    )?;
+    Ok(())
+}
 /// Lo que da cumplir todo lo del día, además de lo hecho.
 const DAY_BONUS: i64 = 15;
 /// En el escaparate.
@@ -279,7 +306,7 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
     for (id, it, price, ts, state, reserved) in rows(db, user)? {
         let day = walk::day(ts).to_string();
         // `gift`: puntos dados a mano para probar (precio negativo).
-        let what = match state.as_str() { "broken" => format!("Vale roto: {}", name_of(&it)), "gift" => "Puntos de prueba".into(), _ => format!("Premio: {}", name_of(&it)) };
+        let what = match state.as_str() { "broken" => format!("Vale roto: {}", name_of(&it)), "gift" => "Puntos de prueba".into(), "joker" => "Comodín".into(), _ => format!("Premio: {}", name_of(&it)) };
         moves.push(Move { day: day.clone(), what, points: -price });
         if state == "held"
             && let Some(i) = item(&it)
@@ -316,6 +343,15 @@ pub struct Shop {
     pub seasons: Vec<String>,
     /// Los que no le interesan.
     pub hidden: Vec<Item>,
+    /// El comodín: los guardados, el tope y lo que cuesta el próximo.
+    pub jokers: Jokers,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Jokers {
+    pub held: i64,
+    pub max: i64,
+    pub price: i64,
 }
 
 /// Un número que depende de la semana y de quién: el escaparate es el mismo toda la semana.
@@ -446,7 +482,9 @@ pub fn shop(db: &Connection, user: i64, today: NaiveDate) -> Result<Shop> {
     let window = chosen.iter().enumerate().map(|(k, i)| offer(i, k == sale, if i.kcal >= 500 { 1 } else { 2 })).collect();
     let seasons = SEASONS.iter().filter(|(s, _)| *s != "invierno" && season_on(s, week)).map(|x| x.1.to_string()).collect();
     let hidden = no.iter().filter_map(|x| item(x)).cloned().collect();
-    Ok(Shop { week: week.to_string(), next: (week + Days::new(7)).to_string(), always, window, seasons, hidden })
+    let held = agenda::reserve(db, user, today)?;
+    let jokers = Jokers { held, max: MAX_JOKERS, price: joker_price(held) };
+    Ok(Shop { week: week.to_string(), next: (week + Days::new(7)).to_string(), always, window, seasons, hidden, jokers })
 }
 
 /// Compra un vale de la tienda de esta semana.
@@ -546,6 +584,23 @@ pub(crate) fn uneaten(db: &Connection, user: i64, eaten: i64) -> Result<()> {
 mod tests {
     use super::*;
     use crate::db::test_db;
+
+    #[test]
+    fn jokers_cost_more_each_and_three_at_most() {
+        let db = test_db();
+        crate::db::save_user(&db, &crate::db::UserInput { id: None, name: "A".into(), sex: crate::body::Sex::Male, birth_date: "1990-01-01".into(), height_cm: 175.0, color: "#fff".into() }).unwrap();
+        let rich = Wallet { points: 10_000, moves: vec![], held: vec![], max_held: MAX_HELD };
+        let ts = chrono::Local::now().timestamp();
+        assert!(buy_joker(&db, 1, ts, &Wallet { points: 499, ..rich.clone() }).is_err(), "sin puntos");
+        for _ in 0..3 {
+            buy_joker(&db, 1, ts, &rich).unwrap();
+        }
+        assert!(buy_joker(&db, 1, ts, &rich).is_err(), "como mucho tres");
+        let prices: Vec<i64> = db.prepare("SELECT price FROM rewards WHERE item='comodin' ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+        assert_eq!(prices, [500, 750, 1000]);
+        let w = wallet(&db, 1, &[], &[], walk::today()).unwrap();
+        assert!(w.held.is_empty() && w.moves.iter().filter(|m| m.what == "Comodín").count() == 3);
+    }
 
     #[test]
     fn the_catalog_is_fine() {

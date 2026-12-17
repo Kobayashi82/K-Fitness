@@ -25,9 +25,12 @@ const duracion = (seg: number) => {
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
 const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", curso: "◐", fuera: "○" };
 const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
-const COMODIN = (queda: boolean): [string, string] => queda
-  ? ["Comodín de la semana: lo tienes", "Si un día no haces lo que toca, salva la racha"]
-  : ["Comodín de la semana: gastado", "Vuelve el lunes"];
+const COMODIN = (queda: boolean, reserva = 0): [string, string] => {
+  const mas = reserva > 0 ? ` Y ${reserva === 1 ? "uno comprado" : `${reserva} comprados`} de reserva.` : "";
+  return queda
+    ? ["Comodín de la semana: lo tienes", `Si un día no haces lo que toca, salva la racha.${mas}`]
+    : ["Comodín de la semana: gastado", `Vuelve el lunes.${mas || " Se pueden comprar en la Tienda."}`];
+};
 const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
 /** Texto de ayuda del botón «No me encuentro bien hoy». */
@@ -115,7 +118,7 @@ export default function Inicio(p: Props) {
                   <Ayuda titulo={MALESTAR(a)[0]} texto={MALESTAR(a)[1]} donde="abajo-dcha" />
                 </button>
               )}
-              <b className={`comodin con-ayuda ${a.joker ? "" : "gastado"}`} role="img" tabIndex={0} aria-label={COMODIN(a.joker).join(". ")}>★<Ayuda titulo={COMODIN(a.joker)[0]} texto={COMODIN(a.joker)[1]} donde="abajo-dcha" /></b>
+              <b className={`comodin con-ayuda ${a.joker ? "" : "gastado"}`} role="img" tabIndex={0} aria-label={COMODIN(a.joker, a.reserve).join(". ")}>★{a.reserve > 0 && <small className="reserva">+{a.reserve}</small>}<Ayuda titulo={COMODIN(a.joker, a.reserve)[0]} texto={COMODIN(a.joker, a.reserve)[1]} donde="abajo-dcha" /></b>
             </span>
           </div>
         )}
@@ -150,8 +153,8 @@ function Animos({ user, ver }: { user: User; ver: (v: Vista) => void }) {
 /** Lo que quedó sin hacer ayer y qué ha pasado con la racha. Sale una vez: al cerrarlo no vuelve. */
 function AvisoAyer({ y, cerrar }: { y: Ayer; cerrar: () => void }) {
   const que = y.what.map((w) => (w === "fuerza" ? "la tabla" : "caminar")).join(" y ") || "lo que tocaba";
-  const efecto = y.effect === "joker"
-    ? `Lo ha pagado el comodín de la semana: la racha sigue en ${y.streak} ${y.streak === 1 ? "día" : "días"}.`
+  const efecto = y.effect === "joker" || y.effect === "reserve"
+    ? `Lo ha pagado ${y.effect === "joker" ? "el comodín de la semana" : "un comodín de los comprados"}: la racha sigue en ${y.streak} ${y.streak === 1 ? "día" : "días"}.`
     : y.effect === "broken" ? `Se ha roto la racha de ${y.streak} ${y.streak === 1 ? "día" : "días"}. Hoy empieza otra.` : "No había racha que perder: hoy puedes empezar una.";
   return (
     <div className={`bloque aviso-ayer ${y.effect}`}>

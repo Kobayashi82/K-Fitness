@@ -63,7 +63,7 @@ export default function Tienda({ user }: { user: User }) {
       <div className="cab">
         <div>
           <h1>Tienda</h1>
-          <p className="soft baja">Ganas puntos al moverte y con los logros. Un día sin hacer resta el doble de lo que habría dado, salvo que lo pague el comodín o estés enfermo.</p>
+          <p className="soft baja">Ganas puntos al moverte y con los logros. Un día sin hacer resta el doble de lo que habría dado, salvo que lo pague un comodín o estés enfermo.</p>
         </div>
         <div className={`saldo ${w.points < 0 ? "negativo" : ""}`}><Moneda /><b className="num">{w.points.toLocaleString("es")}</b><small>puntos</small></div>
       </div>
@@ -86,6 +86,22 @@ export default function Tienda({ user }: { user: User }) {
           ))}
         </div>
       )}
+      <h2 className="sep">Comodines <span className="soft">{s.jokers.held} de {s.jokers.max} guardados</span></h2>
+      {(() => {
+        const j = s.jokers;
+        const no = j.held >= j.max ? `Ya tienes ${j.max} guardados` : w.points < j.price ? `Te faltan ${j.price - Math.max(0, w.points)} puntos` : "";
+        return (
+          <div className="bloque comodin-tienda">
+            <b className="comodin" aria-hidden>★</b>
+            <div>
+              <b>Comodín de reserva</b>
+              <small className="soft">Si un día no haces lo que toca y ya gastaste el de la semana, salva la racha. Se guarda sin caducar y se gasta solo. Cada uno que tengas guardado hace más caro el siguiente.</small>
+            </div>
+            <span className="precio"><Moneda />{j.price.toLocaleString("es")}</span>
+            <Accion ico="cesta" principal disabled={!!no} titulo={no ? "No puedes comprarlo" : "Comprar"} texto={no || "Un comodín de reserva para la racha"} donde="arriba" onClick={() => void hecho(invoke("joker_buy", { userId: user.id }))} />
+          </div>
+        );
+      })()}
       <h2 className="sep">{s.seasons.length ? `Escaparate de ${s.seasons.join(" y ")}` : "Escaparate"} <span className="soft">cambia el lunes {fechaCorta(s.next)}</span></h2>
       <div className="premios">{s.window.map((o) => tarjeta(o))}</div>
       <h2 className="sep">Siempre a la venta</h2>

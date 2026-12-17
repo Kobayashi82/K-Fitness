@@ -469,3 +469,7 @@
 :root[data-tema]{& .seguir-cinta{margin:14px 0 18px;box-shadow:inset 0 0 0 2px var(--cardio)}& .seguir-cinta .cab{align-items:baseline;flex-wrap:wrap;gap:4px 14px}& .seguir-cinta h2{margin:0}& .seguir-cinta .perfil{height:150px;margin:12px 0}& .seguir-cinta .vamos{margin:4px 0 0}}
 /* La ruta en la que cuenta la cinta, al prepararla. */
 :root[data-tema]{& .ruta-cinta{display:inline-flex;align-items:center;gap:10px;color:var(--soft)}& .ruta-cinta .combo-boton{min-width:220px;width:auto;height:40px;font-size:16px}}
+/* Los comodines: el de reserva junto a la racha (+N) y su sitio en la Tienda. */
+:root[data-tema]{& .b-semana .iconos-racha .comodin{position:relative}& .comodin .reserva{position:absolute;right:-12px;bottom:-4px;font-size:12px;font-weight:800;color:#f0a830}& .comodin.gastado .reserva{color:#f0a830;opacity:1}
+& .comodin-tienda{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:16px;padding:16px 20px;margin-top:12px}& .comodin-tienda>.comodin{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#f0a830;color:#1b1400;font-size:30px}& .comodin-tienda>div{display:flex;flex-direction:column;gap:4px}& .comodin-tienda>div b{font-size:18px}& .comodin-tienda .precio{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:18px}}
+@media(max-width:640px){:root[data-tema]{& .comodin-tienda{grid-template-columns:auto 1fr;gap:10px 14px}& .comodin-tienda .precio{grid-column:1/2}}}

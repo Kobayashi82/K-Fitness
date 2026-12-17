@@ -736,6 +736,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let w = wallet(&db, user)?;
             out(rewards::buy(&db, user, &id, now(), &w).map_err(err)?)
         }
+        "joker_buy" => {
+            let (user, db): (i64, _) = (arg(v, "userId")?, app.db.lock().unwrap());
+            let w = wallet(&db, user)?;
+            out(rewards::buy_joker(&db, user, now(), &w).map_err(err)?)
+        }
         "reward_hide" => {
             let (user, id, on): (i64, String, bool) = (arg(v, "userId")?, arg(v, "item")?, arg(v, "on")?);
             out(rewards::hide(&app.db.lock().unwrap(), user, &id, on).map_err(err)?)

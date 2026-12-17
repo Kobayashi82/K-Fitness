@@ -122,6 +122,8 @@ pub struct Agenda {
     pub best: i64,
     /// Queda el comodín de esta semana.
     pub joker: bool,
+    /// Comodines comprados en la tienda y aún sin gastar: pagan los fallos cuando ya no queda el de la semana.
+    pub reserve: i64,
     /// Días «no me encuentro bien» que quedan en estas dos semanas, contando hoy.
     pub ill_left: i64,
     /// Si ayer quedó algo sin hacer, y aún no se le ha dado a «Entendido»: qué y qué ha pasado con la racha.
@@ -133,7 +135,7 @@ pub struct Missed {
     pub day: String,
     /// «fuerza», «cinta».
     pub what: Vec<&'static str>,
-    /// `joker`: lo ha pagado el comodín; `broken`: se ha roto la racha; `none`: no había racha que perder.
+    /// `joker`: lo ha pagado el comodín de la semana; `reserve`: uno comprado; `broken`: se ha roto la racha; `none`: no había racha que perder.
     pub effect: &'static str,
     /// La racha que había antes.
     pub streak: i64,
@@ -220,7 +222,7 @@ pub type Closed = (Vec<(NaiveDate, State)>, Vec<NaiveDate>);
 pub fn closed(db: &Connection, user: i64, today: NaiveDate) -> Result<Closed> {
     sync(db, user, today)?;
     let days = log(db, user)?;
-    let paid = streak(&days, today).3;
+    let paid = streak(&days, today, &bought_jokers(db, user)?).paid;
     Ok((days, paid))
 }
 
@@ -238,8 +240,23 @@ fn log(db: &Connection, user: i64) -> Result<Vec<(NaiveDate, State)>> {
 /// (racha, la mejor, si queda el comodín de la semana de `today`, días que ha pagado el comodín). El descanso y la
 /// enfermedad ni suman ni rompen; el primer fallo de cada semana lo perdona el comodín, haya racha o no (también paga los
 /// puntos de ese día).
-fn streak(days: &[(NaiveDate, State)], today: NaiveDate) -> (i64, i64, bool, Vec<NaiveDate>) {
-    let (mut n, mut best, mut used, mut paid) = (0, 0, None, vec![]);
+/// La racha. Un fallo lo paga el comodín de su semana; si ya se gastó, uno comprado antes de ese día (`bought`, los días
+/// de compra), si queda; si no, se rompe. Lo comprado no se guarda gastado: se va gastando aquí, siempre igual.
+struct Streak {
+    n: i64,
+    best: i64,
+    /// Queda el de esta semana.
+    joker: bool,
+    /// Los días pagados por un comodín (de la semana o comprado).
+    paid: Vec<NaiveDate>,
+    /// Los pagados por uno comprado.
+    extra: Vec<NaiveDate>,
+    /// Comprados sin gastar.
+    reserve: i64,
+}
+
+fn streak(days: &[(NaiveDate, State)], today: NaiveDate, bought: &[NaiveDate]) -> Streak {
+    let (mut n, mut best, mut used, mut paid, mut extra) = (0, 0, None, vec![], vec![]);
     for (d, s) in days {
         match s {
             State::Done => n += 1,
@@ -247,12 +264,30 @@ fn streak(days: &[(NaiveDate, State)], today: NaiveDate) -> (i64, i64, bool, Vec
                 used = Some(monday(*d));
                 paid.push(*d);
             }
+            State::Missed if bought.iter().filter(|b| *b <= d).count() > extra.len() => {
+                extra.push(*d);
+                paid.push(*d);
+            }
             State::Missed => n = 0,
             _ => {}
         }
         best = best.max(n);
     }
-    (n, best, used != Some(monday(today)), paid)
+    let reserve = bought.len() as i64 - extra.len() as i64;
+    Streak { n, best, joker: used != Some(monday(today)), paid, extra, reserve }
+}
+
+/// Los días en que compró un comodín en la tienda.
+fn bought_jokers(db: &Connection, user: i64) -> Result<Vec<NaiveDate>> {
+    let mut st = db.prepare("SELECT ts FROM rewards WHERE user_id=?1 AND item=?2 ORDER BY ts")?;
+    let r = st.query_map(params![user, crate::rewards::JOKER], |r| r.get::<_, i64>(0))?;
+    Ok(r.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().map(walk::day).collect())
+}
+
+/// Comodines comprados que quedan sin gastar.
+pub fn reserve(db: &Connection, user: i64, today: NaiveDate) -> Result<i64> {
+    sync(db, user, today)?;
+    Ok(streak(&log(db, user)?, today, &bought_jokers(db, user)?).reserve)
 }
 
 pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agenda>> {
@@ -329,10 +364,11 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     if counts || state == State::Done {
         days.push((today, state));
     }
-    let (n, best, joker, paid) = streak(&days, today);
+    let bought = bought_jokers(db, user)?;
+    let Streak { n, best, joker, paid, reserve, .. } = streak(&days, today, &bought);
     let ill_left = (ILL_DAYS - ill_before(db, user, today)?).max(0);
     let seen = settings::text(db, &format!("agenda-seen:{user}"));
-    let yesterday = missed(db, user, &days, today - Days::new(1))?.filter(|y| seen.as_ref() != Some(&y.day));
+    let yesterday = missed(db, user, &days, today - Days::new(1), &bought)?.filter(|y| seen.as_ref() != Some(&y.day));
     let first = monday(today);
     let week = (0..7)
         .map(|k| {
@@ -341,11 +377,11 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
             Ok((d.to_string(), s))
         })
         .collect::<Result<_>>()?;
-    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker, ill_left, yesterday }))
+    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker, reserve, ill_left, yesterday }))
 }
 
 /// Lo que quedó sin hacer `day`, si contaba, y cómo ha dejado la racha.
-fn missed(db: &Connection, user: i64, days: &[(NaiveDate, State)], day: NaiveDate) -> Result<Option<Missed>> {
+fn missed(db: &Connection, user: i64, days: &[(NaiveDate, State)], day: NaiveDate, bought: &[NaiveDate]) -> Result<Option<Missed>> {
     let Some(at) = days.iter().position(|(d, s)| *d == day && *s == State::Missed) else { return Ok(None) };
     let tasks = plan::on(db, user, day)?.map_or(vec![], |d| d.tasks);
     let mut what = vec![];
@@ -355,10 +391,10 @@ fn missed(db: &Connection, user: i64, days: &[(NaiveDate, State)], day: NaiveDat
     if tasks.iter().any(|t| t.item.is_none() && !t.done) {
         what.push("cinta");
     }
-    let (before, ..) = streak(&days[..at], day);
-    // Con el comodín, la racha sigue igual después del fallo.
-    let (after, ..) = streak(&days[..=at], day);
-    let effect = if before == 0 { "none" } else if after == before { "joker" } else { "broken" };
+    let before = streak(&days[..at], day, bought).n;
+    // Con un comodín, la racha sigue igual después del fallo.
+    let after = streak(&days[..=at], day, bought);
+    let effect = if before == 0 { "none" } else if after.extra.contains(&day) { "reserve" } else if after.n == before { "joker" } else { "broken" };
     Ok(Some(Missed { day: day.to_string(), what, effect, streak: before }))
 }
 
@@ -683,6 +719,24 @@ mod tests {
         assert_eq!((w.streak, w.ill_left), (2, 0));
         assert_eq!(w.yesterday.map(|y| y.effect), Some("joker"));
         assert_eq!((a(16).ill_left, a(17).ill_left), (1, 2), "pasados 14 días, vuelven");
+    }
+
+    #[test]
+    fn a_bought_joker_pays_a_second_miss() {
+        let db = ready(20);
+        do_all(&db, 0);
+        // Comprado el lunes: el martes lo paga el de la semana y el miércoles, el comprado.
+        db.execute("INSERT INTO rewards (user_id, item, price, ts, week, state, shop) VALUES (1, ?1, 500, ?2, 'x', 'joker', 0)", params![crate::rewards::JOKER, ts(at(0, 20, 0))]).unwrap();
+        assert_eq!(reserve(&db, 1, day(0)).unwrap(), 1);
+        do_all(&db, 3);
+        let a = get(&db, 1, at(4, 10, 0)).unwrap().unwrap();
+        assert_eq!((a.streak, a.joker, a.reserve), (2, false, 0));
+        assert_eq!(a.week[2].1, State::Joker, "el miércoles, pagado");
+        let y = missed(&db, 1, &log(&db, 1).unwrap(), day(2), &bought_jokers(&db, 1).unwrap()).unwrap().unwrap();
+        assert_eq!(y.effect, "reserve");
+        // Sin el comprado, se habría roto.
+        db.execute("DELETE FROM rewards", []).unwrap();
+        assert_eq!(get(&db, 1, at(4, 10, 0)).unwrap().unwrap().streak, 1);
     }
 
     #[test]

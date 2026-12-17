@@ -106,8 +106,8 @@ export type Como = "walk" | "run" | "bike";
 export const COMO: Record<Como, { figura: string; haciendo: string }> = { walk: { figura: "cinta", haciendo: "andando" }, run: { figura: "correr", haciendo: "trotando y andando" }, bike: { figura: "bici", haciendo: "de bici" } };
 export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; km: number | null; kmDone: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
-export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "broken" | "none"; streak: number };
-export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; ill_left: number; yesterday: Ayer | null };
+export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "reserve" | "broken" | "none"; streak: number };
+export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; /** Comodines comprados sin gastar. */ reserve: number; ill_left: number; yesterday: Ayer | null };
 export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null };
 /** El día empieza a las 5:00, como en el PC (walk.rs): la madrugada es todavía el día anterior. */
 const INICIO_DIA = 5 * 3600000;
@@ -247,7 +247,7 @@ export const falta = (m: string[]) => {
 /** Un premio de la tienda (core/src/premios.json). Su dibujo, en /premios/<id>.svg. */
 export type Premio = { id: string; name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; group: string; words: string[]; rare: boolean; season: string | null; boost: string[] };
 export type OfertaPremio = { item: Premio; price: number; was: number | null; stock: number; left: number };
-export type Tienda = { week: string; next: string; always: OfertaPremio[]; window: OfertaPremio[]; seasons: string[]; hidden: Premio[] };
+export type Tienda = { week: string; next: string; always: OfertaPremio[]; window: OfertaPremio[]; seasons: string[]; hidden: Premio[]; jokers: { held: number; max: number; price: number } };
 export type Vale = { id: number; item: Premio; price: number; day: string; reserved: string | null };
 export type Monedero = { points: number; moves: { day: string; what: string; points: number }[]; held: Vale[]; max_held: number };
 
