@@ -66,6 +66,12 @@ const ICONOS: Record<string, ReactNode> = {
   empezar: <path d="M8 5.5v13l10.5-6.5z" />,
   // Un vale partido en dos: romperlo.
   romper: <path d="M2 5.5h20V10a2 2 0 0 0 0 4v4.5H2V14a2 2 0 0 0 0-4zM12.6 5.5l-2.4 4.3 3.4 2.2-3.4 2.2 2.4 4.3" />,
+  // Un reloj: luego, aún no.
+  luego: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
+  // Un vale: gastarlo.
+  ticket: <><path d="M2 5.5h20V10a2 2 0 0 0 0 4v4.5H2V14a2 2 0 0 0 0-4z" /><path d="M15 6v2.5M15 10.8v2.4M15 15.5V18" /></>,
+  // Una varita con chispas: que lo calcule el modelo.
+  calcular: <path d="M4 20L14 10M15.5 3v3M14 4.5h3M19.5 8v3M18 9.5h3M10.5 4v2M9.5 5h2M12.5 11.5l-1-1" />,
   // Hoy no: un círculo tachado.
   no: <><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></>,
 };
@@ -87,11 +93,14 @@ export function Info({ titulo, texto, donde = "arriba" }: { titulo: string; text
 }
 
 /** Un botón de icono con su texto de ayuda (al pasar el ratón y para los lectores de pantalla). */
-export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, donde, className = "", sinAyuda }: {
-  ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean; donde?: Donde; className?: string; sinAyuda?: boolean;
+export function Accion({ ico, titulo, texto, onClick, principal, pulsado, rojo, donde, className = "", sinAyuda, disabled, radio }: {
+  ico: keyof typeof ICONOS; titulo: string; texto?: string; onClick: () => void; principal?: boolean; pulsado?: boolean; rojo?: boolean; donde?: Donde; className?: string; sinAyuda?: boolean; disabled?: boolean;
+  /** Una opción de un grupo: `pulsado` es la elegida. */
+  radio?: boolean;
 }) {
   return (
-    <button type="button" className={`accion ${sinAyuda ? "" : "con-ayuda"} ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""} ${className}`} aria-label={texto ? `${titulo}. ${texto}` : titulo} aria-pressed={pulsado} onClick={onClick}>
+    <button type="button" className={`accion ${sinAyuda ? "" : "con-ayuda"} ${principal ? "principal" : ""} ${rojo ? "aviso-rojo" : ""} ${className}`} aria-label={texto ? `${titulo}. ${texto}` : titulo}
+      role={radio ? "radio" : undefined} aria-checked={radio ? !!pulsado : undefined} aria-pressed={radio ? undefined : pulsado} disabled={disabled} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden>{ICONOS[ico]}</svg>
       {!sinAyuda && <Ayuda titulo={titulo} texto={texto} donde={donde} />}
     </button>
@@ -236,8 +245,9 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
     setCobro({ ...cobro, [r.id]: "vale" });
     pon([...bocados, { name: r.name.toLowerCase(), food: null, grams: 100, kcal100: r.kcal, protein100: r.protein, carbs100: r.carbs, fat100: r.fat, fiber100: r.fiber, unit: { one: "ración", many: "raciones", grams: 100 }, cuantas: "1", reward: r.id }]);
   };
-  const enviar = (e: FormEvent) => {
-    e.preventDefault();
+  const enviar = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (enviando) return;
     if (pendiente) return setAviso("Di si gastas un vale o pagas los premios.");
     const escrito = name.trim() || bocados.map((b) => `${b.name} (${cantidad(b)})`).join(", ");
     const texto = escrito.charAt(0).toUpperCase() + escrito.slice(1);
@@ -272,13 +282,13 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
       )}
       {libres.length > 0 && (
         <div className="vales-otra"><span className="soft">Tus vales:</span>
-          {libres.map((v) => <button key={v.id} type="button" className="vale-chip" title={`Añadir ${v.item.name.toLowerCase()} (${v.item.portion}) con su vale`} onClick={() => usarVale(v)}><DibujoPremio p={v.item} /><span>{v.item.name}</span></button>)}
+          {libres.map((v) => <button key={v.id} type="button" className="vale-chip" title={`Añadir ${v.item.name.toLowerCase()} (${v.item.portion}) con su vale`} onClick={() => usarVale(v)}><DibujoPremio p={v.item} /><span>{v.item.name}<small>{v.item.kcal} kcal</small></span></button>)}
         </div>
       )}
       <label className="que-comido">{en ? "Qué vas a comer" : "Qué has comido"}
         <span className="escribir-comida">
           <textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} />
-          <button type="button" className="go b" disabled={!name.trim() || calc?.state === "working"} onClick={calcular}>{calc?.state === "working" ? "Calculando…" : "Calcular"}</button>
+          <Accion ico="calcular" titulo="Calcular lo que lleva" texto="Lo separa en alimentos con sus calorías, proteína y fibra" donde="arriba-dcha" disabled={!name.trim() || calc?.state === "working"} onClick={() => void calcular()} />
         </span>
       </label>
       {calc?.state === "working" && <p className="calculando"><i className="girando" aria-hidden />Calculando lo que lleva. Puede tardar unos segundos.</p>}
@@ -287,7 +297,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
       {conLista && (
         <div className="fila elegir">
           <Buscar className="ancho" valor={busca} cambia={setBusca} alElegir={(v) => elegir(v)} placeholder="Elige de la lista" etiqueta="Alimento de la lista" opciones={[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.name)} />
-          <button type="button" className="go b" onClick={() => elegir(busca)}>Añadir</button>
+          <Accion ico="mas" titulo="Añadir" texto="El alimento elegido de la lista" onClick={() => elegir(busca)} />
         </div>
       )}
       {bocados.length > 0 && (
@@ -329,9 +339,9 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
             <DibujoPremio p={p} />
             <span><b>{p.name}</b> es un premio de la tienda.<small className="soft">{vale ? "Tienes un vale." : `Tienes ${(monedero?.points ?? 0).toLocaleString("es")} puntos.`}</small></span>
             <div className="dos" role="radiogroup" aria-label={`${p.name}: cómo lo pagas`}>
-              {vale && <button type="button" role="radio" aria-checked={cobro[p.id] === "vale"} onClick={() => setCobro({ ...cobro, [p.id]: "vale" })}>Usar el vale</button>}
-              <button type="button" role="radio" aria-checked={cobro[p.id] === "pagar"} onClick={() => setCobro({ ...cobro, [p.id]: "pagar" })}>Pagar <Moneda className="en-linea" />{precio}</button>
-              <button type="button" role="radio" aria-checked={cobro[p.id] === "no"} onClick={() => setCobro({ ...cobro, [p.id]: "no" })}>No</button>
+              {vale && <Accion ico="ticket" radio pulsado={cobro[p.id] === "vale"} titulo="Usar el vale" donde="arriba" onClick={() => setCobro({ ...cobro, [p.id]: "vale" })} />}
+              <button type="button" className="pagar" role="radio" aria-checked={cobro[p.id] === "pagar"} title={`Pagar ${precio} puntos`} onClick={() => setCobro({ ...cobro, [p.id]: "pagar" })}><Moneda />{precio}</button>
+              <Accion ico="cerrar" radio pulsado={cobro[p.id] === "no"} titulo="No lo pago" texto="Se apunta sin gastar vale ni puntos" donde="arriba" onClick={() => setCobro({ ...cobro, [p.id]: "no" })} />
             </div>
           </div>
         );
@@ -339,13 +349,13 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
       <div className="campos">
         {bocados.length === 0 && <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="Si las sabes" /></label>}
         {en && !pasada && (
-          <div className="dos ya-o-no" role="radiogroup" aria-label="¿Ya lo has comido?">
-            <button type="button" role="radio" aria-checked={hace === null} onClick={() => setHace(null)}>Aún no</button>
-            <button type="button" role="radio" aria-checked={hace !== null} onClick={() => setHace("0")}>Ya lo he comido</button>
+          <div className="fila acciones ya-o-no" role="radiogroup" aria-label="¿Ya lo has comido?">
+            <Accion ico="luego" radio pulsado={hace === null} titulo="Aún no" texto="Te lo comerás luego" onClick={() => setHace(null)} />
+            <Accion ico="comido" radio pulsado={hace !== null} titulo="Ya lo he comido" onClick={() => setHace("0")} />
           </div>
         )}
         {hace !== null && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={CUANDO} /></label>}
-        <button className="go enviar-otra" disabled={enviando}>{en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"}</button>
+        <Accion ico={en ? "otra" : "mas"} principal className="enviar-otra" disabled={enviando} titulo={en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"} texto={en ? undefined : "Lo apunta en lo que has comido"} onClick={() => enviar()} />
       </div>
       {aviso && <p className="error" role="alert">{aviso}</p>}
     </form>

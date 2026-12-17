@@ -345,3 +345,9 @@
 :root[data-tema]{& .premio .accion svg{width:22px;height:22px}}
 :root[data-tema]{& .atajo.vale-atajo{grid-template-columns:34px 1fr}& .atajo.vale-atajo .dibujo-premio{grid-row:1/3;width:34px;height:34px}}
 :root[data-tema]{& .premio-comido .dos{display:flex;flex-wrap:wrap;gap:8px}& .premio-comido .dos button{white-space:nowrap;display:inline-flex;align-items:center}}
+:root[data-tema]{& .accion:disabled{opacity:.35;cursor:default;box-shadow:inset 0 0 0 2px var(--raya)}& .accion[role=radio][aria-checked=true]{background:var(--paint);color:var(--deep);box-shadow:none}& .premio .accion.principal:disabled{background:var(--alza);color:var(--soft);opacity:.6}
+& .premio-comido .pagar{display:inline-flex;align-items:center;gap:6px;height:46px;padding:0 16px;border-radius:99px;font-weight:600;color:var(--paint);background:none;box-shadow:inset 0 0 0 2px var(--raya)}& .premio-comido .pagar[aria-checked=true]{background:var(--paint);color:var(--deep);box-shadow:none}& .premio-comido .pagar .moneda{width:20px;height:20px}
+& .vale-chip{outline:none;background:var(--alza);border-radius:14px;padding:5px 14px 5px 6px;gap:10px}& .vale-chip:hover{filter:brightness(1.15);background:var(--alza)}& .vale-chip .dibujo-premio{width:40px;height:40px}& .vale-chip span{display:grid;text-align:left;font-weight:600;line-height:1.15}& .vale-chip small{font-weight:400;font-size:13px;color:var(--cardio)}
+& .atajo.vale-atajo{outline:none}& .atajo.vale-atajo small{color:var(--cardio)}
+& .escribir-comida .accion{align-self:center}& .otra-cosa .campos .accion{align-self:end}& .ya-o-no{gap:10px}}
+:root[data-tema]{& .otra-cosa .accion.enviar-otra{background:var(--cardio);color:#1d2a2b;box-shadow:none;width:52px;height:52px}& .otra-cosa .campos{align-items:end}& .otra-cosa .campos .ya-o-no{align-self:end;margin-bottom:0}}

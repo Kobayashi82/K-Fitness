@@ -51,7 +51,7 @@ export default function Tienda({ user }: { user: User }) {
         <span className="precio"><Moneda />{o.price}{o.was && <s>{o.was}</s>}</span>
         <small className="quedan">{o.left <= 0 ? "Agotado" : o.left === 1 ? "Queda 1" : `Quedan ${o.left}`}</small>
         <span className="fila acciones-vale">
-          <button className="go chico" disabled={!!no} title={no || `Comprar un vale de ${o.item.name.toLowerCase()}`} onClick={() => void hecho(invoke("reward_buy", { userId: user.id, item: o.item.id }))}>Comprar</button>
+          <Accion ico="cesta" principal disabled={!!no} titulo={no ? "No puedes comprarlo" : "Comprar"} texto={no || `Un vale de ${o.item.name.toLowerCase()}`} donde="arriba" onClick={() => void hecho(invoke("reward_buy", { userId: user.id, item: o.item.id }))} />
           <Accion ico="nogusta" titulo="No me interesa" texto="No vuelve a salir en la tienda. Se puede deshacer abajo" donde="arriba" onClick={() => void hecho(invoke("reward_hide", { userId: user.id, item: o.item.id, on: true }))} />
         </span>
       </div>
