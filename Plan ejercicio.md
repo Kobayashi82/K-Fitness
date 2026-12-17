@@ -142,6 +142,9 @@ K-Fitness/
   - La app nunca la arranca. Si se para, espera, y al arrancar sigue en el mismo punto, a cualquier hora de ese día. Otro día hay que
     pulsar «Seguir».
   - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. También ajusta las siguientes.
+  - «Lo previsto» (sale si se ha tocado algo) olvida lo cambiado con los botones y el programa vuelve a llevarla.
+  - Con «Cuestas de la ruta» (se elige al prepararla), la cuesta es la de la ruta desde donde se va. Corriendo, los ratos
+    andando siguen la ruta y el trote va como mucho al 2 %.
   - Al terminarla sale el resumen; si se cortó antes, «Seguir» la retoma donde iba (lo andado y el tramo se quedan, y el
     nivel no se ajusta dos veces). Salir del resumen la cierra: no vuelve a salir.
   - Una cortada antes de acabar se guarda ese día: al volver a la cinta sale «Sigue donde lo dejaste», en el tramo en que

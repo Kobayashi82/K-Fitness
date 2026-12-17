@@ -232,6 +232,7 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
         match what {
             "resume" => g.resume(t),
             "reopen" => g.reopen(t),
+            "plan" => g.as_planned(),
             "later" => s.away = true,
             "end" => g.end(t),
             "close" if !g.active() => {

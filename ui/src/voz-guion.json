@@ -58,6 +58,7 @@
   "cinta-lista": ["Súbete a la cinta y pulsa el botón de arrancar.", "Cuando quieras, súbete y arranca la cinta.", "Todo listo. Súbete y pulsa arrancar.", "Engánchate la llave, súbete y arranca."],
   "cinta-empieza": ["Yo me encargo de la velocidad. Empezamos despacio.", "Ya la llevo yo. Vamos poco a poco.", "Déjamela a mí. Empezamos suave.", "Ya voy yo con la velocidad. Tú, a andar."],
   "cinta-rapido": ["En diez segundos, un poco más rápido.", "Prepárate, ahora subimos el ritmo.", "Vamos a ir un poco más deprisa.", "Ahora, un puntito más de velocidad.", "Toca acelerar un poco."],
+  "cinta-previsto": ["Vuelvo a lo previsto.", "Vale, lo llevo yo otra vez.", "De vuelta a lo previsto.", "Hecho, sigo con lo previsto."],
   "cinta-suave": ["En diez segundos, bajamos el ritmo.", "Ahora, un poco más despacio.", "Enseguida aflojamos.", "Ahora, más tranquilo.", "Bajamos un poco la velocidad."],
   "cinta-cuesta": ["En diez segundos, cuesta.", "Viene una cuesta. Pasos cortos y sin prisa.", "Ahora sube un poco. Inclínate apenas.", "Toca cuesta. Apóyate bien en cada paso.", "Cuesta arriba, a tu ritmo."],
   "cinta-baja": ["En diez segundos, menos cuesta.", "Se acaba la cuesta. Ahora, más fácil.", "Ahora se hace más llano.", "Bajamos la cuesta. Recupera.", "Ya pasó la cuesta."],

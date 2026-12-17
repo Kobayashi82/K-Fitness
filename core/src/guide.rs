@@ -264,10 +264,8 @@ pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, gr
     const LOOK: f64 = 15.0;
     const SHORT: f64 = 45.0;
     let mut g = build(level, caps, goal, now)?;
-    // Corriendo no se siguen las cuestas: se trota en llano.
-    if g.run {
-        return Ok(g);
-    }
+    // Corriendo, los ratos andando siguen la ruta; el trote, como mucho al 2 %, que en cuesta fuerte se hace muy duro.
+    const TROT: f64 = 2.0;
     let total: f64 = g.parts.iter().map(|p| g.size(p)).sum();
     let (warm, cool) = (2, g.parts.len() - 2);
     let (mut out, mut meters, mut done): (Vec<Part>, f64, f64) = (vec![], 0.0, 0.0);
@@ -276,7 +274,8 @@ pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, gr
         let mut left = g.size(p);
         let mut first = true;
         while left > 0.01 {
-            let slope = grade(meters).clamp(0.0, caps.route) * if gentle { 0.5 } else { 1.0 };
+            let trot = g.run && p.name == "Trotar";
+            let slope = (grade(meters).clamp(0.0, caps.route) * if gentle { 0.5 } else { 1.0 }).min(if trot { TROT } else { f64::MAX });
             let mut incline = slope.round();
             // Un trozo muy corto, por delante o por detrás, no da tiempo ni a que suba el motor: sigue como estaba.
             if let Some(l) = out.last()
@@ -292,7 +291,8 @@ pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, gr
             match out.last_mut() {
                 Some(l) if !first && l.speed == speed && l.incline == incline => l.seconds += seconds,
                 _ => {
-                    let name = if gentle { p.name.clone() } else { match incline as i64 { 0 => "Llano", 1..=7 => "Subida", _ => "Subida fuerte" }.into() };
+                    // Corriendo se quedan «Trotar» y «Andar», que es lo que importa.
+                    let name = if gentle || g.run { p.name.clone() } else { match incline as i64 { 0 => "Llano", 1..=7 => "Subida", _ => "Subida fuerte" }.into() };
                     out.push(Part { name, speed, incline, seconds });
                 }
             }
@@ -344,6 +344,11 @@ impl Guide {
             self.learned = true;
             self.go(State::Waiting, now);
         }
+    }
+
+    /// «Lo previsto»: olvida lo cambiado con los botones y vuelve a llevar la velocidad y la cuesta del plan.
+    pub fn as_planned(&mut self) {
+        (self.more_speed, self.more_incline) = (0.0, 0.0);
     }
 
     /// «Terminar», antes de tiempo. La banda se para si está en marcha.
@@ -614,6 +619,26 @@ mod tests {
             }
         }
         assert!(build(&lv(0), Caps::default(), Goal { km: false, amount: 1.0, run: false }, 0).is_err());
+    }
+
+    #[test]
+    fn corriendo_sigue_la_ruta_con_el_trote_suave() {
+        // Una subida del 8 % todo el rato.
+        let g = build_on(&lv(0), Caps { route: 10.0, ..Caps::default() }, Goal { km: false, amount: 45.0, run: true }, 0, "x", |_| 8.0).unwrap();
+        let trote: Vec<_> = g.parts.iter().filter(|p| p.name == "Trotar").collect();
+        let andar: Vec<_> = g.parts.iter().filter(|p| p.name == "Andar").collect();
+        assert!(!trote.is_empty() && trote.iter().all(|p| p.incline <= 2.0 && p.speed >= 6.5), "{trote:?}");
+        assert!(andar.iter().any(|p| p.incline == 8.0), "{andar:?}");
+        let mins = g.parts.iter().map(|p| p.seconds).sum::<f64>() / 60.0;
+        assert!((mins - 45.0).abs() < 0.1, "{mins}");
+    }
+
+    #[test]
+    fn lo_previsto_olvida_los_botones() {
+        let mut g = guide(0, false, 20.0);
+        (g.more_speed, g.more_incline) = (0.6, -2.0);
+        g.as_planned();
+        assert_eq!((g.more_speed, g.more_incline), (0.0, 0.0));
     }
 
     #[test]
