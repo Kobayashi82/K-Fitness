@@ -6,7 +6,6 @@ import { Elegir } from "./Combo";
 import Figura from "./Figura";
 
 const detalle = (t: Tarea) => (t.item ? `${t.item.sets} × ${t.item.amount}${t.reps ? "" : " s"}` : `${t.minutes} min`);
-const tipo = (t: Tarea) => (t.cardio ? "c" : "f");
 
 /** Sin saber cómo está la persona, no se propone nada. */
 export function Primero({ empezar }: { empezar: () => void }) {
@@ -63,11 +62,13 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
             : (empezado ? `Llevas ${hechos} de ${r.items.length}. ` : "") + "Primero los de pie, luego los de suelo. Pulsa uno para hacer solo ese."}</small>
           {(empezado || r.done) && <span className="avance" style={{ "--p": `${parte * 100}%` } as CSSProperties} />}
           {at !== undefined ? (
-            <form className="fila" onSubmit={cambia}><input type="time" aria-label="Nueva hora" value={at} onChange={(e) => setAt(e.target.value)} /><button className="go">Cambiar</button><button type="button" className="go b" onClick={() => setAt(undefined)}>Cancelar</button></form>
+            <form className="fila otra-hora" onSubmit={cambia}><input type="time" aria-label="Nueva hora" value={at} onChange={(e) => setAt(e.target.value)} />
+              <button className="accion principal" aria-label="Cambiar la hora"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
+              <Accion ico="cerrar" titulo="Cancelar" sinAyuda onClick={() => setAt(undefined)} /></form>
           ) : !r.done && (
             <span className="fila">
               {cinta ? (bici ? (apunta ? <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setApunta(false)} /> : <button className="go" onClick={() => setApunta(true)}>Apuntar la bici</button>) : <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button>) : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
-              <button className="go b" onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))}>Otra hora</button>
+              <Accion ico="luego" titulo="Otra hora" texto={`Ahora, a las ${hora(r.at)}`} onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))} />
               {cinta && <Elegir className="chico" etiqueta="Cambiar por" valor={como} cambia={(h) => invoke("agenda_do", { userId: user.id, what: "how", id: "cinta", how: h }).then(cambiado)}
                 opciones={[{ valor: "walk", texto: "Hoy, caminar" }, { valor: "run", texto: "Hoy, correr" }, { valor: "bike", texto: "Hoy, bici" }]} />}
             </span>
@@ -90,26 +91,48 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
   );
 }
 
-/** La semana: una calle por día. Pintado, lo hecho; con borde, lo pendiente. */
+const LETRA = ["L", "M", "X", "J", "V", "S", "D"];
+
+/** La semana: una tira de 7 días con un punto de fuerza y otro de cardio (rellenos, hechos); al tocar un día, lo que toca. */
 export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void }) {
+  const [visto, ver] = useState(plan.days.some((d) => d.date === plan.today) ? plan.today : plan.days[0].date);
+  const conAlgo = plan.days.filter((d) => d.tasks.length > 0);
+  const hechos = conAlgo.filter((d) => d.tasks.every((t) => t.done)).length;
+  const d = plan.days.find((x) => x.date === visto) ?? plan.days[0];
+  const fuerza = d.tasks.filter((t) => t.item);
+  const cardio = d.tasks.find((t) => !t.item);
+  const punto = (l: Tarea[], c: string) => l.length > 0 && <i className={`punto-plan ${c} ${l.every((t) => t.done) ? "lleno" : ""}`} />;
   return (
-    <>
-      <h2 className="sep">Semana {plan.number}{plan.easy ? " (más suave, para recuperar)" : ""}</h2>
-      <p className="soft nota">Sube poco a poco, y solo cuando cumples la semana. Caminar se puede repartir en ratos.{plan.fitness.gentle && " Ahora es muy suave a propósito: cuando lo consultes con tu médico, repite las preguntas."}</p>
-      {plan.retest ? <p className="ojo">Han pasado 4 semanas. <button className="enlace dentro" onClick={asistente}>Repite las pruebas</button> para ver cuánto has mejorado y ajustar el plan.</p> : <button className="enlace" onClick={asistente}>Repetir las preguntas y las pruebas</button>}
-      <p className="leyenda"><i className="tramo f" /> Fuerza <i className="tramo c" /> Cardio <i className="tramo pend" /> Sin pintar, pendiente</p>
-      <div className="calles plan">
-        {plan.days.map((d, i) => (
-          <div key={d.date} className={`calle ${d.date === plan.today ? "hoyd" : ""}`}>
-            <b className="num">{i + 1}</b><h2>{diaDe(d.date)}</h2>
-            <div className="tramos">
-              {d.tasks.length === 0 && <span className="soft">{d.date < plan.fitness.date ? "Antes de empezar" : "Descanso"}</span>}
-              {d.tasks.map((t) => <span key={t.kind} className={`tramo ${tipo(t)} ${t.done ? "" : "pend"}`}>{t.name}, {detalle(t)}</span>)}
-              {d.tasks.length > 0 && <span className="resumen-dia">{[d.tasks.find((t) => !t.item) && `Caminar ${d.tasks.find((t) => !t.item)!.minutes} min`, d.tasks.some((t) => t.item) && `tabla de ${d.tasks.filter((t) => t.item).length} ejercicios`].filter(Boolean).join(" y ")}{d.tasks.every((t) => t.done) ? " ✓" : ""}</span>}
-            </div>
-          </div>
-        ))}
+    <section className="bloque semana-plan">
+      <div className="cab"><h2>Semana {plan.number}</h2><span className="soft">{hechos} de {conAlgo.length} días hechos</span></div>
+      <span className="avance-semana" role="progressbar" aria-label="Días hechos" aria-valuemin={0} aria-valuemax={conAlgo.length} aria-valuenow={hechos}><i style={{ width: `${(hechos / Math.max(1, conAlgo.length)) * 100}%` }} /></span>
+      {plan.easy && <p className="soft">Esta semana, más suave, para recuperar.</p>}
+      {plan.retest && <p className="ojo franja">Han pasado 4 semanas. <button className="enlace dentro" onClick={asistente}>Repite las pruebas</button> para ver cuánto has mejorado y ajustar el plan.</p>}
+      <div className="tira-dias" role="group" aria-label="Días de la semana">
+        {plan.days.map((x) => {
+          const dia = new Date(`${x.date}T12:00`);
+          const listo = x.tasks.length > 0 && x.tasks.every((t) => t.done);
+          return (
+            <button key={x.date} aria-pressed={x.date === visto} aria-label={`${diaDe(x.date)}${listo ? ", hecho" : ""}`} onClick={() => ver(x.date)}
+              className={`dia-plan ${x.date === plan.today ? "es-hoy" : ""} ${listo ? "listo" : ""} ${x.tasks.length ? "" : "libre"}`}>
+              <small>{LETRA[(dia.getDay() + 6) % 7]}</small><b className="num">{dia.getDate()}</b>
+              <span className="puntos-dia">{punto(x.tasks.filter((t) => t.item), "f")}{punto(x.tasks.filter((t) => !t.item), "c")}</span>
+            </button>
+          );
+        })}
       </div>
-    </>
+      <div className="dia-visto">
+        <h3>{d.date === plan.today ? "Hoy" : diaDe(d.date)}{d.tasks.length > 0 && d.tasks.every((t) => t.done) && <span className="soft"> · hecho ✓</span>}</h3>
+        {d.tasks.length === 0 ? <p className="soft">{d.date < plan.fitness.date ? "Antes de empezar el plan." : "Descanso. Si te apetece, un paseo tranquilo."}</p> : (
+          <div className="tramos">
+            {cardio && <span className={`tramo c ${cardio.done ? "" : "pend"}`}>{cardio.name}, {cardio.minutes} min</span>}
+            {fuerza.map((t) => <span key={t.kind} className={`tramo f ${t.done ? "" : "pend"}`}>{t.name}, {detalle(t)}</span>)}
+          </div>
+        )}
+      </div>
+      <p className="leyenda"><span><i className="punto-plan f lleno" /> Fuerza</span><span><i className="punto-plan c lleno" /> Cardio</span><span><i className="punto-plan c" /> Sin rellenar, pendiente</span></p>
+      <p className="soft nota">Sube poco a poco, y solo cuando cumples la semana.{plan.fitness.gentle && " Ahora es muy suave a propósito: cuando lo consultes con tu médico, repite las preguntas."}{" "}
+        {!plan.retest && <button className="enlace dentro" onClick={asistente}>Repetir las preguntas y las pruebas</button>}</p>
+    </section>
   );
 }

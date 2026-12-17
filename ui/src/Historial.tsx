@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { Elegir } from "./Combo";
-import { type Ejercicio, invoke, num, OTROS, rato, type User, usar, logica } from "./api";
+import { type Ejercicio, frase, invoke, num, OTROS, rato, type User, usar } from "./api";
+import { Accion } from "./platos";
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
+import { useVerMas } from "./VerMas";
 
 type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null };
 type Rutas = { routes: { id: string; name: string }[] };
+type Tipo = "" | "cardio" | "fuerza";
 const DIA = 86400000;
 
 const lunes = (d: Date) => {
@@ -13,98 +16,156 @@ const lunes = (d: Date) => {
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
   return x;
 };
+const suma = (v: number[]) => v.reduce((a, b) => a + b, 0);
+const n = (s: string) => +s.replace(",", ".");
 
+/** Una fila de lo hecho: una raya del color del cardio o de la fuerza, qué y sus detalles, y a la derecha lo principal. */
+export function FilaHecho({ nombre, mas, cardio, children }: { nombre: string; mas: string; cardio: boolean; children: ReactNode }) {
+  return (
+    <div className={`hecho-fila ${cardio ? "c" : "f"}`}>
+      <span className="que-hecho"><b>{nombre}</b><small>{mas}</small></span>
+      {children}
+    </div>
+  );
+}
+
+/** El diario de lo hecho: filtros, semanas con sus totales y cada día con lo suyo. Lo principal se toca para corregirlo. */
 export default function Historial({ user }: { user: User }) {
   const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id });
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
   const { data: rutas } = usar<Rutas>("get_route", { userId: user.id });
+  const [tipo, setTipo] = useState<Tipo>("");
   const [cual, setCual] = useState("");
-  const [todos, setTodos] = useState(false);
-  if (!l || !ej) return null;
-  const de = new Map(ej.map((e) => [e.id, e]));
+  const de = new Map((ej ?? []).map((e) => [e.id, e]));
   const nombre = (k: string) => de.get(k)?.name ?? OTROS[k] ?? k;
   const cardio = (k: string) => k in OTROS || !!de.get(k)?.cardio;
-  const visto = l.filter((h) => !cual || h.kind === cual);
-
-  // Las 12 últimas semanas, de la más antigua a esta.
-  const hoy = lunes(logica());
-  const semanas = Array.from({ length: 12 }, (_, i) => {
-    const desde = new Date(hoy);
-    desde.setDate(desde.getDate() - 7 * (11 - i));
-    const fin = new Date(desde);
-    fin.setDate(fin.getDate() + 7);
-    const suyos = l.filter((h) => h.ts * 1000 >= +desde && h.ts * 1000 < +fin);
-    const min = (c: boolean) => suyos.filter((h) => cardio(h.kind) === c).reduce((t, h) => t + h.seconds / 60, 0);
-    return { desde, c: min(true), f: min(false), km: suyos.reduce((t, h) => t + (h.kind === "bike" ? 0 : (h.meters ?? 0) / 1000), 0), bici: suyos.filter((h) => h.kind === "bike").reduce((t, h) => t + h.seconds / 60, 0), dias: new Set(suyos.map((h) => new Date(h.ts * 1000).toDateString())).size };
-  });
-  const esta = semanas[11];
-  const max = Math.max(150, ...semanas.map((s) => s.c + s.f));
-  const e = de.get(cual);
-  const dias = new Map<string, Hecho[]>();
+  const visto = (l ?? []).filter((h) => (cual ? h.kind === cual : !tipo || cardio(h.kind) === (tipo === "cardio")));
+  // Por semanas, de la más reciente a la más antigua; dentro, por días.
+  const semanas: { desde: Date; dias: [string, Hecho[]][] }[] = [];
   for (const h of visto) {
-    const k = new Date(h.ts * 1000).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
-    dias.set(k, [...(dias.get(k) ?? []), h]);
+    const d = new Date(h.ts * 1000);
+    const desde = lunes(d);
+    let s = semanas.at(-1);
+    if (!s || +s.desde !== +desde) semanas.push((s = { desde, dias: [] }));
+    const k = d.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
+    const dia = s.dias.at(-1);
+    if (dia?.[0] === k) dia[1].push(h);
+    else s.dias.push([k, [h]]);
   }
-  const unidad = (h: Hecho) => (de.get(h.kind)?.unit === "seconds" ? "segundos" : "repeticiones");
-  const suma = (v: number[]) => v.reduce((a, b) => a + b, 0);
-  /** Lo principal, en grande. */
-  const detalle = (h: Hecho) => (h.sets.length ? `${suma(h.sets)} ${unidad(h)}` : [h.meters && `${num(h.meters / 1000, 2)} km`, rato(h.seconds)].filter(Boolean).join(", "));
-  /** Todo lo demás que se sepa. */
-  const mas = (h: Hecho) => {
-    const m = h.meters ?? 0;
-    const ruta = rutas?.routes.find((r) => r.id === h.route)?.name;
-    return [
-      new Date(h.ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }),
-      h.sets.length > 0 && `${h.sets.length} ${h.sets.length === 1 ? "serie" : "series"} (${h.sets.join(", ")})`,
-      h.sets.length > 0 && rato(h.seconds),
-      m > 0 && h.seconds > 0 && `${num((m / h.seconds) * 3.6)} km/h de media`,
-      !!h.incline && m > 0 && `cuesta media del ${num(h.incline)} %, ${Math.round((m * h.incline) / 100)} m de subida`,
-      h.kcal && `${Math.round(h.kcal)} kcal`,
-      h.resistance && `resistencia ${h.resistance}`,
-      ruta && `ruta ${ruta}`,
-      h.played > 0 && (h.played >= m * 0.95 ? "jugando" : `${num(h.played / 1000, 2)} km jugando`),
-      h.source === "treadmill" ? "en la cinta" : h.kind in OTROS && "apuntado a mano",
-    ].filter(Boolean).join(" · ");
-  };
-  const delDia = (hs: Hecho[]) => [rato(suma(hs.map((h) => h.seconds))), suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) > 0 && `${num(suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000, 2)} km`, suma(hs.map((h) => h.kcal ?? 0)) > 0 && `${Math.round(suma(hs.map((h) => h.kcal ?? 0)))} kcal`].filter(Boolean).join(", ");
+  const [vistas, mas] = useVerMas(semanas, 4);
+  if (!l || !ej) return null;
+  const e = de.get(cual);
+  const km = (hs: Hecho[]) => suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000;
+  const totales = (hs: Hecho[], dias?: number) => [
+    rato(suma(hs.map((h) => h.seconds))),
+    dias !== undefined && `${dias} ${dias === 1 ? "día" : "días"}`,
+    km(hs) > 0 && `${num(km(hs))} km`,
+    suma(hs.map((h) => h.kcal ?? 0)) > 0 && `${Math.round(suma(hs.map((h) => h.kcal ?? 0)))} kcal`,
+  ].filter(Boolean).join(" · ");
+  const opciones = [...new Set(l.filter((h) => !tipo || cardio(h.kind) === (tipo === "cardio")).map((h) => h.kind))].sort((a, b) => nombre(a).localeCompare(nombre(b)));
   return (
     <>
       <h1>Historial</h1>
       {l.length === 0 ? <p className="baja">Aquí irá saliendo todo lo que hagas: ejercicios, cinta y bici.</p> : (
         <>
-          <div className="cuerpo">
-            {[["Esta semana", rato((esta.c + esta.f) * 60)], ["Días activos", `${esta.dias} de 7`], ["Andado esta semana", `${num(esta.km)} km`], ["Bici esta semana", rato(esta.bici * 60)], ["En total", `${l.length} ${l.length === 1 ? "actividad" : "actividades"}`]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}
+          <div className="filtros-historial">
+            <div className="filtros">
+              {([["", "Todo"], ["cardio", "Cardio"], ["fuerza", "Fuerza"]] as const).map(([t, x]) => <button type="button" key={t} aria-pressed={!cual && tipo === t} onClick={() => (setTipo(t), setCual(""))}>{x}</button>)}
+            </div>
+            <Elegir etiqueta="Un ejercicio" placeholder="Un ejercicio" valor={cual} cambia={setCual} opciones={[{ valor: "", texto: "Todos" }, ...opciones.map((k) => ({ valor: k, texto: nombre(k) }))]} />
           </div>
-          <h2 className="sep">Minutos por semana</h2>
-          <div className="bloque">
-          <p className="leyenda"><i className="tramo f" /> Fuerza <i className="tramo c" /> Cardio</p>
-          <div className="columnas" role="img" aria-label={`Minutos de las 12 últimas semanas. Esta, ${Math.round(esta.c + esta.f)}`}>
-            <span className="meta" style={{ bottom: `${(150 / max) * 100}%` }}><small>150 min</small></span>
-            {semanas.map((s) => (
-              <div key={+s.desde} title={`Semana del ${s.desde.toLocaleDateString("es", { day: "numeric", month: "short" })}: ${Math.round(s.c + s.f)} min`}>
-                {s.c + s.f >= 1 && <small>{Math.round(s.c + s.f)}</small>}<i className="f" style={{ height: `${(s.f / max) * 100}%` }} /><i className="c" style={{ height: `${(s.c / max) * 100}%` }} />
-              </div>
-            ))}
-          </div>
-          <p className="columnas-pie soft"><span>{semanas[0].desde.toLocaleDateString("es", { day: "numeric", month: "short" })}</span><span>Esta semana</span></p>
-          </div>
-
-          <div className="cab sep"><h2>{cual ? nombre(cual) : "Todo lo que has hecho"}</h2>
-            <Elegir etiqueta="Qué ejercicio" valor={cual} cambia={setCual} opciones={[{ valor: "", texto: "Todo" }, ...[...new Set(l.map((h) => h.kind))].sort((a, b) => nombre(a).localeCompare(nombre(b))).map((k) => ({ valor: k, texto: nombre(k) }))]} /></div>
           {cual && (
             <Grafica titulo={`Evolución: ${nombre(cual)}`} decimales={e ? 0 : 1}
-              series={[{ nombre: nombre(cual), color: cardio(cual) ? "var(--cardio)" : "var(--fuerza)", puntos: [...visto].reverse().map((h) => ({ ts: h.ts, v: e ? h.sets.reduce((a, b) => a + b, 0) : h.meters ? h.meters / 1000 : h.seconds / 60 })) }]} />
+              series={[{ nombre: nombre(cual), color: cardio(cual) ? "var(--cardio)" : "var(--fuerza)", puntos: [...visto].reverse().map((h) => ({ ts: h.ts, v: e ? suma(h.sets) : h.meters ? h.meters / 1000 : h.seconds / 60 })) }]} />
           )}
           {cual && <p className="soft nota">{e ? (e.unit === "reps" ? "Repeticiones en total, cada vez." : "Segundos en total, cada vez.") : "Kilómetros cada vez."}</p>}
-          {[...dias].slice(0, todos ? undefined : 14).map(([d, hs]) => (
-            <section key={d} className="dia-hecho"><h3>{d[0].toUpperCase() + d.slice(1)}{hs.length > 1 && <span> {delDia(hs)}</span>}</h3>
-              {hs.map((h) => <p key={h.id} className="linea con-borrar"><span>{nombre(h.kind)}<small className="soft">{mas(h)}</small></span><b>{detalle(h)}</b><span /><Borrar que={`${nombre(h.kind)}, ${d}`} si={() => invoke("delete_activity", { userId: user.id, id: h.id }).then(pedir)} /></p>)}
+          {visto.length === 0 && <p className="soft">Nada de esto todavía.</p>}
+          {vistas.map((s) => (
+            <section key={+s.desde} className="bloque semana-hecha">
+              <div className="cab"><h2>{+s.desde === +lunes(new Date()) ? "Esta semana" : `Semana del ${s.desde.toLocaleDateString("es", { day: "numeric", month: "short" })}`}</h2>
+                <p className="soft">{totales(s.dias.flatMap(([, hs]) => hs), s.dias.length)}</p></div>
+              {s.dias.map(([d, hs]) => (
+                <div key={d} className="dia-de-semana">
+                  <h3>{d[0].toUpperCase() + d.slice(1)}{hs.length > 1 && <span className="soft"> · {totales(hs)}</span>}</h3>
+                  {hs.map((h) => <Fila key={h.id} user={user} h={h} de={de} nombre={nombre(h.kind)} cardio={cardio(h.kind)} ruta={rutas?.routes.find((r) => r.id === h.route)?.name} cambiado={pedir} />)}
+                </div>
+              ))}
             </section>
           ))}
-          {!todos && dias.size > 14 && <button className="go b" onClick={() => setTodos(true)}>Ver los {dias.size - 14} días anteriores</button>}
-          {l.length > 0 && l.at(-1)!.ts * 1000 < Date.now() - 84 * DIA && <p className="soft nota">La gráfica enseña 12 semanas; la lista, todo.</p>}
+          {mas}
+          {l.at(-1)!.ts * 1000 < Date.now() - 84 * DIA && !cual && <p className="soft nota">Los totales y las gráficas de todo el tiempo, en Progreso → Estadísticas.</p>}
         </>
       )}
     </>
+  );
+}
+
+/** Una actividad: tocando lo principal se corrige (km y minutos, o las series), como en la cesta y en Lo andado. */
+function Fila({ user, h, de, nombre, cardio, ruta, cambiado }: { user: User; h: Hecho; de: Map<string, Ejercicio>; nombre: string; cardio: boolean; ruta?: string; cambiado: () => void }) {
+  const [edita, setEdita] = useState<{ km: string; min: string; series: string }>();
+  const [msg, setMsg] = useState("");
+  const e = de.get(h.kind);
+  const unidad = e?.unit === "seconds" ? "segundos" : "repeticiones";
+  const m = h.meters ?? 0;
+  const principal = h.sets.length ? `${suma(h.sets)} ${unidad}` : [h.meters && `${num(m / 1000, 2)} km`, rato(h.seconds)].filter(Boolean).join(" · ");
+  const mas = [
+    new Date(h.ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }),
+    h.sets.length > 0 && `${h.sets.length} ${h.sets.length === 1 ? "serie" : "series"} (${h.sets.join(", ")})`,
+    h.sets.length > 0 && rato(h.seconds),
+    m > 0 && h.seconds > 0 && `${num((m / h.seconds) * 3.6)} km/h`,
+    !!h.incline && m > 0 && `cuesta del ${num(h.incline)} %`,
+    h.kcal && `${Math.round(h.kcal)} kcal`,
+    h.resistance && `resistencia ${h.resistance}`,
+    ruta && `ruta ${ruta}`,
+    h.played > 0 && (h.played >= m * 0.95 ? "jugando" : `${num(h.played / 1000, 2)} km jugando`),
+    h.source === "treadmill" ? "en la cinta" : h.kind in OTROS && "apuntado a mano",
+  ].filter(Boolean).join(" · ");
+  const abre = () => (setMsg(""), setEdita({ km: h.meters ? num(m / 1000, 2) : "", min: num(h.seconds / 60, 0), series: h.sets.join(", ") }));
+  const listo = () => (setMsg(""), cambiado());
+  /** Guarda lo que haya en las casillas, si ha cambiado y vale; si no vale, vuelve lo que había. */
+  const guarda = (ev?: FormEvent) => {
+    ev?.preventDefault();
+    if (!edita) return;
+    if (h.sets.length) {
+      const sets = edita.series.split(/[^\d]+/).filter(Boolean).map(Number);
+      if (!sets.length || sets.some((x) => !(x > 0))) return abre();
+      if (sets.join() === h.sets.join()) return;
+      return void invoke("fix_activity", { userId: user.id, id: h.id, sets }).then(listo, (x) => setMsg(frase(String(x))));
+    }
+    const [k, mi] = [n(edita.km), n(edita.min)];
+    if (!(mi > 0) || (h.meters !== null && !(k > 0))) return abre();
+    if ((h.meters === null || Math.abs(k * 1000 - m) < 5) && Math.abs(mi * 60 - h.seconds) < 30) return;
+    invoke("fix_activity", { userId: user.id, id: h.id, seconds: Math.round(mi * 60), km: h.meters === null ? null : k }).then(listo, (x) => setMsg(frase(String(x))));
+  };
+  return (
+    <FilaHecho nombre={nombre} mas={mas} cardio={cardio}>
+      {edita ? (
+        <span className="editar-compra">
+          {h.sets.length > 0 ? (
+            <form className="paso-compra series-hecho" onSubmit={guarda}>
+              <input autoFocus aria-label={`${unidad} de cada serie, separadas por comas`} value={edita.series} onChange={(ev) => setEdita({ ...edita, series: ev.target.value })} onBlur={() => guarda()} /><small>{unidad === "segundos" ? "s" : "rep."}</small>
+            </form>
+          ) : (
+            <>
+              {h.meters !== null && (
+                <form className="paso-compra" onSubmit={guarda}>
+                  <input autoFocus inputMode="decimal" aria-label="Kilómetros" value={edita.km} onChange={(ev) => setEdita({ ...edita, km: ev.target.value })} onBlur={() => guarda()} /><small>km</small>
+                </form>
+              )}
+              <form className="paso-compra" onSubmit={guarda}>
+                <input autoFocus={h.meters === null} inputMode="decimal" aria-label="Minutos" value={edita.min} onChange={(ev) => setEdita({ ...edita, min: ev.target.value })} onBlur={() => guarda()} /><small>min</small>
+              </form>
+            </>
+          )}
+          <span className="acciones-casa">
+            <Borrar icono que={nombre} si={() => void invoke("delete_activity", { userId: user.id, id: h.id }).then(() => (setEdita(undefined), listo()))} />
+            <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => (setEdita(undefined), setMsg(""))} />
+          </span>
+        </span>
+      ) : (
+        <button className="cantidad-compra" aria-label={`Corregir: ${nombre}, ${principal}`} onClick={abre}>{principal}</button>
+      )}
+      {edita && msg && <p className="error fallo-compra" role="alert">{msg}</p>}
+    </FilaHecho>
   );
 }

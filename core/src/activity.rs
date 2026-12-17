@@ -152,6 +152,30 @@ pub fn fix_walk(db: &Connection, user_id: i64, id: i64, seconds: i64, meters: f6
     if n == 0 { Err(anyhow!("ese paseo ya no está")) } else { Ok(()) }
 }
 
+/// Corrige algo del historial: los minutos y los km (caminar, correr y bici) o las repeticiones de cada serie (un
+/// ejercicio). El día y lo demás se quedan.
+pub fn fix(db: &Connection, user_id: i64, id: i64, seconds: Option<i64>, meters: Option<f64>, sets: Option<Vec<i32>>) -> Result<()> {
+    let (kind, old_seconds): (String, i64) = db
+        .query_row("SELECT kind, seconds FROM activities WHERE id=?1 AND user_id=?2", params![id, user_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(|_| anyhow!("eso ya no está"))?;
+    if let Some(sets) = sets {
+        if sets.is_empty() || sets.len() > 20 || sets.iter().any(|n| !(1..=1000).contains(n)) {
+            return Err(anyhow!("revisa las series"));
+        }
+        db.execute("UPDATE activities SET sets=?1 WHERE id=?2 AND user_id=?3", params![sets.iter().map(i32::to_string).collect::<Vec<_>>().join(","), id, user_id])?;
+        return Ok(());
+    }
+    let seconds = seconds.unwrap_or(old_seconds);
+    if kind == "walk" || kind == "run" {
+        return fix_walk(db, user_id, id, seconds, meters.ok_or_else(|| anyhow!("faltan los kilómetros"))?);
+    }
+    if !(1..=12 * 3600).contains(&seconds) || meters.is_some_and(|m| !(m >= 0.0 && m / seconds as f64 * 3.6 <= 60.0)) {
+        return Err(anyhow!("esos kilómetros no cuadran con el tiempo"));
+    }
+    db.execute("UPDATE activities SET seconds=?1, meters=COALESCE(?2, meters) WHERE id=?3 AND user_id=?4", params![seconds, meters, id, user_id])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,6 +183,21 @@ mod tests {
 
     fn bike(ts: i64) -> Activity {
         Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 }
+    }
+
+    #[test]
+    fn fixes_any_activity() {
+        let c = db::open(std::path::Path::new(":memory:")).unwrap();
+        let u = db::save_user(&c, &db::UserInput { id: None, name: "A".into(), sex: Sex::Male, birth_date: "1990-01-01".into(), height_cm: 175.0, color: "#fff".into() }).unwrap();
+        let b = add(&c, u.id, &bike(1000)).unwrap();
+        let s = add(&c, u.id, &Activity { kind: "squat".into(), meters: None, resistance: None, sets: vec![12, 12], ..bike(2000) }).unwrap();
+        fix(&c, u.id, b, Some(900), Some(5000.0), None).unwrap();
+        fix(&c, u.id, s, None, None, Some(vec![10, 8, 6])).unwrap();
+        let l = between(&c, u.id, 0, 3000).unwrap();
+        assert_eq!((l[0].kind.as_str(), l[0].seconds, l[0].meters), ("bike", 900, Some(5000.0)));
+        assert_eq!(l[1].sets, [10, 8, 6]);
+        assert!(fix(&c, u.id, s, None, None, Some(vec![])).is_err());
+        assert!(fix(&c, u.id, b, Some(60), Some(5000.0), None).is_err());
     }
 
     #[test]

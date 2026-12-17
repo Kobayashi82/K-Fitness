@@ -15,3 +15,26 @@ export function ordenar(items: { sets: number }[], suelo: (i: number) => boolean
   }
   return out;
 }
+
+/**
+ * El orden de una sesión para el botón «Ordenar»: primero los de pie y luego los de suelo, y sin dos seguidos de la misma
+ * zona si se puede, para que descanse mientras se hace otra. La misma regla que `train::order` (core/src/train.rs).
+ */
+export function ordenSesion<T>(items: T[], suelo: (x: T) => boolean, zona: (x: T) => string): T[] {
+  const out: T[] = [];
+  let antes: string | undefined;
+  for (const abajo of [false, true]) {
+    const quedan = items.filter((x) => suelo(x) === abajo);
+    while (quedan.length) {
+      const cuantos = (z: string) => quedan.filter((x) => zona(x) === z).length;
+      let k = -1;
+      quedan.forEach((x, j) => {
+        if (zona(x) !== antes && (k < 0 || cuantos(zona(x)) > cuantos(zona(quedan[k])))) k = j;
+      });
+      const [x] = quedan.splice(Math.max(0, k), 1);
+      antes = zona(x);
+      out.push(x);
+    }
+  }
+  return out;
+}

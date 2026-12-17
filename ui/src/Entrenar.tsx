@@ -1,14 +1,17 @@
 import { type FormEvent, useRef, useState } from "react";
 import { Accion } from "./platos";
-import { type Agenda, type Ejercicio, frase, invoke, type Item, OTROS, type Plan, type SesionHecha, type User, usar } from "./api";
+import { type Agenda, type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type Plan, type SesionHecha, type User, usar } from "./api";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
 import Actividades from "./Actividades";
 import { busca } from "./busca";
 import { Hoy, Primero, Semana } from "./Plan";
 import Sesion from "./Sesion";
+import { FilaHecho } from "./Historial";
+import Borrar from "./Borrar";
+import { ordenSesion } from "./orden";
 
-type Historial = { last: { kind: string; ts: number; seconds: number; meters: number | null; sets: number[] }[]; achievements: { id: string; title: string; icon: string; date: string }[] };
+type Historial = { last: { kind: string; ts: number; seconds: number; meters: number | null; sets: number[] }[] };
 
 export const cantidad = (e: Ejercicio, n: number) => (e.unit === "reps" ? `${n}` : `${n} s`);
 const nuevo = (e: Ejercicio): Item => ({ exercise: e.id, sets: e.sets, amount: e.amount, rest: 60 });
@@ -16,10 +19,10 @@ const nuevo = (e: Ejercicio): Item => ({ exercise: e.id, sets: e.sets, amount: e
 const minutos = (items: Item[], de: Map<string, Ejercicio>) =>
   Math.max(1, Math.round(items.reduce((t, i) => t + i.sets * (i.amount * (de.get(i.exercise)?.unit === "reps" ? 3.2 : 1) + i.rest), 0) / 60));
 
-type Props = { user: User; primero?: Item[]; caminar: () => void; catalogo?: boolean; asistente: () => void; verEjercicios: () => void; verHistorial: () => void; verLogros: () => void };
+type Props = { user: User; primero?: Item[]; caminar: () => void; catalogo?: boolean; asistente: () => void; verEjercicios: () => void; verHistorial: () => void };
 
 /** «Entrenar» es lo que toca y lo mío; con `catalogo`, la página de todos los ejercicios. */
-export default function Entrenar({ user, primero, caminar, catalogo, asistente, verEjercicios, verHistorial, verLogros }: Props) {
+export default function Entrenar({ user, primero, caminar, catalogo, asistente, verEjercicios, verHistorial }: Props) {
   const { data: ejercicios } = usar<Ejercicio[]>("get_exercises");
   const { data: sesiones, pedir } = usar<SesionHecha[]>("get_sessions", { userId: user.id });
   const { data: plan, pedir: pedirPlan } = usar<Plan | null>("get_plan", { userId: user.id });
@@ -56,22 +59,16 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
 
       {plan && <Semana plan={plan} asistente={asistente} />}
 
-      <div className="listas">
-        <div>
-          <div className="cab"><h2>Lo último</h2>{h.last.length > 0 && <button className="enlace" onClick={verHistorial}>Ver todo</button>}</div>
-          {h.last.length === 0 && <p className="soft">Aquí irá saliendo lo que hagas.</p>}
-          {h.last.slice(0, 10).map((a, k) => (
-            <p key={k} className="linea ancha"><span>{de.get(a.kind)?.name ?? OTROS[a.kind] ?? a.kind}</span>
-              <span className="soft">{a.sets.length ? a.sets.join(", ") : `${a.meters ? `${(a.meters / 1000).toFixed(1).replace(".", ",")} km, ` : ""}${Math.round(a.seconds / 60)} min`}</span>
-              <span className="soft">{new Date(a.ts * 1000).toLocaleDateString("es", { day: "numeric", month: "short" })}</span></p>
-          ))}
-        </div>
-        <div>
-          <div className="cab"><h2>Logros</h2><button className="enlace" onClick={verLogros}>Ver todos</button></div>
-          {h.achievements.length === 0 && <p className="soft">El primero está a un kilómetro o a un ejercicio.</p>}
-          {[...h.achievements].reverse().slice(0, 10).map((l) => <p key={l.id} className="linea ancha"><span>{l.icon} {l.title}</span><span className="soft">{new Date(l.date).toLocaleDateString("es", { day: "numeric", month: "short" })}</span></p>)}
-        </div>
-      </div>
+      <section className="bloque lo-ultimo">
+        <div className="cab"><h2>Lo último</h2>{h.last.length > 0 && <button className="enlace" onClick={verHistorial}>Ver todo</button>}</div>
+        {h.last.length === 0 && <p className="soft">Aquí irá saliendo lo que hagas.</p>}
+        {h.last.slice(0, 5).map((a, k) => (
+          <FilaHecho key={k} nombre={de.get(a.kind)?.name ?? OTROS[a.kind] ?? a.kind} cardio={a.kind in OTROS || !!de.get(a.kind)?.cardio}
+            mas={new Date(a.ts * 1000).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" })}>
+            <b className="cuanto-hecho">{a.sets.length ? `${a.sets.reduce((x, y) => x + y, 0)} ${de.get(a.kind)?.unit === "seconds" ? "s" : "rep."}` : [a.meters && `${num(a.meters / 1000, 2)} km`, rato(a.seconds)].filter(Boolean).join(" · ")}</b>
+          </FilaHecho>
+        ))}
+      </section>
     </>
   );
   return (
@@ -180,62 +177,81 @@ function Ficha({ e, cerrar, hacer, sesion }: { e: Ejercicio; cerrar: () => void;
   );
 }
 
+/** Una fila del editor, con su clave fija para que al moverla no se rehaga (ni se suelte al arrastrar). */
+type Fila = { c: number; i: Item };
+let claves = 0;
+
 function Editor({ user, sesion, ejercicios, de, cerrar, empezar }: { user: User; sesion: SesionHecha; ejercicios: Ejercicio[]; de: Map<string, Ejercicio>; cerrar: () => void; empezar: (i: Item[]) => void }) {
-  const [s, setS] = useState(sesion);
+  const [nombre, setNombre] = useState(sesion.name);
+  const [filas, pon] = useState<Fila[]>(() => sesion.items.map((i) => ({ c: claves++, i })));
   const [error, setError] = useState("");
-  const [borra, setBorra] = useState(false);
+  const [arrastra, setArrastra] = useState<number>();
+  const form = useRef<HTMLFormElement>(null);
   const f = useFiltros(ejercicios);
-  const pon = (items: Item[]) => setS({ ...s, items });
+  const items = filas.map((x) => x.i);
   const mueve = (k: number, a: number) => {
-    const l = [...s.items];
-    [l[k], l[k + a]] = [l[k + a], l[k]];
+    const l = [...filas];
+    const [x] = l.splice(k, 1);
+    l.splice(a, 0, x);
     pon(l);
   };
-  const guardar = (luego: () => void) => invoke("save_session", { userId: user.id, session: s }).then(luego, (x) => setError(frase(String(x))));
-  // Cambiar muchas veces entre el suelo y de pie marea y cansa.
-  const cambios = s.items.filter((i, k) => k > 0 && de.get(i.exercise)?.floor !== de.get(s.items[k - 1].exercise)?.floor).length;
+  const guardar = (luego: () => void) => invoke("save_session", { userId: user.id, session: { ...sesion, name: nombre, items } }).then(luego, (x) => setError(frase(String(x))));
+  const ordenada = ordenSesion(filas, (x) => !!de.get(x.i.exercise)?.floor, (x) => de.get(x.i.exercise)?.area ?? "");
+  const yaOrdenada = ordenada.every((x, k) => x === filas[k]);
+  /** Arrastrar por el asa: la fila se va moviendo a donde esté el dedo o el ratón. */
+  const arrastrando = (e: React.PointerEvent) => {
+    if (arrastra === undefined) return;
+    const a = Number((document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-k]") as HTMLElement | null)?.dataset.k ?? arrastra);
+    if (a !== arrastra) (mueve(arrastra, a), setArrastra(a));
+  };
   return (
-    <form onSubmit={(e: FormEvent) => (e.preventDefault(), guardar(cerrar))}>
+    <form ref={form} className="editor-sesion" onSubmit={(e: FormEvent) => (e.preventDefault(), guardar(cerrar))}>
       <div className="cab">
-        <label>Nombre de la sesión<input className="ancho" required maxLength={60} value={s.name} placeholder="Por ejemplo, Piernas cortita" onChange={(e) => setS({ ...s, name: e.target.value })} /></label>
-        <p className="soft">{s.items.length ? `Unos ${minutos(s.items, de)} minutos` : "Añade ejercicios de la lista"}</p>
+        <label>Nombre de la sesión<input className="ancho" required maxLength={60} value={nombre} placeholder="Por ejemplo, Piernas cortita" onChange={(e) => setNombre(e.target.value)} /></label>
+        <Accion ico="cerrar" titulo="Volver sin guardar" sinAyuda onClick={cerrar} />
       </div>
       <div className="editor">
         <div>
-          {s.items.map((i, k) => {
+          <div className="cab-sesion">
+            <p className="soft">{filas.length ? `${filas.length} ${filas.length === 1 ? "ejercicio" : "ejercicios"}, unos ${minutos(items, de)} minutos` : "Añade ejercicios de la lista"}</p>
+            {filas.length > 1 && <Accion ico="ordenar" titulo={yaOrdenada ? "Ya está bien ordenada" : "Ordenar"} texto="Primero los de pie, luego los de suelo, y sin dos seguidos de la misma zona: así descansa mientras haces otro" donde="arriba-dcha" disabled={yaOrdenada} onClick={() => pon(ordenada)} />}
+          </div>
+          {filas.map(({ c, i }, k) => {
             const e = de.get(i.exercise)!;
             return (
-              <div key={k} className="item">
+              <div key={c} data-k={k} className={`item fila-sesion ${arrastra === k ? "arrastrada" : ""}`}>
+                <button type="button" className="asa" aria-label={`Arrastrar ${e.name} para moverlo`} title="Arrastra para moverlo"
+                  onPointerDown={(ev) => (ev.preventDefault(), ev.currentTarget.setPointerCapture(ev.pointerId), setArrastra(k))}
+                  onPointerMove={arrastrando} onPointerUp={() => setArrastra(undefined)} onPointerCancel={() => setArrastra(undefined)}>
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" /></svg>
+                </button>
                 <Figura id={e.id} />
                 <div>
                   <h2>{e.name}</h2>
-                  <Pasos e={e} i={i} cambia={(n) => pon(s.items.map((x, j) => (j === k ? n : x)))} />
-                  <div className="fila">
-                    <button type="button" className="enlace" disabled={k === 0} onClick={() => mueve(k, -1)}>Subir</button>
-                    <button type="button" className="enlace" disabled={k === s.items.length - 1} onClick={() => mueve(k, 1)}>Bajar</button>
-                    <button type="button" className="enlace" onClick={() => pon(s.items.filter((_, j) => j !== k))}>Quitar</button>
-                  </div>
+                  <Pasos e={e} i={i} cambia={(n) => pon(filas.map((x, j) => (j === k ? { ...x, i: n } : x)))} />
                 </div>
+                <span className="iconos-de-fila iconos-sesion">
+                  <Accion ico="subir" className="de-fila" titulo="Subir" sinAyuda disabled={k === 0} onClick={() => mueve(k, k - 1)} />
+                  <Accion ico="bajar" className="de-fila" titulo="Bajar" sinAyuda disabled={k === filas.length - 1} onClick={() => mueve(k, k + 1)} />
+                  <Accion ico="cerrar" className="de-fila" titulo="Quitar" sinAyuda onClick={() => pon(filas.filter((_, j) => j !== k))} />
+                </span>
               </div>
             );
           })}
-          {cambios > 1 && (
-            <p className="ojo">Hay varios cambios entre el suelo y de pie. Mejor juntar los de suelo al final.{" "}
-              <button type="button" className="enlace dentro" onClick={() => pon([...s.items].sort((a, b) => +de.get(a.exercise)!.floor - +de.get(b.exercise)!.floor))}>Juntarlos</button></p>
-          )}
           {error && <p className="error" role="alert">{error}</p>}
-          <div className="fila">
-            <button className="go" disabled={!s.items.length}>Guardar</button>
-            <button type="button" className="go b" disabled={!s.items.length} onClick={() => (s.name.trim() ? guardar(() => empezar(s.items)) : empezar(s.items))}>{s.name.trim() ? "Guardar y empezar" : "Empezar sin guardar"}</button>
-            {s.id && <button type="button" className="go b" onClick={() => (borra ? invoke("delete_session", { userId: user.id, id: s.id }).then(cerrar) : setBorra(true))}>{borra ? "Sí, borrarla" : "Borrar"}</button>}
-            <button type="button" className="enlace" onClick={cerrar}>Volver sin guardar</button>
-          </div>
+          {filas.length > 0 && (
+            <div className="fila acciones-sesion">
+              <Accion ico="listo" principal titulo="Guardar" texto={nombre.trim() ? undefined : "Ponle antes un nombre"} onClick={() => form.current?.requestSubmit()} />
+              <Accion ico="empezar" titulo={nombre.trim() ? "Guardar y empezar" : "Empezar sin guardar"} onClick={() => (nombre.trim() ? guardar(() => empezar(items)) : empezar(items))} />
+              {sesion.id && <Borrar icono que="la sesión" si={() => void invoke("delete_session", { userId: user.id, id: sesion.id }).then(cerrar)} />}
+            </div>
+          )}
         </div>
         <div>
           <Filtros f={f} />
           <Nada f={f} />
           <div className="fichas">
-            {f.lista.map((e) => <button type="button" key={e.id} onClick={() => pon([...s.items, nuevo(e)])}><Figura id={e.id} /><b>{e.name}</b><span className="soft">Añadir</span></button>)}
+            {f.lista.map((e) => <button type="button" key={e.id} onClick={() => pon((l) => [...l, { c: claves++, i: nuevo(e) }])}><Figura id={e.id} /><b>{e.name}</b><span className="soft">Añadir</span></button>)}
           </div>
         </div>
       </div>

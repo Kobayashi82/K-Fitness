@@ -61,6 +61,9 @@ K-Fitness/
 - **Hecho:** catálogo de 28 ejercicios animados en su propia página, para hacerlos sueltos, y sesiones a medida. Con
   buscador (2026-12-16, `ui/src/busca.ts`): sin acentos, por nombre, músculo, material, «suelo» o «de pie» y otros nombres
   (squat, plank…); también al montar una sesión.
+- Orden de una sesión (`train::order`, el mismo en `ui/src/orden.ts`): primero los de pie y luego los de suelo, y sin dos
+  seguidos de la misma zona si se puede. Las tablas del plan salen así, y al montar una sesión lo hace el botón «Ordenar».
+  Al hacerla, una serie de cada ejercicio por vuelta.
 - **Voz:** Aliya y Sam, de Libra, estilo alegre (`cheerful`) y sin efectos. En Ajustes se elige una, o «Al azar» (una
   distinta o no en cada sesión). Guion en `ui/src/voz-guion.json`, cuándo habla en `ui/src/voz-logica.ts` y grabador en `scripts/voz.py`:
   `python scripts/voz.py grabar Sam --voz sam --estilo cheerful` graba el guion entero (si cambia una frase, borrar antes su WAV y su JSON de `voz-obra`, y repetirlo
@@ -83,8 +86,11 @@ K-Fitness/
 - Bicicleta estática.
 - Comidas y calorías.
 - Lo que se haga fuera del plan también cuenta.
-- **Hecho:** «Historial», con ejercicio (minutos por semana y evolución de cada ejercicio), peso y tensión, y borrar un dato
-  equivocado.
+- **Hecho:** «Historial» de ejercicio como diario (2026-12-17): filtros Todo, Cardio, Fuerza o un ejercicio (con su gráfica),
+  semanas con sus totales y cada día con lo suyo. Tocando lo principal se corrige (km y minutos, o las repeticiones de cada
+  serie; `activity::fix`) o se borra. Los totales y gráficas de todo el tiempo están en Progreso → Estadísticas.
+- **Hecho:** lo comido se puede corregir (nombre y lo que lleva) sin cambiar la hora: lo de fuera del menú y la otra cosa
+  puesta en lugar de una comida (`agenda::fix_eaten`, orden `fix_eaten`).
 - **Hecho:** «Progreso» (`core/src/progress.rs`), todo calculado del historial. Estadísticas: arriba lo que no depende del periodo
   (racha, esta semana y calendario de medio año); luego, por semana, mes, año o siempre, cuatro cifras comparadas con el
   periodo anterior si hay datos, minutos por día, semana o mes (cardio y fuerza, raya de 150 min de la OMS), fuerza por

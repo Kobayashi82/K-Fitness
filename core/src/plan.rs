@@ -224,8 +224,7 @@ fn tasks(f: &Fitness, day: usize, level: i64, week: i64, easy: bool) -> (&'stati
     {
         items.push(Item { exercise: e.id.clone(), sets: if easy { 2 } else { e.sets }, amount: e.amount, rest: 60 });
     }
-    items.sort_by_key(|i| train::exercise(&i.exercise).is_some_and(|e| e.floor));
-    out.extend(items.into_iter().filter_map(exercise_task));
+    out.extend(train::order(items).into_iter().filter_map(exercise_task));
     ("Tabla y paseo corto", out)
 }
 

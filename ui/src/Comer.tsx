@@ -244,8 +244,10 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
   });
   // La comida que se está cambiando por otra cosa (en su tarjeta), o «extra»: algo más que no está en el menú.
   const [otro, setOtro] = useState<string>();
+  // Lo que se está corrigiendo: «m:cena» (la otra cosa de una comida) o «x:12» (algo de fuera del menú).
+  const [corrige, setCorrige] = useState<string>();
   const [fallo, setFallo] = useState("");
-  useAtras(!!abierta || !!otro, () => (abrir(undefined), setOtro(undefined)));
+  useAtras(!!abierta || !!otro || !!corrige, () => (abrir(undefined), setOtro(undefined), setCorrige(undefined)));
   if (!s || !comido) return null;
   const hoy = c1 === 0;
   const del = s.meals.filter((m) => m.day === dia);
@@ -257,6 +259,9 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
     .then(() => (m.done ? invoke("menu_cook", { userId: user.id, day: m.day, meal: m.meal, on: false }) : null)).then(todo, err);
   const volver = (m: Comida) => invoke("menu_restore", { userId: user.id, day: m.day, meal: m.meal }).then(todo, err);
   const apunta = (a: Apunte, en?: Comida) => guardarOtra(user, a, en).then(() => (setOtro(undefined), todo()));
+  /** Corrige lo apuntado (`id`) y, si era otra cosa en lugar de la receta, también la de esa comida. */
+  const corregir = (a: Apunte, id?: number, m?: Comida) => invoke("fix_eaten", { userId: user.id, food: { name: a.name, ...a.n }, id: id ?? null, day: m?.day ?? null, meal: m?.meal ?? null })
+    .then(() => (setCorrige(undefined), todo()));
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
   const c = del.find((m) => m.meal === abierta);
   const picoteo = comido.filter((x) => x.meal === "picoteo");
@@ -299,6 +304,10 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
             const otraYa = !m.custom && ya.length > 0 && !ya.some((x) => x.planned);
             const p = otraYa ? { ...plato(m), name: ya.map((x) => x.name).join(", "), kcal: ya.reduce((t, x) => t + (x.kcal ?? 0), 0), protein: null, fiber: null, otra: true } : plato(m);
             const cambiando = otro === m.meal;
+            // Se corrige la otra cosa puesta en su lugar, o lo único apuntado en su lugar.
+            const suyo = ya.filter((x) => !x.planned);
+            const antes = m.custom ? m.custom : otraYa && suyo.length === 1 ? suyo[0] : undefined;
+            const corrigiendo = !!antes && corrige === `m:${m.meal}`;
             return (
               <section key={m.meal} className={`bloque comida-dia ${ya.length ? "comida-hecha" : ""} ${m.skipped && !ya.length ? "comida-saltada" : ""} ${paso && !ya.length && !m.skipped ? "comida-pasada" : ""} ${m.chosen && !m.done && !paso && !m.leftover_of && !m.custom ? "en-cesta" : ""} ${hoy && m.meal === ahoraToca() && !ya.length && !paso ? "toca-ya" : ""} ${cambiando ? "cambiando" : ""}`}>
                 <div className="cabeza">
@@ -311,7 +320,9 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
                   </button>
                 </div>
                 {ya.map((x) => <p key={x.id} className="soft comido">Comido a las {horaDe(x.ts)}{x.planned || otraYa || (m.custom && x.name === m.custom.name) ? "" : `: ${x.name}${x.kcal ? `, ${x.kcal} kcal` : ""}`}</p>)}
-                {cambiando ? (
+                {corrigiendo ? (
+                  <OtraCosa user={user} en={m} pasada={paso} foods={foods ?? []} antes={antes} guardar={(a) => corregir(a, suyo[0]?.id, m.custom ? m : undefined)} cancelar={() => setCorrige(undefined)} />
+                ) : cambiando ? (
                   <OtraCosa user={user} en={m} pasada={paso} foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a, m)} cancelar={() => setOtro(undefined)} />
                 ) : (
                   <span className="fila acciones">
@@ -321,6 +332,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
                     {!ya.length && !m.done && !m.skipped && (hoy || !paso) && <Accion ico="otra" titulo="Comes algo distinto" texto={p.otra ? "Cambiarla por otra cosa" : undefined} onClick={() => setOtro(m.meal)} />}
                     {!ya.length && !m.done && !paso && <Accion ico="saltar" pulsado={m.skipped} titulo={m.skipped ? "Ya no me la salto" : "Me la salto"} texto={m.skipped ? undefined : "Ni se compra ni se cocina"} onClick={() => void saltar(m, !m.skipped)} />}
                     {!paso && !m.done && !m.leftover_of && !m.skipped && !m.custom && !ya.length && <AccionCompra m={m} today={s.today} cambiar={(cmd, on) => void invoke(cmd, { userId: user.id, day: m.day, meal: m.meal, on }).then(todo, err)} />}
+                    {antes && <Accion ico="lapiz" titulo="Corregirlo" texto="El nombre o lo que lleva" onClick={() => (setOtro(undefined), setCorrige(`m:${m.meal}`))} />}
                     {(m.custom || otraYa) && <Accion ico="volver" titulo="Volver a la receta" texto={m.name} onClick={() => void volver(m)} />}
                   </span>
                 )}
@@ -330,7 +342,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
         </div>
         {c && <Receta user={user} c={c} todas={s.meals} today={s.today} cambiado={todo} cerrar={() => abrir(undefined)} ya={hoy ? comido.filter((x) => x.meal === c.meal) : []} />}
       </div>
-      {hoy && otro !== "extra" && (
+      {hoy && otro !== "extra" && !corrige?.startsWith("x:") && (
         <div className="fuera-menu">
           <button className="go b" onClick={() => setOtro("extra")}>Algo fuera del menú</button>
           {extras.length > 0 && (
@@ -340,12 +352,17 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
                 <b>{x.name}</b>
                 <span>{[x.kcal !== null && `${x.kcal} kcal`, x.protein !== null && `${Math.round(x.protein)} g prot.`, x.fiber !== null && `${Math.round(x.fiber)} g fibra`].filter(Boolean).join(" · ")}</span>
                 {x.carbs !== null && x.fat !== null && <small>Hidratos {Math.round(x.carbs)} g · grasa {Math.round(x.fat)} g</small>}
+                <Accion ico="lapiz" className="mini corregir-extra" titulo="Corregirlo" sinAyuda onClick={() => (setOtro(undefined), setCorrige(`x:${x.id}`))} />
                 <Accion ico="cerrar" className="mini quitar-extra" titulo="Quitar" texto="No lo has comido" donde="arriba-dcha" onClick={() => void invoke("uneat", { userId: user.id, id: x.id }).then(todo, err)} />
               </div>
             ))}</div>
           )}
         </div>
       )}
+      {hoy && corrige?.startsWith("x:") && (() => {
+        const x = extras.find((e) => `x:${e.id}` === corrige);
+        return x && <OtraCosa user={user} className="bloque" meal="extra" foods={foods ?? []} antes={x} guardar={(a) => corregir(a, x.id)} cancelar={() => setCorrige(undefined)} />;
+      })()}
       {hoy && otro === "extra" && (
         <OtraCosa user={user} className="bloque" meal="extra" foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
       )}

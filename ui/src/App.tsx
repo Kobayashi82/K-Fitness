@@ -101,7 +101,7 @@ export default function App() {
         <Perfil alGuardar={users.pedir} />
       </main>
     );
-  const entreno = { user, caminar: () => ver("cinta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial"), verLogros: () => ver("logros") };
+  const entreno = { user, caminar: () => ver("cinta"), asistente: () => setAsiste(true), verEjercicios: () => ver("ejercicios"), verHistorial: () => ver("historial") };
   return (
     <>
       <Cabecera vista={vista} ver={ver} monedas={<Monedas user={user} ver={() => ver("tienda")} />} />

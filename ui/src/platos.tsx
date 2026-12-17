@@ -81,6 +81,8 @@ const ICONOS: Record<string, ReactNode> = {
   // Un lápiz: cambiarlo.
   lapiz: <path d="M4.5 19.5l1-4.3L16 4.7a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.8 18.5zM14 6.7l3.3 3.3" />,
   subir: <path d="M12 19V5M6 11l6-6 6 6" />,
+  // Tres rayas y una flecha: ordenar.
+  ordenar: <path d="M4 6h9M4 12h7M4 18h5M17.5 5v14M14.5 16l3 3 3-3" />,
   bajar: <path d="M12 5v14M6 13l6 6 6-6" />,
   // Una persona con una flecha: ver todo lo suyo.
   ficha: <><circle cx="9" cy="8" r="3.5" /><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 6.5h5.5M18.5 3.5l3 3-3 3" /></>,
@@ -179,8 +181,11 @@ export const Calculando = () => <p className="calculando"><i className="girando"
 export const NO_CALCULA = "No se ha podido calcular ahora. Prueba otra vez en un momento, o elige los alimentos de la lista.";
 export const NO_ENTIENDE = "No se ha entendido. Escríbelo de otra forma o elige los alimentos de la lista.";
 
-export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "" }: {
-  user: User; en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string;
+/** Lo que ya está apuntado, para corregirlo. */
+export type Corregir = { name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
+
+export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "", antes }: {
+  user: User; en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string; antes?: Corregir;
 }) {
   const { data: catalogo } = usar<{ item: Premio; price: number }[]>("get_rewards");
   const { data: monedero } = usar<Monedero>("get_wallet", { userId: user.id });
@@ -188,18 +193,19 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   const [cobro, setCobro] = useState<Record<string, "vale" | "pagar" | "no">>({});
   // Los vales que se han añadido tocando su dibujo.
   const [vales, setVales] = useState<number[]>([]);
-  const libres = (monedero?.held ?? []).filter((v) => !v.reserved && !vales.includes(v.id));
+  const libres = antes ? [] : (monedero?.held ?? []).filter((v) => !v.reserved && !vales.includes(v.id));
   // Fuera del menú, siempre como picoteo: para cambiar una comida está «Comes algo distinto» en su tarjeta.
   const meal = en?.meal ?? meal0;
-  const [name, setName] = useState("");
-  const [kcal, setKcal] = useState("");
+  const [name, setName] = useState(antes?.name ?? "");
+  const [kcal, setKcal] = useState(antes?.kcal != null ? String(antes.kcal) : "");
   // Con «en», por defecto aún no comido (si su hora no ha pasado); elegir «Ya lo he comido» pide cuándo.
-  const [hace, setHace] = useState<string | null>(en && !pasada ? null : "0");
+  const [hace, setHace] = useState<string | null>(en && !pasada && !antes ? null : "0");
   const [calc, setCalc] = useState<Calculo>();
   const [bocados, setBocados] = useState<Bocado[]>([]);
   const [busca, setBusca] = useState("");
   const [aviso, setAviso] = useState("");
-  const [sobra, setSobra] = useState<Comido>();
+  // De dónde salen los gramos sin calcular: unas sobras elegidas o lo que ya estaba apuntado.
+  const [sobra, setSobra] = useState<Corregir | undefined>(antes);
   const [enviando, setEnviando] = useState(false);
   const vivo = useRef(true);
   useEffect(() => () => void (vivo.current = false), []);
@@ -251,7 +257,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   };
   // Los premios de lo apuntado: lo que diga el cálculo o, escrito a mano, por sus palabras.
   const premios: Premio[] = [];
-  for (const id of bocados.length ? bocados.map((b) => b.reward) : [premioDe(name, catalogo ?? [])?.id]) {
+  if (!antes) for (const id of bocados.length ? bocados.map((b) => b.reward) : [premioDe(name, catalogo ?? [])?.id]) {
     const p = catalogo?.find((c) => c.item.id === id)?.item;
     if (p && !premios.includes(p)) premios.push(p);
   }
@@ -293,8 +299,8 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   return (
     <form className={`otra-cosa ${className}`} onSubmit={enviar}>
       <Accion ico="cerrar" className="cerrar-form" titulo="Cerrar" onClick={cancelar} sinAyuda />
-      <h2>{en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
-      {sobras.length > 0 && (
+      <h2>{antes ? `Corregir «${antes.name}»` : en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
+      {sobras.length > 0 && !antes && (
         <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
           <button type="button" key={x.id} className="go b" onClick={() => (setName(`Sobras: ${x.name}`), setKcal(String(x.kcal ?? "")), setBocados([]), setSobra(x), setCalc(undefined))}>{x.name}</button>
         ))}</div>
@@ -304,7 +310,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
           {libres.map((v) => <button key={v.id} type="button" className="vale-chip" title={`Añadir ${v.item.name.toLowerCase()} (${v.item.portion}) con su vale`} onClick={() => usarVale(v)}><DibujoPremio p={v.item} /><span>{v.item.name}<small>{v.item.kcal} kcal</small></span></button>)}
         </div>
       )}
-      <label className="que-comido">{en ? "Qué vas a comer" : "Qué has comido"}
+      <label className="que-comido">{en && !antes ? "Qué vas a comer" : "Qué has comido"}
         <span className="escribir-comida">
           <textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} />
           <Accion ico="calcular" titulo="Calcular lo que lleva" texto="Lo separa en alimentos con sus calorías, proteína y fibra" donde="arriba-dcha" disabled={!name.trim() || calc?.state === "working"} onClick={() => void calcular()} />
@@ -367,11 +373,13 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
       })}
       <div className="campos">
         {bocados.length === 0 && <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="Si las sabes" /></label>}
-        {en && !pasada && (
+        {en && !pasada && !antes && (
           <Accion ico="comido" className="ya-o-no" pulsado={hace !== null} titulo={hace === null ? "Aún no lo has comido" : "Ya lo has comido"} texto={hace === null ? "Tócalo si ya te lo has comido" : "Tócalo si aún no"} onClick={() => setHace(hace === null ? "0" : null)} />
         )}
-        {hace !== null && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={CUANDO} /></label>}
-        <Accion ico={en ? "otra" : "mas"} principal className="enviar-otra" disabled={enviando} titulo={en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"} texto={en ? undefined : "Lo apunta en lo que has comido"} onClick={() => enviar()} />
+        {hace !== null && !antes && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={CUANDO} /></label>}
+        {antes
+          ? <Accion ico="listo" principal className="enviar-otra" disabled={enviando} titulo="Guardar" sinAyuda onClick={() => enviar()} />
+          : <Accion ico={en ? "otra" : "mas"} principal className="enviar-otra" disabled={enviando} titulo={en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"} texto={en ? undefined : "Lo apunta en lo que has comido"} onClick={() => enviar()} />}
       </div>
       {aviso && <p className="error" role="alert">{aviso}</p>}
     </form>

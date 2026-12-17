@@ -109,10 +109,46 @@ pub fn sessions(db: &Connection, user: i64) -> Result<Vec<Session>> {
     .collect()
 }
 
+
+/// El orden de una sesión: primero los de pie y luego los de suelo, para no subir y bajar; y sin dos seguidos de la
+/// misma zona si se puede, para que descanse mientras se hace otra. La misma regla que el botón «Ordenar» (ui/src/orden.ts).
+pub fn order(items: Vec<Item>) -> Vec<Item> {
+    let info = |i: &Item| exercise(&i.exercise).map(|e| (e.floor, e.area.clone())).unwrap_or_default();
+    let mut out: Vec<Item> = Vec::with_capacity(items.len());
+    let mut prev: Option<String> = None;
+    for floor in [false, true] {
+        let mut left: Vec<Item> = items.iter().filter(|i| info(i).0 == floor).cloned().collect();
+        while !left.is_empty() {
+            let count = |a: &str| left.iter().filter(|i| info(i).1 == a).count();
+            // De las zonas distintas a la anterior, la que más quedan (para no acabar con varias juntas); a igualdad, la primera.
+            let k = (0..left.len())
+                .filter(|&k| prev.as_deref() != Some(info(&left[k]).1.as_str()))
+                .max_by_key(|&k| (count(&info(&left[k]).1), std::cmp::Reverse(k)))
+                .unwrap_or(0);
+            let i = left.remove(k);
+            prev = Some(info(&i).1);
+            out.push(i);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::db;
+
+    #[test]
+    fn order_alternates_areas() {
+        let it = |id: &str| Item { exercise: id.into(), sets: 2, amount: 10, rest: 60 };
+        let ids = |l: Vec<Item>| l.into_iter().map(|i| i.exercise).collect::<Vec<_>>();
+        // Tres de piernas, uno de brazos y dos de suelo, de cualquier manera.
+        let l = vec![it("plancha"), it("sentadilla"), it("zancada"), it("puente"), it("talones"), it("fondos")];
+        assert_eq!(ids(order(l)), ["sentadilla", "fondos", "zancada", "talones", "plancha", "puente"]);
+        // Si solo quedan de una zona, van juntos; y ya ordenada, se queda igual.
+        let l = vec![it("sentadilla"), it("fondos"), it("zancada"), it("puente")];
+        assert_eq!(ids(order(l.clone())), ids(l));
+    }
 
     #[test]
     fn book_is_valid() {

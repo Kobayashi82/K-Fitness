@@ -824,6 +824,25 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(())
         }
+        // Corrige lo apuntado (`id`) y, si era otra cosa en lugar de una comida del menú, también esa (`day`, `meal`).
+        "fix_eaten" => {
+            let (user, food): (i64, menu::Custom) = (arg(v, "userId")?, arg(v, "food")?);
+            let (id, day, meal): (Option<i64>, Option<String>, Option<String>) = (arg(v, "id")?, arg(v, "day")?, arg(v, "meal")?);
+            let food = food.clean().map_err(err)?;
+            let db = app.db.lock().unwrap();
+            let tx = db.unchecked_transaction().map_err(err)?;
+            if let (Some(day), Some(meal)) = (&day, &meal) {
+                menu::set_custom(&tx, user, day, meal, Some(food.clone())).map_err(err)?;
+            }
+            if let Some(id) = id {
+                let n = agenda::Amounts { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber };
+                agenda::fix_eaten(&tx, user, id, &food.name, n).map_err(err)?;
+            }
+            tx.commit().map_err(err)?;
+            drop(db);
+            app.together.changed();
+            out(())
+        }
         "uneat" => out(agenda::uneat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
         "get_voice" => out(voice::load(app)),
@@ -846,6 +865,15 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let (user, id, seconds, km): (i64, i64, i64, f64) = (arg(v, "userId")?, arg(v, "id")?, arg(v, "seconds")?, arg(v, "km")?);
             let db = app.db.lock().unwrap();
             activity::fix_walk(&db, user, id, seconds, km * 1000.0).and_then(|()| treadmill::forget(&db, user, id)).map_err(err)?;
+            drop(db);
+            app.together.changed();
+            out(())
+        }
+        "fix_activity" => {
+            let (user, id): (i64, i64) = (arg(v, "userId")?, arg(v, "id")?);
+            let (seconds, km, sets): (Option<i64>, Option<f64>, Option<Vec<i32>>) = (arg(v, "seconds")?, arg(v, "km")?, arg(v, "sets")?);
+            let db = app.db.lock().unwrap();
+            activity::fix(&db, user, id, seconds, km.map(|k| k * 1000.0), sets).and_then(|()| treadmill::forget(&db, user, id)).map_err(err)?;
             drop(db);
             app.together.changed();
             out(())
