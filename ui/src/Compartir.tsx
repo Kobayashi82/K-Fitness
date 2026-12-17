@@ -31,8 +31,8 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
     <>
       <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Todos los de la familia ponen el mismo código. Es como una contraseña: pásalo solo en privado.</p>
       <div className="ajustes">
-        <div className="alto"><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo. Con tu foto, quien no pueda ver fotos ve el último emoji que elegiste.</p></div>
-          <div className="avatares" role="radiogroup" aria-label="Tu avatar">
+        <div><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo. Con tu foto, quien no pueda ver fotos ve el último emoji que elegiste.</p></div>
+          <div className="avatares foto" role="radiogroup" aria-label="Tu avatar, tu foto">
             {d.share.photo && <button type="button" role="radio" className="con-foto" aria-checked={fotoSi} aria-label="Tu foto" title="Tu foto" onClick={() => guarda({ photoOn: true })}><img src={d.share.photo} alt="" /></button>}
             <label className="subir-foto" title={d.share.photo ? "Cambiar la foto" : "Usar una foto tuya"}>
               <svg viewBox="0 0 24 24" aria-hidden><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><circle cx="9" cy="10.5" r="1.6" /><path d="M5 17l4.5-4.5 3 3 2.5-2.5 4 4" /><path d="M18.5 2.5v5M16 5h5" /></svg>
@@ -43,6 +43,9 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
               }} />
             </label>
             {d.share.photo && <Accion ico="papelera" className="quitar-foto" titulo="Quitar la foto" onClick={() => void guarda({ photo: "", photoOn: false })} />}
+          </div></div>
+        <div className="emojis-avatar">
+          <div className="avatares" role="radiogroup" aria-label="Tu avatar, un emoji">
             {AVATARES.map(([i, n]) => <button key={i} type="button" role="radio" aria-checked={i === d.icon && !fotoSi} aria-label={n} title={n} onClick={() => guarda({ icon: i, photoOn: false })}>{i}</button>)}
           </div></div>
         <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>
