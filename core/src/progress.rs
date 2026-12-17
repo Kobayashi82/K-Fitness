@@ -158,7 +158,7 @@ fn streak_now(all: &[(NaiveDate, NaiveDate, i64)], today: NaiveDate) -> i64 {
 }
 
 /// Ratos en la silla, de quien esté delante del PC: (inicio, fin).
-fn sits(db: &Connection) -> Result<Vec<(i64, i64)>> {
+pub fn sits(db: &Connection) -> Result<Vec<(i64, i64)>> {
     let mut st = db.prepare("SELECT start, end FROM sitting ORDER BY start")?;
     let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -491,6 +491,18 @@ pub struct Record {
     pub kind: String,
     pub value: f64,
     pub date: String,
+    /// De los ejercicios: la mejor serie del primer día, ese día y la mejor de cada uno de los últimos días que se hizo.
+    pub first: f64,
+    pub since: String,
+    pub steps: Vec<f64>,
+}
+
+/// Una barra de la gráfica: minutos de cardio y de fuerza desde `from`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Bar {
+    pub from: String,
+    pub cardio: i64,
+    pub strength: i64,
 }
 
 /// Medias de cada día con datos, salvo el rato más largo.
@@ -514,6 +526,9 @@ pub struct Stats {
     pub records: Vec<Record>,
     /// Desde un lunes hasta hoy: día y minutos.
     pub calendar: Vec<(String, i64)>,
+    /// Del periodo, por días, semanas o meses (`by`: `day`, `week` o `month`).
+    pub bars: Vec<Bar>,
+    pub by: &'static str,
     pub streak: i64,
     pub best_streak: i64,
     /// Actividades por día de la semana, desde el lunes.
@@ -534,9 +549,14 @@ fn totals(l: &[&Activity]) -> Totals {
     }
 }
 
+/// Días que se ven en la evolución de cada ejercicio.
+const STEPS: usize = 24;
+
 fn records(all: &[Activity]) -> Vec<Record> {
     let mut top: BTreeMap<&str, (f64, NaiveDate)> = BTreeMap::new();
     let mut weeks: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+    // La mejor serie de cada día, por ejercicio.
+    let mut days: BTreeMap<&str, BTreeMap<NaiveDate, f64>> = BTreeMap::new();
     for a in all {
         let d = walk::day(a.ts);
         let mut put = |k, v: f64| {
@@ -546,6 +566,8 @@ fn records(all: &[Activity]) -> Vec<Record> {
         };
         if let Some(m) = a.sets.iter().max() {
             put(a.kind.as_str(), *m as f64);
+            let v = days.entry(a.kind.as_str()).or_default().entry(d).or_default();
+            *v = v.max(*m as f64);
         }
         if walk::is_walk(a) {
             put("paseo", a.meters.unwrap_or(0.0) / 1000.0);
@@ -556,7 +578,14 @@ fn records(all: &[Activity]) -> Vec<Record> {
     if let Some((w, s)) = weeks.into_iter().rev().max_by_key(|(_, s)| *s).filter(|(_, s)| *s > 0) {
         top.insert("semana", (s as f64, w));
     }
-    top.into_iter().map(|(k, (value, d))| Record { kind: k.into(), value, date: d.to_string() }).collect()
+    top.into_iter()
+        .map(|(k, (value, d))| {
+            let l = days.get(k).map(|m| m.iter().collect::<Vec<_>>()).unwrap_or_default();
+            let (first, since) = l.first().map_or((0.0, String::new()), |(d, v)| (**v, d.to_string()));
+            let steps = l.iter().skip(l.len().saturating_sub(STEPS)).map(|(_, v)| **v).collect();
+            Record { kind: k.into(), value, date: d.to_string(), first, since, steps }
+        })
+        .collect()
 }
 
 fn chair(by: &BTreeMap<NaiveDate, (i64, i64, i64)>, from: NaiveDate, to: NaiveDate) -> Option<Chair> {
@@ -565,8 +594,39 @@ fn chair(by: &BTreeMap<NaiveDate, (i64, i64, i64)>, from: NaiveDate, to: NaiveDa
     Some(Chair { seconds: l.iter().map(|v| v.0).sum::<i64>() / n, longest: l.iter().map(|v| v.1).max()?, stands: l.iter().map(|v| v.2).sum::<i64>() as f64 / n as f64 })
 }
 
+/// Minutos del periodo, por días si es corto, por semanas hasta un año y si no por meses. `from`: el primer día.
+fn bars(all: &[Activity], from: NaiveDate, today: NaiveDate) -> (Vec<Bar>, &'static str) {
+    let long = (today - from).num_days();
+    let by = if long <= 31 { "day" } else if long <= 371 { "week" } else { "month" };
+    let key = |d: NaiveDate| match by {
+        "day" => d,
+        "week" => monday(d),
+        _ => d.with_day(1).unwrap_or(d),
+    };
+    let mut l: BTreeMap<NaiveDate, (i64, i64)> = BTreeMap::new();
+    let mut k = key(from);
+    while k <= today {
+        l.insert(k, (0, 0));
+        k = match by {
+            "day" => k + Days::new(1),
+            "week" => k + Days::new(7),
+            _ => k + chrono::Months::new(1),
+        };
+    }
+    for a in all.iter().filter(|a| (from..=today).contains(&walk::day(a.ts))) {
+        let b = l.entry(key(walk::day(a.ts))).or_default();
+        if is_strength_zone(&a.kind).is_some() { b.1 += a.seconds } else { b.0 += a.seconds }
+    }
+    (l.into_iter().map(|(d, (c, s))| Bar { from: d.to_string(), cardio: (c + 30) / 60, strength: (s + 30) / 60 }).collect(), by)
+}
+
 /// Estadísticas de los últimos `span` días, hoy incluido; con 0, de siempre. `all`, por orden de fecha.
 pub fn stats(db: &Connection, all: &[Activity], today: NaiveDate, span: u64) -> Result<Stats> {
+    Ok(stats_of(&sits(db)?, all, today, span))
+}
+
+/// Lo mismo, con los ratos en la silla ya leídos: así sirve también para el ejemplo.
+pub fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64) -> Stats {
     let end = today + Days::new(1);
     let from = if span == 0 { NaiveDate::MIN } else { end - Days::new(span) };
     let within = |a: NaiveDate, b: NaiveDate| all.iter().filter(|x| (a..b).contains(&walk::day(x.ts))).collect::<Vec<_>>();
@@ -613,8 +673,9 @@ pub fn stats(db: &Connection, all: &[Activity], today: NaiveDate, span: u64) -> 
         moments[match h { 5..13 => 0, 13..20 => 1, _ => 2 }] += 1;
     }
 
-    let by = chair_days(&sits(db)?);
-    Ok(Stats {
+    let (bars, by_unit) = bars(all, if span == 0 { all.first().map_or(today, |a| walk::day(a.ts)) } else { from }, today);
+    let by = chair_days(sits);
+    Stats {
         totals: totals(&now),
         before: previous(all.first().map(|a| walk::day(a.ts))).map(|s| totals(&within(s, from))),
         kinds,
@@ -622,13 +683,15 @@ pub fn stats(db: &Connection, all: &[Activity], today: NaiveDate, span: u64) -> 
         cardio: now.iter().filter(|a| is_strength_zone(&a.kind).is_none()).map(|a| a.seconds).sum(),
         records: records(all),
         calendar,
+        bars,
+        by: by_unit,
         streak: streak_now(&runs, today),
         best_streak: runs.iter().map(|x| x.2).max().unwrap_or(0),
         weekdays,
         moments,
         chair: chair(&by, from, end),
         chair_before: previous(by.keys().next().copied()).and_then(|s| chair(&by, s, from)),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -734,7 +797,7 @@ mod tests {
         assert!(get(&g, "plancha-30").date.is_some());
         assert_eq!(get(&g, "reps-500").now, 50.0, "los segundos no son repeticiones");
         let r = records(&l);
-        assert_eq!(r.iter().find(|r| r.kind == "sentadilla").unwrap(), &Record { kind: "sentadilla".into(), value: 12.0, date: day(2).to_string() });
+        assert_eq!(r.iter().find(|r| r.kind == "sentadilla").unwrap(), &Record { kind: "sentadilla".into(), value: 12.0, date: day(2).to_string(), first: 10.0, since: day(0).to_string(), steps: vec![10.0, 10.0, 12.0] });
     }
 
     #[test]
@@ -771,6 +834,10 @@ mod tests {
         assert_eq!(s.calendar.last().unwrap(), &(day(33).to_string(), 20));
         assert!(stats(&c, &l, day(33), 30).unwrap().before.is_none(), "no hay con qué comparar");
         assert_eq!(stats(&c, &l, day(33), 0).unwrap().totals.times, 6);
+        // Diez días: barras por días; todo (34 días): por semanas, desde el lunes del primero.
+        assert_eq!((s.by, s.bars.len(), s.bars.last().unwrap()), ("day", 10, &Bar { from: day(33).to_string(), cardio: 10, strength: 10 }));
+        let t = stats(&c, &l, day(33), 0).unwrap();
+        assert_eq!((t.by, t.bars.len(), t.bars[0].cardio), ("week", 5, 10));
     }
 
     #[test]

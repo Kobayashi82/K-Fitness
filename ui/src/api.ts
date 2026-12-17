@@ -112,7 +112,10 @@ export type Progreso = {
   totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;
   kinds: { kind: string; times: number; sets: number; amount: number; seconds: number; km: number }[];
   zones: { name: string; sets: number; ago: number | null }[];
-  records: { kind: string; value: number; date: string }[];
+  /** De los ejercicios: la mejor serie del primer día (`first`, el `since`) y la de cada uno de los últimos días. */
+  records: { kind: string; value: number; date: string; first: number; since: string; steps: number[] }[];
+  /** Minutos del periodo, por días, semanas o meses. */
+  bars: { from: string; cardio: number; strength: number }[]; by: "day" | "week" | "month";
   calendar: [string, number][]; weekdays: number[]; moments: number[]; chair: Silla | null; chair_before: Silla | null;
 };
 export type Logro = { id: string; title: string; icon: string; date: string };

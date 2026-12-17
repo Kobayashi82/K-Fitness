@@ -5,6 +5,7 @@ pub mod body;
 pub mod coach;
 pub mod forecast;
 pub mod db;
+pub mod demo;
 pub mod guide;
 pub mod made;
 pub mod menu;

@@ -2,94 +2,123 @@ import { useState } from "react";
 import { Elegir } from "./Combo";
 import { diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
 
-const PERIODOS = [[30, "Mes", "el mes anterior"], [365, "Año", "el año anterior"], [0, "Todo", ""]] as const;
+const PERIODOS = [[7, "Semana", "la semana anterior"], [30, "Mes", "el mes anterior"], [365, "Año", "el año anterior"], [0, "Todo", ""]] as const;
 const SEMANA = ["L", "M", "X", "J", "V", "S", "D"];
 const DIAS = ["los lunes", "los martes", "los miércoles", "los jueves", "los viernes", "los sábados", "los domingos"];
 const MOMENTOS = ["por la mañana", "por la tarde", "por la noche"];
+/** Minutos a la semana que recomienda la OMS, como mínimo. */
+const OMS = 150;
 const veces = (n: number) => `${n} ${n === 1 ? "vez" : "veces"}`;
 const series = (n: number) => `${n} ${n === 1 ? "serie" : "series"}`;
+const semanas = (n: number) => (n === 1 ? "semana" : "semanas");
+const fecha = (d: string) => new Date(`${d}T12:00`);
 
-/** Diferencia con el periodo anterior, ya escrita. */
-function Cambio({ v, antes, texto, que }: { v: number; antes?: number; texto: (n: number) => string; que: string }) {
+/** Diferencia con el periodo anterior: una flecha y lo que ha cambiado. `alReves`: cuando menos es mejor. */
+function Cambio({ v, antes, texto, que, alReves }: { v: number; antes?: number; texto: (n: number) => string; que: string; alReves?: boolean }) {
   if (antes === undefined || !que) return null;
   const d = v - antes;
   const t = texto(Math.abs(d));
-  return <p className="soft cambia">{t === texto(0) ? `Igual que ${que}` : `${t} ${d > 0 ? "más" : "menos"} que ${que}`}</p>;
+  if (t === texto(0)) return <p className="delta soft">Igual que {que}</p>;
+  return <p className="delta soft"><b className={d > 0 !== !!alReves ? "mejor" : "peor"}>{d > 0 ? "▲" : "▼"} {t}</b> {d > 0 ? "más" : "menos"} que {que}</p>;
 }
 
 export default function Progreso({ user, logros, recien }: { user: User; logros: boolean; recien: string[] }) {
-  return <><h1>{logros ? "Logros" : "Estadísticas"}</h1>{logros ? <Logros key={recien.join()} user={user} recien={recien} /> : <Estadisticas user={user} />}</>;
+  return logros ? <><h1>Logros</h1><Logros key={recien.join()} user={user} recien={recien} /></> : <Estadisticas user={user} />;
 }
 
 function Estadisticas({ user }: { user: User }) {
   const [dias, setDias] = useState(30);
+  const [ejemplo, setEjemplo] = useState(false);
   const [todos, setTodos] = useState(false);
-  const { data: d, error } = usar<Datos>("get_progress", { userId: user.id, days: dias });
+  const { data: d, error } = usar<Datos>("get_progress", { userId: user.id, days: dias, demo: ejemplo });
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
-  if (error) return <p className="error">{error}</p>;
-  if (!d || !ej) return null;
+  const titulo = (
+    <div className="cab con-boton">
+      <h1>Estadísticas</h1>
+      {!ejemplo && <button className="enlace" onClick={() => setEjemplo(true)}>Ver un ejemplo</button>}
+    </div>
+  );
+  if (error) return <>{titulo}<p className="error">{error}</p></>;
+  if (!d || !ej) return titulo;
   const de = new Map(ej.map((e) => [e.id, e]));
   const nombre = (k: string) => de.get(k)?.name ?? OTROS[k] ?? k;
   const que = PERIODOS.find((p) => p[0] === dias)![2];
   const { totals: t, before: a } = d;
-  const maxVeces = d.kinds[0]?.times ?? 1;
   const maxZona = Math.max(1, ...d.zones.map((z) => z.sets));
   const olvidada = d.zones.filter((z) => z.ago === null || z.ago > 10);
   const mejor = (l: number[]) => l.indexOf(Math.max(...l));
   const record = (k: string) => d.records.find((r) => r.kind === k);
-  const deEjercicios = d.records.filter((r) => de.has(r.kind)).sort((x, y) => y.date.localeCompare(x.date));
-  const sueltos = ([["paseo", "Paseo más largo", (v: number) => `${num(v)} km`], ["rato", "Más tiempo andando", rato], ["semana", "Mejor semana", rato]] as const).filter(([k]) => record(k));
-  const cantidad = (k: Datos["kinds"][0]) => {
-    const e = de.get(k.kind);
-    return e ? `${series(k.sets)}, ${e.unit === "reps" ? `${k.amount} repeticiones` : rato(k.amount)}` : [k.km > 0 && `${num(k.km)} km`, rato(k.seconds)].filter(Boolean).join(", ");
-  };
+  const sueltos = ([["paseo", "Paseo más largo", (v: number) => `${num(v)} km`], ["rato", "Más rato andando", rato], ["semana", "Mejor semana", rato]] as const).filter(([k]) => record(k));
+  const lista = d.kinds.slice(0, todos ? undefined : 6);
   return (
     <>
-      <div className="filtros periodo">{PERIODOS.map(([n, x]) => <button key={n} aria-pressed={dias === n} onClick={() => setDias(n)}>{x}</button>)}</div>
-      {t.times === 0 ? <p className="baja">{d.records.length ? "No hay nada apuntado en este tiempo." : "Aquí saldrán tus estadísticas en cuanto hagas el primer ejercicio o el primer paseo."}</p> : (
-        <>
-          <div className="cuerpo">
-            <div><p className="soft">Días activos</p><p className="num">{t.days}</p><Cambio v={t.days} antes={a?.days} texto={String} que={que} /></div>
-            <div><p className="soft">Tiempo</p><p className="num">{rato(t.seconds)}</p><Cambio v={t.seconds} antes={a?.seconds} texto={rato} que={que} /></div>
-            <div><p className="soft">Andado</p><p className="num">{num(t.km)} km</p><Cambio v={t.km} antes={a?.km} texto={(n) => `${num(n)} km`} que={que} /></div>
-            <div><p className="soft">Series</p><p className="num">{t.sets}</p><Cambio v={t.sets} antes={a?.sets} texto={String} que={que} /></div>
-          </div>
-
-          <h2 className="sep">Lo que más haces</h2>
-          <div className="ranking">
-            {d.kinds.slice(0, todos ? undefined : 6).map((k) => (
-              <div key={k.kind}><b>{nombre(k.kind)}</b><span>{veces(k.times)}</span>
-                <i className={k.kind in OTROS || de.get(k.kind)?.cardio ? "c" : "f"} style={{ width: `${(k.times / maxVeces) * 100}%` }} /><span className="soft">{cantidad(k)}</span></div>
-            ))}
-          </div>
-          {d.kinds.length > 6 && <button className="enlace" onClick={() => setTodos(!todos)}>{todos ? "Ver menos" : `Ver los ${d.kinds.length}`}</button>}
-
-          <h2 className="sep">La tabla, por zonas</h2>
-          {d.zones.every((z) => z.sets === 0) ? <p className="bloque">En este tiempo aún no has hecho ningún ejercicio de la tabla: {d.zones.map((z) => z.name.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " y $1")}, sin trabajar. Cardio: {rato(d.cardio)}.</p> : <>
-          <div className="ranking">
-            {d.zones.map((z) => (
-              <div key={z.name}><b>{z.name}</b><span>{series(z.sets)}</span><i className="f" style={{ width: `${(z.sets / maxZona) * 100}%` }} />
-                <span className="soft">{z.ago === null ? "Aún sin trabajar" : z.ago === 0 ? "La última, hoy" : z.ago === 1 ? "La última, ayer" : `La última, hace ${z.ago} días`}</span></div>
-            ))}
-          </div>
-          <p className="soft nota">Cardio aparte: {rato(d.cardio)}.{olvidada.length > 0 && olvidada.length < d.zones.length && ` Lo que más falta te hace: ${olvidada.map((z) => z.name.toLowerCase()).join(" y ")}.`}</p></>}
-        </>
+      {titulo}
+      {ejemplo && (
+        <div className="bloque ejemplo">
+          <p>Es un <b>ejemplo con datos inventados</b>: nueve meses de alguien que empieza flojo y va a más. No se guarda nada.</p>
+          <button className="go" onClick={() => setEjemplo(false)}>Volver a los míos</button>
+        </div>
+      )}
+      {d.records.length === 0 ? (
+        <p className="baja">Aquí saldrán tus estadísticas en cuanto hagas el primer ejercicio o el primer paseo.</p>
+      ) : (
+        <Racha d={d} />
       )}
 
       {d.records.length > 0 && (
         <>
-          <h2 className="sep">Constancia</h2>
-          <div className="cuerpo">
-            <div><p className="soft">Racha</p><p className="num">{d.streak} {d.streak === 1 ? "semana" : "semanas"}</p><p className="soft cambia">Con 3 días activos o más</p></div>
-            <div><p className="soft">Mejor racha</p><p className="num">{d.best_streak} {d.best_streak === 1 ? "semana" : "semanas"}</p></div>
-            {t.times >= 5 && <div className="doble"><p className="soft">Cuándo sueles hacerlo</p><p className="cuando">Sobre todo {DIAS[mejor(d.weekdays)]} y {MOMENTOS[mejor(d.moments)]}</p></div>}
+          <div className="cab actividad-cab">
+            <h2>Tu actividad</h2>
+            <div className="filtros">{PERIODOS.map(([n, x]) => <button key={n} aria-pressed={dias === n} onClick={() => setDias(n)}>{x}</button>)}</div>
           </div>
-          <Calendario dias={d.calendar} />
+          {t.times === 0 ? <p className="bloque">No hay nada apuntado en este tiempo.</p> : (
+            <>
+              <div className="cuerpo">
+                <div><p className="soft">Días activos</p><p className="num">{t.days}</p><Cambio v={t.days} antes={a?.days} texto={String} que={que} /></div>
+                <div><p className="soft">Tiempo</p><p className="num">{rato(t.seconds)}</p><Cambio v={t.seconds} antes={a?.seconds} texto={rato} que={que} /></div>
+                <div><p className="soft">Andado</p><p className="num">{num(t.km)} km</p><Cambio v={t.km} antes={a?.km} texto={(n) => `${num(n)} km`} que={que} /></div>
+                <div><p className="soft">Series de fuerza</p><p className="num">{t.sets}</p><Cambio v={t.sets} antes={a?.sets} texto={String} que={que} /></div>
+              </div>
+              <Barras d={d} dias={dias} cuando={t.times >= 5 ? `Sueles hacerlo sobre todo ${DIAS[mejor(d.weekdays)]} y ${MOMENTOS[mejor(d.moments)]}.` : ""} />
 
-          <h2 className="sep">Tus récords</h2>
-          {sueltos.length > 0 && <div className="cuerpo">{sueltos.map(([k, n, f]) => <div key={k}><p className="soft">{n}</p><p className="num">{f(record(k)!.value)}</p><p className="soft cambia">{k === "semana" && "La del "}{diaCorto(record(k)!.date)}</p></div>)}</div>}
-          {deEjercicios.length > 0 && <div className="bloque">{deEjercicios.map((r) => <p key={r.kind} className="linea"><span>{nombre(r.kind)}</span><b>{r.value} {de.get(r.kind)!.unit === "reps" ? (r.value === 1 ? "repetición" : "repeticiones") : "s"}</b><span className="soft">{diaCorto(r.date)}</span></p>)}</div>}
-          {deEjercicios.length > 0 && <p className="soft nota">Lo más que has hecho en una sola serie, y cuándo.</p>}
+              <h2 className="sep">Fuerza, por zonas</h2>
+              {d.zones.every((z) => z.sets === 0) ? <p className="bloque">En este tiempo aún no has hecho ningún ejercicio de fuerza.</p> : <>
+                <div className="ranking zonas-fuerza">
+                  {d.zones.map((z) => (
+                    <div key={z.name}><b>{z.name}</b><i className="f" style={{ width: `${(z.sets / maxZona) * 100}%` }} /><span>{series(z.sets)}</span>
+                      <span className={`soft ${z.ago === null || z.ago > 10 ? "falta" : ""}`}>{z.ago === null ? "Aún sin trabajar" : z.ago === 0 ? "La última, hoy" : z.ago === 1 ? "La última, ayer" : `La última, hace ${z.ago} días`}</span></div>
+                  ))}
+                </div>
+                {olvidada.length > 0 && olvidada.length < d.zones.length && <p className="soft nota">Lo que más falta te hace: {olvidada.map((z) => z.name.toLowerCase()).join(" y ")}.</p>}
+              </>}
+
+              <h2 className="sep">Tus ejercicios</h2>
+              <div className="bloque ejercicios-progreso">
+                {lista.map((k) => {
+                  const e = de.get(k.kind);
+                  const r = record(k.kind);
+                  const unidad = (n: number) => (e?.unit === "reps" ? `${n} ${n === 1 ? "repetición" : "repeticiones"}` : `${n} s`);
+                  return (
+                    <div key={k.kind} className={e ? "" : "sin-grafica"}>
+                      <p><b>{nombre(k.kind)}</b><span className="soft">{veces(k.times)}{e ? ` · ${series(k.sets)}` : ` · ${rato(k.seconds)}`}</span></p>
+                      {e && r ? <Linea v={r.steps} /> : <span />}
+                      {e && r ? (
+                        <p className="lo-mejor"><b>{unidad(r.value)}</b><span className="soft">{r.first < r.value ? `Mejor serie; empezaste con ${r.first}` : "Tu mejor serie"}</span></p>
+                      ) : (
+                        <p className="lo-mejor"><b>{num(k.km)} km</b><span className="soft">en total</span></p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {d.kinds.length > 6 && <button className="enlace" onClick={() => setTodos(!todos)}>{todos ? "Ver menos" : `Ver los ${d.kinds.length}`}</button>}
+            </>
+          )}
+
+          {sueltos.length > 0 && <>
+            <h2 className="sep">Tus récords andando</h2>
+            <div className="cuerpo records">{sueltos.map(([k, n, f]) => <div key={k}><p className="soft">{n}</p><p className="num">{f(record(k)!.value)}</p><p className="soft cambia">{k === "semana" && "La del "}{diaCorto(record(k)!.date)}</p></div>)}</div>
+          </>}
         </>
       )}
 
@@ -98,14 +127,105 @@ function Estadisticas({ user }: { user: User }) {
   );
 }
 
+/** Lo que no depende del periodo: la racha, esta semana y el calendario. */
+function Racha({ d }: { d: Datos }) {
+  const ultimo = d.calendar[d.calendar.length - 1];
+  const hoy = (fecha(ultimo[0]).getDay() + 6) % 7;
+  const semana = d.calendar.slice(-(hoy + 1));
+  const activos = semana.filter(([, m]) => m > 0).length;
+  return (
+    <section className="bloque racha">
+      <div className="racha-cab">
+        <div>
+          <p className="soft">Racha</p>
+          <p className="num">{d.streak} <small>{semanas(d.streak)}</small></p>
+          <p className="soft">{d.streak ? "seguidas" : "Una semana cuenta"} con 3 días activos o más{d.best_streak > d.streak && ` · Tu mejor: ${d.best_streak}`}</p>
+        </div>
+        <div className="esta-semana">
+          <p className="soft">Esta semana</p>
+          <div className="puntos">
+            {SEMANA.map((l, i) => <span key={l} className={i > hoy ? "aun-no" : semana[i]?.[1] ? "si" : ""}><i />{l}</span>)}
+          </div>
+          <p className="soft">{activos >= 3 ? "Semana cumplida" : `${activos} de 3 días`}</p>
+        </div>
+      </div>
+      <Calendario dias={d.calendar} />
+    </section>
+  );
+}
+
+/** Minutos por día, semana o mes, con el cardio y la fuerza uno encima del otro. */
+function Barras({ d, dias, cuando }: { d: Datos; dias: number; cuando: string }) {
+  const [sobre, setSobre] = useState<number>();
+  const b = d.bars;
+  if (!b.length) return null;
+  const n = b.length;
+  const semanal = d.by === "week";
+  const total = (x: Datos["bars"][0]) => x.cardio + x.strength;
+  const max = Math.max(semanal ? OMS * 1.1 : 1, ...b.map(total));
+  const titulo = { day: "Minutos cada día", week: "Minutos cada semana", month: "Minutos cada mes" }[d.by];
+  const mes = (f: string, largo?: boolean) => fecha(f).toLocaleDateString("es", { month: largo ? "long" : "short", year: largo ? "numeric" : undefined }).replace(".", "");
+  const etiqueta = (x: Datos["bars"][0], i: number) => {
+    const f = fecha(x.from);
+    if (d.by === "day") return n <= 7 ? SEMANA[(f.getDay() + 6) % 7] : f.getDay() === 1 || i === 0 ? String(f.getDate()) : "";
+    if (d.by === "week") return f.getDate() <= 7 && (n <= 26 || f.getMonth() % 2 === 0) ? mes(x.from) : "";
+    return n <= 12 || f.getMonth() % 3 === 0 ? mes(x.from) : "";
+  };
+  const nombre = (x: Datos["bars"][0], i: number) =>
+    d.by === "day" ? (i === n - 1 ? "Hoy" : fecha(x.from).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" })) : d.by === "week" ? (i === n - 1 ? "Esta semana" : `Semana del ${diaCorto(x.from)}`) : mes(x.from, true);
+  const minutos = b.reduce((s, x) => s + total(x), 0);
+  const largo = dias || Math.max(7, Math.round((Date.now() - fecha(b[0].from).getTime()) / 864e5));
+  const media = Math.round((minutos / largo) * 7);
+  return (
+    <section className="bloque barras-tiempo">
+      <div className="cab">
+        <h2>{titulo}</h2>
+        <p className="leyenda"><span><i className="c" />Cardio</span><span><i className="f" />Fuerza</span></p>
+      </div>
+      <div className="cols" role="img" aria-label={`${titulo}: de media, ${media} minutos a la semana`} onPointerLeave={(e) => e.pointerType === "mouse" && setSobre(undefined)}>
+        {semanal && <div className="oms" style={{ bottom: `${(OMS / max) * 100}%` }}><span>{OMS} min</span></div>}
+        {b.map((x, i) => (
+          <div key={x.from} className={sobre === i ? "sobre" : ""} onPointerEnter={() => setSobre(i)} onPointerDown={() => setSobre(i)}>
+            <span className="pila"><i className="c" style={{ height: `${(x.cardio / max) * 100}%` }} /><i className="f" style={{ height: `${(x.strength / max) * 100}%` }} /></span>
+            <small>{etiqueta(x, i)}</small>
+            {sobre === i && (
+              <span className={`burbuja ${i > n * 0.7 ? "a-la-izq" : i < n * 0.3 ? "a-la-dcha" : ""}`}>
+                <b>{nombre(x, i)}</b>
+                {total(x) === 0 ? <span>Nada</span> : <>
+                  {x.cardio > 0 && <span><i className="c" />Cardio: {rato(x.cardio * 60)}</span>}
+                  {x.strength > 0 && <span><i className="f" />Fuerza: {rato(x.strength * 60)}</span>}
+                </>}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="soft nota">De media, {rato(media * 60)} a la semana{media < OMS ? `; la OMS recomienda al menos ${OMS} min` : ", por encima de los 150 min de la OMS"}. {cuando}</p>
+    </section>
+  );
+}
+
+/** La mejor serie de cada día, de los últimos: una línea sin ejes, solo para ver si sube. */
+function Linea({ v }: { v: number[] }) {
+  if (v.length < 2) return <span />;
+  const lo = Math.min(...v), hi = Math.max(...v);
+  const y = (x: number) => 26 - ((x - lo) / (hi - lo || 1)) * 22;
+  const p = v.map((x, i) => `${(i / (v.length - 1)) * 100},${y(x)}`).join(" ");
+  return (
+    <svg className="linea-ej" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden>
+      <polyline points={p} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
 function EnLaSilla({ s, antes, que }: { s: Silla; antes: Silla | null; que: string }) {
   return (
     <>
       <h2 className="sep">En la silla</h2>
       <div className="cuerpo">
-        <div><p className="soft">Sentado al día</p><p className="num">{rato(s.seconds)}</p><Cambio v={s.seconds} antes={antes?.seconds} texto={rato} que={que} /></div>
+        <div><p className="soft">Sentado al día</p><p className="num">{rato(s.seconds)}</p><Cambio v={s.seconds} antes={antes?.seconds} texto={rato} que={que} alReves /></div>
         <div><p className="soft">Te levantas al día</p><p className="num">{num(s.stands, 0)} {Math.round(s.stands) === 1 ? "vez" : "veces"}</p><Cambio v={s.stands} antes={antes?.stands} texto={(n) => num(n, 0)} que={que} /></div>
-        <div><p className="soft">El rato más largo</p><p className="num">{rato(s.longest)}</p><Cambio v={s.longest} antes={antes?.longest} texto={rato} que={que} /></div>
+        <div><p className="soft">El rato más largo</p><p className="num">{rato(s.longest)}</p><Cambio v={s.longest} antes={antes?.longest} texto={rato} que={que} alReves /></div>
       </div>
       <p className="soft nota">Las dos primeras son medias de los días en que has usado el PC.</p>
     </>
@@ -122,7 +242,7 @@ function Calendario({ dias }: { dias: [string, number][] }) {
       <div className="casillas" role="img" aria-label={`${activos} días activos en el último medio año`}>
         {dias.map(([f, m]) => <i key={f} className={`n${nivel(m)}`} title={`${diaCorto(f)}: ${m ? `${m} min` : "nada"}`} />)}
       </div>
-      <p className="soft escala"><span>{diaCorto(dias[0][0])}</span><span>Nada <i className="n0" /><i className="n1" /><i className="n2" /><i className="n3" /> 30 min o más</span></p>
+      <p className="soft escala"><span>Desde el {diaCorto(dias[0][0])}</span><span>Nada <i className="n0" /><i className="n1" /><i className="n2" /><i className="n3" /> 30 min o más</span></p>
     </div>
   );
 }

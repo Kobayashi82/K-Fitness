@@ -437,10 +437,16 @@ fn get_activities(app: &App, user_id: i64) -> Cmd<Value> {
     out(serde_json::json!({ "last": last, "achievements": progress::earned(&progress::goals(&db, user_id, &all, kfitness_core::walk::today()).map_err(err)?) }))
 }
 
-fn get_progress(app: &App, user_id: i64, days: u64) -> Cmd<Value> {
+/// `demo`: con un historial inventado, para ver cómo queda; no toca la base de datos.
+fn get_progress(app: &App, user_id: i64, days: u64, demo: bool) -> Cmd<Value> {
+    let today = kfitness_core::walk::today();
+    if demo {
+        let (all, sits) = kfitness_core::demo::history(today);
+        return out(progress::stats_of(&sits, &all, today, days.min(3650)));
+    }
     let db = app.db.lock().unwrap();
     let all = walk::all(&db, user_id).map_err(err)?;
-    out(progress::stats(&db, &all, kfitness_core::walk::today(), days.min(3650)).map_err(err)?)
+    out(progress::stats(&db, &all, today, days.min(3650)).map_err(err)?)
 }
 
 /// Los puntos y los vales.
@@ -716,7 +722,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_alarm" => out(get_alarm(app)),
         "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),
         "get_activities" => get_activities(app, arg(v, "userId")?),
-        "get_progress" => get_progress(app, arg(v, "userId")?, arg(v, "days")?),
+        "get_progress" => get_progress(app, arg(v, "userId")?, arg(v, "days")?, arg::<Option<bool>>(v, "demo")?.unwrap_or(false)),
         "get_goals" => out(goals(&app.db.lock().unwrap(), arg(v, "userId")?)?.into_iter().map(progress::Goal::veiled).collect::<Vec<_>>()),
         "new_goals" => {
             let (user, db) = (arg(v, "userId")?, app.db.lock().unwrap());
