@@ -74,6 +74,16 @@ const ICONOS: Record<string, ReactNode> = {
   calcular: <path d="M4 20L14 10M15.5 3v3M14 4.5h3M19.5 8v3M18 9.5h3M10.5 4v2M9.5 5h2M12.5 11.5l-1-1" />,
   // Hoy no: un círculo tachado.
   no: <><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></>,
+  // Un lápiz: cambiarlo.
+  lapiz: <path d="M4.5 19.5l1-4.3L16 4.7a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.8 18.5zM14 6.7l3.3 3.3" />,
+  subir: <path d="M12 19V5M6 11l6-6 6 6" />,
+  bajar: <path d="M12 5v14M6 13l6 6 6-6" />,
+  // Una persona con una flecha: ver todo lo suyo.
+  ficha: <><circle cx="9" cy="8" r="3.5" /><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 6.5h5.5M18.5 3.5l3 3-3 3" /></>,
+  // Un camino con dos paradas: cambiar de ruta.
+  ruta: <><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="6" r="2.5" /><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" /></>,
+  // Tres personas: todos.
+  todos: <><circle cx="12" cy="7.5" r="3" /><circle cx="5.5" cy="10" r="2.3" /><circle cx="18.5" cy="10" r="2.3" /><path d="M7 20c0-3 2.2-5 5-5s5 2 5 5M1.5 19c0-2.3 1.700-3.800 4-3.800M22.5 19c0-2.300-1.700-3.800-4-3.800" /></>,
 };
 
 /** Ayuda de dos líneas (qué es, y un poco más) que sale al pasar el ratón o al enfocar. `donde`: hacia dónde se abre. */

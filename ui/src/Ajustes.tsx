@@ -4,6 +4,7 @@ import Camaras from "./Camaras";
 import Compartir from "./Compartir";
 import Despertador from "./Despertador";
 import Picoteo from "./Picoteo";
+import { Accion } from "./platos";
 import { eligeTema, TEMAS, tema } from "./temas";
 import Voz from "./Voz";
 import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, type Tendencia, hora, invoke, type NoGusta, num, type User, usar } from "./api";
@@ -315,22 +316,22 @@ function NoMeGusta({ user }: { user: User }) {
   if (!d || !foods) return null;
   const poner = (kind: string, id: string, on: boolean) => invoke("set_dislike", { userId: user.id, kind, id, on }).then(() => (setFallo(""), pedir()), (e) => setFallo(String(e)));
   const compra = foods.filter((f) => f.pack && !d.ingredients.some(([i]) => i === f.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const añadir = (e: FormEvent) => {
-    e.preventDefault();
+  const añadir = (e?: FormEvent) => {
+    e?.preventDefault();
     const f = compra.find((x) => x.name.toLowerCase() === nuevo.trim().toLowerCase());
     if (!f) return setFallo("Elige un ingrediente de la lista.");
     void poner("ingredient", f.id, true).then(() => setNuevo(""));
   };
-  const lista = (kind: string, l: [string, string][]) => <div className="gustos">{l.map(([id, n]) => <span key={id} className="linea-gusto">{n}<button className="enlace dentro" onClick={() => poner(kind, id, false)} aria-label={`Quitar ${n}`}>Quitar</button></span>)}</div>;
+  const lista = (kind: string, l: [string, string][]) => <div className="gustos">{l.map(([id, n]) => <span key={id} className="linea-gusto">{n}<button className="quitar-gusto" onClick={() => poner(kind, id, false)} aria-label={`Quitar ${n}`} title="Quitar"><svg viewBox="0 0 24 24" aria-hidden><path d="M7 7l10 10M17 7L7 17" /></svg></button></span>)}</div>;
   return (
-    <div className="ajustes">
+    <div className="ajustes no-gusta">
       <div>
         <h2>Ingredientes que no te gustan</h2>
         <p className="soft">No saldrá ninguna receta que los lleve. Las que ya estaban en el menú se cambian.</p>
         {lista("ingredient", d.ingredients)}
-        <form className="fila" onSubmit={añadir}>
+        <form className="fila anadir-gusto" onSubmit={añadir}>
           <Buscar valor={nuevo} cambia={setNuevo} placeholder="Añadir uno" etiqueta="Ingrediente que no te gusta" opciones={compra.map((f) => f.name)} />
-          <button className="go b">Añadir</button>
+          <Accion ico="mas" titulo="Añadir" donde="arriba" disabled={!nuevo.trim()} onClick={() => añadir()} />
         </form>
       </div>
       <div>

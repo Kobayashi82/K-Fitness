@@ -17,14 +17,14 @@ function cuesta(h: Alturas, km: number, medio = 0.2) {
   return b - a < 0.05 ? 0 : ((alturaEn(h, b) ?? 0) - (alturaEn(h, a) ?? 0)) / (b - a) / 10;
 }
 
-/** Los kilómetros que se ven, que van poco a poco hasta los nuevos. */
-function useRango(de: number, a: number) {
+/** Los kilómetros que se ven, que van poco a poco hasta los nuevos; con `ya` (moviéndolo a mano), de golpe. */
+function useRango(de: number, a: number, ya = false) {
   const [v, setV] = useState<[number, number]>([de, a]);
   const actual = useRef(v);
   useEffect(() => {
     const [x, y] = actual.current;
     const pon = (p: number, q: number) => void ((actual.current = [p, q]), setV([p, q]));
-    if (Math.abs(x - de) + Math.abs(y - a) < 0.01 || quieto()) return pon(de, a);
+    if (ya || Math.abs(x - de) + Math.abs(y - a) < 0.01 || quieto()) return pon(de, a);
     return anima(700, (t) => pon(x + (de - x) * t, y + (a - y) * t));
   }, [de.toFixed(2), a.toFixed(2)]);
   return v;
@@ -58,7 +58,50 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
   const km = gente[0].km;
   const andado = useAndado(ruta, km);
   const paradas = useMemo(() => puntos.filter((p) => p.parada), [ruta, puntos.length]);
-  const [k0, k1] = useRango(...tramo(cerca, gente, paradas, len));
+  // Adonde se ha llevado a mano (rueda, dedos o botones); al elegir a alguien, vuelve a lo suyo.
+  const [mano, setMano] = useState<{ r: [number, number]; ya: boolean }>();
+  useEffect(() => setMano(undefined), [cerca]);
+  const [k0, k1] = useRango(...(mano?.r ?? tramo(cerca, gente, paradas, len)), !!mano?.ya);
+  const vivo = useRef([k0, k1]);
+  vivo.current = [k0, k1];
+  const MIN = Math.min(len, 0.3);
+  /** Lleva la vista a [a, b] sin salirse de la ruta ni acercarse más de MIN. */
+  const lleva = (a: number, b: number, ya = true) => {
+    let w = Math.max(MIN, Math.min(len, b - a));
+    let de = Math.max(0, Math.min(len - w, (a + b) / 2 - w / 2));
+    if (w >= len - 1e-6) [de, w] = [0, len];
+    setMano({ r: [de, de + w], ya });
+  };
+  /** Acerca (f < 1) o aleja sin mover el kilómetro `en`. */
+  const zoom = (f: number, en?: number, ya = true) => {
+    const [a, b] = vivo.current;
+    const c = en ?? (a + b) / 2;
+    lleva(c - (c - a) * f, c + (b - c) * f, ya);
+  };
+  const kmDe = (clientX: number) => {
+    const r = caja.current!.getBoundingClientRect();
+    const [a, b] = vivo.current;
+    return a + ((clientX - r.left) / r.width) * (b - a);
+  };
+  const rueda = useRef<(e: WheelEvent) => void>(undefined);
+  rueda.current = (e) => {
+    const [a, b] = vivo.current;
+    // Con la ruta entera, bajar la rueda mueve la página.
+    if (e.deltaY > 0 && b - a >= len - 1e-6) return;
+    e.preventDefault();
+    zoom(Math.exp(Math.max(-150, Math.min(150, e.deltaMode ? e.deltaY * 33 : e.deltaY)) * 0.0018), kmDe(e.clientX));
+  };
+  useEffect(() => {
+    const c = caja.current;
+    if (!c) return;
+    const r = (e: WheelEvent) => rueda.current!(e);
+    const t = (e: TouchEvent) => void (e.touches.length > 1 && e.cancelable && e.preventDefault());
+    c.addEventListener("wheel", r, { passive: false });
+    c.addEventListener("touchstart", t, { passive: false });
+    c.addEventListener("touchmove", t, { passive: false });
+    return () => (c.removeEventListener("wheel", r), c.removeEventListener("touchstart", t), c.removeEventListener("touchmove", t));
+  }, [h.length > 1]);
+  const dedos = useRef({ en: new Map<number, number>(), movido: false });
   if (h.length < 2) return null;
 
   const W = 1000, H = 250, arriba = 62, abajo = 8;
@@ -126,6 +169,33 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
     const r = e.currentTarget.getBoundingClientRect();
     setMira(Math.max(0, Math.min(len, k0 + ((e.clientX - r.left) / r.width) * (k1 - k0))));
   };
+  const toca = (e: PE<SVGSVGElement>) => {
+    const d = dedos.current;
+    if (!d.en.size) d.movido = false;
+    d.en.set(e.pointerId, e.clientX);
+    senala(e);
+  };
+  /** Un dedo (o el ratón apretado) lo mueve de lado; dos, lo acercan o alejan. Sin apretar, señala. */
+  const mueve = (e: PE<SVGSVGElement>) => {
+    const d = dedos.current, antes = d.en.get(e.pointerId);
+    if (antes === undefined) return senala(e);
+    const [a, b] = vivo.current;
+    const entera = b - a >= len - 1e-6;
+    const otro = [...d.en].find(([id]) => id !== e.pointerId)?.[1];
+    if (!d.movido && otro === undefined && (Math.abs(e.clientX - antes) < 6 || entera)) return senala(e);
+    d.movido = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    d.en.set(e.pointerId, e.clientX);
+    const ancho = caja.current!.getBoundingClientRect().width;
+    if (otro !== undefined) {
+      const f = Math.max(20, Math.abs(antes - otro)) / Math.max(20, Math.abs(e.clientX - otro));
+      return zoom(f, kmDe((e.clientX + otro) / 2));
+    }
+    const dk = ((e.clientX - antes) / ancho) * (b - a);
+    setMira(undefined);
+    lleva(a - dk, b - dk);
+  };
+  const suelta = (e: PE<SVGSVGElement>) => void dedos.current.en.delete(e.pointerId);
   const yo = alturaEn(h, km) ?? 0;
   const sig = paradas.find((p) => p.k > km + 0.01);
   const queda = sig && desnivel(h, km, sig.k);
@@ -137,7 +207,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
     <section className="bloque perfil-ruta">
       <div className="cab"><h2>El terreno</h2><p className="soft">{entera ? "En toda la ruta" : `Del km ${num(k0)} al ${num(k1)}`}, {metros(t.sube)} de subida y {metros(t.baja)} de bajada</p></div>
       <div className="perfil-caja" ref={caja}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={senala} onPointerDown={senala} onPointerLeave={(e) => e.pointerType === "mouse" && setMira(undefined)} role="img" aria-label={`Perfil de la ruta: de ${metros(Math.min(...alts))} a ${metros(Math.max(...alts))}`}>
+        <svg className={entera ? "" : "cerca"} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={mueve} onPointerDown={toca} onPointerUp={suelta} onPointerCancel={suelta} onPointerLeave={(e) => (suelta(e), e.pointerType === "mouse" && setMira(undefined))} role="img" aria-label={`Perfil de la ruta: de ${metros(Math.min(...alts))} a ${metros(Math.max(...alts))}`}>
           <defs>
             <linearGradient id="perfil-luz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".34" /><stop offset=".55" stopColor="#fff" stopOpacity=".04" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
           </defs>
@@ -153,12 +223,17 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
           {mira !== undefined && en(mira) && <line x1={x(mira)} x2={x(mira)} y1={arriba - 18} y2={H} stroke="var(--paint)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
         </svg>
         {/* Fuera del SVG, para que no se estire con el dibujo. */}
-        {mira === undefined && !gente.some((o) => Math.abs(x(o.km) - x(cima.k)) < 60) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
-        {[...gente].reverse().map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k)).map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={sitio(o.k, alturaEn(h, o.k) ?? lo)}><Avatar icono={o.icono} color={o.color} /></span>)}
+        {mira === undefined && !gente.some((o) => Math.abs(x(o.km) - x(cima.k)) < 60) && !(x(cima.k) > W - 140 && y(cima.m) < 90) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
+        {[...gente].reverse().map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k)).map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={{ ...sitio(o.k, alturaEn(h, o.k) ?? lo), left: `clamp(17px, ${(x(o.k) / W) * 100}%, calc(100% - 17px))` }}><Avatar icono={o.icono} color={o.color} /></span>)}
         {mira !== undefined && en(mira) && <>
           <i className="perfil-punto" style={sitio(mira, alturaEn(h, mira) ?? lo)} />
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>
         </>}
+        <div className="zoom perfil-zoom">
+          <button aria-label="Acercar el terreno" title="Acercar" disabled={k1 - k0 <= MIN + 1e-6} onClick={() => zoom(0.5, mira !== undefined && en(mira) ? mira : undefined, false)}>+</button>
+          <button aria-label="Alejar el terreno" title="Alejar" disabled={entera} onClick={() => zoom(2, undefined, false)}>−</button>
+          {!entera && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => lleva(0, len, false)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
+        </div>
       </div>
       <div className="perfil-nombres" style={{ height: filas[1].length ? 78 : 40 }}>{nombres.map((p, i) => <span key={i} style={{ left: p.izq, width: p.w, top: p.fila * 38 }}>{p.n}<small>{metros(alturaEn(h, p.k) ?? 0)}</small></span>)}</div>
       <p className="cuestas">{CUESTAS.map(([, n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}</p>

@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Amigo, fechaHora, frase, invoke, num, type Oferta, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
-import { Avatar, lugar, OtraRuta, cara, Cara } from "./Avatares";
+import { Avatar, lugar, cara } from "./Avatares";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import Cinta from "./Cinta";
@@ -13,6 +13,8 @@ import type { Vista } from "./Menu";
 import NuevaRuta, { type Hecha } from "./NuevaRuta";
 import Ofertas from "./Ofertas";
 import Perfil from "./Perfil";
+import { Accion } from "./platos";
+import { useVerMas } from "./VerMas";
 
 type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; mine: Mio | null; met: [string, number] | null; icon: string; photo: string | null; error: string; connected: boolean; played: boolean; maps?: string[]; fine?: boolean; world?: boolean; made?: Mia[]; offers?: Oferta[] };
 /** Una ruta hecha en el programa, y por dónde va lo que falta por preparar. */
@@ -55,10 +57,10 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   return (
     <>
       <Cinta user={user} cambia={pedir} anda={setAhora} />
-      <div className="cab">
+      <div className="cab con-boton">
         <div><h1>{r.name}</h1>
           <p className="soft baja">{km >= len ? "Ruta terminada. Elige otra cuando quieras." : i > 0 ? `Hacia ${puntos[i].n}: ${num(km - puntos[i - 1].k, 2)} de ${num(puntos[i].k - puntos[i - 1].k, 2)} km${subida && subida.sube > 20 ? `, con ${metros(subida.sube)} de subida` : ""}. Ruta completa: ${num(km)} de ${num(len)} km.` : ""}{aqui.length > 0 && ` Entre todos, ${num(juntos)} km.`}</p></div>
-        <button className="go b" onClick={() => setElige(!elige)}>{elige ? "Cerrar" : "Cambiar de ruta"}</button>
+        <Accion ico={elige ? "cerrar" : "ruta"} pulsado={elige} titulo={elige ? "Cerrar" : "Cambiar de ruta"} donde="izquierda" onClick={() => setElige(!elige)} />
       </div>
 
       <Ofertas l={d.offers ?? []} user={user} hecho={() => (setElige(true), pedir())} />
@@ -67,7 +69,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
       {elige && (
         <div className="rutas">
           <section className="propias">
-            <div className="cab"><h2>Rutas propias</h2><button className="go" onClick={() => setEdita("nueva")}>Nueva ruta</button></div>
+            <div className="cab"><h2>Rutas propias</h2><Accion ico="mas" titulo="Nueva ruta" texto="Por sitios, pulsando en el mapa o con un GPX" donde="izquierda" onClick={() => setEdita("nueva")} /></div>
             {mias.size === 0 && <p className="soft">Crea la tuya escribiendo los sitios, pulsando en el mapa o con un archivo GPX. También salen aquí las que añadas de tu gente.</p>}
             <div className="lista-propias">{d.routes.filter((x) => mias.has(x.id)).map((x) => (
               <div key={x.id} className="fila-ruta">{fila(x)}
@@ -82,47 +84,57 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
       )}
 
       <Mapa key={`m${r.id}${propia?.rev ?? ""}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} fina={d.fine ?? true} fuera={!!d.world} propia={propia} mira={mira} setMira={setMira} />
-      <div className="zonas">
-        <div className="vistas">
-          <button aria-pressed={cerca !== "mano" && !gente.some((x) => x.id === cerca) && cerca !== "todos"} onClick={() => setCerca("")}>Toda la ruta</button>
-          {aqui.length > 0 && <button aria-pressed={cerca === "todos"} onClick={() => setCerca("todos")}>{aqui.length === 1 ? "Los dos" : "Todos"}</button>}
-        </div>
-        {gente.map((x) => {
-          const dif = x.km - km;
-          return (
-            <button key={x.id} className="ficha-mapa" aria-pressed={cerca === x.id} onClick={() => setCerca(cerca === x.id ? "" : x.id)}>
-              <Avatar icono={x.icono} color={x.color} />
-              <span><b>{x.nombre}</b> km {num(x.km)}<small>{lugar(r.stops, x.km)}</small>
-                {x.id !== "yo" && <small>{Math.abs(dif) < 0.05 ? "a tu lado" : `${num(Math.abs(dif))} km por ${dif > 0 ? "delante de" : "detrás de"} ti`}</small>}</span>
-            </button>
-          );
-        })}
-        {d.friends.map((f) => <button key={f.id} className="ver-todo" onClick={() => verGente(f.id, ver)}>Ver todo lo de {f.name}</button>)}
-      </div>
-
       <Perfil key={`p${r.id}${d.heights.length}`} ruta={r.id} h={d.heights} len={len} puntos={puntos} gente={gente} cerca={cerca} mira={mira} setMira={setMira} />
 
-      {fuera.map((x) => <OtraRuta key={x.f.id} a={x.f} color={x.color} />)}
-
-      {aqui.length > 0 && <div className="pistas">
-        {gente.map((x) => (
-          <div key={x.id} className="carril">
-            <div className="andador" style={{ left: `${Math.min(100, (x.km / len) * 100)}%` }}><Figura id="andar" /></div>
-            <i style={{ width: `${Math.min(100, (x.km / len) * 100)}%`, background: x.color }} />
-            <p><b><Cara icono={x.icono} /> {x.nombre}</b> {num(x.km)} km{x.pasos > 0 && <span className="soft">, {x.pasos.toLocaleString("es")} pasos hoy</span>}</p>
-          </div>
-        ))}
-      </div>}
+      {d.friends.length > 0 && <EnRuta gente={gente} fuera={fuera} len={len} paradas={r.stops} cerca={cerca} setCerca={setCerca} ver={(id) => verGente(id, ver)} />}
 
       {d.mine && d.friends.length > 0 && <Juntos yo={d.mine} juntados={d.met} icono={d.photo || d.icon} gente={d.friends} colores={COLORES} />}
 
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 
       <section className="bloque andado">
-        <div className="cab"><h2>Apuntar un paseo de fuera</h2><button className="go b" aria-expanded={apunta} onClick={() => setApunta(!apunta)}>{apunta ? "Cerrar" : "Apuntar"}</button></div>
+        <div className="cab"><h2>Apuntar un paseo de fuera</h2><Accion ico={apunta ? "cerrar" : "mas"} pulsado={apunta} titulo={apunta ? "Cerrar" : "Apuntar un paseo"} donde="izquierda" onClick={() => setApunta(!apunta)} /></div>
         {apunta && <><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={() => (setApunta(false), pedir())} /></>}
       </section>
     </>
+  );
+}
+
+type EnLaRuta = { id: string; nombre: string; icono: string; km: number; color: string; pasos: number };
+
+/** Quién va por dónde, en una fila cada uno: los de esta ruta (tocar la fila acerca el mapa) y los que van por otra. */
+function EnRuta({ gente, fuera, len, paradas, cerca, setCerca, ver }: { gente: EnLaRuta[]; fuera: { f: Amigo; color: string }[]; len: number; paradas: [string, number][]; cerca: string; setCerca: (c: string) => void; ver: (id: string) => void }) {
+  const yo = gente[0].km;
+  const filas = [
+    ...gente.map((x) => {
+      const dif = x.km - yo;
+      const donde = lugar(paradas, x.km);
+      const frente = x.id === "yo" ? "" : Math.abs(dif) < 0.05 ? "a tu lado" : `${num(Math.abs(dif))} km por ${dif > 0 ? "delante" : "detrás"}`;
+      return { ...x, de: len, aqui: true, texto: [donde, frente, x.pasos > 0 && `${x.pasos.toLocaleString("es")} pasos hoy`].filter(Boolean).join(" · ") };
+    }),
+    ...fuera.map(({ f, color }) => {
+      const de = f.stops.at(-1)?.[1] || f.len || 1;
+      return { id: f.id, nombre: f.name, icono: cara(f), km: f.km, color, pasos: f.todaySteps, de, aqui: false, texto: `Va por ${f.routeName}${f.stops.length > 1 ? `, ${lugar(f.stops, f.km)}` : ""}` };
+    }),
+  ];
+  return (
+    <section className="bloque en-ruta">
+      <h2>Quién va por dónde</h2>
+      {filas.map((x) => (
+        <div key={x.id} className={`persona-ruta ${x.aqui ? "" : "otra"}`} aria-current={cerca === x.id || undefined}>
+          <button className="quien-va" disabled={!x.aqui} aria-pressed={x.aqui ? cerca === x.id : undefined} title={x.aqui ? "Verle en el mapa" : undefined} onClick={() => setCerca(cerca === x.id ? "" : x.id)}>
+            <Avatar icono={x.icono} color={x.color} />
+            <span><b>{x.nombre}</b><small>{x.texto}</small></span>
+          </button>
+          <div className="carril-mini" role="img" aria-label={`${x.nombre}: km ${num(x.km)} de ${num(x.de)}`}>
+            <i style={{ width: `${Math.min(100, (x.km / x.de) * 100)}%`, background: x.color }} />
+            <span className="andador-mini" style={{ left: `${Math.min(100, (x.km / x.de) * 100)}%` }}><Figura id="andar" /></span>
+          </div>
+          <b className="num km-ruta">{num(x.km)} km</b>
+          {x.id === "yo" ? <span /> : <Accion ico="ficha" className="de-fila" titulo={`Todo lo de ${x.nombre}`} donde="izquierda" onClick={() => ver(x.id)} />}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -164,15 +176,15 @@ type Paseo = { id: number; kind: string; ts: number; seconds: number; meters: nu
 /** Los paseos que suman en esta ruta, para corregirlos o quitarlos. */
 function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; km: number; jugado: boolean; cambia: () => void }) {
   const { data, pedir } = usar<Paseo[]>("get_history", { userId: user.id });
-  const [todos, setTodos] = useState(false);
   const [edita, setEdita] = useState<{ id: number; km: string; min: string }>();
   const [msg, setMsg] = useState("");
   // Al guardarse o apuntarse otro, sale aquí.
   useEffect(() => void pedir(), [km]);
   // Lo andado jugando suma aquí solo si se ha marcado en Ajustes.
   const suma = (p: Paseo) => (p.meters ?? 0) - (jugado ? 0 : p.played);
-  const l = data?.filter((p) => p.route === ruta && suma(p) > 0);
-  if (!l?.length) return null;
+  const l = data?.filter((p) => p.route === ruta && suma(p) > 0) ?? [];
+  const [vistos, mas] = useVerMas(l, 6);
+  if (!l.length) return null;
   const n = (s: string) => +s.replace(",", ".");
   const listo = () => (setEdita(undefined), setMsg(""), pedir(), cambia());
   const guarda = (e: FormEvent) => {
@@ -181,8 +193,8 @@ function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; 
   };
   return (
     <section className="bloque andado">
-      <h2>Lo andado en esta ruta</h2>
-      {l.slice(0, todos ? undefined : 5).map((p) => edita?.id === p.id ? (
+      <div className="cab"><h2>Lo andado en esta ruta</h2><p className="soft">{l.length} {l.length === 1 ? "paseo" : "paseos"}, {num(l.reduce((t, p) => t + suma(p), 0) / 1000, 1)} km</p></div>
+      {vistos.map((p) => edita?.id === p.id ? (
         <form key={p.id} className="linea editando" onSubmit={guarda}>
           <label>Kilómetros<input required autoFocus inputMode="decimal" value={edita.km} onChange={(e) => setEdita({ ...edita, km: e.target.value })} /></label>
           <label>Minutos<input required inputMode="decimal" value={edita.min} onChange={(e) => setEdita({ ...edita, min: e.target.value })} /></label>
@@ -192,11 +204,13 @@ function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; 
       ) : (
         <p key={p.id} className="linea">
           <span>{fechaHora(p.ts)}</span><b className="num">{num(suma(p) / 1000, 2)} km</b><span className="soft">{rato(p.seconds)}</span>
-          <button className="enlace dentro" aria-label={`Editar el paseo del ${fechaHora(p.ts)}`} onClick={() => setEdita({ id: p.id, km: num(p.meters! / 1000, 2), min: num(p.seconds / 60) })}>Editar</button>
-          <Borrar que={`el paseo del ${fechaHora(p.ts)}`} si={() => invoke("delete_activity", { userId: user.id, id: p.id }).then(listo)} />
+          <span className="iconos-de-fila">
+            <Accion ico="lapiz" className="de-fila" titulo="Corregir" donde="izquierda" onClick={() => setEdita({ id: p.id, km: num(p.meters! / 1000, 2), min: num(p.seconds / 60) })} />
+            <Borrar icono que={`el paseo del ${fechaHora(p.ts)}`} si={() => invoke("delete_activity", { userId: user.id, id: p.id }).then(listo)} />
+          </span>
         </p>
       ))}
-      {!todos && l.length > 5 && <button className="enlace" onClick={() => setTodos(true)}>Ver los {l.length - 5} anteriores</button>}
+      {mas}
     </section>
   );
 }

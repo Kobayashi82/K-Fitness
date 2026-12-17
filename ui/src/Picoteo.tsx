@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { type Alimento, type Calculo, frase, invoke, type Nutri, type Pieza, usar } from "./api";
 import { Buscar } from "./Combo";
+import Borrar from "./Borrar";
+import { Accion } from "./platos";
 
 /** Un botón de «Picoteo y café». De la tabla (con sus gramos) o, si no está, con las calorías a mano o de la IA. */
 export type Atajo = { name: string; food: string | null; grams: number; qty: string; kcal: number | null };
@@ -107,18 +109,18 @@ export default function Picoteo() {
         <p className="soft">Salen en Comida → Hoy, para apuntar de un toque lo que se toma sin pensar. Los primeros, primero.</p>
         {lista.length === 0 && <p className="soft">No hay ninguno.</p>}
         {lista.map((a, i) => (
-          <p key={i} className="atajo">
-            <span><b>{a.name}</b><small className="soft">{[a.qty, `${kcalAtajo(a, foods)} kcal`].filter(Boolean).join(" · ")}</small></span>
-            <span className="acciones">
-              <button className="enlace dentro" aria-label={`Subir ${a.name}`} disabled={i === 0} onClick={() => mueve(i, -1)}>↑</button>
-              <button className="enlace dentro" aria-label={`Bajar ${a.name}`} disabled={i === lista.length - 1} onClick={() => mueve(i, 1)}>↓</button>
-              <button className="enlace dentro" onClick={() => abrir(i)}>Editar</button>
-              <button className="enlace dentro" onClick={() => void guardar(lista.filter((_, j) => j !== i))}>Quitar</button>
+          <div key={i} className="atajo-fila">
+            <p><b>{a.name}</b><small className="soft">{[a.qty, `${kcalAtajo(a, foods)} kcal`].filter(Boolean).join(" · ")}</small></p>
+            <span className="iconos-de-fila">
+              <Accion ico="subir" className="de-fila" titulo="Subir" donde="arriba" disabled={i === 0} onClick={() => mueve(i, -1)} />
+              <Accion ico="bajar" className="de-fila" titulo="Bajar" donde="arriba" disabled={i === lista.length - 1} onClick={() => mueve(i, 1)} />
+              <Accion ico="lapiz" className="de-fila" titulo="Cambiar" donde="arriba" onClick={() => abrir(i)} />
+              <Borrar icono que={`el botón ${a.name}`} si={() => void guardar(lista.filter((_, j) => j !== i))} />
             </span>
-          </p>
+          </div>
         ))}
         {editando === undefined
-          ? <button className="go b" onClick={() => abrir("nuevo")} disabled={lista.length >= 20}>Añadir un botón</button>
+          ? <Accion ico="mas" className="anadir-atajo" titulo="Añadir un botón" donde="arriba" disabled={lista.length >= 20} onClick={() => abrir("nuevo")} />
           : (
             <form className="atajo-form" onSubmit={aceptar}>
               <span className="dos" role="radiogroup" aria-label="De dónde salen las calorías">

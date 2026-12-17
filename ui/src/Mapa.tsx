@@ -257,19 +257,29 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   const caras: { x: number; y: number }[] = [];
   for (const g of gente) {
     const [x0, y0] = g.en;
-    const libre = (c: { x: number; y: number }) => caras.every((o) => Math.hypot(o.x - c.x, o.y - c.y) >= 70 * u);
+    const libre = (c: { x: number; y: number }) => caras.every((o) => Math.hypot(o.x - c.x, o.y - c.y) >= 46 * u);
     // A los lados primero, a la misma altura, que se lee como «juntos»; luego abajo y arriba, cada vez más lejos, sin salirse de lo que se ve.
-    const sitios = [{ x: x0, y: y0 }, ...[1, 2, 3].flatMap((n) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => ({ x: x0 + a * n * (a ? 64 : 90) * u, y: y0 + b * n * 90 * u })))];
-    const { x, y } = sitios.find((c, i) => libre(c) && (i === 0 || (c.x > vista.x + 40 * u && c.x < vista.x + vista.w - 40 * u && c.y > vista.y + 30 * u && c.y < vista.y + vista.h - 60 * u))) ?? sitios[0];
+    const sitios = [{ x: x0, y: y0 }, ...[1, 2, 3].flatMap((n) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => ({ x: x0 + a * n * (a ? 42 : 58) * u, y: y0 + b * n * 58 * u })))];
+    const { x, y } = sitios.find((c, i) => libre(c) && (i === 0 || (c.x > vista.x + 28 * u && c.x < vista.x + vista.w - 28 * u && c.y > vista.y + 22 * u && c.y < vista.y + vista.h - 42 * u))) ?? sitios[0];
     caras.push({ x, y });
   }
   // Cada nombre, donde no pise a los demás ni a los caminantes.
-  const tapado = [...caras.map(({ x, y }) => ({ x: x - 50 * u, y: y - 32 * u, w: 100 * u, h: 86 * u })), ...p.paradas.map(([x, y]) => ({ x: x - 10 * z, y: y - 10 * z, w: 20 * z, h: 20 * z }))];
+  const tapado = [...caras.map(({ x, y }) => ({ x: x - 36 * u, y: y - 20 * u, w: 72 * u, h: 58 * u })), ...p.paradas.map(([x, y]) => ({ x: x - 10 * z, y: y - 10 * z, w: 20 * z, h: 20 * z }))];
   const letras = r.stops.map(([n], i) => {
     const [x, y] = p.paradas[i];
     if (x < vista.x || x > vista.x + vista.w || y < vista.y || y > vista.y + vista.h) return undefined;
     const w = n.length * (movil ? 17 : 10.5) * z; // la letra del mapa es mayor en el móvil
     const sitios = [[15, -11, 0], [-15, -11, 1], [15, 25, 0], [-15, 25, 1], [0, -34, 2], [0, 44, 2]].map(([dx, dy, a]) => ({ dx: dx * z, dy: dy * z, a, caja: { x: x + dx * z - (a === 1 ? w : a === 2 ? w / 2 : 0), y: y + dy * z - 17 * u, w, h: 22 * u } }));
+    const libre = sitios.find(({ caja: c }) => c.x > vista.x + 6 * z && c.x + c.w < vista.x + vista.w - 6 * z && c.y > vista.y + 4 * z && tapado.every((t) => c.x > t.x + t.w || c.x + c.w < t.x || c.y > t.y + t.h || c.y + c.h < t.y));
+    if (libre) tapado.push(libre.caja);
+    return libre;
+  });
+  // Los pueblos de paso, más pequeños y solo donde quepan, después de las paradas.
+  const deco = places.map(([n, k]) => {
+    const [x, y] = p.hasta(k).at(-1)!;
+    if (x < vista.x || x > vista.x + vista.w || y < vista.y || y > vista.y + vista.h) return undefined;
+    const w = n.length * (movil ? 12.5 : 7.6) * z;
+    const sitios = [[10, -8, 0], [-10, -8, 1], [10, 18, 0], [-10, 18, 1]].map(([dx, dy, a]) => ({ dx: dx * z, dy: dy * z, a, caja: { x: x + dx * z - (a === 1 ? w : 0), y: y + dy * z - 13 * u, w, h: 16 * u } }));
     const libre = sitios.find(({ caja: c }) => c.x > vista.x + 6 * z && c.x + c.w < vista.x + vista.w - 6 * z && c.y > vista.y + 4 * z && tapado.every((t) => c.x > t.x + t.w || c.x + c.w < t.x || c.y > t.y + t.h || c.y + c.h < t.y));
     if (libre) tapado.push(libre.caja);
     return libre;
@@ -304,18 +314,19 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
         {teselas.length > 0 && <g className="teselas">{teselas.map(({ id, ...q }) => <image key={`${fondoDe}/${id}`} {...q} href={cuadro(id)} preserveAspectRatio="none" onError={(e) => (e.currentTarget.style.display = "none")} />)}</g>}
         {dibujado && fondoDe === "topografico" && sombra && <image className="sombra" {...sombra} href={`${SITIO}/relieve/${r.id}?v=${propia!.rev}`} preserveAspectRatio="none" />}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d={entero} stroke="var(--deep)" className="suelo" strokeWidth={11 * z} />
-          <path d={entero} stroke="var(--paint)" strokeWidth={3.5 * z} strokeDasharray={`${0.1 * z} ${8 * z}`} />
+          <path d={entero} stroke="var(--deep)" className="suelo" strokeWidth={9 * z} opacity=".85" />
+          <path d={entero} stroke="var(--paint)" strokeWidth={3.5 * z} opacity=".9" />
           {/* Del que más lleva al que menos: cada color asoma desde donde se queda el de detrás. */}
           {[...gente].sort((a, b) => b.km - a.km).map((x) => {
             const d = linea(p.hasta(x.id === "yo" ? andado : x.km));
-            return <g key={x.id} stroke={x.color}><path d={d} strokeWidth={20 * z} opacity=".28" /><path d={d} strokeWidth={8 * z} /><path d={d} stroke="#fff" strokeWidth={2 * z} opacity=".5" /></g>;
+            return <g key={x.id}><path d={d} stroke="var(--deep)" strokeWidth={10 * z} /><path d={d} stroke={x.color} strokeWidth={6 * z} /></g>;
           })}
         </g>
         <path d={entero} fill="none" stroke="transparent" strokeWidth={40 * z} pointerEvents="stroke" onPointerMove={senala} onPointerDown={senala} onPointerLeave={(e) => e.pointerType === "mouse" && setMira(undefined)} />
         {places.map(([n, k], i) => {
           const [x, y] = p.hasta(k).at(-1)!;
-          return <g key={`${i}-${n}`} className="pueblo punto" {...pasa({ n, k, parada: false, x, y })}><circle cx={x} cy={y} r={18 * z} fill="transparent" /><circle cx={x} cy={y} r={4.5 * z} fill={km >= k ? "var(--cardio)" : "var(--paint)"} stroke="var(--deep)" strokeWidth={2 * z} /></g>;
+          const l = deco[i];
+          return <g key={`${i}-${n}`} className="pueblo punto" {...pasa({ n, k, parada: false, x, y })}><circle cx={x} cy={y} r={18 * z} fill="transparent" /><circle cx={x} cy={y} r={4.5 * z} fill={km >= k ? "var(--cardio)" : "var(--paint)"} stroke="var(--deep)" strokeWidth={2 * z} />{l && <text className="de-paso" x={x + l.dx} y={y + l.dy} textAnchor={l.a ? "end" : "start"}>{n}</text>}</g>;
         })}
         {r.stops.map(([n, k], i) => {
           const [x, y] = p.paradas[i];
@@ -338,8 +349,8 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
           const { x: a, y: b } = caras[i];
           return (
             <g key={x.id} className="punto" {...pasa({ n: x.nombre, k: x.km, parada: false, x: a, y: b - 14 * u, ...(x.id === "yo" ? { yo: true } : { otro: lugar(r.stops, x.km) }) })}>
-              {(a !== x.en[0] || b !== x.en[1]) && <><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={3 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={5 * u} fill={x.color} /></>}
-              <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="25" fill="var(--floor)" stroke={x.color} strokeWidth="5" /><CaraSvg id={x.id} r={21} icono={x.icono} className="cara" textAnchor="middle" dominantBaseline="central" /><text className="quien" y="46" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
+              {(a !== x.en[0] || b !== x.en[1]) && <><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={2 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={4.5 * u} fill={x.color} stroke="var(--deep)" strokeWidth={1.5 * u} /></>}
+              <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="17" fill="var(--floor)" stroke={x.color} strokeWidth="2.5" /><CaraSvg id={x.id} r={15} icono={x.icono} className="cara" textAnchor="middle" dominantBaseline="central" /><text className="quien" y="33" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
             </g>
           );
         }).reverse()}
@@ -349,6 +360,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
       <div className="zoom">
         <button aria-label="Acercar el mapa" title="Acercar" disabled={meta.w <= minimo * 1.001} onClick={() => zoom(0.5, undefined, false)}>+</button>
         <button aria-label="Alejar el mapa" title="Alejar" disabled={meta.w >= p.W * 0.999} onClick={() => zoom(2, undefined, false)}>−</button>
+        {gente.length > 1 && <button aria-label="Acercar a todos" title="Acercar a todos" aria-pressed={cerca === "todos"} onClick={() => setCerca(cerca === "todos" ? "" : "todos")}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="7.5" r="3" /><circle cx="5.5" cy="10" r="2.3" /><circle cx="18.5" cy="10" r="2.3" /><path d="M7 20c0-3 2.2-5 5-5s5 2 5 5M1.5 19c0-2.3 1.7-3.8 4-3.8M22.5 19c0-2.3-1.7-3.8-4-3.8" /></svg></button>}
         {meta.w < p.W * 0.999 && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => setCerca("")}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
       </div>
     </div>

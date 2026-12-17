@@ -1,4 +1,4 @@
-import { Avatar, cara } from "./Avatares";
+import { Avatar, Cara, cara } from "./Avatares";
 import { type Amigo, num, logica } from "./api";
 
 export type Mio = { weekKm: number; lastWeekKm: number; famKm: number };
@@ -28,9 +28,9 @@ export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mi
       <section>
         <h2>Duelo de la semana</h2>
         <p className="soft">Quién anda más kilómetros de lunes a domingo. {quedan === 1 ? "Último día." : `Quedan ${quedan} días.`}</p>
-        {semana.map((x) => (
-          <div key={x.id} className="duelo"><b>{x.icono} {x.nombre}</b><span className="num">{num(x.weekKm!)} km</span>
-            <i style={{ width: `${(x.weekKm! / Math.max(0.01, semana[0].weekKm!)) * 100}%`, background: x.color }} /></div>
+        {semana.map((x, i) => (
+          <div key={x.id} className={`duelo ${i === 0 && x.weekKm! > 0 ? "primero" : ""}`}><span className="puesto num">{i + 1}</span><b><Cara icono={x.icono} /> {x.nombre}</b><span className="num">{num(x.weekKm!)} km</span>
+            <i style={{ width: `${Math.max(1, (x.weekKm! / Math.max(0.01, semana[0].weekKm!)) * 100)}%`, background: x.color }} /></div>
         ))}
         {gano && <p className="soft">La semana pasada {gano.id === "yo" ? "ganaste tú" : `ganó ${gano.nombre}`}, con {num(gano.lastWeekKm!)} km.</p>}
       </section>
@@ -40,8 +40,9 @@ export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mi
         <div className="londres" role="img" aria-label={`Desde Londres, ${num(suma(norte))} km; desde Lanjarón, ${num(suma(sur))} km`}>
           <i style={{ left: 0, width: pos(kmNorte), background: norte[0]?.color }} /><i style={{ left: "auto", right: 0, width: pos(LARGO - kmSur), background: "var(--cardio)" }} />
           {CAMINO.map(([n, k]) => <u key={n} title={n} className={k <= kmNorte || k >= kmSur ? "si" : ""} style={{ left: pos(k) }} />)}
-          <span style={{ left: pos(kmNorte), marginLeft: juntados ? -18 : 0 }}>{norte.map((x) => <Avatar key={x.id} icono={x.icono} color={x.color} />)}</span>
-          <span style={{ left: pos(kmSur), marginLeft: juntados ? 18 : 0 }}>{sur.map((x) => <Avatar key={x.id} icono={x.icono} color={x.color} />)}</span>
+          {/* Cada grupo de caras se desplaza según dónde esté, para no salirse de la barra por los extremos. */}
+          <span style={{ left: pos(kmNorte), translate: `${-(kmNorte / LARGO) * 100}% -50%`, marginLeft: juntados ? -18 : 0 }}>{norte.map((x) => <Avatar key={x.id} icono={x.icono} color={x.color} />)}</span>
+          <span style={{ left: pos(kmSur), translate: `${-(kmSur / LARGO) * 100}% -50%`, marginLeft: juntados ? 18 : 0 }}>{sur.map((x) => <Avatar key={x.id} icono={x.icono} color={x.color} />)}</span>
         </div>
         <div className="lados">{[["Londres", norte], ["Lanjarón", sur]].map(([n, l]) => <div key={n as string}><p className="soft">Desde {n as string}</p>{(l as typeof todos).map((x) => <p key={x.id}><b style={{ color: x.color }}>{x.nombre}</b> {num(x.famKm)} km</p>)}</div>)}</div>
       </section>
