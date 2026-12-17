@@ -230,9 +230,9 @@ export const falta = (m: string[]) => {
 };
 
 /** Un premio de la tienda (core/src/premios.json). Su dibujo, en /premios/<id>.svg. */
-export type Premio = { id: string; name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; group: string; words: string[]; rare: boolean; months: number[] };
+export type Premio = { id: string; name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; group: string; words: string[]; rare: boolean; season: string | null; boost: string[] };
 export type OfertaPremio = { item: Premio; price: number; was: number | null; stock: number; left: number };
-export type Tienda = { week: string; next: string; always: OfertaPremio[]; window: OfertaPremio[] };
+export type Tienda = { week: string; next: string; always: OfertaPremio[]; window: OfertaPremio[]; seasons: string[]; hidden: Premio[] };
 export type Vale = { id: number; item: Premio; price: number; day: string };
 export type Monedero = { points: number; moves: { day: string; what: string; points: number }[]; held: Vale[]; max_held: number };
 

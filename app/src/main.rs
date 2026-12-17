@@ -716,6 +716,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let w = wallet(&db, user)?;
             out(rewards::buy(&db, user, &id, now(), &w).map_err(err)?)
         }
+        "reward_hide" => {
+            let (user, id, on): (i64, String, bool) = (arg(v, "userId")?, arg(v, "item")?, arg(v, "on")?);
+            out(rewards::hide(&app.db.lock().unwrap(), user, &id, on).map_err(err)?)
+        }
         "reward_smash" => out(rewards::smash(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "reward_eat" => out(rewards::eat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?, now()).map_err(err)?),
         "seen_goals" => out(progress::mark_seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),

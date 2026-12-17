@@ -43,7 +43,10 @@ export default function Tienda({ user }: { user: User }) {
         <small className="soft">{o.item.portion} · {o.item.kcal} kcal</small>
         <span className="precio"><Moneda />{o.price}{o.was && <s>{o.was}</s>}</span>
         <small className="quedan">{o.left <= 0 ? "Agotado" : o.left === 1 ? "Queda 1" : `Quedan ${o.left}`}</small>
-        <button className="go chico" disabled={!!no} title={no || `Comprar un vale de ${o.item.name.toLowerCase()}`} onClick={() => void hecho(invoke("reward_buy", { userId: user.id, item: o.item.id }))}>Comprar</button>
+        <span className="fila acciones-vale">
+          <button className="go chico" disabled={!!no} title={no || `Comprar un vale de ${o.item.name.toLowerCase()}`} onClick={() => void hecho(invoke("reward_buy", { userId: user.id, item: o.item.id }))}>Comprar</button>
+          <Accion ico="nogusta" titulo="No me interesa" texto="No vuelve a salir en la tienda. Se puede deshacer abajo" donde="arriba" onClick={() => void hecho(invoke("reward_hide", { userId: user.id, item: o.item.id, on: true }))} />
+        </span>
       </div>
     );
   };
@@ -75,10 +78,16 @@ export default function Tienda({ user }: { user: User }) {
           ))}
         </div>
       )}
-      <h2 className="sep">Escaparate <span className="soft">cambia el lunes {fechaCorta(s.next)}</span></h2>
+      <h2 className="sep">{s.seasons.length ? `Escaparate de ${s.seasons.join(" y ")}` : "Escaparate"} <span className="soft">cambia el lunes {fechaCorta(s.next)}</span></h2>
       <div className="premios">{s.window.map((o) => tarjeta(o))}</div>
       <h2 className="sep">Siempre a la venta</h2>
       <div className="premios chicos">{s.always.map((o) => tarjeta(o, true))}</div>
+      {s.hidden.length > 0 && (
+        <p className="fila no-interesan"><span className="soft">No te interesan:</span>
+          {s.hidden.map((p) => <button key={p.id} className="go chico b" title="Que vuelva a salir en la tienda" onClick={() => void hecho(invoke("reward_hide", { userId: user.id, item: p.id, on: false }))}>{p.name} <span aria-hidden>↩</span></button>)}
+        </p>
+      )}
+      <p className="soft">Lo que compras sale más a menudo, y cada época trae lo suyo.</p>
       <h2 className="sep">De dónde salen tus puntos</h2>
       <table className="movimientos">
         <tbody>

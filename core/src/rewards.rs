@@ -41,6 +41,10 @@ const WINDOW: usize = 8;
 const SALE: i64 = 30;
 /// Hasta aquí (kcal), siempre a la venta.
 const SMALL: i64 = 150;
+/// Cuántos de los pequeños, siempre a la venta.
+const ALWAYS: usize = 5;
+/// Semanas en las que cuenta lo comprado para saber qué te gusta.
+const TASTE_WEEKS: u64 = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
@@ -61,9 +65,12 @@ pub struct Item {
     /// Sale poco en el escaparate.
     #[serde(default)]
     pub rare: bool,
-    /// Solo esos meses; vacío, todo el año.
+    /// Solo sale en esa temporada (`navidad`, `reyes`, `pascua`, `santos`, `verano`), y entonces siempre.
     #[serde(default)]
-    pub months: Vec<u32>,
+    pub season: Option<String>,
+    /// En esas temporadas sale más (`verano`, `invierno`, `navidad`…).
+    #[serde(default)]
+    pub boost: Vec<String>,
 }
 
 static CATALOG: LazyLock<Vec<Item>> = LazyLock::new(|| serde_json::from_str(include_str!("premios.json")).expect("premios.json no es válido"));
@@ -301,6 +308,10 @@ pub struct Shop {
     pub next: String,
     pub always: Vec<Offer>,
     pub window: Vec<Offer>,
+    /// Las épocas de esta semana: «Navidad», «Reyes»…
+    pub seasons: Vec<String>,
+    /// Los que no le interesan.
+    pub hidden: Vec<Item>,
 }
 
 /// Un número que depende de la semana y de quién: el escaparate es el mismo toda la semana.
@@ -315,8 +326,80 @@ impl Dice {
     }
 }
 
-fn in_season(i: &Item, day: NaiveDate) -> bool {
-    i.months.is_empty() || i.months.contains(&day.month())
+/// El domingo de Pascua (algoritmo de Meeus para el calendario gregoriano).
+fn easter(y: i32) -> NaiveDate {
+    let (a, b, c) = (y % 19, y / 100, y % 100);
+    let (d, e) = (b / 4, b % 4);
+    let g = (8 * b + 13) / 25;
+    let h = (19 * a + b - d - g + 15) % 30;
+    let (i, k) = (c / 4, c % 4);
+    let l = (32 + 2 * e + 2 * i - h - k) % 7;
+    let m = (a + 11 * h + 19 * l) / 433;
+    let month = (h + l - 7 * m + 90) / 25;
+    let day = (h + l - 7 * m + 33 * month + 19) % 32;
+    NaiveDate::from_ymd_opt(y, month as u32, day as u32).expect("la Pascua es una fecha")
+}
+
+/// Las temporadas, por su nombre para enseñarlas.
+pub const SEASONS: [(&str, &str); 6] = [("navidad", "Navidad"), ("reyes", "Reyes"), ("pascua", "Semana Santa"), ("santos", "Todos los Santos"), ("verano", "Verano"), ("invierno", "Invierno")];
+
+/// Si la semana que empieza el lunes `week` toca algo de esa temporada.
+fn season_on(season: &str, week: NaiveDate) -> bool {
+    if season == "reyes" {
+        // La semana del 6 de enero y, si cae de lunes a miércoles, también la anterior.
+        return [week.year(), week.year() + 1].iter().any(|y| {
+            let six = NaiveDate::from_ymd_opt(*y, 1, 6).expect("6 de enero");
+            week == monday(six) || (six.weekday().num_days_from_monday() <= 2 && week + Days::new(7) == monday(six))
+        });
+    }
+    (0..7).map(|k| week + Days::new(k)).any(|d| {
+        let (m, n) = (d.month(), d.day());
+        match season {
+            "navidad" => (m == 12 && n >= 15) || (m == 1 && n <= 6),
+            "santos" => (m == 10 && n >= 25) || (m == 11 && n <= 2),
+            "verano" => (6..=9).contains(&m),
+            "invierno" => [11, 12, 1, 2].contains(&m) || (m == 3 && n <= 15),
+            "pascua" => {
+                let e = easter(d.year());
+                d >= e - Days::new(14) && d <= e + Days::new(1)
+            }
+            _ => false,
+        }
+    })
+}
+
+fn in_season(i: &Item, week: NaiveDate) -> bool {
+    i.season.as_deref().is_none_or(|s| season_on(s, week))
+}
+
+/// Veces que se ha comprado o pagado cada premio en las últimas semanas: lo que te gusta.
+fn tastes(db: &Connection, user: i64, week: NaiveDate) -> Result<BTreeMap<String, i64>> {
+    let from = (week - Days::new(7 * TASTE_WEEKS)).to_string();
+    let mut st = db.prepare("SELECT item, COUNT(*) FROM rewards WHERE user_id=?1 AND week>=?2 AND state!='broken' GROUP BY item")?;
+    let r = st.query_map(params![user, from], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(r.collect::<rusqlite::Result<_>>()?)
+}
+
+fn hidden_key(user: i64) -> String {
+    format!("rewards-hidden:{user}")
+}
+
+/// Los que no le interesan: no salen en la tienda.
+pub fn hidden(db: &Connection, user: i64) -> Vec<String> {
+    crate::settings::text(db, &hidden_key(user)).map_or(vec![], |s| s.split(',').filter(|x| item(x).is_some()).map(str::to_string).collect())
+}
+
+/// «No me interesa», o deshacerlo.
+pub fn hide(db: &Connection, user: i64, id: &str, on: bool) -> Result<()> {
+    if item(id).is_none() {
+        return Err(anyhow!("ese premio no existe"));
+    }
+    let mut l = hidden(db, user);
+    l.retain(|x| x != id);
+    if on {
+        l.push(id.to_string());
+    }
+    crate::settings::set_text(db, &hidden_key(user), &l.join(","))
 }
 
 fn bought_this_week(db: &Connection, user: i64, week: NaiveDate) -> Result<BTreeMap<String, i64>> {
@@ -328,30 +411,38 @@ fn bought_this_week(db: &Connection, user: i64, week: NaiveDate) -> Result<BTree
 pub fn shop(db: &Connection, user: i64, today: NaiveDate) -> Result<Shop> {
     let week = monday(today);
     let bought = bought_this_week(db, user, week)?;
+    let taste = tastes(db, user, week)?;
+    let no = hidden(db, user);
     let offer = |i: &Item, sale: bool, stock: i64| {
         let full = price(i);
         let p = if sale { ((full * (100 - SALE)) as f64 / 500.0).round() as i64 * 5 } else { full };
         Offer { item: i.clone(), price: p, was: sale.then_some(full), stock, left: (stock - bought.get(&i.id).copied().unwrap_or(0)).max(0) }
     };
-    let season: Vec<&Item> = CATALOG.iter().filter(|i| in_season(i, today)).collect();
-    let always: Vec<Offer> = season.iter().filter(|i| i.kcal <= SMALL && !i.rare).map(|i| offer(i, false, 3)).collect();
-    // Los de temporada salen siempre en su temporada; el resto, a suertes, los raros con menos papeletas.
-    let mut pool: Vec<&Item> = season.iter().copied().filter(|i| i.kcal > SMALL || i.rare).collect();
     let mut dice = Dice((week.num_days_from_ce() as u64).wrapping_mul(2_654_435_761) ^ (user as u64).wrapping_mul(40_503) | 1);
-    let mut chosen: Vec<&Item> = pool.iter().copied().filter(|i| !i.months.is_empty()).collect();
-    pool.retain(|i| i.months.is_empty());
+    let liked = |i: &Item| taste.get(&i.id).copied().unwrap_or(0);
+    let open: Vec<&Item> = CATALOG.iter().filter(|i| in_season(i, week) && !no.contains(&i.id)).collect();
+    // Siempre a la venta: los pequeños, primero los que más compra; el resto, a suertes cada semana.
+    let mut small: Vec<(i64, u64, &Item)> = open.iter().filter(|i| i.kcal <= SMALL && !i.rare && i.season.is_none()).map(|i| (liked(i), dice.roll(), *i)).collect();
+    small.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let always: Vec<Offer> = small.iter().take(ALWAYS).map(|x| offer(x.2, false, 3)).collect();
+    // Los de temporada salen siempre en su temporada; el resto, a suertes: más papeletas lo que le gusta y lo de la época,
+    // menos los raros.
+    let mut chosen: Vec<&Item> = open.iter().copied().filter(|i| i.season.is_some()).take(WINDOW - 3).collect();
+    let mut pool: Vec<&Item> = open.iter().copied().filter(|i| i.season.is_none() && (i.kcal > SMALL || i.rare)).collect();
+    let tickets = |i: &Item| (if i.rare { 1 } else { 4 }) * (1 + liked(i).min(2) as u64) * if i.boost.iter().any(|s| season_on(s, week)) { 2 } else { 1 };
     while chosen.len() < WINDOW && !pool.is_empty() {
-        let tickets: u64 = pool.iter().map(|i| if i.rare { 1 } else { 4 }).sum();
-        let mut n = dice.roll() % tickets;
+        let mut n = dice.roll() % pool.iter().map(|i| tickets(i)).sum::<u64>();
         let k = pool.iter().position(|i| {
-            let t = if i.rare { 1 } else { 4 };
+            let t = tickets(i);
             if n < t { true } else { n -= t; false }
         });
         chosen.push(pool.remove(k.unwrap_or(0)));
     }
     let sale = (dice.roll() % chosen.len().max(1) as u64) as usize;
     let window = chosen.iter().enumerate().map(|(k, i)| offer(i, k == sale, if i.kcal >= 500 { 1 } else { 2 })).collect();
-    Ok(Shop { week: week.to_string(), next: (week + Days::new(7)).to_string(), always, window })
+    let seasons = SEASONS.iter().filter(|(s, _)| *s != "invierno" && season_on(s, week)).map(|x| x.1.to_string()).collect();
+    let hidden = no.iter().filter_map(|x| item(x)).cloned().collect();
+    Ok(Shop { week: week.to_string(), next: (week + Days::new(7)).to_string(), always, window, seasons, hidden })
 }
 
 /// Compra un vale de la tienda de esta semana.
@@ -434,6 +525,7 @@ mod tests {
             assert!(i.kcal > 0 && !i.words.is_empty() && !i.portion.is_empty(), "{}", i.id);
             let svg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../ui/public/premios/{}.svg", i.id));
             assert!(svg.exists(), "falta el dibujo de {}", i.id);
+            assert!(i.season.iter().chain(&i.boost).all(|s| SEASONS.iter().any(|x| x.0 == s)), "{}", i.id);
         }
         assert!(catalog().len() >= 50);
     }
@@ -471,7 +563,50 @@ mod tests {
         assert_eq!(a.window.iter().filter(|o| o.was.is_some()).count(), 1, "uno de oferta");
         assert!(a.always.iter().any(|o| o.item.id == "piruleta"));
         assert!(!a.window.iter().chain(&a.always).any(|o| o.item.id == "turron"), "el turrón, en Navidad");
-        assert!(shop(&db, 1, NaiveDate::from_ymd_opt(2026, 12, 14).unwrap()).unwrap().window.iter().any(|o| o.item.id == "turron"));
+        assert!(a.always.len() <= ALWAYS);
+        let xmas = shop(&db, 1, NaiveDate::from_ymd_opt(2026, 12, 14).unwrap()).unwrap();
+        assert!(xmas.window.iter().any(|o| o.item.id == "turron") && xmas.seasons == ["Navidad"]);
+    }
+
+    #[test]
+    fn seasons() {
+        let d = |y, m, n| NaiveDate::from_ymd_opt(y, m, n).unwrap();
+        assert_eq!(easter(2026), d(2026, 4, 5));
+        assert_eq!(easter(2027), d(2027, 3, 28));
+        // El 6 de enero de 2027 es miércoles: el roscón, esa semana y la anterior.
+        assert!(season_on("reyes", monday(d(2027, 1, 6))) && season_on("reyes", monday(d(2026, 12, 30))));
+        assert!(!season_on("reyes", monday(d(2026, 12, 23))));
+        // En 2029 cae en sábado: solo esa semana.
+        assert!(season_on("reyes", monday(d(2029, 1, 6))) && !season_on("reyes", monday(d(2028, 12, 30))));
+        assert!(season_on("pascua", monday(d(2026, 3, 30))) && !season_on("pascua", monday(d(2026, 5, 4))));
+        assert!(season_on("santos", monday(d(2026, 10, 26))) && season_on("verano", monday(d(2026, 7, 13))));
+        let db = test_db();
+        let ids = |day: NaiveDate| shop(&db, 1, day).unwrap().window.into_iter().map(|o| o.item.id).collect::<Vec<_>>();
+        assert!(ids(d(2026, 3, 30)).contains(&"torrijas".to_string()));
+        assert!(ids(d(2026, 7, 13)).contains(&"horchata".to_string()));
+        assert!(ids(d(2026, 10, 28)).contains(&"bunuelos".to_string()));
+        assert!(ids(d(2027, 1, 4)).contains(&"roscon".to_string()));
+        assert!(!ids(d(2026, 12, 14)).contains(&"roscon".to_string()), "el roscón, solo en Reyes");
+    }
+
+    #[test]
+    fn it_learns_what_you_like() {
+        let db = test_db();
+        let ts = chrono::Local::now().timestamp();
+        let today = walk::day(ts);
+        hide(&db, 1, "vino", true).unwrap();
+        let s = shop(&db, 1, today).unwrap();
+        assert!(!s.always.iter().chain(&s.window).any(|o| o.item.id == "vino") && s.hidden.len() == 1);
+        // Lo que compra sale más: con muchas compras de algo, casi siempre está.
+        for _ in 0..3 {
+            claim(&db, 1, "brownie", 1, None, ts).unwrap();
+            claim(&db, 1, "polo", 1, None, ts).unwrap();
+        }
+        let weeks = (0..20).filter(|k| shop(&db, 1, today + Days::new(7 * k)).unwrap().window.iter().any(|o| o.item.id == "brownie")).count();
+        assert!(weeks >= 4, "{weeks}");
+        assert_eq!(shop(&db, 1, today).unwrap().always[0].item.id, "polo");
+        hide(&db, 1, "vino", false).unwrap();
+        assert!(shop(&db, 1, today).unwrap().hidden.is_empty());
     }
 
     #[test]
