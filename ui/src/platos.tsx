@@ -74,6 +74,10 @@ const ICONOS: Record<string, ReactNode> = {
   calcular: <path d="M4 20L14 10M15.5 3v3M14 4.5h3M19.5 8v3M18 9.5h3M10.5 4v2M9.5 5h2M12.5 11.5l-1-1" />,
   // Hoy no: un círculo tachado.
   no: <><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></>,
+  // Una flecha a una bandeja: bajarlo.
+  descargar: <path d="M12 4v11M7 10.5l5 5 5-5M4.5 19.5h15" />,
+  // Una marca: guardar o dar por bueno.
+  listo: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   // Un lápiz: cambiarlo.
   lapiz: <path d="M4.5 19.5l1-4.3L16 4.7a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.8 18.5zM14 6.7l3.3 3.3" />,
   subir: <path d="M12 19V5M6 11l6-6 6 6" />,

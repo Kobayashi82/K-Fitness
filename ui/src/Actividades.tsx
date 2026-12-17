@@ -3,6 +3,7 @@ import { type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type Sesion
 import { Elegir } from "./Combo";
 import { Paso } from "./Entrenar";
 import Figura from "./Figura";
+import { Accion } from "./platos";
 
 /** Lo último hecho, como lo da `get_activities`. */
 export type Hecha = { kind: string; ts: number; seconds: number; meters: number | null; sets: number[] };
@@ -111,6 +112,7 @@ export function Apuntar({ user, kind, hecho }: { user: User; kind: "walk" | "run
   const [v, set] = useState(vacio);
   const [res, setRes] = useState(() => +(localStorage.getItem("bici-resistencia") ?? 4) || 4);
   const [msg, setMsg] = useState("");
+  const forma = useRef<HTMLFormElement>(null);
   const n = (s: string) => +s.replace(",", ".");
   const guardar = (e: FormEvent) => {
     e.preventDefault();
@@ -124,14 +126,14 @@ export function Apuntar({ user, kind, hecho }: { user: User; kind: "walk" | "run
     }, (x) => setMsg(frase(String(x))));
   };
   return (
-    <form className="apuntar" onSubmit={guardar}>
+    <form ref={forma} className="apuntar" onSubmit={guardar}>
       <div className="campos estrechos">
         {bici && <label>Resistencia<Paso nombre="resistencia, de 1 a 8" v={res} min={1} max={8} cambia={setRes} /></label>}
         <label>Minutos<input inputMode="decimal" required value={v.min} onChange={(e) => set({ ...v, min: e.target.value })} /></label>
         <label>Kilómetros<input inputMode="decimal" required={!bici} placeholder={bici ? "Opcional" : undefined} value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
         <label>Cuándo<Elegir etiqueta="Cuándo" valor={v.dias} cambia={(d) => set({ ...v, dias: d })} opciones={CUANDO} /></label>
       </div>
-      <div className="fila"><button className="go">Apuntar</button><span role="status" className="soft">{msg}</span></div>
+      <div className="fila"><Accion ico="listo" principal titulo="Apuntar" donde="arriba" onClick={() => forma.current?.requestSubmit()} /><span role="status" className="soft">{msg}</span></div>
       {bici && <p className="soft nota">La bici no avanza en la ruta: va a tu historial y a tu progreso como cardio, con sus calorías.</p>}
     </form>
   );

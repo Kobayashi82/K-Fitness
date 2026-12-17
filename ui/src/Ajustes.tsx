@@ -331,7 +331,7 @@ function NoMeGusta({ user }: { user: User }) {
         {lista("ingredient", d.ingredients)}
         <form className="fila anadir-gusto" onSubmit={añadir}>
           <Buscar valor={nuevo} cambia={setNuevo} placeholder="Añadir uno" etiqueta="Ingrediente que no te gusta" opciones={compra.map((f) => f.name)} />
-          <Accion ico="mas" titulo="Añadir" donde="arriba" disabled={!nuevo.trim()} onClick={() => añadir()} />
+          <Accion ico="mas" titulo="Añadir" sinAyuda disabled={!nuevo.trim()} onClick={() => añadir()} />
         </form>
       </div>
       <div>

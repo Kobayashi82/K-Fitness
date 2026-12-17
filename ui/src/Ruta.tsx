@@ -60,7 +60,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
       <div className="cab con-boton">
         <div><h1>{r.name}</h1>
           <p className="soft baja">{km >= len ? "Ruta terminada. Elige otra cuando quieras." : i > 0 ? `Hacia ${puntos[i].n}: ${num(km - puntos[i - 1].k, 2)} de ${num(puntos[i].k - puntos[i - 1].k, 2)} km${subida && subida.sube > 20 ? `, con ${metros(subida.sube)} de subida` : ""}. Ruta completa: ${num(km)} de ${num(len)} km.` : ""}{aqui.length > 0 && ` Entre todos, ${num(juntos)} km.`}</p></div>
-        <Accion ico={elige ? "cerrar" : "ruta"} pulsado={elige} titulo={elige ? "Cerrar" : "Cambiar de ruta"} donde="izquierda" onClick={() => setElige(!elige)} />
+        <Accion ico={elige ? "cerrar" : "ruta"} sinAyuda={elige} titulo={elige ? "Cerrar" : "Cambiar de ruta"} donde="izquierda" onClick={() => setElige(!elige)} />
       </div>
 
       <Ofertas l={d.offers ?? []} user={user} hecho={() => (setElige(true), pedir())} />
@@ -93,7 +93,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 
       <section className="bloque andado">
-        <div className="cab"><h2>Apuntar un paseo de fuera</h2><Accion ico={apunta ? "cerrar" : "mas"} pulsado={apunta} titulo={apunta ? "Cerrar" : "Apuntar un paseo"} donde="izquierda" onClick={() => setApunta(!apunta)} /></div>
+        <div className="cab"><h2>Apuntar un paseo de fuera</h2><Accion ico={apunta ? "cerrar" : "mas"} sinAyuda={apunta} titulo={apunta ? "Cerrar" : "Apuntar un paseo"} donde="izquierda" onClick={() => setApunta(!apunta)} /></div>
         {apunta && <><p className="soft">Lo que andes o corras fuera de casa también avanza aquí. La bici, en Mi plan.</p><Apuntar user={user} kind="walk" hecho={() => (setApunta(false), pedir())} /></>}
       </section>
     </>
@@ -155,17 +155,20 @@ function MiRuta({ m, nombre, nueva, familia, cambia, pedir }: { m: Mia; nombre: 
       {como !== undefined && (
         <form className="fila renombra" onSubmit={(e) => (e.preventDefault(), llama(como))}>
           <input autoFocus maxLength={60} value={como} placeholder={m.name} aria-label="Cómo la llamas tú" onChange={(e) => setComo(e.target.value)} />
-          <button className="go chico">Guardar</button>
-          {nombre !== m.name && <button type="button" className="enlace dentro" onClick={() => llama("")}>Volver a «{m.name}»</button>}
+          <span className="acciones-casa">
+            <Accion ico="listo" principal titulo="Guardar" donde="arriba" onClick={() => llama(como)} />
+            {nombre !== m.name && <Accion ico="volver" titulo={`Volver a «${m.name}»`} donde="arriba" onClick={() => llama("")} />}
+            <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setComo(undefined)} />
+          </span>
           <p className="soft">Solo lo ves tú: a los demás les sigue saliendo «{m.name}».</p>
         </form>
       )}
       {m.job && <p className="soft">{enMarcha(m)}</p>}
       {m.by && <p className="soft">La ha hecho {m.by}</p>}
       <div className="fila">
-        {!m.by && <button className="enlace dentro" onClick={cambia}>Cambiar</button>}
+        {!m.by && <Accion ico="ruta" className="de-fila" titulo="Cambiar el recorrido" donde="arriba" onClick={cambia} />}
         {!m.by && familia && <label className="marca"><input type="checkbox" checked={m.share} onChange={() => pon({ share: !m.share })} />Compartida</label>}
-        {!m.maps && <button className="enlace dentro" onClick={() => pon({ maps: true })}>Bajar sus mapas</button>}
+        {!m.maps && <Accion ico="descargar" className="de-fila" titulo="Bajar sus mapas" texto="Para verla sin internet" donde="arriba" onClick={() => pon({ maps: true })} />}
       </div>
     </div></>
   );
@@ -173,7 +176,8 @@ function MiRuta({ m, nombre, nueva, familia, cambia, pedir }: { m: Mia; nombre: 
 
 type Paseo = { id: number; kind: string; ts: number; seconds: number; meters: number | null; route: string | null; played: number };
 
-/** Los paseos que suman en esta ruta, para corregirlos o quitarlos. */
+/** Los paseos que suman en esta ruta. Como en la cesta: se toca lo andado y se corrige ahí mismo (se guarda con Intro o al
+ * salir de la casilla), con la papelera y cerrar al lado. */
 function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; km: number; jugado: boolean; cambia: () => void }) {
   const { data, pedir } = usar<Paseo[]>("get_history", { userId: user.id });
   const [edita, setEdita] = useState<{ id: number; km: string; min: string }>();
@@ -186,29 +190,41 @@ function Andado({ user, ruta, km, jugado, cambia }: { user: User; ruta: string; 
   const [vistos, mas] = useVerMas(l, 6);
   if (!l.length) return null;
   const n = (s: string) => +s.replace(",", ".");
-  const listo = () => (setEdita(undefined), setMsg(""), pedir(), cambia());
-  const guarda = (e: FormEvent) => {
-    e.preventDefault();
-    invoke("fix_walk", { userId: user.id, id: edita!.id, seconds: Math.round(n(edita!.min) * 60), km: n(edita!.km) }).then(listo, (x) => setMsg(frase(String(x))));
+  const listo = () => (setMsg(""), pedir(), cambia());
+  const abre = (p: Paseo) => (setMsg(""), setEdita({ id: p.id, km: num(p.meters! / 1000, 2), min: num(p.seconds / 60, 0) }));
+  /** Guarda lo que haya en las casillas, si ha cambiado y vale; si no vale, vuelve lo que había. */
+  const guarda = (p: Paseo, e?: FormEvent) => {
+    e?.preventDefault();
+    if (!edita) return;
+    const [k, m] = [n(edita.km), n(edita.min)];
+    if (!(k > 0) || !(m > 0)) return abre(p);
+    if (Math.abs(k * 1000 - p.meters!) < 5 && Math.abs(m * 60 - p.seconds) < 30) return;
+    invoke("fix_walk", { userId: user.id, id: p.id, seconds: Math.round(m * 60), km: k }).then(listo, (x) => setMsg(frase(String(x))));
   };
   return (
     <section className="bloque andado">
       <div className="cab"><h2>Lo andado en esta ruta</h2><p className="soft">{l.length} {l.length === 1 ? "paseo" : "paseos"}, {num(l.reduce((t, p) => t + suma(p), 0) / 1000, 1)} km</p></div>
-      {vistos.map((p) => edita?.id === p.id ? (
-        <form key={p.id} className="linea editando" onSubmit={guarda}>
-          <label>Kilómetros<input required autoFocus inputMode="decimal" value={edita.km} onChange={(e) => setEdita({ ...edita, km: e.target.value })} /></label>
-          <label>Minutos<input required inputMode="decimal" value={edita.min} onChange={(e) => setEdita({ ...edita, min: e.target.value })} /></label>
-          <button className="go">Guardar</button><button type="button" className="enlace dentro" onClick={() => (setEdita(undefined), setMsg(""))}>Cancelar</button>
-          {msg && <p className="error" role="alert">{msg}</p>}
-        </form>
-      ) : (
-        <p key={p.id} className="linea">
-          <span>{fechaHora(p.ts)}</span><b className="num">{num(suma(p) / 1000, 2)} km</b><span className="soft">{rato(p.seconds)}</span>
-          <span className="iconos-de-fila">
-            <Accion ico="lapiz" className="de-fila" titulo="Corregir" donde="izquierda" onClick={() => setEdita({ id: p.id, km: num(p.meters! / 1000, 2), min: num(p.seconds / 60) })} />
-            <Borrar icono que={`el paseo del ${fechaHora(p.ts)}`} si={() => invoke("delete_activity", { userId: user.id, id: p.id }).then(listo)} />
-          </span>
-        </p>
+      {vistos.map((p) => (
+        <div key={p.id} className={`fila-compra fila-andado ${edita?.id === p.id ? "editando" : ""}`}>
+          <span className="cuando-andado">{fechaHora(p.ts)}</span>
+          {edita?.id === p.id ? (
+            <span className="editar-compra">
+              <form className="paso-compra" onSubmit={(e) => guarda(p, e)}>
+                <input autoFocus inputMode="decimal" aria-label="Kilómetros" value={edita.km} onChange={(e) => setEdita({ ...edita, km: e.target.value })} onBlur={() => guarda(p)} /><small>km</small>
+              </form>
+              <form className="paso-compra" onSubmit={(e) => guarda(p, e)}>
+                <input inputMode="decimal" aria-label="Minutos" value={edita.min} onChange={(e) => setEdita({ ...edita, min: e.target.value })} onBlur={() => guarda(p)} /><small>min</small>
+              </form>
+              <span className="acciones-casa">
+                <Borrar icono que={`el paseo del ${fechaHora(p.ts)}`} si={() => invoke("delete_activity", { userId: user.id, id: p.id }).then(() => (setEdita(undefined), listo()))} />
+                <Accion ico="cerrar" titulo="Cerrar" donde="arriba-dcha" onClick={() => (setEdita(undefined), setMsg(""))} />
+              </span>
+            </span>
+          ) : (
+            <button className="cantidad-compra" aria-label={`Corregir el paseo del ${fechaHora(p.ts)}`} onClick={() => abre(p)}>{num(suma(p) / 1000, 2)} km · {rato(p.seconds)}</button>
+          )}
+          {edita?.id === p.id && msg && <p className="error fallo-compra" role="alert">{msg}</p>}
+        </div>
       ))}
       {mas}
     </section>

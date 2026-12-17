@@ -230,9 +230,9 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>
         </>}
         <div className="zoom perfil-zoom">
+          {!entera && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => lleva(0, len, false)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
           <button aria-label="Acercar el terreno" title="Acercar" disabled={k1 - k0 <= MIN + 1e-6} onClick={() => zoom(0.5, mira !== undefined && en(mira) ? mira : undefined, false)}>+</button>
           <button aria-label="Alejar el terreno" title="Alejar" disabled={entera} onClick={() => zoom(2, undefined, false)}>−</button>
-          {!entera && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => lleva(0, len, false)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
         </div>
       </div>
       <div className="perfil-nombres" style={{ height: filas[1].length ? 78 : 40 }}>{nombres.map((p, i) => <span key={i} style={{ left: p.izq, width: p.w, top: p.fila * 38 }}>{p.n}<small>{metros(alturaEn(h, p.k) ?? 0)}</small></span>)}</div>

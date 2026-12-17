@@ -86,8 +86,8 @@ export default function Picoteo() {
       setFallo(frase(String(e)));
     }
   };
-  const aceptar = (e: FormEvent) => {
-    e.preventDefault();
+  const aceptar = (e?: FormEvent) => {
+    e?.preventDefault();
     let a: Atajo;
     if (b.tabla) {
       if (!food) return setFallo("Elige un alimento de la lista.");
@@ -102,13 +102,41 @@ export default function Picoteo() {
     const l = editando === "nuevo" ? [...lista, a] : lista.map((x, i) => (i === editando ? a : x));
     void guardar(l).then(() => setEditando(undefined), () => {});
   };
+  /** Como en la cesta: se cambia en la misma fila, con guardar y cerrar en iconos. */
+  const formulario = (
+    <form className="atajo-form" onSubmit={aceptar}>
+      <span className="dos" role="radiogroup" aria-label="De dónde salen las calorías">
+        <button type="button" role="radio" aria-checked={b.tabla} onClick={() => setB({ ...b, tabla: true })}>De la lista</button>
+        <button type="button" role="radio" aria-checked={!b.tabla} onClick={() => setB({ ...b, tabla: false })}>Otra cosa</button>
+      </span>
+      {b.tabla ? (
+        <div className="campos">
+          <label className="ancho">Alimento<Buscar valor={b.busca} cambia={(v) => setB({ ...b, busca: v })} alElegir={elegir} opciones={[...foods].sort((x, y) => x.name.localeCompare(y.name)).map((f) => f.name)} placeholder="Busca en la lista" etiqueta="Alimento" /></label>
+          {food && <label>Cuánto<span className="fila junto"><input className="mini" inputMode="decimal" value={b.cuanto} onChange={(e) => setB({ ...b, cuanto: e.target.value.replace(/[^\d.,]/g, "").slice(0, 5) })} /> {unidad}</span></label>}
+          <label className="ancho">Nombre del botón<input maxLength={40} value={b.name} placeholder={food?.name ?? ""} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
+          {food && <p className="soft">{Math.round((food.kcal * (pieza ? num(b.cuanto) * pieza.grams : num(b.cuanto))) / 100)} kcal</p>}
+        </div>
+      ) : (
+        <div className="campos">
+          <label className="ancho">Qué es<input maxLength={40} value={b.name} placeholder="Galleta María" onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
+          <label>Cuánto<input maxLength={30} value={b.qty} placeholder="2 galletas" onChange={(e) => setB({ ...b, qty: e.target.value })} /></label>
+          <label>Calorías<input className="mini" inputMode="numeric" value={b.kcal} onChange={(e) => setB({ ...b, kcal: e.target.value.replace(/\D/g, "").slice(0, 4) })} /></label>
+          <span className="fila"><Accion ico="calcular" titulo="Calcular con la IA" texto="Saca las calorías de qué es y cuánto" donde="arriba" disabled={!!ia} onClick={() => void calcular()} />{ia && <span className="soft">{ia} El modelo del PC tarda unos segundos.</span>}</span>
+        </div>
+      )}
+      <span className="acciones-casa">
+        <Accion ico="listo" principal titulo={editando === "nuevo" ? "Añadir" : "Guardar"} donde="arriba-dcha" onClick={() => aceptar()} />
+        <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setEditando(undefined)} />
+      </span>
+    </form>
+  );
   return (
     <div className="ajustes picoteo-ajustes">
       <div>
         <h2>Botones de picoteo y café</h2>
         <p className="soft">Salen en Comida → Hoy, para apuntar de un toque lo que se toma sin pensar. Los primeros, primero.</p>
         {lista.length === 0 && <p className="soft">No hay ninguno.</p>}
-        {lista.map((a, i) => (
+        {lista.map((a, i) => editando === i ? <div key={i} className="atajo-fila editando">{formulario}</div> : (
           <div key={i} className="atajo-fila">
             <p><b>{a.name}</b><small className="soft">{[a.qty, `${kcalAtajo(a, foods)} kcal`].filter(Boolean).join(" · ")}</small></p>
             <span className="iconos-de-fila">
@@ -119,32 +147,8 @@ export default function Picoteo() {
             </span>
           </div>
         ))}
-        {editando === undefined
-          ? <Accion ico="mas" className="anadir-atajo" titulo="Añadir un botón" donde="arriba" disabled={lista.length >= 20} onClick={() => abrir("nuevo")} />
-          : (
-            <form className="atajo-form" onSubmit={aceptar}>
-              <span className="dos" role="radiogroup" aria-label="De dónde salen las calorías">
-                <button type="button" role="radio" aria-checked={b.tabla} onClick={() => setB({ ...b, tabla: true })}>De la lista</button>
-                <button type="button" role="radio" aria-checked={!b.tabla} onClick={() => setB({ ...b, tabla: false })}>Otra cosa</button>
-              </span>
-              {b.tabla ? (
-                <div className="campos">
-                  <label className="ancho">Alimento<Buscar valor={b.busca} cambia={(v) => setB({ ...b, busca: v })} alElegir={elegir} opciones={[...foods].sort((x, y) => x.name.localeCompare(y.name)).map((f) => f.name)} placeholder="Busca en la lista" etiqueta="Alimento" /></label>
-                  {food && <label>Cuánto<span className="fila junto"><input className="mini" inputMode="decimal" value={b.cuanto} onChange={(e) => setB({ ...b, cuanto: e.target.value.replace(/[^\d.,]/g, "").slice(0, 5) })} /> {unidad}</span></label>}
-                  <label className="ancho">Nombre del botón<input maxLength={40} value={b.name} placeholder={food?.name ?? ""} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
-                  {food && <p className="soft">{Math.round((food.kcal * (pieza ? num(b.cuanto) * pieza.grams : num(b.cuanto))) / 100)} kcal</p>}
-                </div>
-              ) : (
-                <div className="campos">
-                  <label className="ancho">Qué es<input maxLength={40} value={b.name} placeholder="Galleta María" onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
-                  <label>Cuánto<input maxLength={30} value={b.qty} placeholder="2 galletas" onChange={(e) => setB({ ...b, qty: e.target.value })} /></label>
-                  <label>Calorías<input className="mini" inputMode="numeric" value={b.kcal} onChange={(e) => setB({ ...b, kcal: e.target.value.replace(/\D/g, "").slice(0, 4) })} /></label>
-                  <span className="fila"><button type="button" className="go b" disabled={!!ia} onClick={() => void calcular()}>Calcular con la IA</button>{ia && <span className="soft">{ia} El modelo del PC tarda unos segundos.</span>}</span>
-                </div>
-              )}
-              <span className="fila"><button className="go">{editando === "nuevo" ? "Añadir" : "Guardar"}</button><button type="button" className="enlace dentro" onClick={() => setEditando(undefined)}>Cancelar</button></span>
-            </form>
-          )}
+        {editando === "nuevo" && <div className="atajo-fila editando">{formulario}</div>}
+        {editando === undefined && <Accion ico="mas" className="anadir-atajo" titulo="Añadir un botón" sinAyuda disabled={lista.length >= 20} onClick={() => abrir("nuevo")} />}
         {fallo && <p className="error" role="alert">{fallo}</p>}
       </div>
     </div>
