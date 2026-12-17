@@ -43,6 +43,8 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   const { data: ajustes } = usar<AjustesEj>("get_exercise");
   const { data: agenda } = usar<Agenda | null>("get_agenda", { userId: user.id });
   const [elegido, elige] = useState<Objetivo>();
+  // Lo último puesto en cada modo: al volver a él, vuelve lo que había (no un redondeo de la equivalencia).
+  const antes = useRef<{ km?: number; min?: number }>({});
   const [msg, setMsg] = useState("");
   // Desde Correr o Caminar en Ejercicio, lo que se pidió; si no, correr si hoy toca correr.
   const [modo] = useState(() => {
@@ -57,6 +59,9 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   const pasa = (n: number) => elige({ ...goal, amount: goal.km ? Math.min(15, Math.max(0.5, goal.amount + n * 0.5)) : Math.min(120, Math.max(5, goal.amount + n * 5)) });
   const cambia = (km: boolean) => {
     if (km === goal.km) return;
+    antes.current[goal.km ? "km" : "min"] = goal.amount;
+    const ya = antes.current[km ? "km" : "min"];
+    if (ya !== undefined) return elige({ km, amount: ya, run: goal.run });
     // El equivalente, para no empezar de cero al cambiar.
     const m = g ? media(g.parts) : 2000;
     const min = g ? g.parts.reduce((t, p) => t + p.seconds, 0) / 60 : 20;
