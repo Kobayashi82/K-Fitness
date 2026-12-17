@@ -51,7 +51,7 @@ export default function Tienda({ user }: { user: User }) {
         <span className="precio"><Moneda />{o.price}{o.was && <s>{o.was}</s>}</span>
         <small className="quedan">{o.left <= 0 ? "Agotado" : o.left === 1 ? "Queda 1" : `Quedan ${o.left}`}</small>
         <span className="fila acciones-vale">
-          <Accion ico="cesta" principal disabled={!!no} titulo={no ? "No puedes comprarlo" : "Comprar"} texto={no || `Un vale de ${o.item.name.toLowerCase()}`} donde="arriba" onClick={() => void hecho(invoke("reward_buy", { userId: user.id, item: o.item.id }))} />
+          <Comprar no={no} que={`un vale de ${o.item.name.toLowerCase()}`} si={() => void hecho(invoke("reward_buy", { userId: user.id, item: o.item.id }))} />
           <Accion ico="nogusta" titulo="No me interesa" texto="No vuelve a salir en la tienda. Se puede deshacer abajo" donde="arriba" onClick={() => void hecho(invoke("reward_hide", { userId: user.id, item: o.item.id, on: true }))} />
         </span>
       </div>
@@ -98,7 +98,7 @@ export default function Tienda({ user }: { user: User }) {
               <small className="soft">Si un día no haces lo que toca y ya gastaste el de la semana, salva la racha. Se guarda sin caducar y se gasta solo. Cada uno que tengas guardado hace más caro el siguiente.</small>
             </div>
             <span className="precio"><Moneda />{j.price.toLocaleString("es")}</span>
-            <Accion ico="cesta" principal disabled={!!no} titulo={no ? "No puedes comprarlo" : "Comprar"} texto={no || "Un comodín de reserva para la racha"} donde="arriba" onClick={() => void hecho(invoke("joker_buy", { userId: user.id }))} />
+            <Comprar no={no} que="un comodín de reserva" si={() => void hecho(invoke("joker_buy", { userId: user.id }))} />
           </div>
         );
       })()}
@@ -124,6 +124,20 @@ export default function Tienda({ user }: { user: User }) {
       <p className="soft nota-premios">Hay {Object.keys(GRUPOS).length} tipos de premios: {Object.values(GRUPOS).join(", ").toLowerCase()}. Lo que cuesta va según sus calorías.</p>
     </>
   );
+}
+
+/** Comprar, en dos toques, para no hacerlo sin querer: el primero lo marca y el segundo compra. Se deshace a los 4 s. */
+function Comprar({ no, que, si }: { no: string; que: string; si: () => void }) {
+  const [seguro, setSeguro] = useState(false);
+  useEffect(() => {
+    if (!seguro) return;
+    const t = setTimeout(() => setSeguro(false), 4000);
+    return () => clearTimeout(t);
+  }, [seguro]);
+  if (no) return <Accion ico="cesta" principal disabled titulo="No puedes comprarlo" texto={no} donde="arriba" onClick={() => {}} />;
+  return seguro
+    ? <Accion ico="cesta" principal pulsado className="comprar-seguro" titulo="¿Seguro? Toca otra vez" texto={`Para comprar ${que}`} donde="arriba" onClick={() => (setSeguro(false), si())} />
+    : <Accion ico="cesta" principal titulo="Comprar" texto={`${que[0].toUpperCase()}${que.slice(1)}: toca dos veces`} donde="arriba" onClick={() => setSeguro(true)} />;
 }
 
 /** Romper un vale, en dos toques: los puntos no vuelven. */
