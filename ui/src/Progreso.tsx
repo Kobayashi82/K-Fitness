@@ -49,7 +49,9 @@ function Estadisticas({ user }: { user: User }) {
   const mejor = (l: number[]) => l.indexOf(Math.max(...l));
   const record = (k: string) => d.records.find((r) => r.kind === k);
   const sueltos = ([["paseo", "Paseo más largo", (v: number) => `${num(v)} km`], ["rato", "Más rato andando", rato], ["semana", "Mejor semana", rato]] as const).filter(([k]) => record(k));
-  const lista = d.kinds.slice(0, todos ? undefined : 6);
+  // El cardio arriba (andar, correr, bici y los de la tabla que son cardio); dentro de cada grupo, por veces.
+  const esCardio = (k: string) => k in OTROS || !!de.get(k)?.cardio;
+  const lista = [...d.kinds].sort((x, y) => Number(esCardio(y.kind)) - Number(esCardio(x.kind))).slice(0, todos ? undefined : 6);
   return (
     <>
       {titulo}

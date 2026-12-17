@@ -13,8 +13,10 @@ use crate::{activity::{self, Activity}, settings, walk};
 const LOST: i64 = 180;
 /// Una pausa más larga que esto es el final.
 const PAUSE: i64 = 600;
-/// Lo que dure menos no se guarda.
+/// Lo que dure menos no se guarda. Tampoco se aparta un rato corriendo (o andando) más corto: va con el resto.
 const MIN_SECONDS: i64 = 60;
+/// Desde esta velocidad, en km/h, se corre.
+pub const RUN: f64 = 7.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -66,6 +68,10 @@ pub struct Walk {
     pub speed: f64,
     pub incline: f64,
     pub pulse: i64,
+    /// De todo eso, lo corrido: lo que se hizo a `RUN` o más, contado en el momento. `run_from`, cuándo se empezó a correr.
+    pub run_seconds: i64,
+    pub run_meters: f64,
+    pub run_from: i64,
     /// Inclinación por segundos, para la media.
     slope: f64,
     /// Última vez que se movía.
@@ -135,8 +141,16 @@ impl Recorder {
         w.moved = now;
         (w.last, w.seconds, w.speed, w.incline, w.pulse) = (now, seconds, s.speed, s.incline, s.pulse);
         let meters = (s.meters - self.base.meters).max(0.0);
+        let ahead = (meters - w.meters).max(0.0);
         if s.playing {
-            w.played += (meters - w.meters).max(0.0);
+            w.played += ahead;
+        }
+        if s.speed >= RUN && step > 0.0 {
+            if w.run_seconds == 0 {
+                w.run_from = now - step as i64;
+            }
+            w.run_seconds += step as i64;
+            w.run_meters += ahead;
         }
         w.meters = meters;
         ended.or(restarted)
@@ -169,6 +183,20 @@ pub struct Done {
     pub kcal: i64,
     #[serde(default)]
     pub played: f64,
+    /// `walk` o `run`; vacío en los de antes, que van por la media.
+    #[serde(default)]
+    pub kind: String,
+    /// Si se anduvo y se corrió: lo corrido, guardado aparte. Entonces `id` es lo andado, y los totales, de todo.
+    #[serde(default)]
+    pub run: Option<Part>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub id: i64,
+    pub ts: i64,
+    pub seconds: i64,
+    pub meters: f64,
 }
 
 fn key(user: i64) -> String {
@@ -184,27 +212,52 @@ fn set_pending(db: &Connection, user: i64, l: &[Done]) -> Result<()> {
     settings::set_text(db, &key(user), &serde_json::to_string(l)?)
 }
 
-fn add(db: &Connection, user: i64, d: &Done) -> Result<i64> {
+/// Lo guarda: una actividad, o dos si se anduvo y se corrió. Lo jugado se reparte por los metros.
+fn add(db: &Connection, user: i64, d: &mut Done) -> Result<()> {
+    let route = walk::current(db, user).id.clone();
+    let one = |kind: &str, ts: i64, seconds: i64, meters: f64| {
+        activity::add(db, user, &Activity {
+            kind: kind.into(),
+            ts,
+            seconds,
+            meters: Some(meters),
+            incline: Some(d.incline),
+            resistance: None,
+            sets: vec![],
+            planned: false,
+            source: "treadmill".into(),
+            route: Some(route.clone()),
+            played: if d.meters > 0.0 { d.played * meters / d.meters } else { 0.0 },
+        })
+    };
+    if let Some(r) = &mut d.run {
+        d.id = one("walk", d.ts, d.seconds - r.seconds, d.meters - r.meters)?;
+        r.id = one("run", r.ts, r.seconds, r.meters)?;
+        return Ok(());
+    }
     let kmh = d.meters / 1000.0 / (d.seconds as f64 / 3600.0);
-    activity::add(db, user, &Activity {
-        kind: if kmh >= 7.0 { "run" } else { "walk" }.into(),
-        ts: d.ts,
-        seconds: d.seconds,
-        meters: Some(d.meters),
-        incline: Some(d.incline),
-        resistance: None,
-        sets: vec![],
-        planned: false,
-        source: "treadmill".into(),
-        route: Some(walk::current(db, user).id.clone()),
-        played: d.played,
-    })
+    let kind = if d.kind.is_empty() { if kmh >= RUN { "run" } else { "walk" } } else { d.kind.as_str() };
+    d.id = one(kind, d.ts, d.seconds, d.meters)?;
+    Ok(())
+}
+
+/// Andado, corrido o las dos cosas, por lo que se contó en el momento.
+fn split(w: &Walk) -> (String, Option<Part>) {
+    let walked = w.seconds - w.run_seconds;
+    if w.run_seconds < MIN_SECONDS {
+        ("walk".into(), None)
+    } else if walked < MIN_SECONDS {
+        ("run".into(), None)
+    } else {
+        ("walk".into(), Some(Part { id: 0, ts: w.run_from.max(w.start + 1), seconds: w.run_seconds, meters: w.run_meters.min(w.meters) }))
+    }
 }
 
 /// Guarda un paseo que ha terminado. Con `notice`, queda un aviso para descartarlo o corregirlo. Los avisos de otros días se van solos.
 pub fn record(db: &Connection, user: i64, w: &Walk, notice: bool) -> Result<()> {
-    let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64, played: w.played };
-    d.id = add(db, user, &d)?;
+    let (kind, run) = split(w);
+    let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64, played: w.played, kind, run };
+    add(db, user, &mut d)?;
     if !notice {
         return Ok(());
     }
@@ -217,7 +270,7 @@ pub fn record(db: &Connection, user: i64, w: &Walk, notice: bool) -> Result<()> 
 /// Quita el aviso de un paseo que se ha cambiado o borrado en otro sitio.
 pub fn forget(db: &Connection, user: i64, id: i64) -> Result<()> {
     let mut l = pending(db, user);
-    l.retain(|d| d.id != id);
+    l.retain(|d| d.id != id && d.run.is_none_or(|r| r.id != id));
     set_pending(db, user, &l)
 }
 
@@ -231,13 +284,20 @@ pub fn answer(db: &Connection, user: i64, ts: i64, keep: bool, fix: Option<(i64,
             return Err(anyhow!("esos kilómetros no cuadran con el tiempo"));
         }
         d.played *= meters / d.meters;
+        // Lo corrido, en la misma proporción.
+        if let Some(r) = &mut d.run {
+            (r.seconds, r.meters) = ((r.seconds as f64 * seconds as f64 / d.seconds as f64).round() as i64, r.meters * meters / d.meters);
+        }
         (d.seconds, d.meters) = (seconds, meters);
     }
     if !keep || fix.is_some() {
         activity::delete(db, user, d.id)?;
+        if let Some(r) = d.run {
+            activity::delete(db, user, r.id)?;
+        }
     }
     if keep && fix.is_some() {
-        add(db, user, &d)?;
+        add(db, user, &mut d)?;
     }
     set_pending(db, user, &l)
 }
@@ -368,5 +428,38 @@ mod tests {
         assert!(answer(&db, 1, 3000, false, None).is_err());
         record(&db, 1, &Walk { start: 4000, ..w }, false).unwrap();
         assert_eq!((all(&db).len(), pending(&db, 1).len()), (3, 0), "en una sesión no se pregunta");
+    }
+
+    /// Cinco minutos a 3,6 km/h, dos a 9 y uno más andando: se cuenta lo corrido en el momento, no por la media.
+    #[test]
+    fn walking_and_running_apart() {
+        let mut r = Recorder::default();
+        let mut m = 0.0;
+        for t in 1..=480 {
+            let speed = if (301..=420).contains(&t) { 9.0 } else { 3.6 };
+            m += speed / 3.6;
+            r.feed(10_000 + t, Seen { phase: Phase::Moving, speed, meters: m, seconds: t, weight: 70.0, ..Seen::default() });
+        }
+        let w = r.walk.clone().unwrap();
+        assert_eq!((w.run_seconds, w.run_meters.round(), w.run_from), (120, 300.0, 10_300));
+        assert!(w.meters / w.seconds as f64 * 3.6 < RUN, "por la media, sería andar");
+
+        let db = crate::db::test_db();
+        let all = |db: &Connection| activity::between(db, 1, 0, i64::MAX).unwrap();
+        record(&db, 1, &w, true).unwrap();
+        let l = all(&db);
+        let got: Vec<_> = l.iter().map(|a| (a.kind.as_str(), a.seconds, a.meters.unwrap().round())).collect();
+        assert_eq!(got, [("walk", 360, 360.0), ("run", 120, 300.0)]);
+        // Corregir el total corrige las dos partes; «no era yo» quita las dos.
+        answer(&db, 1, w.start, true, Some((960, 1320.0))).unwrap();
+        let got: Vec<_> = all(&db).iter().map(|a| (a.kind.clone(), a.seconds, a.meters.unwrap().round())).collect();
+        assert_eq!(got, [("walk".into(), 720, 720.0), ("run".into(), 240, 600.0)]);
+        record(&db, 1, &Walk { start: 50_000, ..w.clone() }, true).unwrap();
+        answer(&db, 1, 50_000, false, None).unwrap();
+        assert_eq!(all(&db).len(), 2);
+
+        // Un ratito corriendo no se aparta, y todo corrido es correr.
+        assert_eq!(split(&Walk { seconds: 600, run_seconds: 40, ..Walk::default() }), ("walk".into(), None));
+        assert_eq!(split(&Walk { seconds: 600, run_seconds: 570, ..Walk::default() }), ("run".into(), None));
     }
 }

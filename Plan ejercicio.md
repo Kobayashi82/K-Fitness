@@ -77,7 +77,9 @@ K-Fitness/
 
 - Peso y composición corporal.
 - Sesiones de ejercicios, con sus series y repeticiones.
-- Cinta, separando caminar y correr por la velocidad (por ejemplo, correr a partir de unos 7 km/h).
+- Cinta, separando caminar y correr por la velocidad del momento (correr, desde 7 km/h): lo corrido se cuenta mientras se
+  anda y, si en una sesión hay de las dos cosas (más de un minuto de cada), se guardan dos actividades. A mano o al
+  corregir un paseo no hay datos de cada momento, y va por la media.
 - Bicicleta estática.
 - Comidas y calorías.
 - Lo que se haga fuera del plan también cuenta.
