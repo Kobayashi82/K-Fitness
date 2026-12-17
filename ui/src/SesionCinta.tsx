@@ -65,7 +65,7 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
     // El equivalente, para no empezar de cero al cambiar.
     const m = g ? media(g.parts) : 2000;
     const min = g ? g.parts.reduce((t, p) => t + p.seconds, 0) / 60 : 20;
-    elige(km ? { km, amount: Math.max(0.5, Math.round(m / 500) / 2), run: goal.run } : { km, amount: Math.max(5, Math.round(min / 5) * 5), run: goal.run });
+    elige(km ? { km, amount: Math.max(0.5, Math.round(m / 100) / 10), run: goal.run } : { km, amount: Math.max(5, Math.round(min)), run: goal.run });
   };
   const vamos = () => invoke("belt_go", { userId: user.id, goal }).then(pedir, (e) => setMsg(frase(String(e))));
   const seguir = () => invoke("belt_carry_on").then(pedir, (e) => setMsg(frase(String(e))));
