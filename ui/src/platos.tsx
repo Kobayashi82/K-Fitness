@@ -349,10 +349,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
       <div className="campos">
         {bocados.length === 0 && <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="Si las sabes" /></label>}
         {en && !pasada && (
-          <div className="fila acciones ya-o-no" role="radiogroup" aria-label="¿Ya lo has comido?">
-            <Accion ico="luego" radio pulsado={hace === null} titulo="Aún no" texto="Te lo comerás luego" onClick={() => setHace(null)} />
-            <Accion ico="comido" radio pulsado={hace !== null} titulo="Ya lo he comido" onClick={() => setHace("0")} />
-          </div>
+          <Accion ico="comido" className="ya-o-no" pulsado={hace !== null} titulo={hace === null ? "Aún no lo has comido" : "Ya lo has comido"} texto={hace === null ? "Tócalo si ya te lo has comido" : "Tócalo si aún no"} onClick={() => setHace(hace === null ? "0" : null)} />
         )}
         {hace !== null && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={CUANDO} /></label>}
         <Accion ico={en ? "otra" : "mas"} principal className="enviar-otra" disabled={enviando} titulo={en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"} texto={en ? undefined : "Lo apunta en lo que has comido"} onClick={() => enviar()} />

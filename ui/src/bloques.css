@@ -351,3 +351,5 @@
 & .atajo.vale-atajo{outline:none}& .atajo.vale-atajo small{color:var(--cardio)}
 & .escribir-comida .accion{align-self:center}& .otra-cosa .campos .accion{align-self:end}& .ya-o-no{gap:10px}}
 :root[data-tema]{& .otra-cosa .accion.enviar-otra{background:var(--cardio);color:#1d2a2b;box-shadow:none;width:52px;height:52px}& .otra-cosa .campos{align-items:end}& .otra-cosa .campos .ya-o-no{align-self:end;margin-bottom:0}}
+:root[data-tema]{& .otra-cosa .campos .accion,& .otra-cosa .accion.enviar-otra{width:44px;height:44px;align-self:end;margin:0}& .otra-cosa .campos .accion.ya-o-no[aria-pressed=true]{background:var(--paint);color:var(--deep);box-shadow:none}}
+:root[data-tema]{& .otra-cosa .campos .accion{display:grid;place-items:center;padding:0;flex:none}& .otra-cosa .campos .accion svg{margin:0}}

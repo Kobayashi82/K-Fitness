@@ -199,8 +199,8 @@ function BloquePeso({ user, pesos, c, ver }: { user: User; pesos: Peso[]; c?: Ci
 const ICONO: Record<string, ReactNode> = {
   // Una taza humeante.
   desayuno: <path d="M4 10h12v4.5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V10zM16 11.5h1.5a2.5 2.5 0 0 1 0 5H15.5M7.5 3.5c-.8 1 .8 2 0 3.2M11.5 3.5c-.8 1 .8 2 0 3.2M3 21.5h14" />,
-  // Plato con tenedor y cuchillo.
-  comida: <><circle cx="12" cy="12.5" r="6" /><circle cx="12" cy="12.5" r="3.4" /><path d="M2.5 4v5a1.5 1.5 0 0 0 1.5 1.5V20M4 4v4M21.5 4c-1.6 1.2-2 3.5-2 6.5h2V20" /></>,
+  // El mismo que la sección Comida del menú.
+  comida: <path d="M3 11.5h18a9 9 0 0 1-5.5 8.300h-7A9 9 0 0 1 3 11.5zM8 8c0-1.5 1.200-1.5 1.200-3M12 8c0-1.5 1.200-1.5 1.200-3M16 8c0-1.5 1.200-1.5 1.200-3" />,
   // Una manzana.
   merienda: <path d="M12 8c-1.5-1.3-5.5-1.8-6.8 2-1.200 3.600.8 9 3.800 9.500 1.200.2 2-.6 3-.6s1.800.8 3 .6c3-.5 5-5.900 3.800-9.500C17.500 6.200 13.500 6.700 12 8zM12 8c0-2 .8-3.400 2.500-4.300M12 6.500c-1.200-1.800-3-2-4-1.700" />,
   // Un cuenco y la luna.
