@@ -214,15 +214,22 @@ function Editor({ user, sesion, ejercicios, de, cerrar, empezar }: { user: User;
         <div>
           <div className="cab-sesion">
             <p className="soft">{filas.length ? `${filas.length} ${filas.length === 1 ? "ejercicio" : "ejercicios"}, unos ${minutos(items, de)} minutos` : "Añade ejercicios de la lista"}</p>
-            {filas.length > 1 && <Accion ico="ordenar" titulo={yaOrdenada ? "Ya está bien ordenada" : "Ordenar"} texto="Primero los de pie, luego los de suelo, y sin dos seguidos de la misma zona: así descansa mientras haces otro" donde="arriba-dcha" disabled={yaOrdenada} onClick={() => pon(ordenada)} />}
+            {filas.length > 1 && <Accion ico="ordenar" className={yaOrdenada ? "ya-ordenada" : ""} titulo={yaOrdenada ? "Ya está bien ordenada" : "Ordenar"} texto="Primero los de pie, luego los de suelo, y sin dos seguidos de la misma zona: así descansa mientras haces otro" donde="arriba-dcha" onClick={() => yaOrdenada || pon(ordenada)} />}
           </div>
           {filas.map(({ c, i }, k) => {
             const e = de.get(i.exercise)!;
             return (
-              <div key={c} data-k={k} className={`item fila-sesion ${arrastra === k ? "arrastrada" : ""}`}>
-                <button type="button" className="asa" aria-label={`Arrastrar ${e.name} para moverlo`} title="Arrastra para moverlo"
-                  onPointerDown={(ev) => (ev.preventDefault(), ev.currentTarget.setPointerCapture(ev.pointerId), setArrastra(k))}
-                  onPointerMove={arrastrando} onPointerUp={() => setArrastra(undefined)} onPointerCancel={() => setArrastra(undefined)}>
+              <div key={c} data-k={k} className={`item fila-sesion ${arrastra === k ? "arrastrada" : ""}`}
+                onPointerDown={(ev) => {
+                  // Con el ratón, desde cualquier sitio de la tarjeta que no sea un botón; con el dedo, solo desde el asa, para poder desplazar la página.
+                  const asa = (ev.target as HTMLElement).closest(".asa");
+                  if (!asa && (ev.pointerType !== "mouse" || (ev.target as HTMLElement).closest("button,input"))) return;
+                  ev.preventDefault();
+                  ev.currentTarget.setPointerCapture(ev.pointerId);
+                  setArrastra(k);
+                }}
+                onPointerMove={arrastrando} onPointerUp={() => setArrastra(undefined)} onPointerCancel={() => setArrastra(undefined)}>
+                <button type="button" className="asa" aria-label={`Arrastrar ${e.name} para moverlo`} title="Arrastra para moverlo">
                   <svg viewBox="0 0 24 24" aria-hidden><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" /></svg>
                 </button>
                 <Figura id={e.id} />
@@ -231,9 +238,9 @@ function Editor({ user, sesion, ejercicios, de, cerrar, empezar }: { user: User;
                   <Pasos e={e} i={i} cambia={(n) => pon(filas.map((x, j) => (j === k ? { ...x, i: n } : x)))} />
                 </div>
                 <span className="iconos-de-fila iconos-sesion">
+                  <Accion ico="cerrar" className="de-fila" titulo="Quitar" sinAyuda onClick={() => pon(filas.filter((_, j) => j !== k))} />
                   <Accion ico="subir" className="de-fila" titulo="Subir" sinAyuda disabled={k === 0} onClick={() => mueve(k, k - 1)} />
                   <Accion ico="bajar" className="de-fila" titulo="Bajar" sinAyuda disabled={k === filas.length - 1} onClick={() => mueve(k, k + 1)} />
-                  <Accion ico="cerrar" className="de-fila" titulo="Quitar" sinAyuda onClick={() => pon(filas.filter((_, j) => j !== k))} />
                 </span>
               </div>
             );

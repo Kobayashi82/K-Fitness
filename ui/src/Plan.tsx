@@ -124,9 +124,9 @@ export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void 
       <div className="dia-visto">
         <h3>{d.date === plan.today ? "Hoy" : diaDe(d.date)}{d.tasks.length > 0 && d.tasks.every((t) => t.done) && <span className="soft"> · hecho ✓</span>}</h3>
         {d.tasks.length === 0 ? <p className="soft">{d.date < plan.fitness.date ? "Antes de empezar el plan." : "Descanso. Si te apetece, un paseo tranquilo."}</p> : (
-          <div className="tramos">
-            {cardio && <span className={`tramo c ${cardio.done ? "" : "pend"}`}>{cardio.name}, {cardio.minutes} min</span>}
-            {fuerza.map((t) => <span key={t.kind} className={`tramo f ${t.done ? "" : "pend"}`}>{t.name}, {detalle(t)}</span>)}
+          <div className="ejercicios-dia">
+            {cardio && <div className={`es-c ${cardio.done ? "lista" : ""}`}><Figura key={visto} id="cinta" /><b>{cardio.name}</b><span>{cardio.done ? "Hecho ✓" : `${cardio.minutes} min`}</span></div>}
+            {fuerza.map((t) => <div key={`${visto}${t.kind}`} className={`es-f ${t.done ? "lista" : ""}`}><Figura id={t.kind} /><b>{t.name}</b><span>{t.done ? "Hecho ✓" : detalle(t)}</span></div>)}
           </div>
         )}
       </div>
