@@ -11,47 +11,63 @@ scale and food in a single Windows program.
 
 </div>
 
-> **In development.** Stand-up reminders, the guide for taking blood pressure and weight, the weekly plan,
-> animated exercises and sessions, routes to walk together, the menu with its shopping list, statistics and achievements, the alarm clock and the web
-> version already work. Everything else on this list is still to be done.
+> **In development**, but ready to use. Camera exercise detection still needs tuning with real people: most exercises have
+> only been tested on the 3D figures.
 
-K-Fitness will keep each day's exercise plan, tell you when it is time to move and check that it gets done. Exercises,
-treadmill, weight and meals will share a single history.
+K-Fitness keeps each day's exercise plan, tells you when it is time to move and checks that it gets done. Exercises,
+treadmill, weight and meals share a single history. It runs on the PC and, through the web, on the phone. The interface is in Spanish.
 
-## What it will do
+## What it does
+
+### Exercise
 
 - **Assistant**: your characteristics, plus fitness tests to set the starting point.
-- **Weekly plan**: strength, cardio and rest, with gradual increases, adjusted to what actually gets done.
-- **History**: weight, exercises, treadmill, bike and meals.
-- **Progress**: what you do most, balance between body areas, records, consistency and achievements.
-- **Treadmill**: speed, incline, distance and time over Bluetooth, if the treadmill allows it. Walking outside the plan
-  counts too.
+- **Weekly plan**: strength, cardio and rest, with gradual increases, adjusted to what actually gets done. Cardio is shared
+  between walking, running and cycling, some days by time and others by distance.
+- **Guided session**: a 3D figure does each exercise and shows the muscles at work, while a voice guides and encourages.
+- **Camera exercises**: pose detection on the PC itself, on the CPU, to count the repetitions done properly and call out
+  mistakes.
+- **Treadmill**: reads speed, incline, distance and time over Bluetooth, and drives it in guided sessions. With a camera, it
+  only counts while you are seen walking.
 - **Exercise bike**: resistance and metres entered by hand.
-- **Camera exercises**: pose detection on the PC itself, on the CPU, to count repetitions and check they are done
-  properly.
-- **Phones as cameras**: a small Android app that the PC turns on when needed and that uses almost nothing at rest. Old ones work too, from
-  Android 6.
+- **Routes**: what you walk moves you along a map with relief, satellite view and terrain profile, and the treadmill follows
+  its slopes. The Caminos de Santiago and several routes around Granada are included, and you can create others from places,
+  on the map or from a GPX file.
+
+### Health and food
+
+- **Scale**: weight and body composition over Bluetooth, with a weight forecast.
+- **Blood pressure and waist**: reminds you when to measure, always under the same conditions, and guides you through it.
+- **Report** for the doctor, as a PDF.
+- **Menu**: calories adjusted to how weight really changes, recipes to your taste, a shopping list by aisle and what is left
+  at home with its expiry dates. A local AI estimates the calories of anything eaten outside the menu.
+
+### Keeping it up
+
 - **Reminders**: to stand up after sitting for too long and to do the day's exercise.
-- **Equipment**: the plan only uses what you own, and adding new equipment unlocks more exercises.
-- **Guided session**: a 3D figure that does each exercise and shows the muscles at work, sets and time left, and a voice that guides and encourages.
-- **Scale**: weight and body composition, building on the work already done in K-Scale.
-- **Measurements**: reminds you when to weigh yourself and take your blood pressure, always under the same conditions.
-- **Diet**: calories adjusted to how weight really changes, recipes to your taste and a shopping list.
+- **Statistics, streak and achievements**, and a summary every Monday.
+- **Shop**: exercise earns points to spend on treats or on jokers that save the streak.
+- **Together**: routes and duels with other people, including Weight Tracker users.
+- **Coach**: a chat with a local AI that knows your data.
+- **Alarm clock**, which can turn the PC on.
+
+### Data
+
+- **Phones as cameras**: K-Cámara, a small Android app that the PC turns on when needed and that uses almost nothing at rest.
+  Old phones work too, from Android 6. Video is not stored.
+- **Automatic backups**, plus data export and import.
+- **[BodyLink](https://gitea.kobayashi82.net/Kobayashi82/BodyLink)**: K-Fitness passes it the treadmill so you can play by
+  walking, and what you walk counts here.
 
 ## Technology
 
-Tauri 2 (Rust and React) with a built-in web server, so the same interface works on the PC and the phone.
+Tauri 2 (Rust and React) with a built-in web server, so the same interface works on the PC and the phone. The AI is optional:
+a local model through Llama-Swap or Ollama, chosen in the settings.
 
-## Roadmap
+## What is left
 
-- [x] Early tests: treadmill Bluetooth and pose detection on the CPU
-- [x] Reminders, profiles, assistant, history and scale
-- [x] Treadmill, and bike by hand
-- [x] Fitness tests and weekly plan
-- [x] Diet
-- [x] Cameras: the treadmill only counts while you walk, and knowing whether you are in the chair
-- [ ] Exercise detection: all 28 and their mistakes, tested on the figures; real people still to come
-- [ ] Extras: Street View or 3D routes
+- Tuning the detection of the 28 exercises with recordings of real people.
+- Ideas: Street View or 3D routes.
 
 ## Credits
 

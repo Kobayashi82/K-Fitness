@@ -11,46 +11,61 @@ báscula y alimentación en un solo programa para Windows.
 
 </div>
 
-> **En desarrollo.** Ya funcionan los avisos para levantarse, la guía para tomarse la tensión y pesarse, el plan
-> de la semana, los ejercicios y sesiones con animaciones, las rutas para caminar juntos, el menú con la lista de la
-> compra, las estadísticas y los logros, el despertador y la versión web. Lo demás de esta lista está por hacer.
+> **En desarrollo**, pero ya se puede usar. Falta afinar con personas la detección de ejercicios por cámara: casi todos se han
+> probado solo con los muñecos.
 
-K-Fitness llevará el plan de ejercicio de cada día, avisará de cuándo toca moverse y comprobará que se cumple. Reunirá en un mismo historial los ejercicios, la cinta, el peso y las comidas.
+K-Fitness lleva el plan de ejercicio de cada día, avisa de cuándo toca moverse y comprueba que se cumple. Reúne en un mismo historial los ejercicios, la cinta, el peso y las comidas. Se usa en el PC y, por la web, en el móvil.
 
-## Qué hará
+## Qué hace
+
+### Ejercicio
 
 - **Asistente**: tus características y unas pruebas físicas para fijar el punto de partida.
-- **Plan semanal**: fuerza, cardio y descanso, con subidas graduales y ajustado a lo que se va cumpliendo.
-- **Historial**: peso, ejercicios, cinta, bicicleta y comidas.
-- **Progreso**: lo que más haces, reparto por zonas, récords, constancia y logros.
-- **Cinta de andar**: velocidad, inclinación, distancia y tiempo por Bluetooth, si la cinta lo permite. Lo que se ande
-  fuera del plan también cuenta.
+- **Plan semanal**: fuerza, cardio y descanso, con subidas graduales y ajustado a lo que se va cumpliendo. El cardio se
+  reparte entre andar, correr y bici, unos días por tiempo y otros por kilómetros.
+- **Sesión guiada**: un muñeco en 3D hace cada ejercicio y enseña los músculos que trabajan, y una voz indica y anima.
+- **Ejercicios con cámara**: detecta la postura en el propio PC, en la CPU, para contar las repeticiones bien hechas y decir
+  los fallos en voz alta.
+- **Cinta de andar**: lee por Bluetooth velocidad, inclinación, distancia y tiempo, y en las sesiones guiadas la maneja. Con
+  una cámara, solo cuenta si se te ve andar.
 - **Bicicleta estática**: resistencia y metros a mano.
-- **Ejercicios con cámara**: detección de postura en el propio PC, en la CPU, para contar repeticiones y comprobar que
-  están bien hechas.
-- **Móviles como cámaras**: una app pequeña de Android que el PC enciende cuando toca y que en reposo casi no gasta. Sirven
-  también los viejos, desde Android 6.
+- **Rutas**: lo andado avanza por un mapa con relieve, satélite y perfil del terreno, y la cinta sigue sus cuestas. Vienen
+  los Caminos de Santiago y varias por Granada, y se pueden crear otras por sitios, en el mapa o con un GPX.
+
+### Salud y comida
+
+- **Báscula**: peso y composición corporal por Bluetooth, con previsión del peso.
+- **Tensión y cintura**: recuerda cuándo medirse, siempre en las mismas condiciones, y guía la toma.
+- **Informe** para el médico, en PDF.
+- **Menú**: calorías ajustadas a la evolución real del peso, recetas según tus gustos, lista de la compra por pasillos y lo
+  que queda en casa con su caducidad. Las calorías de lo que se come fuera del menú las estima una IA local.
+
+### Constancia
+
 - **Avisos**: para levantarte cuando llevas mucho rato sentado y para hacer el ejercicio del día.
-- **Material**: el plan usa solo lo que tienes, y al añadir material nuevo se amplían los ejercicios.
-- **Sesión guiada**: un muñeco en 3D que hace cada ejercicio y enseña los músculos que trabajan, series y tiempo que faltan, y una voz que indica y anima.
-- **Báscula**: peso y composición corporal, a partir del trabajo ya hecho en K-Scale.
-- **Mediciones**: recuerda cuándo pesarse y tomarse la tensión, siempre en las mismas condiciones.
-- **Dieta**: calorías ajustadas a la evolución real del peso, recetas según tus gustos y lista de la compra.
+- **Estadísticas, racha y logros**, y un resumen cada lunes.
+- **Tienda**: el ejercicio da puntos para cambiarlos por caprichos o por comodines para la racha.
+- **Juntos**: rutas y duelos con otras personas, también con quien use Weight Tracker.
+- **Coach**: un chat con una IA local que conoce tus datos.
+- **Despertador**, que puede encender el PC.
+
+### Datos
+
+- **Móviles como cámaras**: K-Cámara, una app pequeña de Android que el PC enciende cuando toca y que en reposo casi no gasta.
+  Sirven también los viejos, desde Android 6. El vídeo no se guarda.
+- **Copias automáticas**, y exportar e importar los datos.
+- **[BodyLink](https://gitea.kobayashi82.net/Kobayashi82/BodyLink)**: K-Fitness le pasa la cinta para jugar andando, y lo
+  andado cuenta aquí.
 
 ## Tecnología
 
-Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz en el PC y en el móvil.
+Tauri 2 (Rust y React) con un servidor web dentro, para usar la misma interfaz en el PC y en el móvil. La IA es opcional:
+un modelo local por Llama-Swap u Ollama, que se elige en Ajustes.
 
-## Hoja de ruta
+## Qué falta
 
-- [x] Pruebas previas: Bluetooth de la cinta y postura en la CPU
-- [x] Avisos, perfiles, asistente, historial y báscula
-- [x] Cinta, y bicicleta a mano
-- [x] Pruebas físicas y plan semanal
-- [x] Dieta
-- [x] Cámaras: la cinta solo cuenta si andas, y saber si estás en la silla
-- [ ] Detección de ejercicios: los 28 y sus fallos, probados con los muñecos; falta con gente de verdad
-- [ ] Extras: recorridos con Street View o en 3D
+- Afinar la detección de los 28 ejercicios con grabaciones de personas.
+- Ideas: recorridos con Street View o en 3D.
 
 ## Créditos
 
