@@ -28,16 +28,10 @@ export default function Progreso({ user, logros, recien }: { user: User; logros:
 
 function Estadisticas({ user }: { user: User }) {
   const [dias, setDias] = useState(30);
-  const [ejemplo, setEjemplo] = useState(false);
   const [todos, setTodos] = useState(false);
-  const { data: d, error } = usar<Datos>("get_progress", { userId: user.id, days: dias, demo: ejemplo });
+  const { data: d, error } = usar<Datos>("get_progress", { userId: user.id, days: dias });
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
-  const titulo = (
-    <div className="cab con-boton">
-      <h1>Estadísticas</h1>
-      {!ejemplo && <button className="enlace" onClick={() => setEjemplo(true)}>Ver un ejemplo</button>}
-    </div>
-  );
+  const titulo = <h1>Estadísticas</h1>;
   if (error) return <>{titulo}<p className="error">{error}</p></>;
   if (!d || !ej) return titulo;
   const de = new Map(ej.map((e) => [e.id, e]));
@@ -55,12 +49,6 @@ function Estadisticas({ user }: { user: User }) {
   return (
     <>
       {titulo}
-      {ejemplo && (
-        <div className="bloque ejemplo">
-          <p>Es un <b>ejemplo con datos inventados</b>: nueve meses de alguien que empieza flojo y va a más. No se guarda nada.</p>
-          <button className="go" onClick={() => setEjemplo(false)}>Volver a los míos</button>
-        </div>
-      )}
       {d.records.length === 0 ? (
         <p className="baja">Aquí saldrán tus estadísticas en cuanto hagas el primer ejercicio o el primer paseo.</p>
       ) : (

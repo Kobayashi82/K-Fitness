@@ -158,7 +158,7 @@ fn streak_now(all: &[(NaiveDate, NaiveDate, i64)], today: NaiveDate) -> i64 {
 }
 
 /// Ratos en la silla, de quien esté delante del PC: (inicio, fin).
-pub fn sits(db: &Connection) -> Result<Vec<(i64, i64)>> {
+fn sits(db: &Connection) -> Result<Vec<(i64, i64)>> {
     let mut st = db.prepare("SELECT start, end FROM sitting ORDER BY start")?;
     let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -625,8 +625,8 @@ pub fn stats(db: &Connection, all: &[Activity], today: NaiveDate, span: u64) -> 
     Ok(stats_of(&sits(db)?, all, today, span))
 }
 
-/// Lo mismo, con los ratos en la silla ya leídos: así sirve también para el ejemplo.
-pub fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64) -> Stats {
+/// Lo mismo, con los ratos en la silla ya leídos.
+fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64) -> Stats {
     let end = today + Days::new(1);
     let from = if span == 0 { NaiveDate::MIN } else { end - Days::new(span) };
     let within = |a: NaiveDate, b: NaiveDate| all.iter().filter(|x| (a..b).contains(&walk::day(x.ts))).collect::<Vec<_>>();
