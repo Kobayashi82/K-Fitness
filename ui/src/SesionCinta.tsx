@@ -104,7 +104,8 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
       {g && (
         <div className="bloque">
           <div className="cab"><h2>{g.title}</h2><p className="soft">{goal.km ? `Unos ${Math.round(g.parts.reduce((t, p) => t + p.seconds, 0) / 60)} minutos` : `Unos ${num(media(g.parts) / 1000)} km`}, hasta {num(Math.max(...g.parts.map((p) => p.speed)))} km/h{Math.max(...g.parts.map((p) => p.incline)) > 0 && ` y el ${Math.max(...g.parts.map((p) => p.incline))} %`}</p></div>
-          {ajustes?.route && enRuta && <Etapa user={user} metros={0} quedan={media(g.parts)} />}
+          {/* Con la ruta como clave: al cambiarla se rehace y la pide en el momento (si no, esperaría a su próxima vuelta, cada 10 s). */}
+          {ajustes?.route && enRuta && <Etapa key={rutas?.current.id} user={user} metros={0} quedan={media(g.parts)} />}
           <Perfil parts={g.parts} />
           <p className="leyenda"><i className="tramo c" /> Velocidad, en km/h <i className="tramo f" /> Cuesta, en %</p>
           <ol className="tramos-lista">{g.parts.map((p, i) => <li key={i}><span>{p.name}</span><span className="num">{reloj(p.seconds)}</span><b className="num">{num(p.speed)} km/h</b><b className={`num ${p.incline ? "sube" : ""}`}>{p.incline} %</b></li>)}</ol>
