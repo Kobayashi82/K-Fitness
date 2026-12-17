@@ -174,7 +174,7 @@ pub fn preview(app: &App, user: i64, goal: Goal) -> Cmd<Guide> {
     let (level, caps, t) = (guide::level(&db, user), caps(&db), millis());
     let route = walk::current(&db, user);
     let km = walk::progress(&walk::all(&db, user).map_err(err)?).get(route.id.as_str()).copied().unwrap_or(0.0);
-    if on_route(&db) && km < route.len() {
+    if on_route(&db) && treadmill::on_a_route(&db) && km < route.len() {
         guide::build_on(&level, caps, goal, t, &route.name, |m| relief::grade(&route.id, km + m / 1000.0)).map_err(err)
     } else {
         guide::build(&level, caps, goal, t).map_err(err)

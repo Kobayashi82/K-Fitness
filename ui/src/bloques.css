@@ -467,3 +467,5 @@
 :root[data-tema]{& .resumen-ses{justify-content:flex-start;margin-top:18px}}
 /* La sesión de la cinta cortada hoy, para seguirla. */
 :root[data-tema]{& .seguir-cinta{margin:14px 0 18px;box-shadow:inset 0 0 0 2px var(--cardio)}& .seguir-cinta .cab{align-items:baseline;flex-wrap:wrap;gap:4px 14px}& .seguir-cinta h2{margin:0}& .seguir-cinta .perfil{height:150px;margin:12px 0}& .seguir-cinta .vamos{margin:4px 0 0}}
+/* La ruta en la que cuenta la cinta, al prepararla. */
+:root[data-tema]{& .ruta-cinta{display:inline-flex;align-items:center;gap:10px;color:var(--soft)}& .ruta-cinta .combo-boton{min-width:220px;width:auto;height:40px;font-size:16px}}

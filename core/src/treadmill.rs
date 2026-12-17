@@ -212,9 +212,18 @@ fn set_pending(db: &Connection, user: i64, l: &[Done]) -> Result<()> {
     settings::set_text(db, &key(user), &serde_json::to_string(l)?)
 }
 
+/// ¿Lo de la cinta avanza la ruta elegida? Con «Ninguna» al prepararla, no: va al historial y nada más.
+pub fn on_a_route(db: &Connection) -> bool {
+    settings::number(db, "belt_no_route") != Some(1)
+}
+
+pub fn set_on_a_route(db: &Connection, on: bool) -> Result<()> {
+    settings::set(db, "belt_no_route", !on as i64)
+}
+
 /// Lo guarda: una actividad, o dos si se anduvo y se corrió. Lo jugado se reparte por los metros.
 fn add(db: &Connection, user: i64, d: &mut Done) -> Result<()> {
-    let route = walk::current(db, user).id.clone();
+    let route = on_a_route(db).then(|| walk::current(db, user).id.clone());
     let one = |kind: &str, ts: i64, seconds: i64, meters: f64| {
         activity::add(db, user, &Activity {
             kind: kind.into(),
@@ -226,7 +235,7 @@ fn add(db: &Connection, user: i64, d: &mut Done) -> Result<()> {
             sets: vec![],
             planned: false,
             source: "treadmill".into(),
-            route: Some(route.clone()),
+            route: route.clone(),
             played: if d.meters > 0.0 { d.played * meters / d.meters } else { 0.0 },
         })
     };
@@ -448,6 +457,7 @@ mod tests {
         let all = |db: &Connection| activity::between(db, 1, 0, i64::MAX).unwrap();
         record(&db, 1, &w, true).unwrap();
         let l = all(&db);
+        assert!(l.iter().all(|a| a.route.is_some()), "por defecto cuenta en la ruta elegida");
         let got: Vec<_> = l.iter().map(|a| (a.kind.as_str(), a.seconds, a.meters.unwrap().round())).collect();
         assert_eq!(got, [("walk", 360, 360.0), ("run", 120, 300.0)]);
         // Corregir el total corrige las dos partes; «no era yo» quita las dos.
@@ -457,6 +467,13 @@ mod tests {
         record(&db, 1, &Walk { start: 50_000, ..w.clone() }, true).unwrap();
         answer(&db, 1, 50_000, false, None).unwrap();
         assert_eq!(all(&db).len(), 2);
+        // Con «Ninguna», va al historial sin avanzar ninguna ruta.
+        set_on_a_route(&db, false).unwrap();
+        record(&db, 1, &Walk { start: 90_000, ..w.clone() }, true).unwrap();
+        let nuevos: Vec<_> = all(&db).into_iter().filter(|a| a.ts >= 90_000).collect();
+        assert!(!nuevos.is_empty() && nuevos.iter().all(|a| a.route.is_none()), "{nuevos:?}");
+        set_on_a_route(&db, true).unwrap();
+        assert!(on_a_route(&db));
 
         // Un ratito corriendo no se aparta, y todo corrido es correr.
         assert_eq!(split(&Walk { seconds: 600, run_seconds: 40, ..Walk::default() }), ("walk".into(), None));

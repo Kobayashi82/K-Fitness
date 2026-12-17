@@ -625,7 +625,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
         "get_exercise" => {
             let db = app.db.lock().unwrap();
-            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db), "played": walk::played_counts(&db) }))
+            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db), "played": walk::played_counts(&db), "onRoute": kfitness_core::treadmill::on_a_route(&db) }))
         }
         "set_belt_caps" => out(belt::set_caps(&app.db.lock().unwrap(), arg(v, "caps")?)?),
         "set_belt_ground" => out(settings::set(&app.db.lock().unwrap(), "belt_flat", !arg::<bool>(v, "on")? as i64).map_err(err)?),
@@ -634,6 +634,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(())
         }
+        "set_belt_on_route" => out(kfitness_core::treadmill::set_on_a_route(&app.db.lock().unwrap(), arg(v, "on")?).map_err(err)?),
         "set_belt_route" => out(settings::set(&app.db.lock().unwrap(), "belt_route_off", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "set_exercise_fullscreen" => out(settings::set(&app.db.lock().unwrap(), "exercise_window", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "answer_walk" => {

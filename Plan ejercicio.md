@@ -145,6 +145,8 @@ K-Fitness/
   - «Lo previsto» (sale si se ha tocado algo) olvida lo cambiado con los botones y el programa vuelve a llevarla.
   - Con «Cuestas de la ruta» (se elige al prepararla), la cuesta es la de la ruta desde donde se va. Corriendo, los ratos
     andando siguen la ruta y el trote va como mucho al 2 %.
+  - Al prepararla se elige también la ruta en la que cuenta (la misma para todo), o «Ninguna»: entonces lo de la cinta
+    va al historial sin avanzar ninguna ruta, con las cuestas del plan.
   - Al terminarla sale el resumen; si se cortó antes, «Seguir» la retoma donde iba (lo andado y el tramo se quedan, y el
     nivel no se ajusta dos veces). Salir del resumen la cierra: no vuelve a salir.
   - Una cortada antes de acabar se guarda ese día: al volver a la cinta sale «Sigue donde lo dejaste», en el tramo en que
