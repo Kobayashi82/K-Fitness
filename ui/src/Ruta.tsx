@@ -12,7 +12,7 @@ import Mapa, { desnivel, metros, type Propia } from "./Mapa";
 import type { Vista } from "./Menu";
 import NuevaRuta, { type Hecha } from "./NuevaRuta";
 import Ofertas from "./Ofertas";
-import Perfil from "./Perfil";
+import Perfil, { type Enlace } from "./Perfil";
 import { Accion } from "./platos";
 import { useVerMas } from "./VerMas";
 
@@ -35,6 +35,9 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?
   const [cerca, setCerca] = useState("");
   // El kilómetro que se señala, en el mapa o en el perfil: sale en los dos.
   const [mira, setMira] = useState<number>();
+  // El mapa y el terreno enseñan el mismo tramo: lo que se mueve a mano en uno lo sigue el otro (su decisión, 2026-12-18).
+  const [enlace, setEnlace] = useState<Enlace>();
+  const enlaza = (k: [number, number], de: Enlace["de"]) => setEnlace((e) => ({ k, de, n: (e?.n ?? 0) + 1 }));
   if (!d) return null;
   const r = d.current;
   const len = r.stops.at(-1)![1];
@@ -90,8 +93,8 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?
       )}
 
       {grupos.length > 1 && <div className="filtros grupos-juntos" role="group" aria-label="Grupo que se ve en el mapa">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => (sessionStorage.setItem("grupo", x.id), setGrupo(x.id))}>{x.name}</button>)}</div>}
-      <Mapa key={`m${r.id}${propia?.rev ?? ""}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} fina={d.fine ?? true} fuera={!!d.world} propia={propia} mira={mira} setMira={setMira} />
-      <Perfil key={`p${r.id}${d.heights.length}`} ruta={r.id} h={d.heights} len={len} puntos={puntos} gente={gente} cerca={cerca} mira={mira} setMira={setMira} />
+      <Mapa key={`m${r.id}${propia?.rev ?? ""}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} fina={d.fine ?? true} fuera={!!d.world} propia={propia} mira={mira} setMira={setMira} enlace={enlace} enlaza={enlaza} />
+      <Perfil key={`p${r.id}${d.heights.length}`} ruta={r.id} h={d.heights} len={len} puntos={puntos} gente={gente} cerca={cerca} setCerca={setCerca} mira={mira} setMira={setMira} enlace={enlace} enlaza={enlaza} />
 
       {aqui.length > 0 && <EnRuta gente={gente} len={len} paradas={r.stops} cerca={cerca} setCerca={setCerca} ver={(id) => verGente(id, ver)} />}
 

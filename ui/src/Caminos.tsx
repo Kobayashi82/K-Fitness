@@ -66,7 +66,7 @@ export function Caminos({ lista, gente, colores, icono, ajustes, ver }: { lista:
       <p className="soft">Cada uno sale de su casa y andáis el uno hacia el otro. Al juntaros, volvéis.</p>
       {sinCasa && <p>Para tener un camino con cada uno, di dónde vives. <button className="enlace" onClick={ajustes}>Ponerlo</button></p>}
       {!sinCasa && filas.map(({ f, color, c }) => (
-        <button key={f.id} className="camino-fila" onClick={() => ver(f.id)} title={`Vuestro camino, con ${f.name}`}>
+        <button key={f.id} className="camino-fila" onClick={() => ver(f.id)}>
           <span className="quien"><b>{f.name}</b><small>{c!.road ? `${c!.road.from} → ${c!.road.to} · ${km(c!.road.km)}${c!.road.straight ? " en línea recta" : ""}` : porQue(c!, f.name)}</small></span>
           {c!.road && <Barra r={c!.road} color={color} yoCara={icono} suCara={cara(f)} />}
           {c!.road && <small className="como-va">{comoVa(c!.road, f.name)}</small>}
@@ -90,8 +90,8 @@ function Recorrido({ r, a, icono, color }: { r: Road; a: Amigo; icono: string; c
         <i style={{ left: pc(mio[0]), width: pc(mio[1] - mio[0]), background: "var(--cardio)" }} />
         <i style={{ left: pc(suyo[0]), width: pc(suyo[1] - suyo[0]), background: color }} />
         {r.stops.map(([n, k], i) => <u key={n + k} className={`${k / r.km <= yo || k / r.km >= el ? "si" : ""} ${i % 2 ? "abajo" : ""}`} style={{ left: pc(k / r.km) }}><small>{n}</small></u>)}
-        <b className="punta" style={{ left: 0 }}><small>{r.from}</small></b>
-        <b className="punta" style={{ left: "100%" }}><small>{r.to}</small></b>
+        <b className="punta" style={{ left: 0 }} /><small className="punta-nombre" style={{ left: 0 }}>{r.from}</small>
+        <b className="punta" style={{ left: "100%" }} /><small className="punta-nombre" style={{ left: "100%" }}>{r.to}</small>
         <span className="va-yo" style={{ left: pc(yo) }}><Avatar icono={icono} color="var(--cardio)" /></span>
         <span className="va-el" style={{ left: pc(el) }}><Avatar icono={cara(a)} color={color} /></span>
       </div>

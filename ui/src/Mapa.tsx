@@ -3,6 +3,7 @@ import { tema } from "./temas";
 import { enVentana, num, puntosDe, type Ruta as R } from "./api";
 import { lugar, CaraSvg } from "./Avatares";
 import mapas from "./mapas.json";
+import type { Enlace } from "./Perfil";
 import { acerca, type Caja, cuadros, dentro, enPlano, metrosPorPixel, nivel } from "./teselas";
 
 type Punto = [number, number];
@@ -136,7 +137,7 @@ export function useAndado(ruta: string, km: number) {
 }
 
 /** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos», a uno o «mano», adonde se lleve. */
-export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, fuera, propia, mira, setMira }: { /** Fuera de España: los mapas los dibuja el programa. */ fuera: boolean; /** Con un nivel más de detalle en los mapas. */ fina: boolean; propia?: Propia; r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
+export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, fuera, propia, mira, setMira, enlace, enlaza }: { enlace?: Enlace; enlaza: (k: [number, number], de: Enlace["de"]) => void; /** Fuera de España: los mapas los dibuja el programa. */ fuera: boolean; /** Con un nivel más de detalle en los mapas. */ fina: boolean; propia?: Propia; r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
   const [sobre, setSobre] = useState<Sobre>();
   useEffect(() => setSobre(undefined), [cerca]);
   const svg = useRef<SVGSVGElement>(null);
@@ -186,14 +187,32 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   const lat = p.vuelve([0, p.H / 2])[0];
   const maximo = fuera ? (fondoDe === "satelite" ? 14 : 17) : fina ? 17 : 16;
   const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, ((ancho[0] || 1000) * metrosPorPixel(maximo, lat)) / 1.15 / p.m);
-  const lleva = (c: Caja, ya = true) => {
+  /** `avisa`: lo ha movido la persona, y el terreno lo sigue; lo que llega del terreno no se devuelve. */
+  const lleva = (c: Caja, ya = true, avisa = true) => {
     const w = Math.max(minimo, Math.min(p.W, c.w));
     const n = dentro({ ...c, w, h: (w * p.H) / p.W }, p.W, p.H);
     if (ya) actual.current = n;
     setSobre(undefined);
     setMano({ c: n, ya });
     setCerca(w >= p.W * 0.999 ? "" : "mano");
+    if (avisa) {
+      // Los kilómetros de la ruta que se ven: del primero al último.
+      const dentroDe = muestras.filter((m) => m.en[0] >= n.x && m.en[0] <= n.x + n.w && m.en[1] >= n.y && m.en[1] <= n.y + n.h).map((m) => m.k);
+      if (w >= p.W * 0.999) enlaza([0, len], "mapa");
+      else if (dentroDe.length) enlaza([Math.min(...dentroDe), Math.max(...dentroDe)], "mapa");
+    }
   };
+  // El terreno se ha movido: el mapa se encuadra en ese tramo.
+  useEffect(() => {
+    if (enlace?.de !== "perfil") return;
+    const [a, b] = enlace.k;
+    if (b - a >= len - 1e-6) return void lleva({ x: 0, y: 0, w: p.W, h: p.H }, false, false);
+    const pts = muestras.filter((m) => m.k >= a && m.k <= b).map((m) => m.en).concat([p.hasta(a).at(-1)!, p.hasta(b).at(-1)!]);
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const w = Math.max((x1 - x0) * 1.2, ((y1 - y0) * 1.2 * p.W) / p.H);
+    lleva({ x: (x0 + x1 - w) / 2, y: (y0 + y1 - (w * p.H) / p.W) / 2, w, h: (w * p.H) / p.W }, false, false);
+  }, [enlace?.n]);
   /** Más cerca (f < 1) o más lejos, sin que se mueva el punto que se señala. */
   const zoom = (f: number, en?: Punto, ya = true) => {
     const v = ya ? actual.current : meta;

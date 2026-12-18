@@ -44,9 +44,12 @@ function tramo(cerca: string, gente: Quien[], paradas: Lugar[], len: number): [n
   return hasta - de < 2 ? [Math.max(0, hasta - 2), Math.min(len, Math.max(0, hasta - 2) + 2)] : [de, hasta];
 }
 
+/** El tramo que enseñan a la vez el mapa y el terreno: `de`, quién lo ha movido; `n`, para saber que es nuevo. */
+export type Enlace = { k: [number, number]; de: "mapa" | "perfil"; n: number };
+
 /** El terreno: la silueta de la ruta con sus cuestas, quién va por dónde y lo que queda por subir. `mira`, el kilómetro
  * que se señala aquí o en el mapa. */
-export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMira }: { ruta: string; h: Alturas; len: number; puntos: Lugar[]; gente: Quien[]; cerca: string; mira?: number; setMira: (k?: number) => void }) {
+export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, mira, setMira, enlace, enlaza }: { ruta: string; h: Alturas; len: number; puntos: Lugar[]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; mira?: number; setMira: (k?: number) => void; enlace?: Enlace; enlaza: (k: [number, number], de: Enlace["de"]) => void }) {
   const caja = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(1000);
   useEffect(() => {
@@ -60,7 +63,13 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
   const paradas = useMemo(() => puntos.filter((p) => p.parada), [ruta, puntos.length]);
   // Adonde se ha llevado a mano (rueda, dedos o botones); al elegir a alguien, vuelve a lo suyo.
   const [mano, setMano] = useState<{ r: [number, number]; ya: boolean }>();
-  useEffect(() => setMano(undefined), [cerca]);
+  // «mano» es que se ha movido el mapa: el tramo llega por `enlace`.
+  useEffect(() => void (cerca !== "mano" && setMano(undefined)), [cerca]);
+  useEffect(() => {
+    if (enlace?.de !== "mapa") return;
+    const [a, b] = enlace.k;
+    setMano({ r: [Math.max(0, a), Math.min(len, Math.max(b, a + Math.min(len, 0.3)))], ya: true });
+  }, [enlace?.n]);
   const [k0, k1] = useRango(...(mano?.r ?? tramo(cerca, gente, paradas, len)), !!mano?.ya);
   const vivo = useRef([k0, k1]);
   vivo.current = [k0, k1];
@@ -71,6 +80,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
     let de = Math.max(0, Math.min(len - w, (a + b) / 2 - w / 2));
     if (w >= len - 1e-6) [de, w] = [0, len];
     setMano({ r: [de, de + w], ya });
+    enlaza([de, de + w], "perfil");
   };
   /** Acerca (f < 1) o aleja sin mover el kilómetro `en`. */
   const zoom = (f: number, en?: number, ya = true) => {
@@ -231,6 +241,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, mira, setMi
         </>}
         <div className="zoom perfil-zoom">
           {!entera && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => lleva(0, len, false)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
+          {gente.length > 1 && <button aria-label="Acercar a todos" title="Acercar a todos" aria-pressed={cerca === "todos"} onClick={() => setCerca(cerca === "todos" ? "" : "todos")}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="7.5" r="3" /><circle cx="5.5" cy="10" r="2.3" /><circle cx="18.5" cy="10" r="2.3" /><path d="M7 20c0-3 2.2-5 5-5s5 2 5 5M1.5 19c0-2.3 1.7-3.8 4-3.8M22.5 19c0-2.3-1.7-3.8-4-3.8" /></svg></button>}
           <button aria-label="Acercar el terreno" title="Acercar" disabled={k1 - k0 <= MIN + 1e-6} onClick={() => zoom(0.5, mira !== undefined && en(mira) ? mira : undefined, false)}>+</button>
           <button aria-label="Alejar el terreno" title="Alejar" disabled={entera} onClick={() => zoom(2, undefined, false)}>−</button>
         </div>
