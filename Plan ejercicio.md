@@ -152,7 +152,7 @@ K-Fitness/
     pulsar «Seguir».
   - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. También ajusta las siguientes.
   - La gráfica enseña las velocidades y cuestas que va a poner de verdad, con ese ajuste y sus topes (`Guide::real`); los tramos
-    pasados, como fueron. Abajo del todo, la diferencia con lo previsto.
+    pasados, como fueron. A la derecha del mensaje, en dos filas, la diferencia con lo previsto.
   - «Lo previsto» (sale si se ha tocado algo) olvida lo cambiado con los botones y el programa vuelve a llevarla.
   - Con «Cuestas de la ruta» (se elige al prepararla), la cuesta es la de la ruta desde donde se va. Corriendo, los ratos
     andando siguen la ruta y el trote va como mucho al 2 %. Con las cuestas del plan, el trote va al 1 %, los ratos andando a media cuesta

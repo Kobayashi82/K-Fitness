@@ -142,9 +142,9 @@ const CLAVES = [...Object.keys(guion).filter((k) => k.startsWith("cinta-")), "fi
 function Ajuste({ g }: { g: Guiada }) {
   const dato = (n: string, v: number, d: number, u: string) => {
     const cero = Math.abs(v) < 0.5 / 10 ** d;
-    return <span><span className="soft">{n}</span> <b className={`num ${cero ? "" : v > 0 ? "mas" : "menos"}`}>{cero ? "0" : `${v > 0 ? "+" : "−"}${num(Math.abs(v), d)}`} {u}</b></span>;
+    return <><dt>{n}</dt><dd className={`num ${cero ? "" : v > 0 ? "mas" : "menos"}`}>{cero ? "0" : `${v > 0 ? "+" : "−"}${num(Math.abs(v), d)}`} <small>{u}</small></dd></>;
   };
-  return <p className="ajuste-cinta"><span>Diferencia con lo previsto</span>{dato("Velocidad", g.moreSpeed, 1, "km/h")}{dato("Cuesta", g.moreIncline, 0, "%")}</p>;
+  return <dl className="ajuste-cinta" aria-label="Diferencia con lo previsto" title="Diferencia con lo previsto">{dato("Velocidad", g.moreSpeed, 1, "km/h")}{dato("Cuesta", g.moreIncline, 0, "%")}</dl>;
 }
 
 function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiada; pedir: () => void; salir: () => void }) {
@@ -255,6 +255,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
       <Perfil parts={g.parts} part={g.part} within={g.within} />
       {ajustes?.route && ajustes.onRoute ? <Etapa user={user} metros={w?.meters ?? 0} quedan={faltan} hoy /> : <div />}
       <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} vel={quieta || !d.connected ? 0 : (w?.speed ?? 0)} cuesta={w?.incline ?? 0} /><p role="status">{msg || texto}</p>
+        <Ajuste g={g} />
         <div className="botones-ses">
           <Ojo sitio="cinta" />
           {(g.moreSpeed || g.moreIncline) && (g.state === "going" || g.state === "taking") ? <BotonSes ico="volver" texto="Lo previsto" onClick={() => void haz("plan").then(() => locutor.current?.decir({ clave: "cinta-previsto", prioridad: 3 }))} /> : null}
@@ -262,7 +263,6 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
           {g.state !== "ending" && <BotonSes ico="parar" texto={seguro ? "¿Seguro?" : "Terminar"} rojo={seguro} onClick={() => (seguro ? haz("end") : setSeguro(true))} />}
         </div>
       </div>
-      <Ajuste g={g} />
     </div>
   );
 }
