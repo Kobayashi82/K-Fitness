@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 const GPU_SWAP: &str = "http://127.0.0.1:8095";
 const LLAMA: &str = "http://127.0.0.1:8082";
 const MODEL: &str = "strata-qwen4-35b-a3b-shared:nothink";
-const LAUNCHER: &str = r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs";
+const LAUNCHER: &str = r"E:\K-Lab\Motores\Llama-Swap\Llama-Swap.vbs";
 const KEY: &str = "ia";
 
 /// Con qué modelo se habla. Llama-Swap y Ollama entienden los dos la API de OpenAI (`/v1/...`).

@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-RADIO = Path(os.environ.get("RADIO_SLOP", "E:/ProjectAI/Radio Slop"))
+RADIO = Path(os.environ.get("RADIO_SLOP", "E:/K-Lab/Audio/Radio Slop"))
 PYTHON = RADIO / "data/tts/env-libra/Scripts/python.exe"
 MODELO = RADIO / "data/tts/models/libra"
 LIBRA = RADIO / "radio/trabajos/libra.py"
