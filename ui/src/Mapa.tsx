@@ -274,17 +274,20 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   const u = z * (movil ? 1.9 : 1);
   // Cada cara va un poco por encima de la ruta, con una raya hasta el punto donde está de verdad (su decisión, 2026-12-18):
   // así no tapa el camino. Si dos chocan, la segunda prueba a los lados, debajo y cada vez más lejos.
-  const caras: { x: number; y: number }[] = [];
+  // `arriba`: la cara queda por encima del punto, y su nombre va encima, para no pisar la raya.
+  const caras: { x: number; y: number; arriba: boolean }[] = [];
   for (const g of gente) {
     const [x0, y0] = g.en;
     const libre = (c: { x: number; y: number }) => caras.every((o) => Math.hypot(o.x - c.x, o.y - c.y) >= 46 * u);
     // A los lados primero, a la misma altura, que se lee como «juntos»; luego abajo y arriba, cada vez más lejos, sin salirse de lo que se ve.
     const sitios = [[0, -1], [-1, -0.8], [1, -0.8], [0, 1], [-1, 0.8], [1, 0.8], [0, -2], [-2, -1], [2, -1], [0, 2]].map(([a, b]) => ({ x: x0 + a * 46 * u, y: y0 + b * 50 * u }));
     const { x, y } = sitios.find((c, i) => libre(c) && (i === 0 || (c.x > vista.x + 28 * u && c.x < vista.x + vista.w - 28 * u && c.y > vista.y + 22 * u && c.y < vista.y + vista.h - 42 * u))) ?? sitios[0];
-    caras.push({ x, y });
+    caras.push({ x, y, arriba: y < y0 - 1e-9 });
   }
   // Cada nombre, donde no pise a los demás ni a los caminantes.
-  const tapado = [...caras.map(({ x, y }) => ({ x: x - 36 * u, y: y - 20 * u, w: 72 * u, h: 58 * u })), ...p.paradas.map(([x, y]) => ({ x: x - 10 * z, y: y - 10 * z, w: 20 * z, h: 20 * z }))];
+  const tapado = [...caras.map(({ x, y, arriba }) => ({ x: x - 36 * u, y: y - (arriba ? 34 : 20) * u, w: 72 * u, h: (arriba ? 54 : 50) * u })),
+    // Y la raya de cada uno hasta su punto.
+    ...caras.map(({ x, y }, i) => ({ x: Math.min(x, gente[i].en[0]) - 5 * u, y: Math.min(y, gente[i].en[1]) - 5 * u, w: Math.abs(x - gente[i].en[0]) + 10 * u, h: Math.abs(y - gente[i].en[1]) + 10 * u })), ...p.paradas.map(([x, y]) => ({ x: x - 10 * z, y: y - 10 * z, w: 20 * z, h: 20 * z }))];
   const letras = r.stops.map(([n], i) => {
     const [x, y] = p.paradas[i];
     if (x < vista.x || x > vista.x + vista.w || y < vista.y || y > vista.y + vista.h) return undefined;
@@ -366,11 +369,11 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
           return <g pointerEvents="none"><circle cx={x} cy={y} r={15 * u} fill="var(--paint)" opacity=".3" /><circle cx={x} cy={y} r={7 * u} fill="var(--paint)" stroke="var(--deep)" strokeWidth={3 * u} /></g>;
         })()}
         {gente.map((x, i) => {
-          const { x: a, y: b } = caras[i];
+          const { x: a, y: b, arriba } = caras[i];
           return (
             <g key={x.id} className="punto" {...pasa({ n: x.nombre, k: x.km, parada: false, x: a, y: b - 14 * u, ...(x.id === "yo" ? { yo: true } : { otro: lugar(r.stops, x.km) }) })}>
               {<><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={2 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={4.5 * u} fill={x.color} stroke="var(--deep)" strokeWidth={1.5 * u} /></>}
-              <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="17" fill="var(--floor)" stroke={x.color} strokeWidth="2.5" /><CaraSvg id={x.id} r={15} icono={x.icono} className="cara" textAnchor="middle" dominantBaseline="central" /><text className="quien" y="33" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
+              <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="17" fill="var(--floor)" stroke={x.color} strokeWidth="2.5" /><CaraSvg id={x.id} r={15} icono={x.icono} className="cara" textAnchor="middle" dominantBaseline="central" /><text className="quien" y={arriba ? -23 : 30} textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
             </g>
           );
         }).reverse()}
