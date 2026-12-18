@@ -650,6 +650,28 @@ fn to_copy(r: &Value) -> Vec<train::Item> {
     }).collect()
 }
 
+/// Lo que me falta, para la tarjeta (`goalsProgress`, mensaje 54): el siguiente escalón de cada serie con lo que llevo,
+/// del más cerca al más lejos. También peso, cuerpo y secretos (su decisión, 2026-12-18).
+fn next_goals(goals: &[progress::Goal]) -> Vec<Value> {
+    let ladder = |id: &str| id.rsplit_once('-').filter(|(_, n)| n.parse::<f64>().is_ok()).map_or(id.to_string(), |(k, _)| k.to_string());
+    let mut next: BTreeMap<String, &progress::Goal> = BTreeMap::new();
+    for g in goals.iter().filter(|g| g.date.is_none() && g.target > 0.0 && g.now < g.target) {
+        let e = next.entry(ladder(&g.id)).or_insert(g);
+        if g.target < e.target {
+            *e = g;
+        }
+    }
+    let mut list: Vec<&progress::Goal> = next.into_values().collect();
+    list.sort_by(|a, b| (b.now / b.target).total_cmp(&(a.now / a.target)));
+    list.iter().take(200).map(|g| {
+        let mut x = json!({ "id": card_ids(&g.id)[0], "kf": g.id, "title": g.title, "icon": g.icon, "value": (g.now * 100.0).round() / 100.0, "goal": g.target });
+        if !g.unit.is_empty() {
+            x["unit"] = json!(g.unit);
+        }
+        x
+    }).collect()
+}
+
 /// Todo lo que comparte una persona, al lado de lo mío.
 pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMap<String, Vec<f64>>, goals: &[progress::Goal], today: NaiveDate) -> Value {
     let s = &card["share"];
@@ -693,7 +715,8 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sh
     let km = walk::progress(&all);
     let r = walk::current(db, user);
     let me = mine(&all, height_cm, state, today);
-    let got = progress::public(&progress::goals(db, user, &all, today)?);
+    let goals = progress::goals(db, user, &all, today)?;
+    let got = progress::public(&goals);
     let mut c = json!({
         "app": APP, "v": 1, "id": state.member, "name": share.name.trim(), "icon": share.avatar(), "lang": "es", "updated": iso(Utc::now()),
         "route": { "id": r.id, "name": r.wt, "end": r.end, "km": round(km.get(r.id.as_str()).copied().unwrap_or(0.0)), "len": r.len(), "custom": r.custom, "stops": r.stops },
@@ -757,6 +780,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sh
     }
     if what.achievements {
         extra.insert("achievements".into(), got.iter().rev().flat_map(|a| card_ids(&a.id).into_iter().map(move |id| json!({ "id": id, "kf": a.id, "title": a.title, "icon": a.icon, "date": a.date }))).take(200).collect());
+        extra.insert("goalsProgress".into(), next_goals(&goals).into());
     }
     // Los 90 últimos días, sin cifrar: así lo decidieron los dos.
     let since = today - Days::new(89);
@@ -989,6 +1013,23 @@ mod tests {
 
     fn me() -> State {
         State { member: "0123456789ab".into(), ..State::default() }
+    }
+
+    #[test]
+    fn next_goals_in_the_card() {
+        let c = db::test_db();
+        let now = Local::now().timestamp();
+        activity::add(&c, 1, &Activity { kind: "walk".into(), ts: now, seconds: 1500, meters: Some(2100.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: Some("alpujarra".into()), played: 0.0 }).unwrap();
+        let v = card(&c, 1, 175.0, &Share::default(), &Sharing { achievements: true, ..Sharing::default() }, &me()).unwrap();
+        let l = v["share"]["goalsProgress"].as_array().unwrap();
+        let kf: Vec<&str> = l.iter().map(|g| g["kf"].as_str().unwrap()).collect();
+        // Uno por serie: el de 10 km, no los de 50 o 100; y con lo que llevo.
+        assert!(kf.contains(&"km-10") && !kf.contains(&"km-50") && !kf.contains(&"km-1"), "{kf:?}");
+        let ten = l.iter().find(|g| g["kf"] == "km-10").unwrap();
+        assert_eq!((ten["id"].as_str(), ten["value"].as_f64(), ten["goal"].as_f64()), (Some("walked-10"), Some(2.1), Some(10.0)));
+        assert!(l.iter().all(|g| g["value"].as_f64() < g["goal"].as_f64()));
+        // Sin compartir logros, nada.
+        assert!(card(&c, 1, 175.0, &Share::default(), &Sharing::default(), &me()).unwrap().get("share").is_none());
     }
 
     #[test]
