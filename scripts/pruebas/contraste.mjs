@@ -118,6 +118,9 @@ await ir("ejercicios");
 await ev(`document.querySelector(".fichas button")?.click()`); await sleep(500); await pasa("ejercicios · ficha");
 await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Crear una sesión"))?.click()`); await sleep(600);
 await ev(`(async () => { const f = [...document.querySelectorAll(".editor .fichas button")]; f[0]?.click(); await new Promise((r) => setTimeout(r, 100)); f[16]?.click(); })()`); await sleep(500); await pasa("ejercicios · editor");
+// Hoy, lo hecho: una tarjeta corrigiéndose.
+await ir("hechohoy");
+await ev(`document.querySelector(".cifra-hecho")?.click()`); await sleep(400); await pasa("hechohoy · corrigiendo");
 // Historial: una fila corrigiéndose.
 await ir("historial");
 await ev(`document.querySelector(".hecho-fila .cantidad-compra")?.click()`); await sleep(400); await pasa("historial · corrigiendo");

@@ -1,8 +1,9 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Elegir } from "./Combo";
-import { type Ejercicio, frase, hoyIso, invoke, isoDia, logica, num, OTROS, rato, type User, usar } from "./api";
+import { COMO, type Como, type Ejercicio, frase, hoyIso, invoke, isoDia, logica, num, OTROS, rato, type User, usar } from "./api";
 import { Accion } from "./platos";
 import Borrar from "./Borrar";
+import Figura from "./Figura";
 import Grafica from "./Grafica";
 import { useVerMas } from "./VerMas";
 
@@ -55,21 +56,84 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
   if (km(hoy) > 0) cifras.push(["Distancia", `${num(km(hoy), 2)} km`]);
   if (kcal > 0) cifras.push(["Calorías del cardio", `${kcal}`]);
   cifras.push([grupos.length === 1 ? "Sesión" : "Sesiones", `${grupos.length}`]);
-  const fila = (h: Hecho) => <Fila key={h.id} user={user} h={h} de={de} nombre={de.get(h.kind)?.name ?? OTROS[h.kind] ?? h.kind} cardio={h.kind in OTROS || !!de.get(h.kind)?.cardio} ruta={rutas?.routes.find((r) => r.id === h.route)?.name} cambiado={pedir} />;
+  const una = (h: Hecho) => ({ user, h, e: de.get(h.kind), nombre: de.get(h.kind)?.name ?? OTROS[h.kind] ?? h.kind, cambiado: pedir });
   return (
     <>
       <h1>Hoy</h1>
       {hoy.length === 0 ? <p className="baja">Todavía nada. Aquí irá saliendo lo que hagas hoy. <button className="enlace dentro" onClick={plan}>Ver qué toca</button></p> : (
         <>
           <div className="cuerpo">{cifras.map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
-          <section className="bloque semana-hecha hecho-hoy">
-            {grupos.map((g) => (g.length === 1 ? fila(g[0]) : (
-              <div key={g[0].id} className="dia-de-semana"><h3>Sesión de {g.length} ejercicios<span className="soft"> · {rato(suma(g.map((h) => h.seconds)))}</span></h3>{g.map(fila)}</div>
-            )))}
-          </section>
+          <div className="hechos-hoy">
+            {grupos.map((g) => (g.length === 1
+              ? <Tarjeta key={g[0].id} {...una(g[0])} ruta={rutas?.routes.find((r) => r.id === g[0].route)?.name} />
+              : (
+                <article key={g[0].id} className="hecho-tarjeta sesion f">
+                  <div className="cab-hecho"><h2>Sesión de {g.length} ejercicios</h2><p className="soft">{horas(Math.min(...g.map(acaba)) - suma(g.map((h) => h.seconds)), acaba(g[0]))}</p></div>
+                  <Datos d={[["Tiempo", rato(suma(g.map((h) => h.seconds)))], ["Series", `${suma(g.map((h) => h.sets.length))}`]]} />
+                  <div className="de-la-sesion">{g.map((h) => <Mini key={h.id} {...una(h)} />)}</div>
+                </article>
+              )))}
+          </div>
         </>
       )}
     </>
+  );
+}
+
+const reloj = (ts: number) => new Date(ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+const horas = (de: number, a: number) => (reloj(de) === reloj(a) ? reloj(de) : `${reloj(de)} – ${reloj(a)}`);
+type Dato = [nombre: string, valor: string, unidad?: string, abre?: () => void];
+
+/** Las cifras de algo hecho: cada una con su nombre. Las que se pueden corregir, con puntos debajo. */
+function Datos({ d }: { d: Dato[] }) {
+  return (
+    <dl className="datos-hecho">{d.map(([n, v, u, abre]) => {
+      const cifra = <>{v}{u && <small> {u}</small>}</>;
+      return <div key={n} className={n === "Calorías" ? "kcal" : ""}><dt>{n}</dt><dd className="num">{abre ? <button className="cifra-hecho" aria-label={`Corregir ${n.toLowerCase()}: ${v} ${u ?? ""}`} onClick={abre}>{cifra}</button> : cifra}</dd></div>;
+    })}</dl>
+  );
+}
+
+type Una = { user: User; h: Hecho; e?: Ejercicio; nombre: string; cambiado: () => void };
+
+/** Un rato de cardio, o un ejercicio suelto: el muñeco, cuándo y sus cifras. */
+function Tarjeta({ user, h, e, nombre, ruta, cambiado }: Una & { ruta?: string }) {
+  const { form, abre, msg } = useCorregir(user, h, e, nombre, cambiado);
+  const m = h.meters ?? 0;
+  const d: Dato[] = h.sets.length
+    ? [[e?.unit === "seconds" ? "Segundos" : "Repeticiones", `${suma(h.sets)}`, "", abre], ["Series", `${h.sets.length}`, h.sets.join(" · ")], ["Tiempo", rato(h.seconds)]]
+    : [["Tiempo", rato(h.seconds), "", abre]];
+  if (m > 0) d.unshift(["Distancia", num(m / 1000, 2), "km", abre]);
+  if (h.kcal) d.push(["Calorías", `${Math.round(h.kcal)}`, "kcal"]);
+  if (m > 0 && h.seconds > 0) d.push(["Velocidad", num((m / h.seconds) * 3.6), "km/h"]);
+  if (h.incline && m > 0) d.push(["Cuesta", num(h.incline), "%"]);
+  if (h.resistance) d.push(["Resistencia", `${h.resistance}`]);
+  const mas = [
+    horas(h.ts, h.ts + h.seconds),
+    h.source === "treadmill" ? "en la cinta" : h.kind in OTROS && "apuntado a mano",
+    ruta, h.played > 0 && (h.played >= m * 0.95 ? "jugando" : `${num(h.played / 1000, 2)} km jugando`),
+  ].filter(Boolean).join(" · ");
+  return (
+    <article className={`hecho-tarjeta ${h.kind in OTROS || e?.cardio ? "c" : "f"}`}>
+      <div className="muneco-hecho"><Figura id={COMO[h.kind as Como]?.figura ?? h.kind} /></div>
+      <div className="cab-hecho"><h2>{nombre}</h2><p className="soft">{mas}</p></div>
+      {form ? <div className="corrige-hecho">{form}</div> : <Datos d={d} />}
+      {msg && <p className="error" role="alert">{msg}</p>}
+    </article>
+  );
+}
+
+/** Un ejercicio dentro de una sesión. */
+function Mini({ user, h, e, nombre, cambiado }: Una) {
+  const { form, abre, msg } = useCorregir(user, h, e, nombre, cambiado);
+  return (
+    <div className={form ? "corrigiendo" : ""}>
+      <div className="muneco-mini"><Figura id={h.kind} /></div>
+      <div><b>{nombre}</b>
+        {form ?? <><button className="cifra-hecho num" aria-label={`Corregir: ${nombre}, ${suma(h.sets)}`} onClick={abre}>{suma(h.sets)}<small> {e?.unit === "seconds" ? "segundos" : "repeticiones"}</small></button>
+          <span className="soft">{h.sets.length} {h.sets.length === 1 ? "serie" : "series"}{h.sets.length > 1 && `: ${h.sets.join(", ")}`} · {rato(h.seconds).replaceAll(" ", "\u00a0")}</span></>}
+        {msg && <p className="error" role="alert">{msg}</p>}</div>
+    </div>
   );
 }
 
@@ -144,26 +208,12 @@ export default function Historial({ user }: { user: User }) {
   );
 }
 
-/** Una actividad: tocando lo principal se corrige (km y minutos, o las series), como en la cesta y en Lo andado. */
-function Fila({ user, h, de, nombre, cardio, ruta, cambiado }: { user: User; h: Hecho; de: Map<string, Ejercicio>; nombre: string; cardio: boolean; ruta?: string; cambiado: () => void }) {
+/** Corregir algo hecho (km y minutos, o las series) o borrarlo. `form`: las casillas, mientras se corrige. */
+function useCorregir(user: User, h: Hecho, e: Ejercicio | undefined, nombre: string, cambiado: () => void) {
   const [edita, setEdita] = useState<{ km: string; min: string; series: string }>();
   const [msg, setMsg] = useState("");
-  const e = de.get(h.kind);
   const unidad = e?.unit === "seconds" ? "segundos" : "repeticiones";
   const m = h.meters ?? 0;
-  const principal = h.sets.length ? `${suma(h.sets)} ${unidad}` : [h.meters && `${num(m / 1000, 2)} km`, rato(h.seconds)].filter(Boolean).join(" · ");
-  const mas = [
-    new Date(h.ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }),
-    h.sets.length > 0 && `${h.sets.length} ${h.sets.length === 1 ? "serie" : "series"} (${h.sets.join(", ")})`,
-    h.sets.length > 0 && rato(h.seconds),
-    m > 0 && h.seconds > 0 && `${num((m / h.seconds) * 3.6)} km/h`,
-    !!h.incline && m > 0 && `cuesta del ${num(h.incline)} %`,
-    h.kcal && `${Math.round(h.kcal)} kcal`,
-    h.resistance && `resistencia ${h.resistance}`,
-    ruta && `ruta ${ruta}`,
-    h.played > 0 && (h.played >= m * 0.95 ? "jugando" : `${num(h.played / 1000, 2)} km jugando`),
-    h.source === "treadmill" ? "en la cinta" : h.kind in OTROS && "apuntado a mano",
-  ].filter(Boolean).join(" · ");
   const abre = () => (setMsg(""), setEdita({ km: h.meters ? num(m / 1000, 2) : "", min: num(h.seconds / 60, 0), series: h.sets.join(", ") }));
   const listo = () => (setMsg(""), cambiado());
   /** Guarda lo que haya en las casillas, si ha cambiado y vale; si no vale, vuelve lo que había. */
@@ -181,35 +231,56 @@ function Fila({ user, h, de, nombre, cardio, ruta, cambiado }: { user: User; h: 
     if ((h.meters === null || Math.abs(k * 1000 - m) < 5) && Math.abs(mi * 60 - h.seconds) < 30) return;
     invoke("fix_activity", { userId: user.id, id: h.id, seconds: Math.round(mi * 60), km: h.meters === null ? null : k }).then(listo, (x) => setMsg(frase(String(x))));
   };
+  const form = edita && (
+      <span className="editar-compra">
+        {h.sets.length > 0 ? (
+          <form className="paso-compra series-hecho" onSubmit={guarda}>
+            <input autoFocus aria-label={`${unidad} de cada serie, separadas por comas`} value={edita.series} onChange={(ev) => setEdita({ ...edita, series: ev.target.value })} onBlur={() => guarda()} /><small>{unidad === "segundos" ? "s" : "rep."}</small>
+          </form>
+        ) : (
+          <>
+            {h.meters !== null && (
+              <form className="paso-compra" onSubmit={guarda}>
+                <input autoFocus inputMode="decimal" aria-label="Kilómetros" value={edita.km} onChange={(ev) => setEdita({ ...edita, km: ev.target.value })} onBlur={() => guarda()} /><small>km</small>
+              </form>
+            )}
+            <form className="paso-compra" onSubmit={guarda}>
+              <input autoFocus={h.meters === null} inputMode="decimal" aria-label="Minutos" value={edita.min} onChange={(ev) => setEdita({ ...edita, min: ev.target.value })} onBlur={() => guarda()} /><small>min</small>
+            </form>
+          </>
+        )}
+        <span className="acciones-casa">
+          <Borrar icono que={nombre} si={() => void invoke("delete_activity", { userId: user.id, id: h.id }).then(() => (setEdita(undefined), listo()))} />
+          <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => (setEdita(undefined), setMsg(""))} />
+        </span>
+      </span>
+  );
+  return { form, abre, msg: edita ? msg : "" };
+}
+
+/** Una actividad: tocando lo principal se corrige (km y minutos, o las series), como en la cesta y en Lo andado. */
+function Fila({ user, h, de, nombre, cardio, ruta, cambiado }: { user: User; h: Hecho; de: Map<string, Ejercicio>; nombre: string; cardio: boolean; ruta?: string; cambiado: () => void }) {
+  const e = de.get(h.kind);
+  const unidad = e?.unit === "seconds" ? "segundos" : "repeticiones";
+  const m = h.meters ?? 0;
+  const principal = h.sets.length ? `${suma(h.sets)} ${unidad}` : [h.meters && `${num(m / 1000, 2)} km`, rato(h.seconds)].filter(Boolean).join(" · ");
+  const mas = [
+    new Date(h.ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }),
+    h.sets.length > 0 && `${h.sets.length} ${h.sets.length === 1 ? "serie" : "series"} (${h.sets.join(", ")})`,
+    h.sets.length > 0 && rato(h.seconds),
+    m > 0 && h.seconds > 0 && `${num((m / h.seconds) * 3.6)} km/h`,
+    !!h.incline && m > 0 && `cuesta del ${num(h.incline)} %`,
+    h.kcal && `${Math.round(h.kcal)} kcal`,
+    h.resistance && `resistencia ${h.resistance}`,
+    ruta && `ruta ${ruta}`,
+    h.played > 0 && (h.played >= m * 0.95 ? "jugando" : `${num(h.played / 1000, 2)} km jugando`),
+    h.source === "treadmill" ? "en la cinta" : h.kind in OTROS && "apuntado a mano",
+  ].filter(Boolean).join(" · ");
+  const { form, abre, msg } = useCorregir(user, h, e, nombre, cambiado);
   return (
     <FilaHecho nombre={nombre} mas={mas} cardio={cardio}>
-      {edita ? (
-        <span className="editar-compra">
-          {h.sets.length > 0 ? (
-            <form className="paso-compra series-hecho" onSubmit={guarda}>
-              <input autoFocus aria-label={`${unidad} de cada serie, separadas por comas`} value={edita.series} onChange={(ev) => setEdita({ ...edita, series: ev.target.value })} onBlur={() => guarda()} /><small>{unidad === "segundos" ? "s" : "rep."}</small>
-            </form>
-          ) : (
-            <>
-              {h.meters !== null && (
-                <form className="paso-compra" onSubmit={guarda}>
-                  <input autoFocus inputMode="decimal" aria-label="Kilómetros" value={edita.km} onChange={(ev) => setEdita({ ...edita, km: ev.target.value })} onBlur={() => guarda()} /><small>km</small>
-                </form>
-              )}
-              <form className="paso-compra" onSubmit={guarda}>
-                <input autoFocus={h.meters === null} inputMode="decimal" aria-label="Minutos" value={edita.min} onChange={(ev) => setEdita({ ...edita, min: ev.target.value })} onBlur={() => guarda()} /><small>min</small>
-              </form>
-            </>
-          )}
-          <span className="acciones-casa">
-            <Borrar icono que={nombre} si={() => void invoke("delete_activity", { userId: user.id, id: h.id }).then(() => (setEdita(undefined), listo()))} />
-            <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => (setEdita(undefined), setMsg(""))} />
-          </span>
-        </span>
-      ) : (
-        <button className="cantidad-compra" aria-label={`Corregir: ${nombre}, ${principal}`} onClick={abre}>{principal}</button>
-      )}
-      {edita && msg && <p className="error fallo-compra" role="alert">{msg}</p>}
+      {form ?? <button className="cantidad-compra" aria-label={`Corregir: ${nombre}, ${principal}`} onClick={abre}>{principal}</button>}
+      {msg && <p className="error fallo-compra" role="alert">{msg}</p>}
     </FilaHecho>
   );
 }
