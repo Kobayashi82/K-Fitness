@@ -923,6 +923,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(())
         }
         "get_share" => Ok(together::info(app, arg(v, "userId")?)),
+        "get_week_together" => Ok(together::week(app, arg(v, "userId")?).map_err(err)?),
         "set_share" => out(set_share(app, arg(v, "userId")?, arg(v, "share")?)?),
         "get_friend" => Ok(together::friend(app, arg(v, "userId")?, &arg::<String>(v, "id")?).map_err(err)?),
         // Dónde vive alguien, elegido aquí porque lo suyo no estaba claro; sin sitio, vuelve a valer lo que manda.

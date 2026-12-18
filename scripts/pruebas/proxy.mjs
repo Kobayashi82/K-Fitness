@@ -1,5 +1,5 @@
 // Proxy de pruebas: solo lecturas (get_*) hacia la app; toda escritura se bloquea. Añade gente inventada a get_route.
-// node proxy.mjs [n personas extra]
+// node proxy.mjs [n personas extra]. Con LUNES=1, «Tu semana» sale aunque ya se haya visto (para ver el resumen de los lunes).
 import http from "node:http";
 
 const EXTRA = Number(process.argv[2] ?? 3);
@@ -18,6 +18,15 @@ http.createServer((req, res) => {
     const cmd = req.url.startsWith("/api/") ? req.url.slice(5).split("?")[0] : "";
     if (cmd && !cmd.startsWith("get_")) return send(res, 200, ["new_goals", "list_users"].includes(cmd) ? "[]" : "null");
     const up = http.request({ host: "127.0.0.1", port: 7110, path: req.url, method: req.method, headers: req.headers }, (r) => {
+      if (cmd === "get_weekly" && process.env.LUNES) {
+        const parts = [];
+        r.on("data", (c) => parts.push(c));
+        return r.on("end", () => {
+          const real = JSON.parse(Buffer.concat(parts) || "null");
+          const sem = (monday) => ({ monday, activeDays: 4, minutes: 180, km: 9.5, strength: 2, routeKm: 6.1, weight: null, pressure: null, sitting: null, longest: 0, foodDays: 3, kcal: null });
+          send(res, 200, JSON.stringify(real ?? { last: sem("2026-12-07"), before: sem("2026-11-30"), goals: [], streak: 3, best: "Cuatro días con ejercicio.", improve: "Un día más de tabla." }));
+        });
+      }
       if (cmd !== "get_route") { res.writeHead(r.statusCode, r.headers); return r.pipe(res); }
       const parts = [];
       r.on("data", (c) => parts.push(c));

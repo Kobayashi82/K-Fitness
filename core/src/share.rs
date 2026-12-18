@@ -631,6 +631,14 @@ fn compare(theirs: &Value, progress: &Value, goals: &[progress::Goal]) -> Vec<Th
     out
 }
 
+/// Sus logros conseguidos en `[from, to)`, con el título en español: para el resumen de los lunes.
+pub fn their_goals_between(card: &Value, goals: &[progress::Goal], from: NaiveDate, to: NaiveDate) -> Vec<Value> {
+    let (a, b) = (from.to_string(), to.to_string());
+    compare(&card["share"]["achievements"], &Value::Null, goals).into_iter()
+        .filter(|t| t.theirs.as_ref().is_some_and(|d| *d >= a && *d < b))
+        .map(|t| json!({ "icon": t.icon, "title": t.title })).collect()
+}
+
 /// Su rutina con mis ejercicios, para copiarla. Los que no tengo se quedan fuera.
 fn to_copy(r: &Value) -> Vec<train::Item> {
     list(&r["items"], 30).filter_map(|x| {

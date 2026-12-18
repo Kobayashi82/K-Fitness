@@ -325,3 +325,33 @@ pub fn info(app: &App, user: i64) -> Value {
     let roads = crate::roads::view(&share, &state, &friends, &v.cards, &family, total);
     json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "road": road, "roads": roads, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected })
 }
+
+/// «Vuestra semana», el lunes: el duelo de la semana pasada, los km entre todos, cuánto os acercasteis en cada camino y los
+/// logros de cada uno. Solo con la gente que veo. Sale de lo que ya llega en las tarjetas.
+pub fn week(app: &App, user: i64) -> Result<Value> {
+    let db = app.db.lock().unwrap();
+    let (share, state) = (share::load(&db, user), share::state(&db, user));
+    let height = db::users(&db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("no hay ningún perfil"))?.height_cm;
+    let today = kfitness_core::walk::today();
+    let all = walk::all(&db, user)?;
+    let goals = progress::goals(&db, user, &all, today)?;
+    let total = crate::roads::total(&db, user);
+    drop(db);
+    let monday = kfitness_core::menu::monday(today) - chrono::Days::new(7);
+    let next = monday + chrono::Days::new(7);
+    let in_week = |d: &Option<String>| d.as_ref().is_some_and(|d| *d >= monday.to_string() && *d < next.to_string());
+    let mine = share::mine(&all, height, &state, today);
+    let v = app.together.view();
+    let people: Vec<Value> = v.friends.iter().filter(|f| share.shows(f)).map(|f| {
+        let card = v.cards.iter().find(|c| c["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case(&f.id))).cloned().unwrap_or_default();
+        let groups: Vec<&String> = f.groups.iter().filter(|g| share.groups.iter().any(|x| x.id == **g && x.shows(&f.id))).collect();
+        let road = state.roads.get(&f.id).map(|r| {
+            let p = r.progress(total);
+            json!({ "to": r.to.name, "closer": mine.last_week_km + f.last_week_km.unwrap_or(0.0), "left": p.left, "phase": p.phase, "met": in_week(&r.met), "back": in_week(&r.back) })
+        });
+        json!({ "id": f.id, "name": f.name, "icon": f.icon, "photo": f.photo, "groups": groups, "km": f.last_week_km, "goals": share::their_goals_between(&card, &goals, monday, next), "road": road })
+    }).collect();
+    let my_goals: Vec<Value> = goals.iter().filter(|g| in_week(&g.date)).map(|g| json!({ "icon": g.icon, "title": g.title })).collect();
+    let groups: Vec<Value> = share.groups.iter().filter(|g| !g.hidden).map(|g| json!({ "id": g.id, "name": g.name })).collect();
+    Ok(json!({ "monday": monday.to_string(), "me": { "km": mine.last_week_km, "goals": my_goals, "icon": share.avatar(), "photo": share.photo() }, "people": people, "groups": groups }))
+}
