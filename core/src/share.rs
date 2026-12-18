@@ -466,33 +466,45 @@ fn card_ids(ours: &str) -> Vec<String> {
     }
 }
 
-/// Un logro de los dos, con el día de cada uno; sin día, aún no.
+/// Un logro suyo, como en mi pantalla de logros: conseguido (`theirs`) o por conseguir (`now` de `target`, de su
+/// `goalsProgress`). `mine`: el día que lo conseguí yo, si es también mío.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Both {
+pub struct Theirs {
+    pub id: String,
+    pub group: String,
     pub title: String,
     pub icon: String,
-    pub mine: Option<String>,
     pub theirs: Option<String>,
+    pub mine: Option<String>,
+    pub now: f64,
+    pub target: f64,
+    pub unit: String,
 }
+
+/// Grupo de los suyos que no tienen otro igual en K-Fitness.
+pub const FROM_WT: &str = "De Weight Tracker";
 
 fn day_of(v: &Value) -> Option<String> {
     v.as_str().and_then(|d| d.parse::<NaiveDate>().ok()).map(|d| d.to_string())
 }
 
-/// Los que tenemos los dos, los que solo tiene el otro y los que solo tengo yo. Cada uno, del más nuevo al más viejo.
-fn compare(theirs: &Value, goals: &[progress::Goal]) -> [Vec<Both>; 3] {
-    let mut out = [vec![], vec![], vec![]];
+/// Sus logros, en mis grupos y en el orden de los míos (los que no tengo, al final): primero los conseguidos
+/// (`achievements`) y luego el siguiente escalón de cada serie con lo que lleva (`goalsProgress`, mensaje 54).
+fn compare(theirs: &Value, progress: &Value, goals: &[progress::Goal]) -> Vec<Theirs> {
+    let mut out: Vec<Theirs> = vec![];
     let mut used = BTreeSet::new();
-    for a in list(theirs, 200) {
-        let id = text(&a["id"], 60);
-        let known = THEIRS.get(&id);
+    let ours = |id: &str| {
+        let known = THEIRS.get(id);
         // Sus rutas son las nuestras, con otro principio.
-        let same = known.and_then(|k| k.1.clone()).or_else(|| id.strip_prefix("route-").map(|r| format!("ruta-{r}"))).unwrap_or(id);
-        let goal = goals.iter().find(|g| g.id == same);
-        if goal.is_some() && !used.insert(same) {
+        let same = known.and_then(|k| k.1.clone()).or_else(|| id.strip_prefix("route-").map(|r| format!("ruta-{r}"))).unwrap_or_else(|| id.to_string());
+        (known, goals.iter().find(|g| g.id == same), same)
+    };
+    for (a, got) in list(theirs, 200).map(|a| (a, true)).chain(list(progress, 200).map(|a| (a, false))) {
+        let id = text(&a["id"], 60);
+        let (known, goal, same) = ours(&id);
+        if !used.insert(if goal.is_some() { same } else { id.clone() }) {
             continue;
         }
-        let date = day_of(&a["date"]);
         let mine = goal.and_then(|g| g.date.clone());
         let (title, icon) = match goal {
             // Que su logro no me destripe un secreto mío.
@@ -500,14 +512,23 @@ fn compare(theirs: &Value, goals: &[progress::Goal]) -> [Vec<Both>; 3] {
             Some(g) => (g.title.clone(), g.icon.into()),
             None => (known.map_or_else(|| text(&a["title"], 80), |k| k.0.clone()), emoji(a["icon"].as_str().unwrap_or("")).unwrap_or("🏅").into()),
         };
-        out[if mine.is_some() { 0 } else { 1 }].push(Both { title, icon, mine, theirs: date });
+        let group = goal.map_or(FROM_WT, |g| g.group).to_string();
+        let (now, target, unit) = if got {
+            (1.0, 1.0, String::new())
+        } else {
+            let (now, target) = (number(&a["value"], 1e7), number(&a["goal"], 1e7));
+            if target <= 0.0 || now >= target {
+                continue;
+            }
+            // Su unidad si la manda; si no, la mía cuando la meta es la misma.
+            let unit = Some(text(&a["unit"], 12)).filter(|u| !u.is_empty())
+                .or_else(|| goal.filter(|g| (g.target - target).abs() < 0.01).map(|g| g.unit.to_string())).unwrap_or_default();
+            (now, target, unit)
+        };
+        out.push(Theirs { id, group, title, icon, theirs: if got { day_of(&a["date"]) } else { None }, mine, now, target, unit });
     }
-    for g in goals.iter().filter(|g| g.date.is_some() && !used.contains(&g.id)) {
-        out[2].push(Both { title: g.title.clone(), icon: g.icon.into(), mine: g.date.clone(), theirs: None });
-    }
-    for l in &mut out {
-        l.sort_by(|a, b| b.theirs.as_ref().max(b.mine.as_ref()).cmp(&a.theirs.as_ref().max(a.mine.as_ref())));
-    }
+    let place = |t: &Theirs| goals.iter().position(|g| g.group == t.group).unwrap_or(usize::MAX);
+    out.sort_by_key(|t| place(t));
     out
 }
 
@@ -552,11 +573,11 @@ pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMa
         weeks.pop();
     }
     weeks.reverse();
-    let [both, only_theirs, only_mine] = compare(&s["achievements"], goals);
+    let goals_list = compare(&s["achievements"], &s["goalsProgress"], goals);
     let h = &s["health"];
     json!({
         "weeks": weeks, "stats": s["stats"].is_object(),
-        "goals": { "shared": s["achievements"].is_array(), "both": both, "theirs": only_theirs, "mine": only_mine },
+        "goals": { "shared": s["achievements"].is_array() || s["goalsProgress"].is_array(), "list": goals_list },
         "weight": days(&h["weight"]).into_iter().filter(|(_, v)| v.first().is_some_and(|k| *k >= 20.0)).map(|(d, v)| json!([d.to_string(), v[0]])).collect::<Vec<_>>(),
         "pressure": days(&h["pressure"]).into_iter().filter(|(_, v)| v.len() >= 2 && v[0] >= 40.0 && v[1] >= 20.0).map(|(d, v)| json!([d.to_string(), v[0], v[1]])).collect::<Vec<_>>(),
         "waist": waists(h).into_iter().map(|(d, cm)| json!([d.to_string(), cm])).collect::<Vec<_>>(),
@@ -1048,6 +1069,7 @@ mod tests {
         let card = json!({ "share": {
             "stats": { "weeks": [{ "from": monday.to_string(), "km": 5, "steps": 7000, "minutes": 60, "sessions": 2 }, { "from": (monday - Days::new(21)).to_string(), "km": 3 }, { "from": "mal" }] },
             "achievements": [{ "id": "walked-10", "title": "10 km", "date": "2026-12-01" }, { "id": "walked-50", "title": "50 km", "date": "2026-12-02" }, { "id": "lost-1", "title": "First kilo", "icon": "🌱", "date": "2026-12-03" }, { "id": "secret-xmas", "title": "Christmas walk", "date": "2026-12-25" }, { "id": "nuevo", "title": "Brand new", "icon": "<b>" }],
+            "goalsProgress": [{ "id": "walked-100", "title": "100 km", "value": 61.5, "goal": 100 }, { "id": "walked-10", "value": 5, "goal": 10 }, { "id": "raro", "title": "Raro", "value": 3, "goal": 0 }, { "id": "otro", "title": "Otro", "icon": "🐢", "value": 2, "goal": 5, "unit": "veces" }],
             "routines": [{ "name": "R", "items": [{ "kind": "squat", "name": "Squats", "sets": 3, "reps": 10 }, { "kind": "plank", "sets": 2, "seconds": 30 }, { "kind": "row", "name": "Rowing" }] }],
             "health": { "weight": [["2026-12-02", 80.1], ["2026-12-01", 80.5]] },
         } });
@@ -1055,10 +1077,19 @@ mod tests {
         let w = d["weeks"].as_array().unwrap();
         assert_eq!((w.len(), w[0]["theirs"]["km"].as_f64(), w[0]["mine"].is_null(), w[3]["theirs"]["steps"].as_i64()), (4, Some(3.0), true, Some(7000)));
         assert!(w[2]["mine"]["km"].as_f64().is_some() && w[3]["mine"]["km"].as_f64().is_some());
-        let titles = |k: &str| d["goals"][k].as_array().unwrap().iter().map(|g| g["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-        assert_eq!(titles("both"), ["10 km caminados"]);
-        assert_eq!(titles("theirs"), ["Un secreto que tú aún no tienes", "Primer kilo", "50 km caminados", "Brand new"]);
-        assert!(titles("mine").contains(&"Primer kilómetro".to_string()) && !titles("mine").contains(&"10 km caminados".to_string()));
+        let l = d["goals"]["list"].as_array().unwrap();
+        let get = |t: &str| l.iter().find(|g| g["title"] == t).unwrap_or_else(|| panic!("falta {t}"));
+        let titles: Vec<_> = l.iter().map(|g| g["title"].as_str().unwrap()).collect();
+        // Conseguidos y por conseguir, sin repetir (su «walked-10» ya conseguido no vuelve como pendiente).
+        assert_eq!(l.len(), 7, "{titles:?}");
+        assert!(get("10 km caminados")["mine"].is_string() && get("10 km caminados")["theirs"] == "2026-12-01");
+        assert!(get("50 km caminados")["mine"].is_null() && get("Un secreto que tú aún no tienes")["theirs"].is_string());
+        assert_eq!((get("Brand new")["group"].as_str(), get("Brand new")["icon"].as_str()), (Some(FROM_WT), Some("🏅")));
+        let cien = get("100 km caminados");
+        assert_eq!((cien["now"].as_f64(), cien["target"].as_f64(), cien["unit"].as_str(), cien["theirs"].is_null()), (Some(61.5), Some(100.0), Some("km"), true));
+        assert_eq!((get("Otro")["unit"].as_str(), get("Otro")["group"].as_str()), (Some("veces"), Some(FROM_WT)));
+        // En el orden de mis grupos; lo que no es de K-Fitness, al final.
+        assert_eq!(l.last().unwrap()["group"], FROM_WT);
         assert_eq!(d["copies"][0].as_array().unwrap().iter().map(|i| (i["exercise"].as_str().unwrap(), i["sets"].as_i64().unwrap(), i["amount"].as_i64().unwrap())).collect::<Vec<_>>(), [("sentadilla", 3, 10), ("plancha", 2, 30)]);
         assert_eq!(d["weight"], json!([["2026-12-01", 80.5], ["2026-12-02", 80.1]]));
         // Sin `days`, los días de la semana llevan solo los míos.

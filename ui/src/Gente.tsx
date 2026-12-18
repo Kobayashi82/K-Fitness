@@ -3,6 +3,7 @@ import { type Amigo, type Animado, diaCorto, frase, hace, invoke, num, type User
 import { Avatar, lugar, Cara, cara } from "./Avatares";
 import { useAtras } from "./atras";
 import { Accion } from "./platos";
+import { Elegir } from "./Combo";
 import Grafica from "./Grafica";
 import type { Vista } from "./Menu";
 
@@ -10,11 +11,12 @@ type Datos = { friends: Amigo[]; cheered: Animado[]; error: string; connected: b
 type Sem = { km: number; steps: number; minutes: number; sessions: number };
 /** Un día: lo mío siempre; lo suyo, si lo ha mandado (solo manda los 14 últimos y aquí se van guardando). */
 type Dia = { date: string; mine: { km: number; steps: number; minutes: number }; theirs: { km: number; steps: number; minutes: number | null } | null };
-type DeLosDos = { title: string; icon: string; mine: string | null; theirs: string | null };
+/** Un logro suyo: conseguido (`theirs`, su día) o por conseguir (`now` de `target`). `mine`: si también es mío, mi día. */
+type Suyo = { id: string; group: string; title: string; icon: string; theirs: string | null; mine: string | null; now: number; target: number; unit: string };
 type Copia = { exercise: string; sets: number; amount: number; rest: number };
 type Todo = {
   weeks: { from: string; mine: Sem | null; theirs: Sem | null; days: Dia[] }[]; stats: boolean;
-  goals: { shared: boolean; both: DeLosDos[]; theirs: DeLosDos[]; mine: DeLosDos[] };
+  goals: { shared: boolean; list: Suyo[] };
   weight: [string, number][]; pressure: [string, number, number][]; waist: [string, number][]; copies: Copia[][];
 };
 export const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
@@ -196,23 +198,59 @@ function Semanas({ t, a, color }: { t: Todo; a: Amigo; color: string }) {
   );
 }
 
+type Orden = "temas" | "fecha" | "avance";
+const ORDENES: Record<Orden, string> = { temas: "Por temas", fecha: "Más recientes", avance: "Más avanzados" };
+/** Como en mi pantalla de logros: qué se ve y cómo se puede ordenar; el primero, el de por defecto. */
+const FILTROS: [string, (m: Suyo) => boolean, Orden[]][] = [
+  ["Todos", () => true, ["temas", "fecha", "avance"]],
+  ["Conseguidos", (m) => !!m.theirs, ["fecha", "temas"]],
+  ["Por conseguir", (m) => !m.theirs, ["avance", "temas"]],
+  ["Los dos", (m) => !!m.theirs && !!m.mine, ["fecha", "temas"]],
+];
+
+/** Sus logros, igual que mi pantalla de logros: resumen, filtros, orden y por temas. */
 function Logros({ t, a }: { t: Todo; a: Amigo }) {
-  const grupos: ["both" | "theirs" | "mine", string][] = [["both", "Los tenéis los dos"], ["theirs", `Solo ${a.name}`], ["mine", "Solo tú"]];
-  const [cual, setCual] = useState<"both" | "theirs" | "mine">("theirs");
-  const [todos, setTodos] = useState(false);
-  const l = t.goals[cual];
+  const [filtro, setFiltro] = useState(0);
+  const [orden, setOrden] = useState<Orden>();
+  const l = t.goals.list;
+  const van = l.filter((m) => m.theirs).length;
+  const juntos = l.filter((m) => m.theirs && m.mine).length;
+  const ultimo = l.filter((m) => m.theirs).sort((x, y) => y.theirs!.localeCompare(x.theirs!))[0];
+  const valor = (m: Suyo, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
+  const avance = (m: Suyo) => (m.theirs ? -1 : m.now / m.target);
+  const [, vale, ordenes] = FILTROS[filtro];
+  const como = orden && ordenes.includes(orden) ? orden : ordenes[0];
+  const lista = l.filter(vale);
+  const enFila = [...lista].sort(como === "fecha" ? (x, y) => (y.theirs ?? "").localeCompare(x.theirs ?? "") || avance(y) - avance(x) : (x, y) => avance(y) - avance(x) || (y.theirs ?? "").localeCompare(x.theirs ?? ""));
+  const cerca = l.filter((m) => !m.theirs && m.now > 0).sort((x, y) => y.now / y.target - x.now / x.target).slice(0, 3);
+  const ficha = (m: Suyo) => (
+    <div key={m.id} className={m.theirs ? "si" : ""}>
+      <span className="icono" aria-hidden>{m.icon}</span>
+      <div><b>{m.title}</b>
+        {m.theirs
+          ? <span className="soft">{diaCorto(m.theirs)}{m.mine && <strong className="tambien">Tú también, {diaCorto(m.mine)}</strong>}</span>
+          : <><span className="soft">{valor(m, m.now)} de {valor(m, m.target)}{m.unit && ` ${m.unit}`}</span><span className="avanza"><i style={{ width: `${(m.now / m.target) * 100}%` }} /></span></>}
+      </div>
+    </div>
+  );
   return (
     <>
-      <h2 className="sep">Logros</h2>
-      <div className="filtros">{grupos.map(([k, n]) => <button key={k} aria-pressed={cual === k} onClick={() => (setCual(k), setTodos(false))}>{n} ({t.goals[k].length})</button>)}</div>
-      {l.length === 0 && <p className="soft baja">Ninguno por ahora.</p>}
-      <div className="logros">
-        {l.slice(0, todos ? undefined : 9).map((g, i) => (
-          <div key={i} className="si"><span className="icono" aria-hidden>{g.icon}</span>
-            <div><b>{g.title}</b><span className="soft">{[g.theirs && (cual === "both" ? `${a.name}, ${diaCorto(g.theirs)}` : diaCorto(g.theirs)), g.mine && (cual === "both" ? `tú, ${diaCorto(g.mine)}` : diaCorto(g.mine))].filter(Boolean).join(" · ")}</span></div></div>
-        ))}
+      <h2 className="sep">Sus logros</h2>
+      <div className="bloque resumen-logros">
+        <p className="van"><b className="num">{van}</b> {van === 1 ? "logro" : "logros"}<span className="soft">{juntos} {juntos === 1 ? "lo tenéis" : "los tenéis"} los dos</span></p>
+        <p className="pie-logros soft"><span>{ultimo && <>El último: {ultimo.icon} {ultimo.title}</>}</span></p>
       </div>
-      {!todos && l.length > 9 && <button className="enlace" onClick={() => setTodos(true)}>Ver los {l.length - 9} que faltan</button>}
+      <div className="preparar">
+        <div className="filtros">{FILTROS.map(([n, f], i) => <button key={n} aria-pressed={i === filtro} onClick={() => setFiltro(i)}>{n} ({l.filter(f).length})</button>)}</div>
+        <Elegir etiqueta="Orden de los logros" valor={como} opciones={ordenes.map((o) => ({ valor: o, texto: ORDENES[o] }))} cambia={(o) => setOrden(o as Orden)} />
+      </div>
+      {como !== "temas" && (enFila.length ? <div className="logros">{enFila.map(ficha)}</div> : <p className="soft">{filtro === 1 ? `${a.name} aún no tiene ninguno.` : filtro === 2 ? `${a.name} no manda los que le faltan.` : filtro === 3 ? "Aún no tenéis ninguno los dos." : "Ninguno por ahora."}</p>)}
+      {como === "temas" && filtro === 0 && cerca.length > 0 && <><h2 className="sep">Los que tiene más cerca</h2><div className="logros">{cerca.map(ficha)}</div></>}
+      {como === "temas" && !lista.length && <p className="soft">{filtro === 2 ? `${a.name} no manda los que le faltan.` : filtro === 3 ? "Aún no tenéis ninguno los dos." : `${a.name} aún no tiene ninguno.`}</p>}
+      {como === "temas" && [...new Set(lista.map((m) => m.group))].map((g) => {
+        const suyos = l.filter((m) => m.group === g);
+        return <section key={g}><h2 className="sep">{g} <span className="soft">{suyos.filter((m) => m.theirs).length} conseguidos</span></h2><div className="logros">{suyos.filter(vale).map(ficha)}</div></section>;
+      })}
     </>
   );
 }
