@@ -1,9 +1,9 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { AVATARES, Cara, cara, fotoAvatar } from "./Avatares";
 import { Accion } from "./platos";
-import { type Amigo, type Casa, type Compartido, type EstadoGrupo, frase, type Grupo, invoke, type QueComparto, type User, usar } from "./api";
+import { type Amigo, type Casa, type Compartido, type EstadoGrupo, frase, type Grupo, hace, invoke, type QueComparto, type User, usar } from "./api";
 
-type Datos = { share: Compartido; icon: string; friends: Amigo[]; groups: EstadoGrupo[]; road: string | null; error: string; connected: boolean };
+type Datos = { share: Compartido; icon: string; friends: Amigo[]; groups: EstadoGrupo[]; road: string | null; error: string; connected: boolean; /** Cuándo contestó el servidor por última vez, en milisegundos. */ synced: number };
 const COSAS = [
   ["exercise", "Ejercicio de hoy", "Lo que camines y los ejercicios que hagas"],
   ["routines", "Mis sesiones", "Las que has creado, con series y repeticiones"],
@@ -59,6 +59,7 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
         </form>
         <MiCasa casa={d.share.home} guarda={(home) => guarda({ home })} />
       </div>
+      {grupos.length > 0 && <Sincroniza d={d} pedir={pedir} />}
       {grupos.map((g) => <UnGrupo key={g.id} g={g} estado={d.groups.find((x) => x.id === g.id)} camino={d.road === g.id} cambia={(n) => cambia(g.id, n)} quita={() => guarda({ groups: grupos.filter((x) => x.id !== g.id) })} />)}
       <form className="ajustes nuevo-grupo" onSubmit={(e: FormEvent) => {
         e.preventDefault();
@@ -73,6 +74,26 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
       </form>
       {error && <p className="error" role="alert">{error}</p>}
     </>
+  );
+}
+
+/** Cuándo se habló por última vez con el servidor, y volver a pedirlo ya. */
+function Sincroniza({ d, pedir }: { d: Datos; pedir: () => void }) {
+  // Lo último que había al pulsar: ha terminado cuando contestan todos los grupos.
+  const [desde, setDesde] = useState<number>();
+  const espera = desde !== undefined && d.synced <= desde;
+  useEffect(() => {
+    if (!espera) return;
+    const cada = setInterval(pedir, 500);
+    const basta = setTimeout(() => setDesde(undefined), 12000);
+    return () => (clearInterval(cada), clearTimeout(basta));
+  }, [espera]);
+  return (
+    <div className="ajustes">
+      <div className="alto"><div><h2>Sincronizar</h2>
+        <p className="soft" role="status">{espera ? "Enviando lo tuyo y trayendo lo suyo…" : `Va solo: lo tuyo sale en cuanto cambia y lo de los demás llega al momento. ${d.synced ? `Última vez: ${hace(new Date(d.synced).toISOString()).toLowerCase()}` : "Aún no ha conectado."}`}</p></div>
+        <span className="fila">{espera && <span className="girando" />}<Accion ico="refrescar" titulo="Sincronizar ahora" donde="arriba-dcha" disabled={espera} onClick={() => void invoke("share_refresh").then(() => (setDesde(d.synced), pedir()))} /></span></div>
+    </div>
   );
 }
 

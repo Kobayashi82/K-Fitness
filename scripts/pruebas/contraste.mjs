@@ -85,7 +85,7 @@ const combos = async (donde) => {
 
 await ir("hoy");
 await ev(`localStorage.setItem("tema", ${JSON.stringify(tema)})`);
-const VISTAS = ["hoy", "entrenar", "ejercicios", "historial", "cinta", "ruta", "gente", "progreso", "logros", "tienda", "comer", "semana", "compra", "encasa", "medirme", "peso", "tension", "cintura", "informe", "coach", "ajustes"];
+const VISTAS = ["hoy", "entrenar", "hechohoy", "ejercicios", "historial", "cinta", "ruta", "gente", "progreso", "logros", "tienda", "comer", "semana", "compra", "encasa", "medirme", "peso", "tension", "cintura", "informe", "coach", "ajustes"];
 if (process.env.PRUEBA) { await ir("hoy"); await ev(`document.querySelector("main").insertAdjacentHTML("afterbegin", '<p style="color:#111;background:#000">malo</p><div style="background:color-mix(in srgb, #5fe0d0 90%, #fff)"><b style="color:#eaf4ff">claro</b></div>')`); await pasa("PRUEBA"); console.log(informe.join("\n")); process.exit(0); }
 for (const v of VISTAS) {
   await ir(v);

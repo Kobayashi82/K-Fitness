@@ -8,7 +8,7 @@ use anyhow::{Result, anyhow};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::{settings, walk, treadmill::{Phase, Seen, burn}};
+use crate::{settings, walk, treadmill::{Phase, SLACK, Seen, burn}};
 
 /// Milisegundos desde que arranca hasta que la app toma el mando.
 const TAKE: i64 = 5_000;
@@ -156,8 +156,10 @@ pub struct Guide {
     last: (f64, f64),
     last_at: i64,
     still: i64,
-    /// Segundos que marcaba la cinta.
+    /// Segundos que marcaba la cinta, y cuándo (milisegundos). -1: aún no se sabe, lo primero que marque es el punto de partida.
     count: i64,
+    #[serde(default)]
+    count_at: i64,
 }
 
 /// Los ratos de correr según las sesiones de correr ya hechas: segundos trotando, segundos andando y cuántas veces.
@@ -210,7 +212,7 @@ fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: "Correr: trote y andar".into(), ground: false, run: true, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, learned: false,
+        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, learned: false,
     })
 }
 
@@ -259,7 +261,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: title.into(), ground: false, run: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, learned: false,
+        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, learned: false,
     })
 }
 
@@ -340,6 +342,7 @@ impl Guide {
     /// Seguir con una que se quedó a medias.
     pub fn resume(&mut self, now: i64) {
         if self.state == State::Parked {
+            self.count = -1;
             self.go(State::Waiting, now);
         }
     }
@@ -348,6 +351,8 @@ impl Guide {
     pub fn reopen(&mut self, now: i64) {
         if self.state == State::Done && !self.complete {
             self.learned = true;
+            // Lo que se haya andado entre medias no es de la sesión.
+            self.count = -1;
             self.go(State::Waiting, now);
         }
     }
@@ -416,16 +421,19 @@ impl Guide {
             }
             self.asked = None;
             // En la cuenta atrás no dice el tiempo, pero lo conserva: solo parada del todo lo pierde.
-            if s.phase == Phase::Idle {
-                self.count = 0;
+            if s.phase == Phase::Idle && self.count >= 0 {
+                (self.count, self.count_at) = (0, now);
             }
             return None;
         }
         // También cuenta lo andado mientras no llegaban datos; si la cinta ha empezado otra vez, desde cero.
         let step = if s.seconds >= self.count { s.seconds - self.count } else { s.seconds };
         // Si la cinta va sola, la sesión espera a que se vuelva a andar.
-        let step = if s.alone { 0 } else { step };
-        self.count = s.seconds;
+        let step = if s.alone || self.count < 0 { 0 } else { step };
+        // Nunca más de lo que ha pasado de verdad: tras decir que está parada, a veces vuelve con la cuenta de antes, y la
+        // sesión se daba por hecha de golpe.
+        let step = if step > (now - self.count_at) / 1000 + SLACK { 0 } else { step };
+        (self.count, self.count_at) = (s.seconds, now);
         let cur = (s.speed, s.incline);
         if cur != self.last || gap {
             (self.last, self.still) = (cur, now);
@@ -788,6 +796,43 @@ mod tests {
         g.resume(b.now);
         b.run(&mut g, 30);
         assert!(b.sent.len() > n);
+    }
+
+    /// Visto el 2026-12-18: la cinta dice «parada» un momento y sigue con la cuenta de antes. La sesión saltaba al final.
+    #[test]
+    fn an_old_count_after_a_stop_does_not_skip_ahead() {
+        let (mut g, mut b) = (guide(1, false, 20.0), Belt::new());
+        b.start();
+        b.run(&mut g, 700);
+        let (at, kept) = (g.seconds, b.s.seconds);
+        b.s = Seen::default();
+        b.run(&mut g, 9);
+        b.s.seconds = kept;
+        b.start();
+        b.run(&mut g, 30);
+        assert!((g.seconds - at - 30.0).abs() <= 1.0 && !g.complete, "{at} {}", g.seconds);
+        // O la enseña un momento y empieza de cero.
+        let at = g.seconds;
+        let old = b.s.seconds;
+        b.s = Seen::default();
+        b.run(&mut g, 9);
+        b.s.seconds = old;
+        b.start();
+        g.feed(b.now, b.s);
+        b.s.seconds = 0;
+        b.run(&mut g, 30);
+        assert!((g.seconds - at - 30.0).abs() <= 1.0, "{at} {}", g.seconds);
+        // Terminada antes, se anda por libre y luego se sigue: lo de en medio no cuenta.
+        b.pause();
+        b.run(&mut g, 5);
+        g.end(b.now);
+        let at = g.seconds;
+        b.s.seconds += 300;
+        b.now += 400_000;
+        g.reopen(b.now);
+        b.start();
+        b.run(&mut g, 30);
+        assert!((g.seconds - at - 30.0).abs() <= 1.0, "{at} {}", g.seconds);
     }
 
     #[test]

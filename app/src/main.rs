@@ -923,6 +923,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(())
         }
         "get_share" => Ok(together::info(app, arg(v, "userId")?)),
+        // Vuelve a enviar lo mío a cada grupo y trae lo de los demás, sin esperar.
+        "share_refresh" => {
+            app.together.changed();
+            out(())
+        }
         "get_week_together" => Ok(together::week(app, arg(v, "userId")?).map_err(err)?),
         "set_share" => out(set_share(app, arg(v, "userId")?, arg(v, "share")?)?),
         "get_friend" => Ok(together::friend(app, arg(v, "userId")?, &arg::<String>(v, "id")?).map_err(err)?),

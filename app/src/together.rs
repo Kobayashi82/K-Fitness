@@ -54,6 +54,8 @@ pub struct View {
     /// Vacío si todo va bien.
     pub error: String,
     pub connected: bool,
+    /// Cuándo contestó el servidor por última vez (milisegundos). Con varios grupos, el que va más atrasado.
+    pub synced: i64,
 }
 
 impl Together {
@@ -74,7 +76,7 @@ impl Together {
     /// Todos los grupos juntos: cada persona una vez, con los grupos en que está.
     pub fn view(&self) -> View {
         let groups = self.groups.lock().unwrap();
-        let mut out = View { connected: !groups.is_empty() && groups.values().all(|v| v.connected), ..View::default() };
+        let mut out = View { connected: !groups.is_empty() && groups.values().all(|v| v.connected), synced: groups.values().map(|v| v.synced).min().unwrap_or(0), ..View::default() };
         for (id, v) in groups.iter() {
             for f in &v.friends {
                 match out.friends.iter_mut().find(|x| x.id == f.id) {
@@ -174,7 +176,7 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
     let before = state.cheers;
     let friends = share::receive(&reply["members"], &mut state);
     let cards = reply["members"].as_object().into_iter().flat_map(|m| m.values().cloned()).take(50).collect();
-    app.together.groups.lock().unwrap().insert(m.group.id.clone(), View { friends, cards, error: String::new(), connected: true });
+    app.together.groups.lock().unwrap().insert(m.group.id.clone(), View { friends, cards, error: String::new(), connected: true, synced: Utc::now().timestamp_millis() });
     // Los ánimos y los logros, con todos los grupos; el camino de Londres a Lanjarón, con el suyo.
     let all_friends = app.together.view().friends;
     if state.cheers > before && share::cheered(&state, &all_friends, Utc::now()).iter().any(|c| c.show) {
@@ -323,7 +325,7 @@ pub fn info(app: &App, user: i64) -> Value {
     let family: Vec<String> = state.family_group(&share.groups).map(|g| app.together.group(&g.id).friends.iter().map(|f| f.id.clone()).collect()).unwrap_or_default();
     let total = crate::roads::total(&app.db.lock().unwrap(), user);
     let roads = crate::roads::view(&share, &state, &friends, &v.cards, &family, total);
-    json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "road": road, "roads": roads, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected })
+    json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "road": road, "roads": roads, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected, "synced": v.synced })
 }
 
 /// «Vuestra semana», el lunes: el duelo de la semana pasada, los km entre todos, cuánto os acercasteis en cada camino y los

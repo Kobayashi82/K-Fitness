@@ -82,6 +82,8 @@ export const ICONOS: Record<string, ReactNode> = {
   listo: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   // Un lápiz: cambiarlo.
   lapiz: <path d="M4.5 19.5l1-4.3L16 4.7a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.8 18.5zM14 6.7l3.3 3.3" />,
+  // Dos flechas en círculo: volver a pedirlo.
+  refrescar: <path d="M19.5 10A8 8 0 0 0 5.2 7.500M4.500 4v4h4M4.500 14a8 8 0 0 0 14.300 2.500M19.500 20v-4h-4" />,
   subir: <path d="M12 19V5M6 11l6-6 6 6" />,
   // Una cámara: verla.
   camara: <><path d="M3.5 8.5a2 2 0 0 1 2-2h2.300l1.700-2.200h5l1.700 2.200h2.300a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.600" /></>,

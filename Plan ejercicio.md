@@ -89,6 +89,8 @@ K-Fitness/
 - Bicicleta estática.
 - Comidas y calorías.
 - Lo que se haga fuera del plan también cuenta.
+- **Hecho:** «Hoy» en Ejercicio (2026-12-18, `HechoHoy` en `ui/src/Historial.tsx`): los totales del día y todo lo hecho, lo último
+  primero; los ejercicios de una misma sesión van juntos. Se corrige igual que en el Historial.
 - **Hecho:** «Historial» de ejercicio como diario (2026-12-17): filtros Todo, Cardio, Fuerza o un ejercicio (con su gráfica),
   semanas con sus totales y cada día con lo suyo. Tocando lo principal se corrige (km y minutos, o las repeticiones de cada
   serie; `activity::fix`) o se borra. Los totales y gráficas de todo el tiempo están en Progreso → Estadísticas.
@@ -140,6 +142,8 @@ K-Fitness/
 - **En pausa** la cinta manda por FTMS lo mismo que parada (todo a cero) y al seguir recupera la cuenta. Por eso la app lee el
   estado por FitShow (0xFFF1, dos por segundo): 0 parada, 2 cuenta atrás, 3 en marcha, 4 frenando, 10 en pausa. Solo lo manda si
   también se escuchan los datos de FTMS (0x2ACD). Para ver si se corta: `--example cinta_app`.
+  - A veces dice «parada» y al seguir trae la cuenta de antes (visto el 2026-12-18: la sesión guiada saltaba al final y el
+    paseo se guardaba dos veces). Por eso nunca se suma más tiempo del que ha pasado de verdad (`treadmill::SLACK`).
 - **Hecho: sesión guiada** (`core/src/guide.rs`, `ui/src/SesionCinta.tsx`). Por tiempo o por distancia, con cinco tipos de sesión que se
   turnan. «Vamos» en la app y arrancar con el botón de la cinta; entonces la app lleva la velocidad y la inclinación.
   - La app nunca la arranca. Si se para, espera, y al arrancar sigue en el mismo punto, a cualquier hora de ese día. Otro día hay que
@@ -350,7 +354,7 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
 - **Enlace con BodyLink (preparado, 2026-12-15):** K-Fitness guarda la única conexión con la cinta y reparte sus datos
   a otros programas del PC por `127.0.0.1:7111` (líneas de JSON). Aceptan velocidad e inclinación con la cinta en marcha,
   arrancarla (solo quien está encima, con el mando; las sesiones de K-Fitness, nunca) y parar. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y los puntos de las cámaras por el mismo enlace.
-- **Menú:** Hoy; Ejercicio (Mi plan, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Resumen, Peso, Tensión), y
+- **Menú:** Hoy; Ejercicio (Mi plan, Hoy, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Resumen, Peso, Tensión), y
   los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el
   tiempo sentado (se llena según pasa y al pulsarlo apunta que te levantas), el peso, la próxima comida, la tensión y la
@@ -394,6 +398,7 @@ comparar.
 - El aviso de la mañana sale en el PC a partir de las 10:30. Más adelante, con el despertador.
 - El tensiómetro no tiene Bluetooth: se apuntan los números a mano.
 - Guía ilustrada paso a paso, con el muñeco: postura, manguito, esperas con cuenta atrás y báscula.
+  - La X la cancela y quita lo apuntado en ella, también al final. Al acabar, «otra vez» lo quita y repite; «Hecho» lo deja.
 
 ### 15. Despertador con el PC (hecho)
 

@@ -15,6 +15,8 @@ const LOST: i64 = 180;
 const PAUSE: i64 = 600;
 /// Lo que dure menos no se guarda. Tampoco se aparta un rato corriendo (o andando) más corto: va con el resto.
 const MIN_SECONDS: i64 = 60;
+/// Segundos de margen entre lo que marca la cinta y el reloj.
+pub(crate) const SLACK: i64 = 3;
 /// Desde esta velocidad, en km/h, se corre.
 pub const RUN: f64 = 7.0;
 
@@ -98,6 +100,8 @@ struct Base {
 pub struct Recorder {
     pub walk: Option<Walk>,
     base: Base,
+    /// Última vez que se la vio parada: lo que marque al arrancar no puede ser más largo que lo que ha pasado desde entonces.
+    idle: i64,
 }
 
 impl Recorder {
@@ -106,7 +110,7 @@ impl Recorder {
         let ended = self.tick(now);
         match s.phase {
             Phase::Idle => {
-                self.base = Base::default();
+                (self.base, self.idle) = (Base::default(), now);
                 return ended.or_else(|| self.finish());
             }
             Phase::Held => {
@@ -123,6 +127,10 @@ impl Recorder {
         if s.seconds < before || (self.walk.is_none() && now - self.base.at > 3600) {
             restarted = self.finish();
             self.base = Base::default();
+        }
+        // A veces dice que está parada y al seguir trae la cuenta de antes: eso ya está guardado, no se suma otra vez.
+        if self.walk.is_none() && s.seconds - self.base.seconds > now - self.idle + SLACK {
+            self.base = Base { seconds: s.seconds, meters: s.meters, at: now };
         }
         if s.alone {
             // Lo que marque mientras va sola se da por contado, sin sumarlo a nadie.
@@ -369,6 +377,23 @@ mod tests {
         let w = go(&mut r, 2110, 5, 70);
         assert_eq!(w.len(), 1);
         assert_eq!((w[0].seconds, r.walk.unwrap().seconds), (100, 70));
+    }
+
+    /// Visto el 2026-12-18: la cinta dice «parada» y, al seguir, trae la cuenta de antes. El paseo se guardaba dos veces.
+    #[test]
+    fn an_old_count_after_a_stop_is_not_saved_twice() {
+        let mut r = Recorder::default();
+        go(&mut r, 0, 1, 715);
+        assert_eq!(stop(&mut r, 716).unwrap().seconds, 715);
+        // Sigue con la cuenta vieja: solo cuenta lo nuevo.
+        assert!(go(&mut r, 8, 717, 900).is_empty());
+        let w = stop(&mut r, 909).unwrap();
+        assert_eq!((w.seconds, w.meters, w.start), (183, 183.0, 725));
+        // O la enseña un momento y empieza de cero.
+        assert!(go(&mut r, 1000 - 900, 900, 900).is_empty());
+        assert!(go(&mut r, 1001, 0, 100).is_empty());
+        let w = stop(&mut r, 1102).unwrap();
+        assert_eq!((w.seconds, w.meters), (100, 100.0));
     }
 
     #[test]

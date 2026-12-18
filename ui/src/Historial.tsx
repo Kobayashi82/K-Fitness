@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Elegir } from "./Combo";
-import { type Ejercicio, frase, invoke, num, OTROS, rato, type User, usar } from "./api";
+import { type Ejercicio, frase, hoyIso, invoke, isoDia, logica, num, OTROS, rato, type User, usar } from "./api";
 import { Accion } from "./platos";
 import Borrar from "./Borrar";
 import Grafica from "./Grafica";
@@ -29,6 +29,50 @@ export function FilaHecho({ nombre, mas, cardio, children }: { nombre: string; m
   );
 }
 
+const km = (hs: Hecho[]) => suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000;
+
+/**
+ * Lo hecho hoy, lo último primero: cada rato andando, corriendo o en bici, y los ejercicios. Los de una sesión se guardan
+ * todos al acabarla, así que los que acaban a la vez van juntos.
+ */
+export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
+  const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id }, 15000);
+  const { data: ej } = usar<Ejercicio[]>("get_exercises");
+  const { data: rutas } = usar<Rutas>("get_route", { userId: user.id });
+  if (!l || !ej) return null;
+  const de = new Map(ej.map((e) => [e.id, e]));
+  const acaba = (h: Hecho) => h.ts + h.seconds;
+  const hoy = l.filter((h) => isoDia(logica(h.ts * 1000)) === hoyIso()).sort((a, b) => acaba(b) - acaba(a) || a.id - b.id);
+  const grupos: Hecho[][] = [];
+  for (const h of hoy) {
+    const g = grupos.at(-1);
+    if (g && !(h.kind in OTROS) && !(g[0].kind in OTROS) && acaba(g[0]) - acaba(h) <= 60) g.push(h);
+    else grupos.push([h]);
+  }
+  grupos.forEach((g) => g.sort((a, b) => a.id - b.id));
+  const kcal = Math.round(suma(hoy.map((h) => h.kcal ?? 0)));
+  const cifras: [string, string][] = [["Tiempo", rato(suma(hoy.map((h) => h.seconds)))]];
+  if (km(hoy) > 0) cifras.push(["Distancia", `${num(km(hoy), 2)} km`]);
+  if (kcal > 0) cifras.push(["Calorías del cardio", `${kcal}`]);
+  cifras.push([grupos.length === 1 ? "Sesión" : "Sesiones", `${grupos.length}`]);
+  const fila = (h: Hecho) => <Fila key={h.id} user={user} h={h} de={de} nombre={de.get(h.kind)?.name ?? OTROS[h.kind] ?? h.kind} cardio={h.kind in OTROS || !!de.get(h.kind)?.cardio} ruta={rutas?.routes.find((r) => r.id === h.route)?.name} cambiado={pedir} />;
+  return (
+    <>
+      <h1>Hoy</h1>
+      {hoy.length === 0 ? <p className="baja">Todavía nada. Aquí irá saliendo lo que hagas hoy. <button className="enlace dentro" onClick={plan}>Ver qué toca</button></p> : (
+        <>
+          <div className="cuerpo">{cifras.map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
+          <section className="bloque semana-hecha hecho-hoy">
+            {grupos.map((g) => (g.length === 1 ? fila(g[0]) : (
+              <div key={g[0].id} className="dia-de-semana"><h3>Sesión de {g.length} ejercicios<span className="soft"> · {rato(suma(g.map((h) => h.seconds)))}</span></h3>{g.map(fila)}</div>
+            )))}
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+
 /** El diario de lo hecho: filtros, semanas con sus totales y cada día con lo suyo. Lo principal se toca para corregirlo. */
 export default function Historial({ user }: { user: User }) {
   const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id });
@@ -43,7 +87,8 @@ export default function Historial({ user }: { user: User }) {
   // Por semanas, de la más reciente a la más antigua; dentro, por días.
   const semanas: { desde: Date; dias: [string, Hecho[]][] }[] = [];
   for (const h of visto) {
-    const d = new Date(h.ts * 1000);
+    // De madrugada, todavía el día anterior, como en todo el programa.
+    const d = logica(h.ts * 1000);
     const desde = lunes(d);
     let s = semanas.at(-1);
     if (!s || +s.desde !== +desde) semanas.push((s = { desde, dias: [] }));
@@ -55,7 +100,6 @@ export default function Historial({ user }: { user: User }) {
   const [vistas, mas] = useVerMas(semanas, 4);
   if (!l || !ej) return null;
   const e = de.get(cual);
-  const km = (hs: Hecho[]) => suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000;
   const totales = (hs: Hecho[], dias?: number) => [
     rato(suma(hs.map((h) => h.seconds))),
     dias !== undefined && `${dias} ${dias === 1 ? "día" : "días"}`,
@@ -82,7 +126,7 @@ export default function Historial({ user }: { user: User }) {
           {visto.length === 0 && <p className="soft">Nada de esto todavía.</p>}
           {vistas.map((s) => (
             <section key={+s.desde} className="bloque semana-hecha">
-              <div className="cab"><h2>{+s.desde === +lunes(new Date()) ? "Esta semana" : `Semana del ${s.desde.toLocaleDateString("es", { day: "numeric", month: "short" })}`}</h2>
+              <div className="cab"><h2>{+s.desde === +lunes(logica()) ? "Esta semana" : `Semana del ${s.desde.toLocaleDateString("es", { day: "numeric", month: "short" })}`}</h2>
                 <p className="soft">{totales(s.dias.flatMap(([, hs]) => hs), s.dias.length)}</p></div>
               {s.dias.map(([d, hs]) => (
                 <div key={d} className="dia-de-semana">

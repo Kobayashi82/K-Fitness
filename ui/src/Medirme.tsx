@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type Bascula, type Cintura, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
@@ -6,7 +6,7 @@ import Grafica from "./Grafica";
 import PaginaPeso from "./PaginaPeso";
 import Figura from "./Figura";
 import { DatosCintura, DatosPeso, DatosTension } from "./DatosSalud";
-import { Accion } from "./platos";
+import { Accion, BotonSes } from "./platos";
 import { useVerMas } from "./VerMas";
 
 type Paso = {
@@ -62,21 +62,44 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
   useAtras(!!guia, () => setGuia(undefined));
   // Al pesarse, si toca, también la cintura: es la misma hora y la misma condición (en ayunas).
   const conPeso = () => (c?.due ? [PESO, CINTURA] : [PESO]);
-  const empezar = (g: Paso[]) => (setGuia([...g, FIN]), setI(0));
+  // Lo que había al empezar: lo demás es de esta guía, y la X o «otra vez» lo quitan.
+  const antes = useRef<{ pesos: number[]; tomas: number[]; cintura: number[] }>(undefined);
+  const [msg, setMsg] = useState("");
+  const listo = !!t && !!pesos && !!c;
+  const empezar = (g: Paso[]) => {
+    antes.current = { pesos: pesos!.map((x) => x.id), tomas: t!.readings.map((x) => x.ts), cintura: c!.list.map((x) => x.id) };
+    setMsg("");
+    setGuia([...g, FIN]);
+    setI(0);
+  };
   useEffect(() => {
-    if (ya && c && !guia) empezar(ya === "peso" ? conPeso() : ya === "cintura" ? [CINTURA] : guiaTension());
-  }, [!!c]);
-  if (!t || !pesos || !c || (ya && !guia)) return null;
+    if (ya && listo) empezar(ya === "peso" ? conPeso() : ya === "cintura" ? [CINTURA] : guiaTension());
+  }, [listo]);
+  if (!t || !pesos || !c || (ya && !antes.current)) return null;
 
   if (guia) {
     const p = guia[i];
     const seguir = () => setI(i + 1);
     const conTension = guia.some((x) => x.toma);
+    /** Quita lo apuntado en esta guía. Se vuelve a pedir todo: la báscula puede haber guardado algo hace un momento. */
+    const descarta = async (luego: () => void) => {
+      const a = antes.current!, userId = user.id;
+      try {
+        if (guia.some((x) => x.peso)) for (const x of await invoke<Peso[]>("get_weights", { userId })) if (!a.pesos.includes(x.id)) await invoke("delete_weight", { id: x.id });
+        if (conTension) for (const x of (await invoke<Tension>("get_pressure", { userId })).readings) if (!a.tomas.includes(x.ts)) await invoke("delete_pressure", { userId, ts: x.ts });
+        if (guia.some((x) => x.cintura)) for (const x of (await invoke<Cintura>("get_waist", { userId })).list) if (!a.cintura.includes(x.id)) await invoke("delete_waist", { userId, id: x.id });
+        await Promise.all([pedir(), pedirPesos(), pedirCintura()]);
+        luego();
+      } catch (e) {
+        setMsg(frase(String(e)));
+      }
+    };
+    const otraVez = () => void descarta(() => setI(guia.findIndex((x) => x.toma || x.peso || x.cintura)));
     return (
       <div className="guia">
         <div className="escena"><Figura key={p.fig} id={p.fig} marcas={!p.fin} /></div>
         <div className="texto">
-          <Accion ico="cerrar" className="cerrar-guia" titulo="Cerrar" onClick={() => setGuia(undefined)} sinAyuda />
+          <Accion ico="cerrar" className="cerrar-guia" titulo="Cancelar sin guardar" onClick={() => void descarta(() => setGuia(undefined))} sinAyuda />
           {!p.fin && <p className="soft">Paso {i + 1} de {guia.length - 1}</p>}
           <h1>{p.titulo}</h1>
           {p.puntos.length > 0 && <ol>{p.puntos.map((x) => <li key={x}>{x}</li>)}</ol>}
@@ -89,7 +112,16 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
           {p.fin && !conTension && <p className="num crono">{[guia.some((x) => x.peso) && pesos.length > 0 && `${num(pesos.at(-1)!.weight, 2)} kg`, guia.some((x) => x.cintura) && c.list.length > 0 && `${num(c.list.at(-1)!.cm)} cm`].filter(Boolean).join(" · ")}</p>}
           {p.fin && conTension && <Mensajes t={t} />}
           {!p.espera && !p.toma && !p.peso && !p.cintura && !p.fin && <button className="go" onClick={seguir}>Listo</button>}
-          {p.fin && <button className="go" onClick={() => setGuia(undefined)}>Hecho</button>}
+          {p.fin && (
+            <>
+              <p className="soft">Ya está guardado. Con la X de arriba no se guarda.</p>
+              <div className="botones-ses resumen-ses">
+                <BotonSes ico="volver" texto={conTension ? "Tomármela otra vez" : guia.some((x) => x.peso) ? "Pesarme otra vez" : "Medirla otra vez"} onClick={otraVez} />
+                <BotonSes ico="listo" texto="Hecho" onClick={() => setGuia(undefined)} />
+              </div>
+            </>
+          )}
+          {msg && <p className="error" role="alert">{msg}</p>}
         </div>
       </div>
     );

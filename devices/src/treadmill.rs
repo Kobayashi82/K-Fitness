@@ -102,6 +102,10 @@ pub fn parse(b: &[u8]) -> Option<Data> {
         _ => Phase::Idle,
     };
     if load.len() < 14 {
+        // En marcha, sin la cuenta no vale: parecería que ha vuelto a cero.
+        if matches!(phase, Phase::Running | Phase::Stopping) {
+            return None;
+        }
         return Some(Data { phase, ..Data::default() });
     }
     let word = |i: usize| u16::from_le_bytes([load[i], load[i + 1]]) as i64;
@@ -211,6 +215,7 @@ mod tests {
         assert_eq!(parse(&[]), None);
         assert_eq!(parse(&[0x02, 0x51, 0x00, 0x50, 0x03]), None, "la suma no cuadra");
         assert_eq!(parse(&[0x02, 0x53, 0x03, 0x50, 0x03]), None, "respuesta a una orden");
+        assert_eq!(parse(&[0x02, 0x51, 0x03, 0x52, 0x03]), None, "en marcha y sin cuenta");
     }
 
     #[test]

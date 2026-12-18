@@ -9,7 +9,7 @@ use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::body::{Composition, Measurement, Profile, Sex, compose};
+use crate::{body::{Composition, Measurement, Profile, Sex, compose}, settings};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -237,7 +237,21 @@ pub fn last_weight(db: &Connection, user_id: i64) -> Result<Option<f64>> {
     Ok(db.query_row("SELECT weight FROM measurements WHERE user_id=?1 ORDER BY ts DESC LIMIT 1", [user_id], |r| r.get(0)).optional()?)
 }
 
+/// Las últimas pesadas borradas (hora, peso y r50): la báscula las puede mandar otra vez como «guardadas».
+const GONE: &str = "measurements-gone";
+
+fn gone(db: &Connection) -> Vec<(i64, f64, i32)> {
+    settings::text(db, GONE).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
 pub fn delete_measurement(db: &Connection, id: i64) -> Result<()> {
+    let row = db.query_row("SELECT ts, weight, r50 FROM measurements WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+    if let Some(row) = row {
+        let mut l = gone(db);
+        l.push(row);
+        let from = l.len().saturating_sub(30);
+        settings::set_text(db, GONE, &serde_json::to_string(&l[from..])?)?;
+    }
     db.execute("DELETE FROM measurements WHERE id=?1", [id])?;
     Ok(())
 }
@@ -264,7 +278,7 @@ pub fn add_measurement(db: &Connection, ts: i64, weight: f64, r50: i32, r500: i3
             |r| r.get(0),
         )
         .optional()?;
-    if dup.is_some() {
+    if dup.is_some() || (source == "stored" && gone(db).iter().any(|g| (g.0 - ts).abs() <= 180 && (g.1 - weight).abs() < 0.06 && g.2 == r50)) {
         return Ok(None);
     }
 
@@ -360,6 +374,9 @@ mod tests {
         assert_eq!(a.user_id, Some(u.id));
         // La misma pesada devuelta luego como guardada: no se duplica.
         assert!(add_measurement(&db, now + 20, 63.4, 551, 508, "stored").unwrap().is_none());
+        delete_measurement(&db, a.id).unwrap();
+        assert!(add_measurement(&db, now + 20, 63.4, 551, 508, "stored").unwrap().is_none(), "borrada, no vuelve sola");
+        add_measurement(&db, now, 63.4, 551, 508, "live").unwrap().unwrap();
         let m = measurements(&db).unwrap();
         assert_eq!(m.len(), 1);
         assert_eq!(m[0].composition.unwrap().fat, 21.8);
