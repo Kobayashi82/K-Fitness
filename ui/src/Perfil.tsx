@@ -234,7 +234,19 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
         </svg>
         {/* Fuera del SVG, para que no se estire con el dibujo. */}
         {mira === undefined && !gente.some((o) => Math.abs(x(o.km) - x(cima.k)) < 60) && !(x(cima.k) > W - 140 && y(cima.m) < 90) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
-        {[...gente].reverse().map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k)).map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={{ ...sitio(o.k, alturaEn(h, o.k) ?? lo), left: `clamp(17px, ${(x(o.k) / W) * 100}%, calc(100% - 17px))` }}><Avatar icono={o.icono} color={o.color} /></span>)}
+        {/* Cada cara, un poco por encima de la silueta, con una raya hasta su punto (como en el mapa); si dos van muy juntas, una sube más. */}
+        {(() => {
+          const vis = gente.map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k));
+          const px = (k: number) => (x(k) / W) * ancho;
+          const alto = new Map<string, number>();
+          for (const o of [...vis].sort((a, b) => px(a.k) - px(b.k))) {
+            let n = 0;
+            // Tres alturas como mucho: con mucha gente junta, mejor que se toquen a que suban fuera del terreno.
+            while (n < 2 && vis.some((q) => alto.get(q.id) === n && Math.abs(px(q.k) - px(o.k)) < 38)) n++;
+            alto.set(o.id, n);
+          }
+          return [...vis].reverse().map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={{ ...sitio(o.k, alturaEn(h, o.k) ?? lo), "--palo": `${18 + alto.get(o.id)! * 38}px`, "--c": o.color } as CSSProperties}><Avatar icono={o.icono} color={o.color} /></span>);
+        })()}
         {mira !== undefined && en(mira) && <>
           <i className="perfil-punto" style={sitio(mira, alturaEn(h, mira) ?? lo)} />
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>
