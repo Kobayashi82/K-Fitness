@@ -53,7 +53,6 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   const amigos = g ? d.friends.filter((f) => f.groups.includes(g.id)) : d.friends;
   const aqui = amigos.map((f) => ({ f, color: colorDe(f), km: f.route === r.id ? f.km : f.routes[r.id] })).filter((x) => x.km !== undefined) as { f: Amigo; color: string; km: number }[];
   const gente = [{ id: "yo", nombre: "Tú", icono: d.photo || d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: cara(x.f), km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))];
-  const fuera = amigos.map((f) => ({ f, color: colorDe(f) })).filter((x) => x.f.route !== r.id);
   // El camino de Londres a Lanjarón es de su grupo.
   const familia = d.road ? d.friends.filter((f) => f.groups.includes(d.road!)) : [];
   const juntos = km + aqui.reduce((t, x) => t + x.km, 0);
@@ -96,7 +95,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
       <Mapa key={`m${r.id}${propia?.rev ?? ""}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} fina={d.fine ?? true} fuera={!!d.world} propia={propia} mira={mira} setMira={setMira} />
       <Perfil key={`p${r.id}${d.heights.length}`} ruta={r.id} h={d.heights} len={len} puntos={puntos} gente={gente} cerca={cerca} mira={mira} setMira={setMira} />
 
-      {amigos.length > 0 && <EnRuta gente={gente} fuera={fuera} len={len} paradas={r.stops} cerca={cerca} setCerca={setCerca} ver={(id) => verGente(id, ver)} />}
+      {aqui.length > 0 && <EnRuta gente={gente} len={len} paradas={r.stops} cerca={cerca} setCerca={setCerca} ver={(id) => verGente(id, ver)} />}
 
       {d.mine && familia.length > 0 && <Juntos yo={d.mine} juntados={d.met} icono={d.photo || d.icon} gente={familia} colores={familia.map(colorDe)} />}
 
@@ -113,7 +112,8 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
 type EnLaRuta = { id: string; nombre: string; icono: string; km: number; color: string; pasos: number };
 
 /** Quién va por dónde, en una fila cada uno: los de esta ruta (tocar la fila acerca el mapa) y los que van por otra. */
-function EnRuta({ gente, fuera, len, paradas, cerca, setCerca, ver }: { gente: EnLaRuta[]; fuera: { f: Amigo; color: string }[]; len: number; paradas: [string, number][]; cerca: string; setCerca: (c: string) => void; ver: (id: string) => void }) {
+/** Solo esta ruta: quien va por otra sale en la suya (su decisión, 2026-12-18). */
+function EnRuta({ gente, len, paradas, cerca, setCerca, ver }: { gente: EnLaRuta[]; len: number; paradas: [string, number][]; cerca: string; setCerca: (c: string) => void; ver: (id: string) => void }) {
   const yo = gente[0].km;
   const filas = [
     ...gente.map((x) => {
@@ -121,10 +121,6 @@ function EnRuta({ gente, fuera, len, paradas, cerca, setCerca, ver }: { gente: E
       const donde = lugar(paradas, x.km);
       const frente = x.id === "yo" ? "" : Math.abs(dif) < 0.05 ? "a tu lado" : `${num(Math.abs(dif))} km por ${dif > 0 ? "delante" : "detrás"}`;
       return { ...x, de: len, aqui: true, texto: [donde, frente, x.pasos > 0 && `${x.pasos.toLocaleString("es")} pasos hoy`].filter(Boolean).join(" · ") };
-    }),
-    ...fuera.map(({ f, color }) => {
-      const de = f.stops.at(-1)?.[1] || f.len || 1;
-      return { id: f.id, nombre: f.name, icono: cara(f), km: f.km, color, pasos: f.todaySteps, de, aqui: false, texto: `Va por ${f.routeName}${f.stops.length > 1 ? `, ${lugar(f.stops, f.km)}` : ""}` };
     }),
   ];
   return (

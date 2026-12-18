@@ -44,7 +44,10 @@ export default function Juntos({ yo, juntados, icono, gente, colores }: { yo: Mi
           <span style={{ left: pos(kmNorte), translate: `${-(kmNorte / LARGO) * 100}% -50%`, marginLeft: juntados ? -18 : 0 }}>{norte.map((x) => <Avatar key={x.id} icono={x.icono} color={x.color} />)}</span>
           <span style={{ left: pos(kmSur), translate: `${-(kmSur / LARGO) * 100}% -50%`, marginLeft: juntados ? 18 : 0 }}>{sur.map((x) => <Avatar key={x.id} icono={x.icono} color={x.color} />)}</span>
         </div>
-        <div className="lados">{[["Londres", norte], ["Lanjarón", sur]].map(([n, l]) => <div key={n as string}><p className="soft">Desde {n as string}</p>{(l as typeof todos).map((x) => <p key={x.id}><b style={{ color: x.color }}>{x.nombre}</b> {num(x.famKm)} km</p>)}</div>)}</div>
+        {/* En una línea (dos como mucho), para no pasar de la altura del duelo aunque haya mucha gente. */}
+        <p className="lados-linea">{([["Londres", norte], ["Lanjarón", sur]] as const).filter(([, l]) => l.length).map(([n, l], i) => (
+          <span key={n}>{i > 0 && " · "}<span className="soft">Desde {n}:</span> {l.map((x, j) => <span key={x.id}>{j > 0 && ", "}<b style={{ color: x.color }}>{x.nombre}</b> {num(x.famKm)} km</span>)}</span>
+        ))}</p>
       </section>
     </div>
   );
