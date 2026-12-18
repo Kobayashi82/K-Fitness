@@ -35,11 +35,13 @@ pub struct Together {
     groups: Mutex<BTreeMap<String, View>>,
     /// Me han animado y aún no ha salido el aviso.
     cheered: AtomicBool,
+    /// Ha llegado algo de alguien: cuenta las veces.
+    received: watch::Sender<u64>,
 }
 
 impl Default for Together {
     fn default() -> Self {
-        Self { changed: watch::channel(0).0, groups: Mutex::default(), cheered: AtomicBool::default() }
+        Self { changed: watch::channel(0).0, groups: Mutex::default(), cheered: AtomicBool::default(), received: watch::channel(0).0 }
     }
 }
 
@@ -57,6 +59,16 @@ pub struct View {
 impl Together {
     pub fn changed(&self) {
         self.changed.send_modify(|n| *n += 1);
+    }
+
+    /// Para enterarse de cada cambio mío.
+    pub fn watch(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
+    /// Para enterarse de lo que llega de los demás.
+    pub fn arrivals(&self) -> watch::Receiver<u64> {
+        self.received.subscribe()
     }
 
     /// Todos los grupos juntos: cada persona una vez, con los grupos en que está.
@@ -175,6 +187,7 @@ fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
     share::meet(&mut state, mine.fam_km, &family, today);
     share::record(&mut state, &mine, &walk::progress(&all), &share::active_days(&all, today), &all_friends, today);
     share::save_state(&db, m.user, &state)?;
+    app.together.received.send_modify(|n| *n += 1);
     Ok(reply["rev"].as_i64())
 }
 
@@ -307,5 +320,8 @@ pub fn info(app: &App, user: i64) -> Value {
         json!({ "id": g.id, "name": g.name, "hidden": g.hidden, "connected": gv.connected, "error": gv.error, "people": people })
     }).collect();
     let road = state.family_group(&share.groups).map(|g| g.id.clone());
-    json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "road": road, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected })
+    let family: Vec<String> = state.family_group(&share.groups).map(|g| app.together.group(&g.id).friends.iter().map(|f| f.id.clone()).collect()).unwrap_or_default();
+    let total = crate::roads::total(&app.db.lock().unwrap(), user);
+    let roads = crate::roads::view(&share, &state, &friends, &v.cards, &family, total);
+    json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "road": road, "roads": roads, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected })
 }

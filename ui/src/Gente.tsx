@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { type Amigo, type Animado, type EstadoGrupo, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
+import { type Amigo, type Animado, type Caminos, type EstadoGrupo, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
 import { Avatar, lugar, Cara, cara } from "./Avatares";
 import { useAtras } from "./atras";
+import { NuestroCamino } from "./Caminos";
 import { Accion } from "./platos";
 import { Elegir } from "./Combo";
 import Grafica from "./Grafica";
 import type { Vista } from "./Menu";
 
-type Datos = { friends: Amigo[]; cheered: Animado[]; groups: EstadoGrupo[]; error: string; connected: boolean };
+type Datos = { friends: Amigo[]; cheered: Animado[]; groups: EstadoGrupo[]; roads: Caminos; icon: string; photo: string | null; error: string; connected: boolean };
 type Sem = { km: number; steps: number; minutes: number; sessions: number };
 /** Un día: lo mío siempre; lo suyo, si lo ha mandado (solo manda los 14 últimos y aquí se van guardando). */
 type Dia = { date: string; mine: { km: number; steps: number; minutes: number }; theirs: { km: number; steps: number; minutes: number | null } | null };
@@ -26,7 +27,7 @@ export const verGente = (id: string, ver: (v: Vista) => void) => (sessionStorage
 
 /** Con quién camino: lo que comparte cada uno, al lado de lo mío. */
 export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vista) => void; ajustes: () => void }) {
-  const { data: d } = usar<Datos>("get_share", { userId: user.id }, 5000);
+  const { data: d, pedir } = usar<Datos>("get_share", { userId: user.id }, 5000);
   const [quien, setQuien] = useState(sessionStorage.getItem("gente") ?? "");
   const [grupo, setGrupo] = useState(sessionStorage.getItem("grupo") ?? "");
   if (!d) return null;
@@ -53,6 +54,7 @@ export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vis
       {grupos.length > 1 && <div className="filtros grupos-juntos" role="group" aria-label="Grupo">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => eligeGrupo(x.id)}>{x.name}</button>)}</div>}
       {gente.length > 1 && <div className="filtros">{gente.map((f) => <button key={f.id} aria-pressed={f === a} onClick={() => elige(f.id)}><Cara icono={cara(f)} /> {f.name}</button>)}</div>}
       <Persona key={a.id} a={a} user={user} color={color(a)} grupos={d.groups.filter((x) => a.groups.includes(x.id)).map((x) => x.name)} animado={d.cheered.find((c) => c.id === a.id)} ver={ver} />
+      <NuestroCamino key={`c${a.id}`} c={d.roads.list.find((c) => c.id === a.id)} a={a} user={user} color={color(a)} icono={d.photo || d.icon} pedir={pedir} />
       <Detalle key={`d${a.id}`} a={a} user={user} color={color(a)} />
     </>
   );

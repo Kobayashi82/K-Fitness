@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { AVATARES, Cara, cara, fotoAvatar } from "./Avatares";
 import { Accion } from "./platos";
-import { type Amigo, type Compartido, type EstadoGrupo, frase, type Grupo, invoke, type QueComparto, type User, usar } from "./api";
+import { type Amigo, type Casa, type Compartido, type EstadoGrupo, frase, type Grupo, invoke, type QueComparto, type User, usar } from "./api";
 
 type Datos = { share: Compartido; icon: string; friends: Amigo[]; groups: EstadoGrupo[]; road: string | null; error: string; connected: boolean };
 const COSAS = [
@@ -57,6 +57,7 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
           <div className="campos"><label>Cómo te verán<input required maxLength={40} value={nombre} onChange={(e) => setNombre(e.target.value)} /></label></div>
           <span className="fila"><button className="go">Guardar</button></span>
         </form>
+        <MiCasa casa={d.share.home} guarda={(home) => guarda({ home })} />
       </div>
       {grupos.map((g) => <UnGrupo key={g.id} g={g} estado={d.groups.find((x) => x.id === g.id)} camino={d.road === g.id} cambia={(n) => cambia(g.id, n)} quita={() => guarda({ groups: grupos.filter((x) => x.id !== g.id) })} />)}
       <form className="ajustes nuevo-grupo" onSubmit={(e: FormEvent) => {
@@ -112,5 +113,27 @@ function UnGrupo({ g, estado, camino, cambia, quita }: { g: Grupo; estado?: Esta
           <button className="go b" role="switch" aria-checked={g[k]} aria-label={`${t}, con ${g.name}`} onClick={() => void cambia({ [k]: !g[k] })}>{g[k] ? "Se comparte" : "No se comparte"}</button></div>
       ))}
     </div>
+  );
+}
+
+/** Dónde vivo: el pueblo o la ciudad, elegido de lo que sale al buscar. De aquí salen mis caminos con cada uno. */
+function MiCasa({ casa, guarda }: { casa: Casa; guarda: (c: Casa) => Promise<boolean> }) {
+  const [q, setQ] = useState("");
+  const [sitios, setSitios] = useState<{ name: string; detail: string; at: [number, number] }[]>();
+  const [aviso, setAviso] = useState("");
+  const busca = (e: FormEvent) => {
+    e.preventDefault();
+    void invoke<typeof sitios>("route_find", { q }).then((l) => (setSitios(l ?? []), setAviso(l?.length ? (l.length > 1 ? "Hay varios: elige el tuyo." : "") : `No encuentro «${q.trim()}». Prueba con el pueblo más cercano.`)), (x) => setAviso(frase(String(x))));
+  };
+  return (
+    <>
+      <div className="alto"><div><h2>Dónde vives</h2><p className="soft">{casa?.name ? `${casa.name}. ` : ""}El pueblo o la ciudad, nunca la calle: de ahí sale tu camino con cada uno, y lo ven los de tus grupos.</p></div></div>
+      <form className="fila buscar-casa" onSubmit={busca}>
+        <input value={q} placeholder={casa?.name ? "Otro sitio" : "Tu pueblo o tu ciudad"} aria-label="Dónde vives" onChange={(e) => setQ(e.target.value)} />
+        <button className="go b" disabled={!q.trim()}>Buscar</button>
+      </form>
+      {aviso && <p className="soft">{aviso}</p>}
+      {sitios && sitios.length > 0 && <div className="sitios-casa">{sitios.map((s, i) => <button key={i} className="go b" onClick={() => void guarda({ name: s.name, lat: s.at[0], lon: s.at[1] }).then((ok) => ok && (setSitios(undefined), setQ(""), setAviso("")))}><b>{s.name}</b> <small>{s.detail}</small></button>)}</div>}
+    </>
   );
 }

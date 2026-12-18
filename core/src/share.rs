@@ -72,6 +72,8 @@ pub struct Share {
     pub code: String,
     /// Mis grupos (familia, amigos…): uno por código.
     pub groups: Vec<Group>,
+    /// Dónde vivo: de aquí salen mis caminos con cada uno.
+    pub home: crate::roads::Home,
     /// Cómo me ven los demás.
     pub name: String,
     /// Mi avatar: un emoji de los que ofrece la interfaz.
@@ -147,6 +149,12 @@ pub struct State {
     /// Los días de cada uno (`days`: km, pasos y, si los manda, minutos): solo mandan los 14 últimos, y aquí se guardan
     /// para ver semanas más viejas.
     days: BTreeMap<String, BTreeMap<String, Vec<f64>>>,
+    /// Mi camino con cada persona, por su id.
+    pub roads: BTreeMap<String, crate::roads::Road>,
+    /// Dónde vive alguien, elegido aquí porque lo que manda no estaba claro. Solo vale aquí.
+    pub fix: BTreeMap<String, crate::roads::Home>,
+    /// Lo que salió al buscar un nombre (en minúsculas): los sitios que se llaman así.
+    pub found: BTreeMap<String, Vec<crate::roads::Home>>,
 }
 
 /// Cuántos días de los demás se guardan: las 12 semanas de «Semana a semana».
@@ -367,6 +375,9 @@ pub fn save(db: &Connection, user: i64, s: &Share) -> Result<()> {
     // Ya está todo en los grupos: el código de antes no vuelve a crear «Familia».
     s.enabled = !s.groups.is_empty();
     s.code.clear();
+    if s.home.is_set() && !s.home.valid() {
+        return Err(anyhow!("ese sitio no vale: búscalo otra vez"));
+    }
     if s.enabled && (s.name.trim().is_empty() || s.name.chars().count() > 40) {
         return Err(anyhow!("pon el nombre con el que te verán"));
     }
@@ -691,6 +702,10 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sh
     });
     if let Some(p) = share.photo() {
         c["photo"] = json!(p);
+    }
+    // Dónde vivo, para los caminos de dos (propuesto a Weight Tracker el 2026-12-18).
+    if share.home.valid() {
+        c["home"] = share.home.for_card();
     }
     let made = made::for_card(db);
     if !made.is_empty() {

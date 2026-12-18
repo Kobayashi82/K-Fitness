@@ -89,7 +89,18 @@ export type Animado = { id: string; name: string; icon: string; photo: string | 
 export type QueComparto = { exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
 /** Un grupo: un código, con su nombre y lo que se le comparte. `hide`: las personas que no quiero ver (sus id). */
 export type Grupo = QueComparto & { id: string; name: string; code: string; hidden: boolean; hide: string[] };
-export type Compartido = QueComparto & { enabled: boolean; code: string; name: string; icon: string; photo: string; photoOn: boolean; groups: Grupo[] };
+export type Compartido = QueComparto & { enabled: boolean; code: string; name: string; icon: string; photo: string; photoOn: boolean; groups: Grupo[]; home: Casa };
+/** Dónde vive alguien: el pueblo o la ciudad. */
+export type Casa = { name: string; lat: number; lon: number; detail?: string };
+/** Mi camino con alguien: cómo va, o por qué aún no hay (`status`). */
+export type Camino = {
+  id: string; status: "ok" | "trazando" | "sinMiCasa" | "mismoSitio" | "sinCasa" | "buscando" | "noEncontrado" | "duda" | "malo"; said: string; options: Casa[]; fixed: boolean;
+  road: null | {
+    from: string; to: string; km: number; straight: boolean; line: [number, number][]; stops: [string, number][]; met: string | null; back: string | null; legs: [number, number]; assumed: boolean;
+    progress: { phase: "ida" | "vuelta" | "hecho"; mine: number; theirs: number; mine_of: number; theirs_of: number; left: number };
+  };
+};
+export type Caminos = { home: Casa; list: Camino[] };
 /** Cómo va un grupo, con toda su gente (también la oculta). */
 export type EstadoGrupo = { id: string; name: string; hidden: boolean; connected: boolean; error: string; people: { id: string; name: string; icon: string; photo: string | null; shown: boolean }[] };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };

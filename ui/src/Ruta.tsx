@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Amigo, type EstadoGrupo, fechaHora, frase, invoke, num, type Oferta, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
+import { type Amigo, type Caminos, type EstadoGrupo, fechaHora, frase, invoke, num, type Oferta, puntosDe, rato, type Ruta as R, type User, usar } from "./api";
 import { Avatar, lugar, cara } from "./Avatares";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
@@ -16,11 +16,11 @@ import Perfil from "./Perfil";
 import { Accion } from "./platos";
 import { useVerMas } from "./VerMas";
 
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; groups?: EstadoGrupo[]; road?: string | null; mine: Mio | null; met: [string, number] | null; icon: string; photo: string | null; error: string; connected: boolean; played: boolean; maps?: string[]; fine?: boolean; world?: boolean; made?: Mia[]; offers?: Oferta[] };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; groups?: EstadoGrupo[]; roads?: Caminos; mine: Mio | null; met: [string, number] | null; icon: string; photo: string | null; error: string; connected: boolean; played: boolean; maps?: string[]; fine?: boolean; world?: boolean; made?: Mia[]; offers?: Oferta[] };
 /** Una ruta hecha en el programa, y por dónde va lo que falta por preparar. */
 type Mia = Propia & { name: string; by: string; share: boolean; maps: boolean; ready: boolean; spain: boolean | null; job: { step: string; done: number; total: number; error: string } | null };
 
-export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => void }) {
+export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?: undefined, apartado?: string) => void }) {
   const { data: d, pedir } = usar<Datos>("get_route", { userId: user.id }, 4000);
   const [ahora, setAhora] = useState(0);
   const [elige, setElige] = useState(false);
@@ -53,8 +53,6 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
   const amigos = g ? d.friends.filter((f) => f.groups.includes(g.id)) : d.friends;
   const aqui = amigos.map((f) => ({ f, color: colorDe(f), km: f.route === r.id ? f.km : f.routes[r.id] })).filter((x) => x.km !== undefined) as { f: Amigo; color: string; km: number }[];
   const gente = [{ id: "yo", nombre: "Tú", icono: d.photo || d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: cara(x.f), km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))];
-  // El camino de Londres a Lanjarón es de su grupo.
-  const familia = d.road ? d.friends.filter((f) => f.groups.includes(d.road!)) : [];
   const juntos = km + aqui.reduce((t, x) => t + x.km, 0);
   const sig = puntos.find((x) => x.k > km);
   const subida = sig && desnivel(d.heights, km, sig.k);
@@ -97,7 +95,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista) => voi
 
       {aqui.length > 0 && <EnRuta gente={gente} len={len} paradas={r.stops} cerca={cerca} setCerca={setCerca} ver={(id) => verGente(id, ver)} />}
 
-      {d.mine && familia.length > 0 && <Juntos yo={d.mine} juntados={d.met} icono={d.photo || d.icon} gente={familia} colores={familia.map(colorDe)} />}
+      {d.mine && amigos.length > 0 && <Juntos yo={d.mine} icono={d.photo || d.icon} gente={amigos} colores={amigos.map(colorDe)} caminos={d.roads?.list ?? []} ajustes={() => ver("ajustes", undefined, "compartir")} ver={(id) => verGente(id, ver)} />}
 
       <Andado key={r.id} user={user} ruta={r.id} km={km} jugado={d!.played} cambia={pedir} />
 

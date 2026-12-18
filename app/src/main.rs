@@ -13,6 +13,7 @@ mod ia;
 mod pc;
 mod pdf;
 mod report;
+mod roads;
 mod together;
 mod voice;
 mod wake;
@@ -924,6 +925,21 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_share" => Ok(together::info(app, arg(v, "userId")?)),
         "set_share" => out(set_share(app, arg(v, "userId")?, arg(v, "share")?)?),
         "get_friend" => Ok(together::friend(app, arg(v, "userId")?, &arg::<String>(v, "id")?).map_err(err)?),
+        // Dónde vive alguien, elegido aquí porque lo suyo no estaba claro; sin sitio, vuelve a valer lo que manda.
+        "set_home_fix" => {
+            let (user, id, home): (i64, String, Option<kfitness_core::roads::Home>) = (arg(v, "userId")?, arg(v, "id")?, arg(v, "home")?);
+            let db = app.db.lock().unwrap();
+            let mut state = share::state(&db, user);
+            match home {
+                Some(h) if h.valid() => state.fix.insert(id.to_lowercase(), h),
+                Some(_) => return Err("ese sitio no vale".into()),
+                None => state.fix.remove(&id.to_lowercase()),
+            };
+            share::save_state(&db, user, &state).map_err(err)?;
+            drop(db);
+            app.together.changed();
+            out(())
+        }
         "cheer" => {
             let to: String = arg(v, "to")?;
             together::cheer(app, &to).map_err(err)?;
@@ -1322,6 +1338,7 @@ fn main() {
             if std::env::var_os("KFITNESS_PORT").is_some() {
                 tauri::async_runtime::spawn(web::serve(app.handle().clone()));
                 tauri::async_runtime::spawn(together::run(app.handle().clone()));
+                tauri::async_runtime::spawn(roads::run(app.handle().clone()));
                 tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
                 return Ok(());
             }
@@ -1379,6 +1396,7 @@ fn main() {
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             tauri::async_runtime::spawn(web::serve(app.handle().clone()));
             tauri::async_runtime::spawn(link::serve(app.handle().clone()));
+            tauri::async_runtime::spawn(roads::run(app.handle().clone()));
             tauri::async_runtime::spawn(together::run(app.handle().clone()));
             tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));

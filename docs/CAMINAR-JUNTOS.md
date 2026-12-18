@@ -161,7 +161,24 @@ para Weight Tracker no cambia nada: es una tarjeta más, con el mismo `id`, en o
   Los ánimos, el duelo y los logros de «Juntos» cuentan con todos los grupos; el camino de Londres a Lanjarón, solo con
   el grupo con el que empezó (`State::family`).
 - En Juntos y en el mapa de la ruta, con más de un grupo, se elige cuál se ve (o todos).
-- Pendiente (partes 2 y 3): la casa de cada uno, un camino de mí a cada persona, y logros de caminos.
+
+## Caminos de dos (2026-12-18)
+
+Cada persona dice dónde vive (Ajustes → Juntos, el pueblo o la ciudad) y va en la tarjeta como
+`"home": { "name": "Lanjarón", "lat": 36.92, "lon": -3.48 }` (2 decimales; propuesto a Weight Tracker). Con cada persona
+que veo hay un camino a pie de mi casa a la suya (`core/src/roads.rs`, `app/src/roads.rs`):
+
+- Andamos uno hacia el otro: lo mío es todo lo que ando desde que empieza; lo suyo, su `famKm` (si vuelve a cero, lo
+  andado se queda). Nos juntamos cuando la suma llega al largo; después viene la vuelta, cada uno a su casa.
+- El trazado: el servicio a pie de FOSSGIS (`overview=simplified`); a más de 2.500 km en línea recta, o sin respuesta,
+  en línea recta (y lo dice). Las ciudades de la barra: las más grandes a menos de 20 km del camino, del listado
+  `cities15000` de GeoNames (se baja una vez a `lugares/`).
+- Si cambia una casa, se vuelve a trazar y lo andado se queda (si ya llega, os juntáis en ese momento).
+- Su casa: sus coordenadas si tienen sentido; solo el nombre, se busca (Nominatim); si no se encuentra, hay varios lejos
+  unos de otros o manda algo sin sentido, se avisa en su ficha y se puede elegir aquí (`set_home_fix`, solo local).
+- Quien no dice dónde vive y es la otra punta del camino de antes (grupo del camino, `famFrom` Londres) sale de Londres,
+  con el largo y las ciudades de siempre y lo que ya llevabais.
+- Pendiente (parte 3): logros de caminos en vez de los de Dover, París y Madrid.
 
 ## Caminar a la vez
 

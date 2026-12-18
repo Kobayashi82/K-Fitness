@@ -57,7 +57,7 @@ pub struct Job {
     error: String,
 }
 
-fn http() -> &'static reqwest::Client {
+pub(crate) fn http() -> &'static reqwest::Client {
     static HTTP: OnceLock<reqwest::Client> = OnceLock::new();
     HTTP.get_or_init(|| reqwest::Client::builder().user_agent(AGENT).timeout(Duration::from_secs(90)).build().expect("cliente HTTP"))
 }
@@ -176,7 +176,7 @@ pub fn info(app: &App) -> Vec<Value> {
 
 // ---- Para el editor ----
 
-async fn nominatim(app: &App, what: &str, query: &[(&str, String)]) -> Result<Value> {
+pub(crate) async fn nominatim(app: &App, what: &str, query: &[(&str, String)]) -> Result<Value> {
     let mut url = reqwest::Url::parse("https://nominatim.openstreetmap.org/")?.join(what)?;
     url.query_pairs_mut().extend_pairs([("format", "jsonv2"), ("accept-language", "es")]).extend_pairs(query);
     let mut last = app.routes.asked.lock().await;
@@ -190,10 +190,10 @@ async fn nominatim(app: &App, what: &str, query: &[(&str, String)]) -> Result<Va
 }
 
 #[derive(Debug, Serialize)]
-struct Place {
-    name: String,
-    detail: String,
-    at: Point,
+pub(crate) struct Place {
+    pub name: String,
+    pub detail: String,
+    pub at: Point,
     /// El término de un municipio, no el pueblo.
     #[serde(skip)]
     area: bool,
@@ -206,7 +206,7 @@ fn place(x: &Value) -> Option<Place> {
     Some(Place { name: name.into(), detail: detail.join(", "), at: (x["lat"].as_str()?.parse().ok()?, x["lon"].as_str()?.parse().ok()?), area: x["category"] == "boundary" })
 }
 
-async fn find(app: &App, q: &str) -> Result<Vec<Place>> {
+pub(crate) async fn find(app: &App, q: &str) -> Result<Vec<Place>> {
     let q: String = q.trim().chars().take(100).collect();
     ensure!(!q.is_empty(), "escribe un sitio");
     let found = nominatim(app, "search", &[("limit", "10".into()), ("q", q)]).await?;
