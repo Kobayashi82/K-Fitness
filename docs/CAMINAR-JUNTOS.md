@@ -146,6 +146,23 @@ Los de cada uno se comparten con `achievements`. Los comunes no necesitan enviar
 llegar el mismo día a la misma parada o caminar los dos varios días seguidos. Conviene acordar la lista, para que salgan
 los mismos en ambos programas.
 
+## Grupos (2026-12-18)
+
+Ya no hay un solo código de familia: cada código es un **grupo** (Familia, Amigos…), en Ajustes → Juntos. Para el servidor y
+para Weight Tracker no cambia nada: es una tarjeta más, con el mismo `id`, en otro código.
+
+- `share:<usuario>` guarda `groups: [{ id, name, code, hidden, hide: [ids], exercise, routines, food, stats, achievements,
+  weight, pressure, waist }]`. Lo de antes (`code` y los interruptores sueltos) pasa solo a un grupo «Familia» al cargar.
+- Lo que se comparte es de cada grupo: la tarjeta se hace para cada uno (`share::card(…, &grupo.what, …)`). Un grupo nuevo
+  empieza con `stats` y `achievements`; lo de salud, apagado.
+- Ocultar (una persona en un grupo, o el grupo entero) solo deja de enseñarlo aquí: la tarjeta se sigue enviando. Alguien
+  que está en dos grupos es la misma persona (mismo `id`) y sale una vez; se ve si se ve en alguno de los dos.
+- `app/src/together.rs`: una tarea por grupo (envía, espera novedades, y al quitar el grupo borra mi tarjeta de él).
+  Los ánimos, el duelo y los logros de «Juntos» cuentan con todos los grupos; el camino de Londres a Lanjarón, solo con
+  el grupo con el que empezó (`State::family`).
+- En Juntos y en el mapa de la ruta, con más de un grupo, se elige cuál se ve (o todos).
+- Pendiente (partes 2 y 3): la casa de cada uno, un camino de mí a cada persona, y logros de caminos.
+
 ## Caminar a la vez
 
 El servidor propio guarda cada tarjeta por separado, así que dos envíos a la vez no se pisan. Además:

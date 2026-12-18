@@ -79,11 +79,19 @@ export type Amigo = {
   weekSteps: number | null; lastWeekSteps: number | null; weekKm: number | null; lastWeekKm: number | null; famKm: number; fromLanjaron: boolean;
   /** Sus días con ejercicio de las dos últimas semanas (AAAA-MM-DD). */
   activeDays: string[];
+  /** Los grupos míos en que está y lo veo (sus id). */
+  groups: string[];
   exercise: Cosa[]; routines: Cosa[]; food: Cosa[]; week: string | null; achievements: Cosa[]; health: Cosa[];
 };
 /** El último ánimo de alguien. `owed`: sin devolver; `show`: además es de hoy y no lo he cerrado, así que se ofrece devolverlo. */
 export type Animado = { id: string; name: string; icon: string; photo: string | null; at: string; owed: boolean; show: boolean };
-export type Compartido = { enabled: boolean; code: string; name: string; icon: string; photo: string; photoOn: boolean; exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
+/** Lo que se comparte con un grupo, aparte de la ruta, los km y el nombre. */
+export type QueComparto = { exercise: boolean; routines: boolean; food: boolean; stats: boolean; achievements: boolean; weight: boolean; pressure: boolean; waist: boolean };
+/** Un grupo: un código, con su nombre y lo que se le comparte. `hide`: las personas que no quiero ver (sus id). */
+export type Grupo = QueComparto & { id: string; name: string; code: string; hidden: boolean; hide: string[] };
+export type Compartido = QueComparto & { enabled: boolean; code: string; name: string; icon: string; photo: string; photoOn: boolean; groups: Grupo[] };
+/** Cómo va un grupo, con toda su gente (también la oculta). */
+export type EstadoGrupo = { id: string; name: string; hidden: boolean; connected: boolean; error: string; people: { id: string; name: string; icon: string; photo: string | null; shown: boolean }[] };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
 export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };

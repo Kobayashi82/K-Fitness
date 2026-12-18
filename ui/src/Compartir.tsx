@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from "react";
-import { AVATARES, fotoAvatar } from "./Avatares";
+import { AVATARES, Cara, cara, fotoAvatar } from "./Avatares";
 import { Accion } from "./platos";
-import { type Amigo, type Compartido, frase, invoke, type User, usar } from "./api";
+import { type Amigo, type Compartido, type EstadoGrupo, frase, type Grupo, invoke, type QueComparto, type User, usar } from "./api";
 
-type Datos = { share: Compartido; icon: string; friends: Amigo[]; error: string; connected: boolean };
+type Datos = { share: Compartido; icon: string; friends: Amigo[]; groups: EstadoGrupo[]; road: string | null; error: string; connected: boolean };
 const COSAS = [
   ["exercise", "Ejercicio de hoy", "Lo que camines y los ejercicios que hagas"],
   ["routines", "Mis sesiones", "Las que has creado, con series y repeticiones"],
@@ -20,16 +20,21 @@ export default function Compartir({ user }: { user: User }) {
   return d ? <Cambiar key={JSON.stringify(d.share)} d={d} user={user} pedir={pedir} /> : null;
 }
 
+/** Lo que empieza compartiendo un grupo nuevo: la ruta, los km y los logros; lo de salud, apagado. */
+const NUEVO: QueComparto = { exercise: false, routines: false, food: false, stats: true, achievements: true, weight: false, pressure: false, waist: false };
+
 function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }) {
-  const [v, set] = useState({ code: d.share.code, name: d.share.name || user.name });
+  const [nombre, setNombre] = useState(d.share.name || user.name);
+  const [nuevo, setNuevo] = useState({ name: d.share.groups.length ? "" : "Familia", code: "" });
   const [error, setError] = useState("");
-  const guarda = (n: Partial<Compartido>) => invoke("set_share", { userId: user.id, share: { ...d.share, ...v, ...n } }).then(() => (setError(""), pedir()), (e) => setError(frase(String(e))));
-  const on = d.share.enabled;
+  const guarda = (n: Partial<Compartido>) => invoke("set_share", { userId: user.id, share: { ...d.share, name: nombre, ...n } }).then(() => (setError(""), pedir(), true), (e) => (setError(frase(String(e))), false));
+  const grupos = d.share.groups;
+  const cambia = (id: string, n: Partial<Grupo>) => guarda({ groups: grupos.map((g) => (g.id === id ? { ...g, ...n } : g)) });
   // La foto es la elegida (si no se dice nada, sí: así se guardaba antes).
   const fotoSi = !!d.share.photo && d.share.photoOn !== false;
   return (
     <>
-      <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Todos los de la familia ponen el mismo código. Es como una contraseña: pásalo solo en privado.</p>
+      <p className="soft nota">Os veis en la misma ruta aunque cada uno use su programa. Cada grupo (familia, amigos…) tiene su código, y todos los del grupo ponen el mismo. Es como una contraseña: pásalo solo en privado.</p>
       <div className="ajustes">
         <div><div><h2>Tu avatar</h2><p className="soft">Eres tú en el mapa, y así te ven los demás en el suyo. Con tu foto, quien no pueda ver fotos ve el último emoji que elegiste.</p></div>
           <div className="avatares foto" role="radiogroup" aria-label="Tu avatar, tu foto">
@@ -48,23 +53,64 @@ function Cambiar({ d, user, pedir }: { d: Datos; user: User; pedir: () => void }
           <div className="avatares" role="radiogroup" aria-label="Tu avatar, un emoji">
             {AVATARES.map(([i, n, id]) => <button key={id} type="button" role="radio" className="dibujo" aria-checked={i === d.icon && !fotoSi} aria-label={n} title={n} onClick={() => guarda({ icon: i, photoOn: false })}><img src={`/avatares/${id}.svg`} alt="" /></button>)}
           </div></div>
-        <form onSubmit={(e: FormEvent) => (e.preventDefault(), guarda({ enabled: true }))}>
-          <div className="campos">
-            <label>Código de familia<input className="ancho" required autoComplete="off" spellCheck={false} value={v.code} onChange={(e) => set({ ...v, code: e.target.value.trim() })} /></label>
-            <label>Cómo te verán<input required maxLength={40} value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} /></label>
-          </div>
-          <span className="fila"><button className="go">{on ? "Guardar" : "Conectar"}</button>{on && <button type="button" className="go b" onClick={() => guarda({ enabled: false })}>Desconectar</button>}</span>
+        <form onSubmit={(e: FormEvent) => (e.preventDefault(), void guarda({}))}>
+          <div className="campos"><label>Cómo te verán<input required maxLength={40} value={nombre} onChange={(e) => setNombre(e.target.value)} /></label></div>
+          <span className="fila"><button className="go">Guardar</button></span>
         </form>
-        {on && <p className={d.error ? "error baja" : "soft baja"} role="status">{d.error ? frase(d.error) : d.connected ? `Conectado.${d.friends.length ? ` Con ${d.friends.map((f) => f.name).join(", ")}.` : " Todavía no hay nadie más."}` : "Conectando…"}</p>}
-        {on && (
-          <div className="alto"><div><h2>Siempre se ve</h2><p className="soft">Tu nombre y tu avatar, la ruta y sus kilómetros, los pasos aproximados y cuántos logros tienes</p></div></div>
-        )}
-        {on && COSAS.map(([k, t, p]) => (
-          <div key={k} className="alto"><div><h2>{t}</h2><p className="soft">{p}</p></div>
-            <button className="go b" role="switch" aria-checked={d.share[k]} aria-label={t} onClick={() => guarda({ [k]: !d.share[k] })}>{d.share[k] ? "Se comparte" : "No se comparte"}</button></div>
-        ))}
       </div>
+      {grupos.map((g) => <UnGrupo key={g.id} g={g} estado={d.groups.find((x) => x.id === g.id)} camino={d.road === g.id} cambia={(n) => cambia(g.id, n)} quita={() => guarda({ groups: grupos.filter((x) => x.id !== g.id) })} />)}
+      <form className="ajustes nuevo-grupo" onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        void guarda({ groups: [...grupos, { ...NUEVO, id: "", name: nuevo.name, code: nuevo.code, hidden: false, hide: [] }] }).then((ok) => ok && setNuevo({ name: "", code: "" }));
+      }}>
+        <div><div><h2>{grupos.length ? "Añadir otro grupo" : "Entrar en un grupo"}</h2><p className="soft">{grupos.length ? "Amigos, el trabajo… Empieza compartiendo solo la ruta, los km y los logros; lo demás lo enciendes tú." : "Pon el código que te han pasado. Empieza compartiendo solo la ruta, los km y los logros; lo demás lo enciendes tú."}</p></div></div>
+        <div className="campos">
+          <label>Nombre del grupo<input required maxLength={30} value={nuevo.name} placeholder="Amigos" onChange={(e) => setNuevo({ ...nuevo, name: e.target.value })} /></label>
+          <label>Código<input className="ancho" required autoComplete="off" spellCheck={false} value={nuevo.code} onChange={(e) => setNuevo({ ...nuevo, code: e.target.value.trim() })} /></label>
+        </div>
+        <span className="fila"><button className="go">Entrar</button></span>
+      </form>
       {error && <p className="error" role="alert">{error}</p>}
     </>
+  );
+}
+
+/** Un grupo: cómo va, su gente (cada uno se puede ocultar), lo que le comparto, y cambiarlo, ocultarlo o salir. */
+function UnGrupo({ g, estado, camino, cambia, quita }: { g: Grupo; estado?: EstadoGrupo; camino: boolean; cambia: (n: Partial<Grupo>) => Promise<boolean>; quita: () => void }) {
+  const [edita, setEdita] = useState<{ name: string; code: string }>();
+  const [salir, setSalir] = useState(false);
+  const [que, setQue] = useState(false);
+  const gente = estado?.people ?? [];
+  const cuantas = COSAS.filter(([k]) => g[k]).length;
+  return (
+    <div className={`ajustes grupo-juntos ${g.hidden ? "oculto" : ""}`}>
+      <div className="alto"><div><h2>{g.name}{camino && <span className="soft"> · camino de Londres a Lanjarón</span>}</h2>
+        <p className={estado?.error ? "error" : "soft"} role="status">{estado?.error ? frase(estado.error) : !estado ? "Conectando…" : gente.length ? `Con ${gente.map((p) => p.name).join(", ")}.` : "Conectado. Todavía no hay nadie más."}</p></div>
+        <span className="fila">
+          <button className="go b" role="switch" aria-checked={!g.hidden} onClick={() => void cambia({ hidden: !g.hidden })} title={g.hidden ? "No sale en Juntos ni en el mapa, pero ellos te siguen viendo" : "Sale en Juntos y en el mapa"}>{g.hidden ? "Grupo oculto" : "Se ve"}</button>
+          <Accion ico="lapiz" titulo="Cambiar el nombre o el código" onClick={() => setEdita(edita ? undefined : { name: g.name, code: g.code })} />
+          <Accion ico="papelera" titulo="Salir del grupo" texto="Te borra de su lista" onClick={() => setSalir(!salir)} />
+        </span></div>
+      {salir && <div className="alto"><p>¿Salir de «{g.name}»? Dejarás de verlos y ellos a ti.</p><span className="fila"><button className="go salir-grupo" onClick={quita}>Salir</button><button className="go b" onClick={() => setSalir(false)}>No</button></span></div>}
+      {edita && (
+        <form onSubmit={(e: FormEvent) => (e.preventDefault(), void cambia(edita).then((ok) => ok && setEdita(undefined)))}>
+          <div className="campos">
+            <label>Nombre del grupo<input required maxLength={30} value={edita.name} onChange={(e) => setEdita({ ...edita, name: e.target.value })} /></label>
+            <label>Código<input className="ancho" required autoComplete="off" spellCheck={false} value={edita.code} onChange={(e) => setEdita({ ...edita, code: e.target.value.trim() })} /></label>
+          </div>
+          <span className="fila"><button className="go">Guardar</button><button type="button" className="go b" onClick={() => setEdita(undefined)}>Cancelar</button></span>
+        </form>
+      )}
+      {!g.hidden && gente.map((p) => (
+        <div key={p.id} className="alto persona-grupo"><div className="con-cara"><Cara icono={cara(p)} /><h2>{p.name}</h2></div>
+          <button className="go b" role="switch" aria-checked={p.shown} aria-label={`Ver a ${p.name}`} onClick={() => void cambia({ hide: p.shown ? [...g.hide, p.id] : g.hide.filter((h) => h.toLowerCase() !== p.id.toLowerCase()) })}>{p.shown ? "Se ve" : "Oculto"}</button></div>
+      ))}
+      <div className="alto"><div><h2>Qué compartes con {g.name}</h2><p className="soft">Siempre: tu nombre y tu avatar, la ruta y sus km, los pasos aproximados y cuántos logros tienes. Además, {cuantas} de {COSAS.length} cosas.</p></div>
+        <button className="go b" aria-expanded={que} onClick={() => setQue(!que)}>{que ? "Cerrar" : "Elegir"}</button></div>
+      {que && COSAS.map(([k, t, p]) => (
+        <div key={k} className="alto"><div><h2>{t}</h2><p className="soft">{p}</p></div>
+          <button className="go b" role="switch" aria-checked={g[k]} aria-label={`${t}, con ${g.name}`} onClick={() => void cambia({ [k]: !g[k] })}>{g[k] ? "Se comparte" : "No se comparte"}</button></div>
+      ))}
+    </div>
   );
 }

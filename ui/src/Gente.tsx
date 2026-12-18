@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Amigo, type Animado, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
+import { type Amigo, type Animado, type EstadoGrupo, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
 import { Avatar, lugar, Cara, cara } from "./Avatares";
 import { useAtras } from "./atras";
 import { Accion } from "./platos";
@@ -7,7 +7,7 @@ import { Elegir } from "./Combo";
 import Grafica from "./Grafica";
 import type { Vista } from "./Menu";
 
-type Datos = { friends: Amigo[]; cheered: Animado[]; error: string; connected: boolean };
+type Datos = { friends: Amigo[]; cheered: Animado[]; groups: EstadoGrupo[]; error: string; connected: boolean };
 type Sem = { km: number; steps: number; minutes: number; sessions: number };
 /** Un día: lo mío siempre; lo suyo, si lo ha mandado (solo manda los 14 últimos y aquí se van guardando). */
 type Dia = { date: string; mine: { km: number; steps: number; minutes: number }; theirs: { km: number; steps: number; minutes: number | null } | null };
@@ -28,34 +28,44 @@ export const verGente = (id: string, ver: (v: Vista) => void) => (sessionStorage
 export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vista) => void; ajustes: () => void }) {
   const { data: d } = usar<Datos>("get_share", { userId: user.id }, 5000);
   const [quien, setQuien] = useState(sessionStorage.getItem("gente") ?? "");
+  const [grupo, setGrupo] = useState(sessionStorage.getItem("grupo") ?? "");
   if (!d) return null;
-  const i = Math.max(0, d.friends.findIndex((f) => f.id === quien));
-  const a = d.friends[i];
+  // Los grupos que se ven y tienen a alguien: con más de uno, se elige cuál (o todos).
+  const grupos = d.groups.filter((g) => d.friends.some((f) => f.groups.includes(g.id)));
+  const g = grupos.find((x) => x.id === grupo);
+  const gente = g ? d.friends.filter((f) => f.groups.includes(g.id)) : d.friends;
+  const i = Math.max(0, gente.findIndex((f) => f.id === quien));
+  const a = gente[i];
+  // El color de cada uno es el mismo en todos los grupos y en el mapa.
+  const color = (f: Amigo) => COLORES[Math.max(0, d.friends.indexOf(f)) % COLORES.length];
   if (!a) return (
     <>
       <h1>Juntos</h1>
-      <p className="soft baja">{d.error ? frase(d.error) : d.connected ? "Estás conectado. Cuando entre alguien más con el mismo código, saldrá aquí." : "Camina con tu familia, cada uno con su programa."}</p>
+      <p className="soft baja">{d.error ? frase(d.error) : d.connected ? "Estás conectado. Cuando entre alguien más con el mismo código, saldrá aquí." : "Camina con tu familia o tus amigos, cada uno con su programa."}</p>
       {!d.connected && <div className="fila"><button className="go" onClick={ajustes}>Configurarlo</button></div>}
     </>
   );
   const elige = (id: string) => (sessionStorage.setItem("gente", id), setQuien(id));
+  const eligeGrupo = (id: string) => (sessionStorage.setItem("grupo", id), setGrupo(id));
   return (
     <>
       {d.error && <p className="error">{frase(d.error)}</p>}
-      {d.friends.length > 1 && <div className="filtros">{d.friends.map((f) => <button key={f.id} aria-pressed={f === a} onClick={() => elige(f.id)}><Cara icono={cara(f)} /> {f.name}</button>)}</div>}
-      <Persona key={a.id} a={a} user={user} color={COLORES[i % COLORES.length]} animado={d.cheered.find((c) => c.id === a.id)} ver={ver} />
-      <Detalle key={`d${a.id}`} a={a} user={user} color={COLORES[i % COLORES.length]} />
+      {grupos.length > 1 && <div className="filtros grupos-juntos" role="group" aria-label="Grupo">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => eligeGrupo(x.id)}>{x.name}</button>)}</div>}
+      {gente.length > 1 && <div className="filtros">{gente.map((f) => <button key={f.id} aria-pressed={f === a} onClick={() => elige(f.id)}><Cara icono={cara(f)} /> {f.name}</button>)}</div>}
+      <Persona key={a.id} a={a} user={user} color={color(a)} grupos={d.groups.filter((x) => a.groups.includes(x.id)).map((x) => x.name)} animado={d.cheered.find((c) => c.id === a.id)} ver={ver} />
+      <Detalle key={`d${a.id}`} a={a} user={user} color={color(a)} />
     </>
   );
 }
 
-function Persona({ a, color, animado, ver }: { a: Amigo; user: User; color: string; animado?: Animado; ver: (v: Vista) => void }) {
+function Persona({ a, color, grupos, animado, ver }: { a: Amigo; user: User; color: string; grupos: string[]; animado?: Animado; ver: (v: Vista) => void }) {
   const donde = a.stops.length > 1 ? lugar(a.stops, a.km) : "";
   return (
     <section className="bloque persona">
       <Avatar icono={cara(a)} color={color} />
       <div>
         <h1>{a.name}</h1>
+        {grupos.length > 0 && <p className="soft">{grupos.join(" · ")}</p>}
         <p>{a.routeName}, kilómetro {num(a.km)}{donde && <span className="soft">, {donde}</span>}</p>
         <p className="soft">{a.todaySteps > 0 && `${a.todaySteps.toLocaleString("es")} pasos hoy. `}{hace(a.updated) && `Visto: ${hace(a.updated).toLowerCase()}`}</p>
         {animado && <p className="soft">👏 Te ha animado {hace(animado.at).toLowerCase()}</p>}

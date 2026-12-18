@@ -139,7 +139,7 @@ export default function NuevaRuta({ ruta, familia, cerrar, hecha }: { ruta?: Hec
           <label>Nombre<input className="ancho" maxLength={60} value={nombre} placeholder={`${paradas[0][0]} → ${paradas.at(-1)![0]}`} onChange={(e) => setNombre(e.target.value)} /></label>
           <div><p>Al llegar</p><div className="finales" role="radiogroup" aria-label="Dibujo del final">{[...new Set([...FINALES, fin])].map((f) => <button type="button" key={f} role="radio" aria-checked={f === fin} onClick={() => setFin(f)}>{f}</button>)}</div></div>
           <div>
-            <label className="marca"><input type="checkbox" checked={comparte} onChange={() => setComparte(!comparte)} /><span>Compartirla con la familia<small className="soft">Les llega un aviso y cada uno decide si la añade</small></span></label>
+            <label className="marca"><input type="checkbox" checked={comparte} onChange={() => setComparte(!comparte)} /><span>Compartirla con tus grupos<small className="soft">Les llega un aviso y cada uno decide si la añade</small></span></label>
             <label className="marca"><input type="checkbox" checked={mapas} onChange={() => setMapas(!mapas)} /><span>Bajar sus mapas{mb !== undefined && `, unos ${num(mb, 0)} MB`}<small className="soft">Satélite, topográfico y calles, para verlos sin internet</small></span></label>
           </div>
           <button className="go" disabled={!lista || guardando || largo < 0.3} onClick={guarda}>{guardando ? "Guardando…" : !lista ? "Buscando el camino…" : `Guardar, ${num(largo)} km`}</button>

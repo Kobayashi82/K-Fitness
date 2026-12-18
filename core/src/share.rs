@@ -19,21 +19,10 @@ use crate::{activity::Activity, db, made, menu, pressure, progress, settings, tr
 pub const APP: &str = "weight-tracker-coop";
 pub const SERVER: &str = "fitness.share.kobayashi82.net";
 
+/// Lo que se comparte con un grupo, aparte de la ruta, los km y el nombre, que siempre van.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct Share {
-    pub enabled: bool,
-    /// Código de familia: es una contraseña. `código` o `código@servidor`.
-    pub code: String,
-    /// Cómo me ven los demás.
-    pub name: String,
-    /// Mi avatar: un emoji de los que ofrece la interfaz.
-    pub icon: String,
-    /// O una foto mía, ya pequeña: `data:image/webp;base64,…`. Va con el emoji, para quien no la entienda.
-    pub photo: String,
-    /// La foto es el avatar elegido; si no, el emoji. La foto se guarda igual, para volver a ella.
-    #[serde(default = "yes")]
-    pub photo_on: bool,
+pub struct Sharing {
     pub exercise: bool,
     pub routines: bool,
     pub food: bool,
@@ -43,6 +32,58 @@ pub struct Share {
     pub pressure: bool,
     /// La cintura, en cm: una medida por día.
     pub waist: bool,
+}
+
+impl Sharing {
+    /// Lo de un grupo nuevo: la ruta, los km y los logros; lo de salud, apagado (su decisión, 2026-12-18).
+    pub fn new_group() -> Self {
+        Self { stats: true, achievements: true, ..Self::default() }
+    }
+}
+
+/// Un grupo: un código, con su nombre, lo que se le comparte y a quién no quiero ver. Ocultarlo solo deja de enseñarlo
+/// aquí: la tarjeta se sigue enviando (su decisión, 2026-12-18: ocultar, sin pausar).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    /// Es una contraseña. `código` o `código@servidor`.
+    pub code: String,
+    pub hidden: bool,
+    /// Las personas que no quiero ver en este grupo, por su id.
+    pub hide: Vec<String>,
+    #[serde(flatten)]
+    pub what: Sharing,
+}
+
+impl Group {
+    /// ¿Veo a esta persona en este grupo?
+    pub fn shows(&self, id: &str) -> bool {
+        !self.hidden && !self.hide.iter().any(|h| h.eq_ignore_ascii_case(id))
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Share {
+    pub enabled: bool,
+    /// El código de antes de los grupos: al cargar, pasa a ser el grupo «Familia».
+    pub code: String,
+    /// Mis grupos (familia, amigos…): uno por código.
+    pub groups: Vec<Group>,
+    /// Cómo me ven los demás.
+    pub name: String,
+    /// Mi avatar: un emoji de los que ofrece la interfaz.
+    pub icon: String,
+    /// O una foto mía, ya pequeña: `data:image/webp;base64,…`. Va con el emoji, para quien no la entienda.
+    pub photo: String,
+    /// La foto es el avatar elegido; si no, el emoji. La foto se guarda igual, para volver a ella.
+    #[serde(default = "yes")]
+    pub photo_on: bool,
+    /// Lo que se compartía antes de los grupos: pasa al grupo «Familia».
+    #[serde(flatten)]
+    pub what: Sharing,
 }
 
 /// Un emoji, y nada más: ni letras ni texto largo.
@@ -58,6 +99,11 @@ impl Share {
 
     pub fn photo(&self) -> Option<&str> {
         photo(&self.photo).filter(|_| self.photo_on)
+    }
+
+    /// ¿Veo a esta persona? En alguno de sus grupos, sin ocultar.
+    pub fn shows(&self, f: &Friend) -> bool {
+        self.groups.iter().any(|g| f.groups.contains(&g.id) && g.shows(&f.id))
     }
 }
 
@@ -221,6 +267,19 @@ pub fn together(db: &Connection, user: i64) -> Vec<progress::Goal> {
 
 impl State {
     /// Otra familia empieza su camino de cero. Dice si ha cambiado.
+    /// El camino de Londres a Lanjarón es del grupo con el que se empezó; si ya no está, del primero.
+    pub fn join_groups(&mut self, groups: &[Group]) -> bool {
+        match groups.iter().find(|g| g.code.trim() == self.family) {
+            Some(_) => false,
+            None => self.join(groups.first().map_or("", |g| g.code.trim())),
+        }
+    }
+
+    /// El grupo del camino de Londres a Lanjarón.
+    pub fn family_group<'a>(&self, groups: &'a [Group]) -> Option<&'a Group> {
+        groups.iter().find(|g| g.code.trim() == self.family)
+    }
+
     pub fn join(&mut self, code: &str) -> bool {
         let new = self.family != code;
         if new {
@@ -279,20 +338,42 @@ fn get<T: Default + serde::de::DeserializeOwned>(db: &Connection, key: String) -
 }
 
 pub fn load(db: &Connection, user: i64) -> Share {
-    get(db, format!("share:{user}"))
+    let mut s: Share = get(db, format!("share:{user}"));
+    // De antes de los grupos: el código que había pasa a ser «Familia», con lo que se compartía.
+    if s.groups.is_empty() && s.enabled && !s.code.trim().is_empty() {
+        s.groups.push(Group { id: "familia".into(), name: "Familia".into(), code: s.code.trim().into(), what: s.what.clone(), ..Group::default() });
+    }
+    s
 }
 
 pub fn save(db: &Connection, user: i64, s: &Share) -> Result<()> {
-    if s.enabled {
-        address(&s.code)?;
-        if s.name.trim().is_empty() || s.name.chars().count() > 40 {
-            return Err(anyhow!("pon el nombre con el que te verán"));
+    let mut s = s.clone();
+    let mut seen = BTreeSet::new();
+    for g in &mut s.groups {
+        g.name = g.name.trim().into();
+        g.code = g.code.trim().into();
+        if g.name.is_empty() || g.name.chars().count() > 30 {
+            return Err(anyhow!("ponle un nombre al grupo, de 30 letras como mucho"));
         }
+        address(&g.code).map_err(|e| anyhow!("{}: {e}", g.name))?;
+        if !seen.insert(address(&g.code)?) {
+            return Err(anyhow!("ya tienes un grupo con ese código"));
+        }
+        if g.id.is_empty() {
+            g.id = format!("g{}", db::random_hex(db, 4)?);
+        }
+        g.hide.retain(|h| (8..=32).contains(&h.len()) && h.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+    // Ya está todo en los grupos: el código de antes no vuelve a crear «Familia».
+    s.enabled = !s.groups.is_empty();
+    s.code.clear();
+    if s.enabled && (s.name.trim().is_empty() || s.name.chars().count() > 40) {
+        return Err(anyhow!("pon el nombre con el que te verán"));
     }
     if !s.photo.is_empty() && photo(&s.photo).is_none() {
         return Err(anyhow!("esa imagen no vale: prueba con otra"));
     }
-    settings::set_text(db, &format!("share:{user}"), &serde_json::to_string(s)?)
+    settings::set_text(db, &format!("share:{user}"), &serde_json::to_string(&s)?)
 }
 
 pub fn state(db: &Connection, user: i64) -> State {
@@ -309,7 +390,7 @@ pub fn address(code: &str) -> Result<String> {
     let local = host.starts_with("localhost:");
     let good = |s: &str, extra: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c));
     if !(12..=64).contains(&code.len()) || !good(code, "-") || !good(host, if local { ".-:" } else { ".-" }) {
-        return Err(anyhow!("ese código de familia no es válido"));
+        return Err(anyhow!("ese código no es válido"));
     }
     Ok(format!("{}://{host}/v1/{code}", if local { "http" } else { "https" }))
 }
@@ -585,7 +666,7 @@ pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMa
     })
 }
 
-pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &State) -> Result<Value> {
+pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sharing, state: &State) -> Result<Value> {
     let all = walk::all(db, user)?;
     let today = crate::walk::today();
     let monday = menu::monday(today);
@@ -616,7 +697,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         c["myRoutes"] = made.into();
     }
     let mut extra = Map::new();
-    if share.exercise {
+    if what.exercise {
         let done = |a: &Activity| {
             let mut x = json!({ "kind": common(&a.kind), "name": name_of(&a.kind), "minutes": (a.seconds + 30) / 60, "km": a.meters.map(|m| round(m / 1000.0)) });
             if !a.sets.is_empty() {
@@ -628,7 +709,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         };
         extra.insert("exercise".into(), all.iter().filter(|a| walk::day(a.ts) == today).map(done).collect());
     }
-    if share.routines {
+    if what.routines {
         let item = |i: &train::Item| {
             let e = train::exercise(&i.exercise)?;
             let unit = if e.unit == "reps" { "reps" } else { "seconds" };
@@ -637,35 +718,35 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         let list: Vec<_> = train::sessions(db, user)?.iter().map(|s| json!({ "name": s.name, "items": s.items.iter().filter_map(item).collect::<Vec<_>>() })).collect();
         extra.insert("routines".into(), list.into());
     }
-    if share.food {
+    if what.food {
         extra.insert("food".into(), menu::chosen(db, user, today)?.iter().map(|(meal, r)| {
             let (kcal, protein) = menu::nutrition(r);
             json!({ "meal": meal, "name": r.nombre, "kcal": kcal.round(), "protein": protein.round(), "tags": menu::tags(r) })
         }).collect());
     }
-    if share.stats {
+    if what.stats {
         let weeks = weeks(&all, height_cm, today);
         extra.insert("stats".into(), json!({ "weeks": weeks }));
     }
-    if share.achievements {
+    if what.achievements {
         extra.insert("achievements".into(), got.iter().rev().flat_map(|a| card_ids(&a.id).into_iter().map(move |id| json!({ "id": id, "kf": a.id, "title": a.title, "icon": a.icon, "date": a.date }))).take(200).collect());
     }
     // Los 90 últimos días, sin cifrar: así lo decidieron los dos.
     let since = today - Days::new(89);
     let mut body = Map::new();
-    if share.weight {
+    if what.weight {
         // Uno por día: el último.
         let days: BTreeMap<NaiveDate, f64> = db::measurements(db)?.iter().filter(|m| m.user_id == Some(user)).map(|m| (walk::day(m.timestamp), m.weight)).filter(|(d, _)| *d >= since).collect();
         body.insert("weight".into(), days.iter().map(|(d, kg)| json!([d.to_string(), (kg * 10.0).round() / 10.0])).collect());
     }
-    if share.pressure {
+    if what.pressure {
         let list = pressure::sessions(&pressure::all(db, user)?);
         body.insert("pressure".into(), list.iter().filter(|s| walk::day(s.ts) >= since).map(|s| {
             let day = walk::day(s.ts).to_string();
             s.pulse.map_or_else(|| json!([day, s.systolic, s.diastolic]), |p| json!([day, s.systolic, s.diastolic, p]))
         }).collect());
     }
-    if share.waist {
+    if what.waist {
         let days: BTreeMap<NaiveDate, f64> = waist::all(db, user)?.iter().map(|w| (walk::day(w.ts), w.cm)).filter(|(d, _)| *d >= since).collect();
         body.insert("waist".into(), days.iter().map(|(d, cm)| json!([d.to_string(), (cm * 10.0).round() / 10.0])).collect());
     }
@@ -727,6 +808,8 @@ pub struct Friend {
     pub achievements: Vec<Done>,
     /// Peso y tensión, si los comparte. Solo se enseñan.
     pub health: Vec<Done>,
+    /// En qué grupos míos está (sus id). Puede estar en varios: es la misma persona si tiene el mismo id.
+    pub groups: Vec<String>,
 }
 
 pub(crate) fn text(v: &Value, max: usize) -> String {
@@ -815,6 +898,7 @@ pub fn friend(c: &Value) -> Option<Friend> {
     let r = &c["route"];
     let route = text(&r["id"], 40);
     Some(Friend {
+        groups: vec![],
         id: id.to_lowercase(),
         name: Some(text(&c["name"], 40)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Sin nombre".into()),
         icon: emoji(c["icon"].as_str().unwrap_or("")).unwrap_or("🚶").into(),
@@ -881,6 +965,41 @@ mod tests {
     }
 
     #[test]
+    fn groups() {
+        let c = db::test_db();
+        // De antes de los grupos: el código pasa a «Familia», con lo que se compartía.
+        settings::set_text(&c, "share:1", r#"{"enabled":true,"code":"abcd-efgh-jkmn","name":"Koba","weight":true,"stats":true}"#).unwrap();
+        let s = load(&c, 1);
+        assert_eq!((s.groups.len(), s.groups[0].name.as_str(), s.groups[0].what.weight, s.groups[0].what.food), (1, "Familia", true, false));
+        let mut s2 = s.clone();
+        s2.groups.push(Group { name: " Amigos ".into(), code: "zzzz-yyyy-xxxx".into(), what: Sharing::new_group(), ..Group::default() });
+        save(&c, 1, &s2).unwrap();
+        let s3 = load(&c, 1);
+        assert_eq!((s3.groups.len(), s3.groups[1].name.as_str(), s3.groups[1].what.weight, s3.groups[1].what.achievements, s3.code.as_str()), (2, "Amigos", false, true, ""));
+        assert!(s3.groups[1].id.starts_with('g'));
+        // Sin grupos, el código viejo no vuelve.
+        save(&c, 1, &Share { groups: vec![], ..s3.clone() }).unwrap();
+        assert!(load(&c, 1).groups.is_empty());
+        // Códigos repetidos o grupos sin nombre, no.
+        let dup = Share { groups: vec![s3.groups[0].clone(), Group { id: String::new(), ..s3.groups[0].clone() }], ..s3.clone() };
+        assert!(save(&c, 1, &dup).is_err());
+        assert!(save(&c, 1, &Share { groups: vec![Group { name: " ".into(), ..s3.groups[0].clone() }], ..s3.clone() }).is_err());
+        // Ocultar: la persona o el grupo entero.
+        let mut f = friend(&json!({ "app": APP, "id": "0123456789abcdef", "name": "Ana" })).unwrap();
+        f.groups = vec![s3.groups[0].id.clone(), s3.groups[1].id.clone()];
+        let mut s4 = s3.clone();
+        s4.groups[0].hide = vec!["0123456789ABCDEF".into()];
+        assert!(s4.shows(&f), "en Amigos sí");
+        s4.groups[1].hidden = true;
+        assert!(!s4.shows(&f));
+        // El camino de Londres a Lanjarón sigue en su grupo aunque haya otros.
+        let mut st = State::default();
+        assert!(st.join_groups(&s3.groups));
+        assert!(!st.join_groups(&[s3.groups[1].clone(), s3.groups[0].clone()]));
+        assert_eq!(st.family_group(&s3.groups).unwrap().name, "Familia");
+    }
+
+    #[test]
     fn addresses() {
         assert_eq!(address("abcd-efgh-jkmn").unwrap(), format!("https://{SERVER}/v1/abcd-efgh-jkmn"));
         assert_eq!(address(" abcd-efgh-jkmn@otro.net ").unwrap(), "https://otro.net/v1/abcd-efgh-jkmn");
@@ -897,14 +1016,15 @@ mod tests {
         let a = |kind: &str, m, sets: Vec<i32>| Activity { kind: kind.into(), ts: now, seconds: 1500, meters: m, incline: None, resistance: None, sets, planned: false, source: "manual".into(), route: Some("alpujarra".into()), played: 0.0 };
         activity::add(&c, 1, &a("walk", Some(2100.0), vec![])).unwrap();
         activity::add(&c, 1, &a("sentadilla", None, vec![12, 10])).unwrap();
-        let mut s = Share { enabled: true, name: "Prueba".into(), ..Share::default() };
-        let v = card(&c, 1, 175.0, &s, &me()).unwrap();
+        let s = Share { enabled: true, name: "Prueba".into(), ..Share::default() };
+        let mut what = Sharing::default();
+        let v = card(&c, 1, 175.0, &s, &what, &me()).unwrap();
         assert!(v.get("share").is_none());
         assert_eq!((v["route"]["km"].as_f64(), v["totalKm"].as_f64()), (Some(2.1), Some(2.1)));
         assert_eq!(v["todaySteps"], 2899);
-        s.exercise = true;
-        s.stats = true;
-        let v = card(&c, 1, 175.0, &s, &me()).unwrap();
+        what.exercise = true;
+        what.stats = true;
+        let v = card(&c, 1, 175.0, &s, &what, &me()).unwrap();
         assert!(v["share"].get("food").is_none() && v["share"].get("achievements").is_none());
         // Y lo que sale de aquí se entiende al otro lado.
         let f = friend(&v).unwrap();
@@ -936,7 +1056,7 @@ mod tests {
         for kind in ["plancha", "abdominal"] {
             activity::add(&c, 1, &Activity { kind: kind.into(), ts: Local::now().timestamp(), seconds: 60, meters: None, incline: None, resistance: None, sets: vec![20], planned: false, source: "manual".into(), route: None, played: 0.0 }).unwrap();
         }
-        let v = card(&c, 1, 175.0, &Share { exercise: true, ..Share::default() }, &me()).unwrap();
+        let v = card(&c, 1, 175.0, &Share::default(), &Sharing { exercise: true, ..Sharing::default() }, &me()).unwrap();
         let find = |k: &str| v["share"]["exercise"].as_array().unwrap().iter().find(|x| x["kind"] == k).unwrap().clone();
         assert!(find("plank")["seconds"] == json!([20]) && find("plank").get("sets").is_none());
         assert_eq!(find("crunch")["sets"], json!([20]));
@@ -952,18 +1072,18 @@ mod tests {
         assert_eq!(friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "photo": ok })).unwrap().photo.as_deref(), Some(ok));
         let c = db::test_db();
         let s = Share { photo: ok.into(), photo_on: true, ..Share::default() };
-        assert_eq!(card(&c, 1, 175.0, &s, &me()).unwrap()["photo"], ok);
-        assert!(card(&c, 1, 175.0, &Share { photo_on: false, ..s }, &me()).unwrap()["photo"].is_null(), "con el emoji elegido, sin foto");
-        assert!(card(&c, 1, 175.0, &Share::default(), &me()).unwrap()["photo"].is_null());
+        assert_eq!(card(&c, 1, 175.0, &s, &Sharing::default(), &me()).unwrap()["photo"], ok);
+        assert!(card(&c, 1, 175.0, &Share { photo_on: false, ..s }, &Sharing::default(), &me()).unwrap()["photo"].is_null(), "con el emoji elegido, sin foto");
+        assert!(card(&c, 1, 175.0, &Share::default(), &Sharing::default(), &me()).unwrap()["photo"].is_null());
     }
 
     #[test]
     fn avatars() {
         let c = db::test_db();
         let mut s = Share::default();
-        assert_eq!(card(&c, 1, 175.0, &s, &me()).unwrap()["icon"], "🏃");
+        assert_eq!(card(&c, 1, 175.0, &s, &Sharing::default(), &me()).unwrap()["icon"], "🏃");
         s.icon = "🚶‍♀️".into();
-        assert_eq!(friend(&card(&c, 1, 175.0, &s, &me()).unwrap()).unwrap().icon, "🚶‍♀️");
+        assert_eq!(friend(&card(&c, 1, 175.0, &s, &Sharing::default(), &me()).unwrap()).unwrap().icon, "🚶‍♀️");
         for bad in [json!("<b>"), json!("hola"), json!(3), json!("🦊".repeat(20)), Value::Null] {
             assert_eq!(friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa", "icon": bad })).unwrap().icon, "🚶");
         }
@@ -979,14 +1099,14 @@ mod tests {
             db::assign(&c, a.id, (user == 1).then_some(1)).unwrap();
         }
         pressure::add(&c, 1, &pressure::Reading { ts: now, systolic: 121, diastolic: 77, pulse: Some(62) }).unwrap();
-        let health = |weight, pressure| card(&c, 1, 175.0, &Share { weight, pressure, ..Share::default() }, &me()).unwrap()["share"]["health"].clone();
+        let health = |weight, pressure| card(&c, 1, 175.0, &Share::default(), &Sharing { weight, pressure, ..Sharing::default() }, &me()).unwrap()["share"]["health"].clone();
         assert!(health(false, false).is_null());
         // Lo de hace más de 90 días y lo que no es mío no sale.
         assert_eq!(health(true, false), json!({ "weight": [[(today - Days::new(30)).to_string(), 81.0], [today.to_string(), 80.1]] }));
         assert_eq!(health(false, true), json!({ "pressure": [[today.to_string(), 121, 77, 62]] }));
         waist::add(&c, 1, now - 100 * 86400, 99.0).unwrap();
         waist::add(&c, 1, now, 92.44).unwrap();
-        let w = card(&c, 1, 175.0, &Share { waist: true, ..Share::default() }, &me()).unwrap()["share"]["health"].clone();
+        let w = card(&c, 1, 175.0, &Share::default(), &Sharing { waist: true, ..Sharing::default() }, &me()).unwrap()["share"]["health"].clone();
         assert_eq!(w, json!({ "waist": [[today.to_string(), 92.4]] }));
         assert_eq!(waists(&json!({ "waist": [["2027-01-10", 92.4], ["2027-01-11", 5], ["x", 90]] })), vec![("2027-01-10".parse().unwrap(), 92.4)]);
     }
@@ -1142,7 +1262,7 @@ mod tests {
         assert_eq!(st.since, today.to_string());
         st.since = (monday - Days::new(1)).to_string();
         receive(&json!({ "a": { "app": APP, "id": "aaaaaaaaaaaa" } }), &mut st);
-        let mut v = card(&c, 1, 175.0, &Share::default(), &st).unwrap();
+        let mut v = card(&c, 1, 175.0, &Share::default(), &Sharing::default(), &st).unwrap();
         assert_eq!((v["famKm"].as_f64(), v["lastWeekSteps"].as_i64()), (Some(3.0), Some(2761)));
         let f = friend(&v).unwrap();
         assert_eq!((f.week_steps, f.last_week_steps, f.fam_km, f.week_km, f.last_week_km), (Some(1380), Some(2761), 3.0, Some(1.0), Some(2.0)));
