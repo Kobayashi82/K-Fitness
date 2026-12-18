@@ -94,6 +94,15 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='played'")?.exists([])? {
         db.execute("ALTER TABLE activities ADD COLUMN played REAL NOT NULL DEFAULT 0", [])?;
     }
+    // De lo corrido, el paseo (id) del mismo rato en la cinta.
+    if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='part_of'")?.exists([])? {
+        db.execute("ALTER TABLE activities ADD COLUMN part_of INTEGER", [])?;
+        // Los de antes: guardados seguidos y uno dentro del otro, solo pueden ser el mismo rato.
+        db.execute(
+            "UPDATE activities SET part_of = id - 1 WHERE kind = 'run' AND source = 'treadmill' AND EXISTS (SELECT 1 FROM activities w
+             WHERE w.id = activities.id - 1 AND w.user_id = activities.user_id AND w.kind = 'walk' AND w.source = 'treadmill'
+             AND activities.ts > w.ts AND activities.ts < w.ts + w.seconds)", [])?;
+    }
     for (table, column, def) in crate::menu::LATER {
         if !db.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name='{column}'"))?.exists([])? {
             db.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {def}"), [])?;

@@ -251,7 +251,7 @@ fn add(db: &Connection, user: i64, d: &mut Done) -> Result<()> {
     if let Some(r) = &mut d.run {
         d.id = one("walk", d.ts, d.seconds - r.seconds, d.meters - r.meters)?;
         r.id = one("run", r.ts, r.seconds, r.meters)?;
-        return Ok(());
+        return activity::join(db, d.id, r.id);
     }
     let kmh = d.meters / 1000.0 / (d.seconds as f64 / 3600.0);
     let kind = if d.kind.is_empty() { if kmh >= RUN { "run" } else { "walk" } } else { d.kind.as_str() };
@@ -502,6 +502,8 @@ mod tests {
         assert!(l.iter().all(|a| a.route.is_some()), "por defecto cuenta en la ruta elegida");
         let got: Vec<_> = l.iter().map(|a| (a.kind.as_str(), a.seconds, a.meters.unwrap().round())).collect();
         assert_eq!(got, [("walk", 360, 360.0), ("run", 120, 300.0)]);
+        let h = activity::history(&db, 1).unwrap();
+        assert_eq!((h[0].part_of, h[1].part_of), (Some(h[1].id), None), "lo corrido sabe de qué rato es");
         // Corregir el total corrige las dos partes; «no era yo» quita las dos.
         answer(&db, 1, w.start, true, Some((960, 1320.0))).unwrap();
         let got: Vec<_> = all(&db).iter().map(|a| (a.kind.clone(), a.seconds, a.meters.unwrap().round())).collect();

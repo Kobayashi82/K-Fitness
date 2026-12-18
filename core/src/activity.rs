@@ -101,6 +101,9 @@ pub struct Saved {
     pub id: i64,
     /// Con lo que se pesaba ese día. Las de los ejercicios son una estimación, más aproximada que las del cardio.
     pub kcal: Option<f64>,
+    /// De lo corrido, el paseo del mismo rato en la cinta.
+    #[serde(rename = "partOf")]
+    pub part_of: Option<i64>,
     #[serde(flatten)]
     pub activity: Activity,
 }
@@ -143,11 +146,17 @@ fn kcal(db: &Connection, user_id: i64, a: &Activity) -> Result<Option<f64>> {
 
 /// Todo lo hecho, lo más reciente primero.
 pub fn history(db: &Connection, user_id: i64) -> Result<Vec<Saved>> {
-    let mut st = db.prepare("SELECT id FROM activities WHERE user_id=?1 ORDER BY ts, id")?;
-    let ids: Vec<i64> = st.query_map([user_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    let mut all: Vec<_> = ids.into_iter().zip(between(db, user_id, 0, i64::MAX)?).map(|(id, activity)| Ok(Saved { id, kcal: kcal(db, user_id, &activity)?, activity })).collect::<Result<_>>()?;
+    let mut st = db.prepare("SELECT id, part_of FROM activities WHERE user_id=?1 ORDER BY ts, id")?;
+    let ids: Vec<(i64, Option<i64>)> = st.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut all: Vec<_> = ids.into_iter().zip(between(db, user_id, 0, i64::MAX)?).map(|((id, part_of), activity)| Ok(Saved { id, part_of, kcal: kcal(db, user_id, &activity)?, activity })).collect::<Result<_>>()?;
     all.reverse();
     Ok(all)
+}
+
+/// Lo corrido (`run`) es del mismo rato en la cinta que lo andado (`walk`).
+pub fn join(db: &Connection, walk: i64, run: i64) -> Result<()> {
+    db.execute("UPDATE activities SET part_of=?1 WHERE id=?2", params![walk, run])?;
+    Ok(())
 }
 
 pub fn delete(db: &Connection, user_id: i64, id: i64) -> Result<()> {

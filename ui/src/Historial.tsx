@@ -7,7 +7,7 @@ import Figura from "./Figura";
 import Grafica from "./Grafica";
 import { useVerMas } from "./VerMas";
 
-type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null };
+type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null; /** De lo corrido, el paseo del mismo rato en la cinta. */ partOf: number | null };
 type Rutas = { routes: { id: string; name: string }[] };
 type Tipo = "" | "cardio" | "fuerza";
 const DIA = 86400000;
@@ -37,7 +37,7 @@ const km = (hs: Hecho[]) => suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters
 
 /**
  * Lo hecho hoy, lo último primero: cada rato andando, corriendo o en bici, y los ejercicios. Los de una sesión se guardan
- * todos al acabarla, así que los que acaban a la vez van juntos.
+ * todos al acabarla, así que los que acaban a la vez van juntos. Lo andado y lo corrido en un mismo rato, también.
  */
 export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
   const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id }, 15000);
@@ -45,13 +45,16 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
   const { data: rutas } = usar<Rutas>("get_route", { userId: user.id });
   if (!l || !ej) return null;
   const de = new Map(ej.map((e) => [e.id, e]));
-  const acaba = (h: Hecho) => h.ts + h.seconds;
-  const hoy = l.filter((h) => isoDia(logica(h.ts * 1000)) === hoyIso()).sort((a, b) => acaba(b) - acaba(a) || a.id - b.id);
+  const deHoy = l.filter((h) => isoDia(logica(h.ts * 1000)) === hoyIso());
+  const corrido = (h: Hecho) => deHoy.filter((x) => x.partOf === h.id);
+  const acaba = (h: Hecho) => h.ts + h.seconds + suma(corrido(h).map((x) => x.seconds));
+  const hoy = deHoy.sort((a, b) => acaba(b) - acaba(a) || a.id - b.id);
   const grupos: Hecho[][] = [];
   for (const h of hoy) {
+    if (h.partOf !== null && deHoy.some((x) => x.id === h.partOf)) continue;
     const g = grupos.at(-1);
     if (g && !(h.kind in OTROS) && !(g[0].kind in OTROS) && acaba(g[0]) - acaba(h) <= 60) g.push(h);
-    else grupos.push([h]);
+    else grupos.push([h, ...corrido(h)]);
   }
   grupos.forEach((g) => g.sort((a, b) => a.id - b.id));
   const kcal = kcalDe(hoy);
@@ -69,7 +72,14 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
           <div className="hechos-hoy">
             {grupos.map((g) => (g.length === 1
               ? <Tarjeta key={g[0].id} {...una(g[0])} ruta={rutas?.routes.find((r) => r.id === g[0].route)?.name} />
-              : (
+              : g[0].kind in OTROS ? (
+                <article key={g[0].id} className="hecho-tarjeta sesion c">
+                  <div className="cab-hecho"><h2>{g.some((h) => h.kind === "walk") && g.some((h) => h.kind === "run") ? "Caminar y correr" : OTROS[g[0].kind]}</h2>
+                    <p className="soft">{[horas(g[0].ts, acaba(g[0])), "en la cinta", rutas?.routes.find((r) => r.id === g[0].route)?.name].filter(Boolean).join(" · ")}</p></div>
+                  <Datos d={[["Distancia", num(km(g), 2), "km"], ["Tiempo", rato(suma(g.map((h) => h.seconds)))], ...(kcalDe(g) > 0 ? [["Calorías", `${kcalDe(g)}`, "kcal"] as Dato] : []), ...(g[0].incline ? [["Cuesta", num(g[0].incline), "%"] as Dato] : [])]} />
+                  <div className="de-la-sesion">{g.map((h) => <Mini key={h.id} {...una(h)} />)}</div>
+                </article>
+              ) : (
                 <article key={g[0].id} className="hecho-tarjeta sesion f">
                   <div className="cab-hecho"><h2>Sesión de {g.length} ejercicios</h2><p className="soft">{horas(Math.min(...g.map(acaba)) - suma(g.map((h) => h.seconds)), acaba(g[0]))}</p></div>
                   <Datos d={[["Tiempo", rato(suma(g.map((h) => h.seconds)))], ["Series", `${suma(g.map((h) => h.sets.length))}`], ...(kcalDe(g) > 0 ? [["Calorías", `unas ${kcalDe(g)}`, "kcal"] as Dato] : [])]} />
@@ -126,16 +136,18 @@ function Tarjeta({ user, h, e, nombre, ruta, cambiado }: Una & { ruta?: string }
   );
 }
 
-/** Un ejercicio dentro de una sesión. */
+/** Un ejercicio dentro de una sesión, o lo andado o lo corrido de un mismo rato. */
 function Mini({ user, h, e, nombre, cambiado }: Una) {
   const { form, abre, msg } = useCorregir(user, h, e, nombre, cambiado);
   return (
     <div className={form ? "corrigiendo" : ""}>
-      <div className="muneco-mini"><Figura id={h.kind} /></div>
+      <div className="muneco-mini"><Figura id={COMO[h.kind as Como]?.figura ?? h.kind} /></div>
       <div><b>{nombre}</b>
-        {form ?? <><button className="cifra-hecho num" aria-label={`Corregir: ${nombre}, ${suma(h.sets)}`} onClick={abre}>{suma(h.sets)}<small> {e?.unit === "seconds" ? "segundos" : "repeticiones"}</small></button>
+        {form ?? (h.kind in OTROS ? <><button className="cifra-hecho num" aria-label={`Corregir: ${nombre}, ${num((h.meters ?? 0) / 1000, 2)} km`} onClick={abre}>{num((h.meters ?? 0) / 1000, 2)}<small> km</small></button>
+          <span className="soft">{rato(h.seconds)}{h.seconds > 0 && ` · ${num(((h.meters ?? 0) / h.seconds) * 3.6)} km/h`}</span>
+          {!!h.kcal && <span className="kcal-mini">{Math.max(1, Math.round(h.kcal))} kcal</span>}</> : <><button className="cifra-hecho num" aria-label={`Corregir: ${nombre}, ${suma(h.sets)}`} onClick={abre}>{suma(h.sets)}<small> {e?.unit === "seconds" ? "segundos" : "repeticiones"}</small></button>
           <span className="soft">{h.sets.length} {h.sets.length === 1 ? "serie" : "series"}{h.sets.length > 1 && `: ${h.sets.join(", ")}`} · {rato(h.seconds).replaceAll(" ", "\u00a0")}</span>
-          {!!h.kcal && <span className="kcal-mini">unas {Math.max(1, Math.round(h.kcal))} kcal</span>}</>}
+          {!!h.kcal && <span className="kcal-mini">unas {Math.max(1, Math.round(h.kcal))} kcal</span>}</>)}
         {msg && <p className="error" role="alert">{msg}</p>}</div>
     </div>
   );
