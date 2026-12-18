@@ -272,13 +272,14 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   };
   const z = vista.w / p.W;
   const u = z * (movil ? 1.9 : 1);
-  // Si dos caen en el mismo sitio, el segundo se aparta y una raya señala dónde está de verdad.
+  // Cada cara va un poco por encima de la ruta, con una raya hasta el punto donde está de verdad (su decisión, 2026-12-18):
+  // así no tapa el camino. Si dos chocan, la segunda prueba a los lados, debajo y cada vez más lejos.
   const caras: { x: number; y: number }[] = [];
   for (const g of gente) {
     const [x0, y0] = g.en;
     const libre = (c: { x: number; y: number }) => caras.every((o) => Math.hypot(o.x - c.x, o.y - c.y) >= 46 * u);
     // A los lados primero, a la misma altura, que se lee como «juntos»; luego abajo y arriba, cada vez más lejos, sin salirse de lo que se ve.
-    const sitios = [{ x: x0, y: y0 }, ...[1, 2, 3].flatMap((n) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => ({ x: x0 + a * n * (a ? 42 : 58) * u, y: y0 + b * n * 58 * u })))];
+    const sitios = [[0, -1], [-1, -0.8], [1, -0.8], [0, 1], [-1, 0.8], [1, 0.8], [0, -2], [-2, -1], [2, -1], [0, 2]].map(([a, b]) => ({ x: x0 + a * 46 * u, y: y0 + b * 50 * u }));
     const { x, y } = sitios.find((c, i) => libre(c) && (i === 0 || (c.x > vista.x + 28 * u && c.x < vista.x + vista.w - 28 * u && c.y > vista.y + 22 * u && c.y < vista.y + vista.h - 42 * u))) ?? sitios[0];
     caras.push({ x, y });
   }
@@ -368,7 +369,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
           const { x: a, y: b } = caras[i];
           return (
             <g key={x.id} className="punto" {...pasa({ n: x.nombre, k: x.km, parada: false, x: a, y: b - 14 * u, ...(x.id === "yo" ? { yo: true } : { otro: lugar(r.stops, x.km) }) })}>
-              {(a !== x.en[0] || b !== x.en[1]) && <><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={2 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={4.5 * u} fill={x.color} stroke="var(--deep)" strokeWidth={1.5 * u} /></>}
+              {<><line x1={x.en[0]} y1={x.en[1]} x2={a} y2={b} stroke={x.color} strokeWidth={2 * u} /><circle cx={x.en[0]} cy={x.en[1]} r={4.5 * u} fill={x.color} stroke="var(--deep)" strokeWidth={1.5 * u} /></>}
               <g transform={`translate(${a} ${b}) scale(${u})`}><circle r="17" fill="var(--floor)" stroke={x.color} strokeWidth="2.5" /><CaraSvg id={x.id} r={15} icono={x.icono} className="cara" textAnchor="middle" dominantBaseline="central" /><text className="quien" y="33" textAnchor="middle" style={{ fill: x.color }}>{x.nombre}</text></g>
             </g>
           );
