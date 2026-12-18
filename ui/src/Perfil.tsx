@@ -215,7 +215,15 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
   const g = mira === undefined ? 0 : Math.round(cuesta(h, mira));
   return (
     <section className="bloque perfil-ruta">
-      <div className="cab"><h2>El terreno</h2><p className="soft">{entera ? "En toda la ruta" : `Del km ${num(k0)} al ${num(k1)}`}, {metros(t.sube)} de subida y {metros(t.baja)} de bajada</p></div>
+      <div className="cab"><h2>El terreno</h2><p className="soft">{entera ? "En toda la ruta" : `Del km ${num(k0)} al ${num(k1)}`}, {metros(t.sube)} de subida y {metros(t.baja)} de bajada</p>
+        {/* En la cabecera, para no tapar ninguna cara ni la silueta (su decisión, 2026-12-18). */}
+        <div className="zoom perfil-zoom">
+            {!entera && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => lleva(0, len, false)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
+            {gente.length > 1 && <button aria-label="Acercar a todos" title="Acercar a todos" aria-pressed={cerca === "todos"} onClick={() => setCerca(cerca === "todos" ? "" : "todos")}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="7.5" r="3" /><circle cx="5.5" cy="10" r="2.3" /><circle cx="18.5" cy="10" r="2.3" /><path d="M7 20c0-3 2.2-5 5-5s5 2 5 5M1.5 19c0-2.3 1.7-3.8 4-3.8M22.5 19c0-2.3-1.7-3.8-4-3.8" /></svg></button>}
+            <button aria-label="Acercar el terreno" title="Acercar" disabled={k1 - k0 <= MIN + 1e-6} onClick={() => zoom(0.5, mira !== undefined && en(mira) ? mira : undefined, false)}>+</button>
+            <button aria-label="Alejar el terreno" title="Alejar" disabled={entera} onClick={() => zoom(2, undefined, false)}>−</button>
+          </div>
+      </div>
       <div className="perfil-caja" ref={caja}>
         <svg className={entera ? "" : "cerca"} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={mueve} onPointerDown={toca} onPointerUp={suelta} onPointerCancel={suelta} onPointerLeave={(e) => (suelta(e), e.pointerType === "mouse" && setMira(undefined))} role="img" aria-label={`Perfil de la ruta: de ${metros(Math.min(...alts))} a ${metros(Math.max(...alts))}`}>
           <defs>
@@ -251,12 +259,6 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
           <i className="perfil-punto" style={sitio(mira, alturaEn(h, mira) ?? lo)} />
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>
         </>}
-        <div className="zoom perfil-zoom">
-          {!entera && <button aria-label="Ver toda la ruta" title="Ver toda la ruta" onClick={() => lleva(0, len, false)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg></button>}
-          {gente.length > 1 && <button aria-label="Acercar a todos" title="Acercar a todos" aria-pressed={cerca === "todos"} onClick={() => setCerca(cerca === "todos" ? "" : "todos")}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="7.5" r="3" /><circle cx="5.5" cy="10" r="2.3" /><circle cx="18.5" cy="10" r="2.3" /><path d="M7 20c0-3 2.2-5 5-5s5 2 5 5M1.5 19c0-2.3 1.7-3.8 4-3.8M22.5 19c0-2.3-1.7-3.8-4-3.8" /></svg></button>}
-          <button aria-label="Acercar el terreno" title="Acercar" disabled={k1 - k0 <= MIN + 1e-6} onClick={() => zoom(0.5, mira !== undefined && en(mira) ? mira : undefined, false)}>+</button>
-          <button aria-label="Alejar el terreno" title="Alejar" disabled={entera} onClick={() => zoom(2, undefined, false)}>−</button>
-        </div>
       </div>
       <div className="perfil-nombres" style={{ height: filas[1].length ? 78 : 40 }}>{nombres.map((p, i) => <span key={i} style={{ left: p.izq, width: p.w, top: p.fila * 38 }}>{p.n}<small>{metros(alturaEn(h, p.k) ?? 0)}</small></span>)}</div>
       <p className="cuestas">{CUESTAS.map(([, n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}</p>
