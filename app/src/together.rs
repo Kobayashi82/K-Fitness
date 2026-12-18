@@ -216,7 +216,8 @@ pub fn friend(app: &App, user: i64, id: &str) -> Result<Value> {
     let db = app.db.lock().unwrap();
     let height = db::users(&db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("no hay ningún perfil"))?.height_cm;
     let (all, today) = (walk::all(&db, user)?, kfitness_core::walk::today());
-    Ok(share::detail(&card, &share::weeks(&all, height, today), &progress::goals(&db, user, &all, today)?, today))
+    let kept = share::state(&db, user).days_of(id);
+    Ok(share::detail(&card, &share::weeks(&all, height, today), &share::last_days(&all, height, today, 84), &kept, &progress::goals(&db, user, &all, today)?, today))
 }
 
 pub fn info(app: &App, user: i64) -> Value {

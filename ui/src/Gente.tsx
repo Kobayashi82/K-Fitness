@@ -1,15 +1,19 @@
 import { useState } from "react";
 import { type Amigo, type Animado, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
 import { Avatar, lugar, Cara, cara } from "./Avatares";
+import { useAtras } from "./atras";
+import { Accion } from "./platos";
 import Grafica from "./Grafica";
 import type { Vista } from "./Menu";
 
 type Datos = { friends: Amigo[]; cheered: Animado[]; error: string; connected: boolean };
 type Sem = { km: number; steps: number; minutes: number; sessions: number };
+/** Un día: lo mío siempre; lo suyo, si lo ha mandado (solo manda los 14 últimos y aquí se van guardando). */
+type Dia = { date: string; mine: { km: number; steps: number }; theirs: { km: number; steps: number } | null };
 type DeLosDos = { title: string; icon: string; mine: string | null; theirs: string | null };
 type Copia = { exercise: string; sets: number; amount: number; rest: number };
 type Todo = {
-  weeks: { from: string; mine: Sem | null; theirs: Sem | null }[]; stats: boolean;
+  weeks: { from: string; mine: Sem | null; theirs: Sem | null; days: Dia[] }[]; stats: boolean;
   goals: { shared: boolean; both: DeLosDos[]; theirs: DeLosDos[]; mine: DeLosDos[] };
   weight: [string, number][]; pressure: [string, number, number][]; waist: [string, number][]; copies: Copia[][];
 };
@@ -115,25 +119,70 @@ function SuSemana({ a, t }: { a: Amigo; t: Todo }) {
 
 const MEDIDAS = [["km", "Kilómetros"], ["steps", "Pasos"], ["minutes", "Minutos"]] as const;
 
-/** Las últimas semanas, los dos lado a lado. Al pasar el ratón o tocar una semana, su burbuja. */
+/** Las últimas semanas, los dos lado a lado. Al pasar el ratón o tocar una semana, su burbuja; con un clic, sus días. */
 function Semanas({ t, a, color }: { t: Todo; a: Amigo; color: string }) {
   const [que, setQue] = useState<(typeof MEDIDAS)[number][0]>("km");
   const [sobre, setSobre] = useState<number>();
-  const max = Math.max(1, ...t.weeks.flatMap((w) => [w.mine?.[que] ?? 0, w.theirs?.[que] ?? 0]));
-  const texto = (v: number) => (que === "km" ? `${num(v)} km` : que === "steps" ? `${v.toLocaleString("es")} pasos` : `${v} min`);
-  const ultima = t.weeks.at(-1)!;
+  const [abierta, setAbierta] = useState<number>();
+  useAtras(abierta !== undefined, () => setAbierta(undefined));
   const n = t.weeks.length;
+  const semana = abierta === undefined ? undefined : t.weeks[abierta];
+  // Por días no hay minutos: los suyos solo traen pasos y km.
+  const medida = semana && que === "minutes" ? "km" : que;
+  const texto = (v: number) => (medida === "km" ? `${num(v)} km` : medida === "steps" ? `${v.toLocaleString("es")} pasos` : `${v} min`);
+  const nombreSemana = (i: number) => (i === n - 1 ? "Esta semana" : `Semana del ${diaCorto(t.weeks[i].from)}`);
+  const filtros = <div className="filtros">{MEDIDAS.filter(([k]) => !semana || k !== "minutes").map(([k, nombre]) => <button key={k} aria-pressed={medida === k} onClick={() => setQue(k)}>{nombre}</button>)}</div>;
+  if (semana) {
+    const md: "km" | "steps" = que === "minutes" ? "km" : que;
+    // Siempre los 7, de lunes a domingo: los que aún no han llegado, vacíos.
+    const dias: (Dia & { luego?: boolean })[] = Array.from({ length: 7 }, (_, i) => {
+      const f = new Date(`${semana.from}T12:00`);
+      f.setDate(f.getDate() + i);
+      const date = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
+      return semana.days.find((d) => d.date === date) ?? { date, mine: { km: 0, steps: 0 }, theirs: null, luego: true };
+    });
+    const max = Math.max(1, ...dias.flatMap((d) => [d.mine[md], d.theirs?.[md] ?? 0]));
+    const suma = (f: (d: Dia) => number) => dias.reduce((s, d) => s + f(d), 0);
+    const yo = suma((d) => d.mine[md]);
+    const el = suma((d) => d.theirs?.[md] ?? 0);
+    const sinLoSuyo = semana.days.every((d) => !d.theirs);
+    const etiqueta = (d: string) => new Date(`${d}T12:00`).toLocaleDateString("es", { weekday: "short", day: "numeric" }).replace(".", "");
+    return (
+      <section className="bloque semanas">
+        <div className="cab"><div className="titulo-atras"><Accion ico="atras" titulo="Todas las semanas" donde="abajo" onClick={() => (setAbierta(undefined), setSobre(undefined))} /><h2>{nombreSemana(abierta!)}</h2></div>{filtros}</div>
+        <div className="pares dias" role="img" aria-label={`${nombreSemana(abierta!)}, día a día: tú ${texto(yo)} y ${a.name} ${texto(el)}`} onPointerLeave={(e) => e.pointerType === "mouse" && setSobre(undefined)}>
+          {dias.map((d, i) => (
+            <div key={d.date} className={`${sobre === i ? "sobre" : ""} ${d.luego ? "por-llegar" : ""}`} onPointerEnter={() => !d.luego && setSobre(i)} onPointerDown={() => !d.luego && setSobre(i)}>
+              <span><i style={{ height: `${(d.mine[md] / max) * 100}%`, background: "var(--cardio)" }} /><i style={{ height: `${((d.theirs?.[md] ?? 0) / max) * 100}%`, background: color }} /></span>
+              <small>{etiqueta(d.date)}</small>
+              {sobre === i && (
+                <span className={`burbuja ${i >= 5 ? "a-la-izq" : i <= 1 ? "a-la-dcha" : ""}`}>
+                  <b>{new Date(`${d.date}T12:00`).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" })}</b>
+                  <span><i style={{ background: "var(--cardio)" }} />Tú: {texto(d.mine[md])}</span>
+                  <span><i style={{ background: color }} />{a.name}: {d.theirs ? texto(d.theirs[md]) : "sin datos"}</span>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="leyenda"><span><i style={{ background: "var(--cardio)" }} />Tú: {texto(yo)}</span><span><i style={{ background: color }} />{a.name}: {sinLoSuyo ? "sin datos de esos días" : texto(el)}</span></p>
+        {sinLoSuyo && <p className="soft">{a.name} solo manda sus 14 últimos días. Desde ahora se van guardando aquí, así que con el tiempo se verán también las semanas de atrás.</p>}
+      </section>
+    );
+  }
+  const max = Math.max(1, ...t.weeks.flatMap((w) => [w.mine?.[que] ?? 0, w.theirs?.[que] ?? 0]));
+  const ultima = t.weeks.at(-1)!;
   return (
     <section className="bloque semanas">
-      <div className="cab"><h2>Semana a semana</h2><div className="filtros">{MEDIDAS.map(([k, nombre]) => <button key={k} aria-pressed={que === k} onClick={() => setQue(k)}>{nombre}</button>)}</div></div>
+      <div className="cab"><h2>Semana a semana</h2>{filtros}</div>
       <div className="pares" role="img" aria-label={`Esta semana, tú ${texto(ultima.mine?.[que] ?? 0)} y ${a.name} ${texto(ultima.theirs?.[que] ?? 0)}`} onPointerLeave={(e) => e.pointerType === "mouse" && setSobre(undefined)}>
         {t.weeks.map((w, i) => (
-          <div key={w.from} className={sobre === i ? "sobre" : ""} onPointerEnter={() => setSobre(i)} onPointerDown={() => setSobre(i)}>
+          <div key={w.from} className={`abre ${sobre === i ? "sobre" : ""}`} title="Ver sus días" onPointerEnter={() => setSobre(i)} onPointerDown={() => setSobre(i)} onClick={() => (setAbierta(i), setSobre(undefined))}>
             <span><i style={{ height: `${((w.mine?.[que] ?? 0) / max) * 100}%`, background: "var(--cardio)" }} /><i style={{ height: `${((w.theirs?.[que] ?? 0) / max) * 100}%`, background: color }} /></span>
             <small>{diaCorto(w.from)}</small>
             {sobre === i && (
               <span className={`burbuja ${i > n * 0.7 ? "a-la-izq" : i < n * 0.3 ? "a-la-dcha" : ""}`}>
-                <b>{i === n - 1 ? "Esta semana" : `Semana del ${diaCorto(w.from)}`}</b>
+                <b>{nombreSemana(i)}</b>
                 <span><i style={{ background: "var(--cardio)" }} />Tú: {texto(w.mine?.[que] ?? 0)}</span>
                 <span><i style={{ background: color }} />{a.name}: {texto(w.theirs?.[que] ?? 0)}</span>
               </span>

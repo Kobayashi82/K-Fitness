@@ -477,3 +477,5 @@
 :root[data-tema]{& .accion.comprar-seguro,& .accion.comprar-seguro:hover:not(:disabled){background:#f0a830;color:#1b1400;box-shadow:none}}
 /* El aviso de logros nuevos es un bloque de color: su X, en su tinta (antes, clara sobre el verde). */
 :root[data-tema]{& .nuevo .accion.x-cerrar{color:var(--tinta);opacity:.85}& .nuevo .accion.x-cerrar:hover{opacity:1;background:color-mix(in srgb,var(--tinta) 12%,transparent)}}
+:root[data-tema]{& .pares>div.abre{cursor:pointer}& .titulo-atras{display:flex;align-items:center;gap:8px}& .titulo-atras h2{margin:0}& .titulo-atras .accion{width:40px;height:40px;margin-left:-6px;box-shadow:none;background:none}& .titulo-atras .accion:hover{background:var(--alza)}& .titulo-atras .accion svg{width:22px;height:22px}& .pares.dias small{text-transform:capitalize;writing-mode:horizontal-tb;height:auto;font-size:12px}& .semanas>p.soft{margin:8px 0 0;font-size:15px}}
+:root[data-tema]{& .pares.dias>div{max-width:none}& .pares.dias>div.por-llegar small{opacity:.45}}
