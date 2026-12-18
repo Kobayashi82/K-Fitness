@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { Avatar, Cara, cara } from "./Avatares";
+import { Avatar, cara } from "./Avatares";
 import { type Amigo, type Camino, type Casa, diaCorto, frase, invoke, type User } from "./api";
 
 /** Un camino de dos (core/src/roads.rs): yo salgo de mi casa, a la izquierda; él, de la suya. */
@@ -49,6 +49,7 @@ function Barra({ r, color, yoCara, suCara }: { r: Road; color: string; yoCara: s
       {p.phase === "ida" && <><i style={{ left: 0, width: pc(yo), background: "var(--cardio)" }} /><i style={{ left: pc(el), right: 0, background: color }} /></>}
       {p.phase === "vuelta" && <><i style={{ left: pc(yo), width: pc(r.legs[0] / r.km - yo), background: "var(--cardio)" }} /><i style={{ left: pc(r.legs[0] / r.km), width: pc(el - r.legs[0] / r.km), background: color }} /><u style={{ left: pc(r.legs[0] / r.km) }} /></>}
       {p.phase === "hecho" && <><i style={{ left: 0, width: pc(r.legs[0] / r.km), background: "var(--cardio)" }} /><i style={{ left: pc(r.legs[0] / r.km), right: 0, background: color }} /></>}
+      {r.stops.map(([n, k]) => <u key={n + k} className={`ciudad ${k / r.km <= yo || k / r.km >= el ? "si" : ""}`} style={{ left: pc(k / r.km) }} title={`${n}, km ${Math.round(k)}`} />)}
       <span className="cara-va" style={{ left: pc(yo) }}><Avatar icono={yoCara} color="var(--cardio)" /></span>
       <span className="cara-va" style={{ left: pc(el) }}><Avatar icono={suCara} color={color} /></span>
     </div>
@@ -66,7 +67,6 @@ export function Caminos({ lista, gente, colores, icono, ajustes, ver }: { lista:
       {sinCasa && <p>Para tener un camino con cada uno, di dónde vives. <button className="enlace" onClick={ajustes}>Ponerlo</button></p>}
       {!sinCasa && filas.map(({ f, color, c }) => (
         <button key={f.id} className="camino-fila" onClick={() => ver(f.id)} title={`Vuestro camino, con ${f.name}`}>
-          <span className="cara-camino"><Cara icono={cara(f)} /></span>
           <span className="quien"><b>{f.name}</b><small>{c!.road ? `${c!.road.from} → ${c!.road.to} · ${km(c!.road.km)}${c!.road.straight ? " en línea recta" : ""}` : porQue(c!, f.name)}</small></span>
           {c!.road && <Barra r={c!.road} color={color} yoCara={icono} suCara={cara(f)} />}
           {c!.road && <small className="como-va">{comoVa(c!.road, f.name)}</small>}

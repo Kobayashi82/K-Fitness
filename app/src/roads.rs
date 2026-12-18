@@ -215,9 +215,19 @@ async fn update(app: &App) -> Result<()> {
     let today = kfitness_core::walk::today().to_string();
     for f in &view.friends {
         if let Some(r) = now.roads.get_mut(&f.id) {
+            // Si su `id` es menor, el largo lo pone él (mensaje 59 de Weight Tracker): nos quedamos con nuestro dibujo.
+            let card = view.cards.iter().find(|c| c["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case(&f.id)));
+            let theirs = card.and_then(|c| c["pairs"].as_array()).and_then(|l| l.iter().find(|p| p["with"].as_str().is_some_and(|w| w.eq_ignore_ascii_case(&now.member))))
+                .and_then(|p| p["km"].as_f64()).filter(|k| k.is_finite() && *k > 1.0 && *k < 40_000.0);
+            if let Some(km) = theirs.filter(|_| f.id.as_str() < now.member.as_str())
+                && (km - r.km).abs() > 0.5
+            {
+                r.km = (km * 10.0).round() / 10.0;
+            }
             r.step(total, f.fam_km, &today);
         }
     }
+    now.record_roads(kfitness_core::walk::today());
     share::save_state(&db, user, &now)
 }
 

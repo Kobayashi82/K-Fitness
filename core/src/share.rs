@@ -205,13 +205,23 @@ const TOGETHER: [(&str, &str, f64, &str, &str, &str); 14] = [
     ("duel-5", "duel", 5.0, "🥊", "Ganar 5 duelos", "duelos"),
     ("team-100", "team", 100.0, "🤝", "100 km de rutas entre todos", "km"),
     ("team-500", "team", 500.0, "🌐", "500 km de rutas entre todos", "km"),
-    ("fam-dover", "dover", 125.0, "⛴️", "Entre Londres y Lanjarón, alguien pasa por Dover", "km"),
-    ("fam-paris", "paris", 455.0, "🗼", "Entre Londres y Lanjarón, alguien pasa por París", "km"),
-    ("fam-madrid", "madrid", 1765.0, "🐻", "Entre Londres y Lanjarón, alguien pasa por Madrid", "km"),
-    ("fam-home", "home", FAMILY_ROAD, "🏡", "Juntaros entre Londres y Lanjarón", "km"),
+    // Los caminos de dos (core/src/roads.rs), en lugar de los de Dover, París y Madrid (su decisión, 2026-12-18).
+    ("road-met-1", "met", 1.0, "🤗", "Juntarte con alguien en vuestro camino", "personas"),
+    ("road-met-3", "met", 3.0, "🫂", "Juntarte con 3 personas", "personas"),
+    ("road-back-1", "back", 1.0, "🔁", "Ida y vuelta: volver a casa después de juntaros", "caminos"),
+    ("road-long-1000", "long", 1000.0, "🌍", "Juntaros en un camino de 1.000 km o más", "km"),
 ];
 
 impl State {
+    /// Los logros de los caminos de dos: con cuántos me he juntado, cuántos de ida y vuelta, y el más largo.
+    pub fn record_roads(&mut self, today: NaiveDate) {
+        let met: Vec<f64> = self.roads.values().filter(|r| r.met.is_some()).map(|r| r.km).collect();
+        let back = self.roads.values().filter(|r| r.back.is_some()).count();
+        self.reach("met", met.len() as f64, today);
+        self.reach("back", back as f64, today);
+        self.reach("long", met.iter().copied().fold(0.0, f64::max), today);
+    }
+
     fn reach(&mut self, what: &str, value: f64, today: NaiveDate) {
         let top = self.top.entry(what.into()).or_default();
         *top = top.max(value);
@@ -257,11 +267,8 @@ pub fn record(state: &mut State, me: &Mine, routes: &BTreeMap<&str, f64>, active
     let (south, north): (Vec<_>, Vec<_>) = friends.iter().partition(|f| f.from_lanjaron);
     let north = north.iter().map(|f| f.fam_km).sum::<f64>();
     let south = me.fam_km + south.iter().map(|f| f.fam_km).sum::<f64>();
-    // Vale el primero de los dos lados que llegue a la ciudad.
-    for (what, km) in [("dover", 125.0), ("paris", 455.0), ("madrid", 1765.0)] {
-        state.reach(what, km * (north / km).max(south / (FAMILY_ROAD - km)).min(1.0), today);
-    }
-    state.reach("home", if state.met.is_some() { FAMILY_ROAD } else { (north + south).min(FAMILY_ROAD - 0.1) }, today);
+    let _ = (north, south);
+    state.record_roads(today);
 }
 
 pub fn together(db: &Connection, user: i64) -> Vec<progress::Goal> {
@@ -706,6 +713,11 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sh
     // Dónde vivo, para los caminos de dos (propuesto a Weight Tracker el 2026-12-18).
     if share.home.valid() {
         c["home"] = share.home.for_card();
+    }
+    // El largo de cada camino lo pone el de `id` menor, para que los dos veamos el mismo (Weight Tracker, mensaje 59).
+    let pairs: Vec<Value> = state.roads.iter().filter(|(id, _)| state.member.as_str() < id.as_str()).map(|(id, r)| json!({ "with": id, "km": r.km })).collect();
+    if !pairs.is_empty() {
+        c["pairs"] = pairs.into();
     }
     let made = made::for_card(db);
     if !made.is_empty() {
@@ -1177,10 +1189,17 @@ mod tests {
         let get = |id: &str| g.iter().find(|x| x.id == id).map(|x| (x.date.clone(), x.now)).unwrap();
         assert_eq!(get("duel-1"), (Some("2027-03-10".into()), 1.0));
         assert_eq!(get("duel-5"), (None, 1.0));
-        assert_eq!(get("fam-dover").0, Some("2027-03-10".into()));
-        assert_eq!(get("fam-madrid").0, Some("2027-03-17".into()), "por el otro lado");
         assert_eq!(get("team-100"), (Some("2027-03-17".into()), 100.0));
-        assert_eq!(get("fam-home"), (None, 830.0));
+        assert_eq!(get("road-met-1"), (None, 0.0));
+        // Un camino de 1.200 km en el que nos juntamos: dos logros; la vuelta, aún no.
+        let mut r = crate::roads::Road::new(crate::roads::lanjaron(), crate::roads::london(), 1200.0, vec![], false, 0.0, 0.0);
+        r.step(700.0, 600.0, "2027-03-20");
+        st.roads.insert("x".into(), r);
+        st.record_roads(two);
+        save_state(&c, 1, &st).unwrap();
+        let g = together(&c, 1);
+        let get = |id: &str| g.iter().find(|x| x.id == id).map(|x| (x.date.clone(), x.now)).unwrap();
+        assert!(get("road-met-1").0.is_some() && get("road-long-1000").0.is_some() && get("road-back-1").0.is_none() && get("road-met-3").1 == 1.0);
         assert!(get("cheer-1").0.is_some() && get("cheer-25") == (None, 1.0));
         assert!(g.iter().all(|x| x.now <= x.target && (x.now >= x.target) == x.date.is_some()));
     }

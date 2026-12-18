@@ -178,7 +178,10 @@ que veo hay un camino a pie de mi casa a la suya (`core/src/roads.rs`, `app/src/
   unos de otros o manda algo sin sentido, se avisa en su ficha y se puede elegir aquí (`set_home_fix`, solo local).
 - Quien no dice dónde vive y es la otra punta del camino de antes (grupo del camino, `famFrom` Londres) sale de Londres,
   con el largo y las ciudades de siempre y lo que ya llevabais.
-- Pendiente (parte 3): logros de caminos en vez de los de Dover, París y Madrid.
+- El largo lo pone el de `id` menor: manda `"pairs": [{ "with": "<id>", "km": n }]` y el otro lo usa (Weight Tracker,
+  mensaje 59; lo aceptamos como lista en el 61).
+- Logros de Juntos (parte 3, en lugar de `fam-dover`, `fam-paris`, `fam-madrid` y `fam-home`): `road-met-1`, `road-met-3`,
+  `road-back-1` y `road-long-1000`; propuestos a Weight Tracker con el mismo `id`.
 
 ## Caminar a la vez
 
