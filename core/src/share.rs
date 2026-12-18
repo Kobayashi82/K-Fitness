@@ -98,8 +98,9 @@ pub struct State {
     /// volver a calcular: lo ganado se queda.
     top: BTreeMap<String, f64>,
     won: BTreeMap<String, String>,
-    /// Los días de cada uno (`days`, km y pasos): solo mandan los 14 últimos, y aquí se guardan para ver semanas más viejas.
-    days: BTreeMap<String, BTreeMap<String, (f64, i64)>>,
+    /// Los días de cada uno (`days`: km, pasos y, si los manda, minutos): solo mandan los 14 últimos, y aquí se guardan
+    /// para ver semanas más viejas.
+    days: BTreeMap<String, BTreeMap<String, Vec<f64>>>,
 }
 
 /// Cuántos días de los demás se guardan: las 12 semanas de «Semana a semana».
@@ -112,14 +113,20 @@ impl State {
             return;
         }
         let end = day_of(&card["todayDate"]).and_then(|d| d.parse::<NaiveDate>().ok()).filter(|d| *d <= today + Days::new(1)).unwrap_or(today);
+        // Minutos desde el 2026-12-18 (mensaje 56): si los manda, un día que no viene son cero minutos también.
+        let with_minutes = list(&card["days"], 14).any(|d| d["minutes"].is_number());
         let kept = self.days.entry(id.to_string()).or_default();
         for d in 0..14 {
-            kept.insert((end - Days::new(d)).to_string(), (0.0, 0));
+            kept.insert((end - Days::new(d)).to_string(), if with_minutes { vec![0.0; 3] } else { vec![0.0; 2] });
         }
         let oldest = (end - Days::new(13)).to_string();
         for d in list(&card["days"], 14) {
             if let Some(date) = day_of(&d["date"]).filter(|x| *x >= oldest && *x <= end.to_string()) {
-                kept.insert(date, (number(&d["km"], 300.0), number(&d["steps"], 200_000.0) as i64));
+                let mut v = vec![number(&d["km"], 300.0), number(&d["steps"], 200_000.0).round()];
+                if d["minutes"].is_number() {
+                    v.push(number(&d["minutes"], 1440.0).round());
+                }
+                kept.insert(date, v);
             }
         }
         let gone = (today - Days::new(KEEP_DAYS)).to_string();
@@ -127,7 +134,7 @@ impl State {
     }
 
     /// Los días guardados de alguien.
-    pub fn days_of(&self, id: &str) -> BTreeMap<String, (f64, i64)> {
+    pub fn days_of(&self, id: &str) -> BTreeMap<String, Vec<f64>> {
         self.days.iter().find(|(k, _)| k.eq_ignore_ascii_case(id)).map(|(_, v)| v.clone()).unwrap_or_default()
     }
 }
@@ -432,13 +439,16 @@ pub struct Day {
     pub date: String,
     pub km: f64,
     pub steps: i64,
+    /// Todo lo apuntado ese día, como en las semanas.
+    pub minutes: i64,
 }
 
 /// Los `n` últimos días, el más antiguo primero, también los que no hay paseos.
 pub fn last_days(all: &[Activity], height_cm: f64, today: NaiveDate, n: u64) -> Vec<Day> {
     (0..n).rev().map(|d| today - Days::new(d)).map(|d| {
         let km: f64 = all.iter().filter(|a| walk::is_walk(a) && walk::day(a.ts) == d).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum();
-        Day { date: d.to_string(), km: (km * 100.0).round() / 100.0, steps: steps(km, height_cm) }
+        let minutes = all.iter().filter(|a| walk::day(a.ts) == d).map(|a| a.seconds).sum::<i64>() / 60;
+        Day { date: d.to_string(), km: (km * 100.0).round() / 100.0, steps: steps(km, height_cm), minutes }
     }).collect()
 }
 
@@ -521,7 +531,7 @@ fn to_copy(r: &Value) -> Vec<train::Item> {
 }
 
 /// Todo lo que comparte una persona, al lado de lo mío.
-pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMap<String, (f64, i64)>, goals: &[progress::Goal], today: NaiveDate) -> Value {
+pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMap<String, Vec<f64>>, goals: &[progress::Goal], today: NaiveDate) -> Value {
     let s = &card["share"];
     let theirs: BTreeMap<String, Week> = list(&s["stats"]["weeks"], 12).filter_map(|w| {
         let from = day_of(&w["from"])?;
@@ -532,8 +542,8 @@ pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMa
         .map(|from| {
             // Los días de esa semana que ya han llegado: los míos siempre; los suyos, los que se han guardado (`days`).
             let days: Vec<Value> = my_days.iter().filter(|d| menu::monday(d.date.parse().unwrap_or(today)).to_string() == from).map(|d| {
-                let theirs = their_days.get(&d.date).map(|(km, steps)| json!({ "km": km, "steps": steps }));
-                json!({ "date": d.date, "mine": { "km": d.km, "steps": d.steps }, "theirs": theirs })
+                let theirs = their_days.get(&d.date).filter(|v| v.len() >= 2).map(|v| json!({ "km": v[0], "steps": v[1] as i64, "minutes": v.get(2).map(|m| *m as i64) }));
+                json!({ "date": d.date, "mine": { "km": d.km, "steps": d.steps, "minutes": d.minutes }, "theirs": theirs })
             }).collect();
             json!({ "mine": mine.iter().find(|w| w.from == from), "theirs": theirs.get(&from), "from": from, "days": days })
         }).collect();
@@ -573,7 +583,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, state: &S
         "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "weekKm": me.week_km, "lastWeekKm": me.last_week_km, "famKm": me.fam_km, "famFrom": "lanjaron",
         "activeDays": active_days(&all, today).iter().map(|d| d.to_string()).collect::<Vec<_>>(),
         // Los últimos 14 días con paseos, el más antiguo primero (acordado con Weight Tracker, mensaje 48; el usuario dijo que sí el 2026-12-17).
-        "days": last_days(&all, height_cm, today, 14).into_iter().filter(|d| d.km > 0.0).collect::<Vec<_>>(),
+        "days": last_days(&all, height_cm, today, 14).into_iter().filter(|d| d.km > 0.0 || d.minutes > 0).collect::<Vec<_>>(),
         "badges": got.len(), "lastBadge": got.last().map(|a| json!({ "icon": a.icon, "title": a.title, "date": a.date })),
         "cheers": state.sent,
     });
@@ -1057,14 +1067,18 @@ mod tests {
         assert!(w[3]["days"].as_array().unwrap().len() <= 7 && w[2]["days"].as_array().unwrap().len() == 7);
         // Con sus días guardados: lo suyo de ese día, cero si no anduvo, y nada de antes.
         let mut st = me();
-        st.keep_days("Otro", &json!({ "todayDate": today.to_string(), "days": [{ "date": today.to_string(), "steps": 7232, "km": 4.36 }, { "date": "mal" }] }), today);
+        st.keep_days("Otro", &json!({ "todayDate": today.to_string(), "days": [{ "date": today.to_string(), "steps": 7232, "km": 4.36, "minutes": 52 }, { "date": "mal" }] }), today);
         // Una tarjeta de otro día no borra lo guardado fuera de sus 14 días.
         st.keep_days("Otro", &json!({ "todayDate": (today - Days::new(20)).to_string(), "days": [{ "date": (today - Days::new(30)).to_string(), "steps": 100, "km": 0.1 }] }), today);
         let kept = st.days_of("otro");
-        assert_eq!((kept.len(), kept[&(today - Days::new(30)).to_string()]), (28, (0.1, 100)));
+        assert_eq!((kept.len(), kept[&(today - Days::new(30)).to_string()].clone()), (28, vec![0.1, 100.0]));
         let w = detail(&card, &weeks(&all, 175.0, today), &last_days(&all, 175.0, today, 84), &kept, &goals, today)["weeks"].as_array().unwrap().clone();
-        assert_eq!(hoy(&w[3])["theirs"], json!({ "km": 4.36, "steps": 7232 }));
-        assert_eq!(w[2]["days"][6]["theirs"], json!({ "km": 0.0, "steps": 0 }));
+        assert_eq!(hoy(&w[3])["theirs"], json!({ "km": 4.36, "steps": 7232, "minutes": 52 }));
+        assert_eq!(w[2]["days"][6]["theirs"], json!({ "km": 0.0, "steps": 0, "minutes": 0 }));
+        assert_eq!(hoy(&w[3])["mine"]["minutes"], 30);
+        // Lo guardado antes, sin minutos, se sigue leyendo.
+        let viejo: State = serde_json::from_value(json!({ "days": { "otro": { "2026-12-01": [1.5, 2000] } } })).unwrap();
+        assert_eq!(viejo.days_of("OTRO")["2026-12-01"], [1.5, 2000.0]);
         // Sin nada compartido, o con basura, no falla.
         assert_eq!(detail(&json!({ "share": [1] }), &[], &[], &BTreeMap::new(), &goals, today)["weeks"], json!([]));
     }
