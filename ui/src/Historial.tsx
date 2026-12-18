@@ -30,6 +30,9 @@ export function FilaHecho({ nombre, mas, cardio, children }: { nombre: string; m
   );
 }
 
+/** Las de los ejercicios se estiman por su dificultad y el tiempo: van con «unas». */
+const estimada = (h: Hecho) => !(h.kind in OTROS);
+const kcalDe = (hs: Hecho[]) => Math.round(suma(hs.map((h) => h.kcal ?? 0)));
 const km = (hs: Hecho[]) => suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000;
 
 /**
@@ -51,10 +54,10 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
     else grupos.push([h]);
   }
   grupos.forEach((g) => g.sort((a, b) => a.id - b.id));
-  const kcal = Math.round(suma(hoy.map((h) => h.kcal ?? 0)));
+  const kcal = kcalDe(hoy);
   const cifras: [string, string][] = [["Tiempo", rato(suma(hoy.map((h) => h.seconds)))]];
   if (km(hoy) > 0) cifras.push(["Distancia", `${num(km(hoy), 2)} km`]);
-  if (kcal > 0) cifras.push(["Calorías del cardio", `${kcal}`]);
+  if (kcal > 0) cifras.push(["Calorías", `${hoy.some((h) => h.kcal && estimada(h)) ? "unas " : ""}${kcal}`]);
   cifras.push([grupos.length === 1 ? "Sesión" : "Sesiones", `${grupos.length}`]);
   const una = (h: Hecho) => ({ user, h, e: de.get(h.kind), nombre: de.get(h.kind)?.name ?? OTROS[h.kind] ?? h.kind, cambiado: pedir });
   return (
@@ -69,7 +72,7 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
               : (
                 <article key={g[0].id} className="hecho-tarjeta sesion f">
                   <div className="cab-hecho"><h2>Sesión de {g.length} ejercicios</h2><p className="soft">{horas(Math.min(...g.map(acaba)) - suma(g.map((h) => h.seconds)), acaba(g[0]))}</p></div>
-                  <Datos d={[["Tiempo", rato(suma(g.map((h) => h.seconds)))], ["Series", `${suma(g.map((h) => h.sets.length))}`]]} />
+                  <Datos d={[["Tiempo", rato(suma(g.map((h) => h.seconds)))], ["Series", `${suma(g.map((h) => h.sets.length))}`], ...(kcalDe(g) > 0 ? [["Calorías", `unas ${kcalDe(g)}`, "kcal"] as Dato] : [])]} />
                   <div className="de-la-sesion">{g.map((h) => <Mini key={h.id} {...una(h)} />)}</div>
                 </article>
               )))}
@@ -104,7 +107,7 @@ function Tarjeta({ user, h, e, nombre, ruta, cambiado }: Una & { ruta?: string }
     ? [[e?.unit === "seconds" ? "Segundos" : "Repeticiones", `${suma(h.sets)}`, "", abre], ["Series", `${h.sets.length}`, h.sets.join(" · ")], ["Tiempo", rato(h.seconds)]]
     : [["Tiempo", rato(h.seconds), "", abre]];
   if (m > 0) d.unshift(["Distancia", num(m / 1000, 2), "km", abre]);
-  if (h.kcal) d.push(["Calorías", `${Math.round(h.kcal)}`, "kcal"]);
+  if (h.kcal) d.push(["Calorías", `${estimada(h) ? "unas " : ""}${Math.round(h.kcal)}`, "kcal"]);
   if (m > 0 && h.seconds > 0) d.push(["Velocidad", num((m / h.seconds) * 3.6), "km/h"]);
   if (h.incline && m > 0) d.push(["Cuesta", num(h.incline), "%"]);
   if (h.resistance) d.push(["Resistencia", `${h.resistance}`]);
@@ -131,7 +134,8 @@ function Mini({ user, h, e, nombre, cambiado }: Una) {
       <div className="muneco-mini"><Figura id={h.kind} /></div>
       <div><b>{nombre}</b>
         {form ?? <><button className="cifra-hecho num" aria-label={`Corregir: ${nombre}, ${suma(h.sets)}`} onClick={abre}>{suma(h.sets)}<small> {e?.unit === "seconds" ? "segundos" : "repeticiones"}</small></button>
-          <span className="soft">{h.sets.length} {h.sets.length === 1 ? "serie" : "series"}{h.sets.length > 1 && `: ${h.sets.join(", ")}`} · {rato(h.seconds).replaceAll(" ", "\u00a0")}</span></>}
+          <span className="soft">{h.sets.length} {h.sets.length === 1 ? "serie" : "series"}{h.sets.length > 1 && `: ${h.sets.join(", ")}`} · {rato(h.seconds).replaceAll(" ", "\u00a0")}</span>
+          {!!h.kcal && <span className="kcal-mini">unas {Math.max(1, Math.round(h.kcal))} kcal</span>}</>}
         {msg && <p className="error" role="alert">{msg}</p>}</div>
     </div>
   );
@@ -168,7 +172,7 @@ export default function Historial({ user }: { user: User }) {
     rato(suma(hs.map((h) => h.seconds))),
     dias !== undefined && `${dias} ${dias === 1 ? "día" : "días"}`,
     km(hs) > 0 && `${num(km(hs))} km`,
-    suma(hs.map((h) => h.kcal ?? 0)) > 0 && `${Math.round(suma(hs.map((h) => h.kcal ?? 0)))} kcal`,
+    kcalDe(hs) > 0 && `${hs.some((h) => h.kcal && estimada(h)) ? "unas " : ""}${kcalDe(hs)} kcal`,
   ].filter(Boolean).join(" · ");
   const opciones = [...new Set(l.filter((h) => !tipo || cardio(h.kind) === (tipo === "cardio")).map((h) => h.kind))].sort((a, b) => nombre(a).localeCompare(nombre(b)));
   return (
@@ -270,7 +274,7 @@ function Fila({ user, h, de, nombre, cardio, ruta, cambiado }: { user: User; h: 
     h.sets.length > 0 && rato(h.seconds),
     m > 0 && h.seconds > 0 && `${num((m / h.seconds) * 3.6)} km/h`,
     !!h.incline && m > 0 && `cuesta del ${num(h.incline)} %`,
-    h.kcal && `${Math.round(h.kcal)} kcal`,
+    h.kcal && `${estimada(h) ? "unas " : ""}${Math.max(1, Math.round(h.kcal))} kcal`,
     h.resistance && `resistencia ${h.resistance}`,
     ruta && `ruta ${ruta}`,
     h.played > 0 && (h.played >= m * 0.95 ? "jugando" : `${num(h.played / 1000, 2)} km jugando`),

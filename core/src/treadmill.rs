@@ -153,11 +153,12 @@ impl Recorder {
         if s.playing {
             w.played += ahead;
         }
-        if s.speed >= RUN && step > 0.0 {
-            if w.run_seconds == 0 {
+        if s.speed >= RUN {
+            if w.run_seconds == 0 && step > 0.0 {
                 w.run_from = now - step as i64;
             }
             w.run_seconds += step as i64;
+            // Manda dos datos por segundo: los metros también suben en el que no cambia el segundo.
             w.run_meters += ahead;
         }
         w.meters = meters;
@@ -462,6 +463,22 @@ mod tests {
         assert!(answer(&db, 1, 3000, false, None).is_err());
         record(&db, 1, &Walk { start: 4000, ..w }, false).unwrap();
         assert_eq!((all(&db).len(), pending(&db, 1).len()), (3, 0), "en una sesión no se pregunta");
+    }
+
+    /// Dos datos por segundo, y los metros suben en el segundo de ellos: lo corrido no puede perderlos.
+    #[test]
+    fn running_meters_between_seconds() {
+        let mut r = Recorder::default();
+        let mut feed = |t: i64, speed: f64, meters: f64| r.feed(1000 + t, Seen { phase: Phase::Moving, speed, meters, seconds: t, weight: 70.0, ..Seen::default() });
+        let mut m = 0.0;
+        for t in 1..=240 {
+            let speed = if t > 120 { 7.2 } else { 3.6 };
+            feed(t, speed, m);
+            m += speed / 3.6;
+            feed(t, speed, m);
+        }
+        let w = r.walk.unwrap();
+        assert_eq!((w.run_seconds, w.run_meters.round(), w.meters.round()), (120, 240.0, 360.0));
     }
 
     /// Cinco minutos a 3,6 km/h, dos a 9 y uno más andando: se cuenta lo corrido en el momento, no por la media.

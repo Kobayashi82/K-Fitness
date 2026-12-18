@@ -90,7 +90,8 @@ K-Fitness/
 - Comidas y calorías.
 - Lo que se haga fuera del plan también cuenta.
 - **Hecho:** «Hoy» en Ejercicio (2026-12-18, `HechoHoy` en `ui/src/Historial.tsx`): los totales del día y todo lo hecho, lo último
-  primero; los ejercicios de una misma sesión van juntos. Cada cosa en su tarjeta, con el muñeco y las cifras grandes. Se corrige igual que en el Historial.
+  primero; los ejercicios de una misma sesión van juntos. Cada cosa en su tarjeta, con el muñeco y las cifras grandes. Las calorías de los ejercicios
+  se estiman por su dificultad, el tiempo y el peso (`exercise_met` en `core/src/activity.rs`), y van con «unas». Se corrige igual que en el Historial.
 - **Hecho:** «Historial» de ejercicio como diario (2026-12-17): filtros Todo, Cardio, Fuerza o un ejercicio (con su gráfica),
   semanas con sus totales y cada día con lo suyo. Tocando lo principal se corrige (km y minutos, o las repeticiones de cada
   serie; `activity::fix`) o se borra. Los totales y gráficas de todo el tiempo están en Progreso → Estadísticas.

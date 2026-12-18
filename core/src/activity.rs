@@ -4,7 +4,7 @@ use anyhow::{Result, anyhow};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{db, treadmill, walk};
+use crate::{db, train, treadmill, walk};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS activities (
@@ -99,7 +99,7 @@ pub fn between(db: &Connection, user_id: i64, from: i64, to: i64) -> Result<Vec<
 #[derive(Debug, Clone, Serialize)]
 pub struct Saved {
     pub id: i64,
-    /// De andar, correr y la bici, con lo que se pesaba ese día. De lo demás no hay con qué calcularlas.
+    /// Con lo que se pesaba ese día. Las de los ejercicios son una estimación, más aproximada que las del cardio.
     pub kcal: Option<f64>,
     #[serde(flatten)]
     pub activity: Activity,
@@ -116,9 +116,25 @@ fn bike_met(resistance: Option<i32>) -> f64 {
     }
 }
 
+/// Un ejercicio del catálogo: MET del mismo Compendio para la gimnasia sin aparatos, suave (2,8), moderada (3,8) o fuerte
+/// (hasta 8), según su dificultad. La fuerte de fuerza se queda en 5: con series cortas no se llega a más.
+fn exercise_met(e: &train::Exercise) -> f64 {
+    match (e.cardio, e.level) {
+        (false, ..=1) => 2.8,
+        (false, 2) => 3.8,
+        (false, _) => 5.0,
+        (true, ..=1) => 4.5,
+        (true, 2) => 5.5,
+        (true, _) => 8.0,
+    }
+}
+
 fn kcal(db: &Connection, user_id: i64, a: &Activity) -> Result<Option<f64>> {
     if a.kind == "bike" && a.seconds > 0 {
         return Ok(db::weight_at(db, user_id, a.ts)?.map(|w| bike_met(a.resistance) * w * a.seconds as f64 / 3600.0));
+    }
+    if let Some(e) = train::exercise(&a.kind).filter(|_| a.seconds > 0) {
+        return Ok(db::weight_at(db, user_id, a.ts)?.map(|w| exercise_met(e) * w * a.seconds as f64 / 3600.0));
     }
     let Some(m) = a.meters.filter(|_| walk::is_walk(a) && a.seconds > 0) else { return Ok(None) };
     let speed = m / a.seconds as f64 * 3.6;
@@ -229,6 +245,9 @@ mod tests {
         assert!(h.iter().all(|s| s.id == w || s.activity.kind == "bike" || s.kcal.is_none()));
         let b = h.iter().find(|s| s.activity.kind == "bike").unwrap();
         assert_eq!(b.kcal.unwrap().round(), 79.0, "10 min de bici a resistencia 6, con 70 kg");
+        let p = add(&c, u.id, &Activity { kind: "sentadilla".into(), seconds: 480, meters: None, resistance: None, sets: vec![12, 12], ..bike(1700) }).unwrap();
+        assert_eq!(history(&c, u.id).unwrap().iter().find(|s| s.id == p).unwrap().kcal.unwrap().round(), 35.0, "8 min de sentadillas, con 70 kg");
+        delete(&c, u.id, p).unwrap();
         assert!(fix_walk(&c, u.id, w, 60, 5000.0).is_err());
         assert!(fix_walk(&c, u.id + 1, w, 1800, 2000.0).is_err(), "lo de otra persona");
         delete(&c, u.id, w).unwrap();
