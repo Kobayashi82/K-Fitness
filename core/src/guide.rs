@@ -160,6 +160,9 @@ pub struct Guide {
     count: i64,
     #[serde(default)]
     count_at: i64,
+    /// De los tramos ya pasados, la velocidad y la cuesta que llevaban al acabar.
+    #[serde(default)]
+    went: Vec<(f64, f64)>,
 }
 
 /// Los ratos de correr según las sesiones de correr ya hechas: segundos trotando, segundos andando y cuántas veces.
@@ -212,7 +215,7 @@ fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: "Correr: trote y andar".into(), ground: false, run: true, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, learned: false,
+        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, went: vec![], learned: false,
     })
 }
 
@@ -261,7 +264,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: title.into(), ground: false, run: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, learned: false,
+        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, went: vec![], learned: false,
     })
 }
 
@@ -371,7 +374,20 @@ impl Guide {
 
     /// Lo que debería marcar ahora la cinta.
     fn target(&self) -> (f64, f64) {
-        let p = &self.parts[self.part];
+        self.target_of(&self.parts[self.part])
+    }
+
+    /// Los tramos como son de verdad: los pasados, como fueron; este y los que faltan, con lo cambiado con los botones.
+    pub fn real(&self) -> Vec<Part> {
+        self.parts.iter().enumerate().map(|(i, p)| {
+            let (speed, incline) = if i < self.part { self.went.get(i).copied().unwrap_or((p.speed, p.incline)) } else { self.target_of(p) };
+            // Por distancia, más deprisa es menos rato.
+            let seconds = if self.goal.km { p.meters() / (speed / 3.6) } else { p.seconds };
+            Part { name: p.name.clone(), speed, incline, seconds }
+        }).collect()
+    }
+
+    fn target_of(&self, p: &Part) -> (f64, f64) {
         // El tope es para lo que pide la app. Si se ha subido a mano por encima, ese pasa a ser el tope.
         let v = (p.speed + self.more_speed).clamp(SLOWEST.min(p.speed + self.more_speed).max(0.8), self.caps.speed);
         let c = (p.incline + self.more_incline).clamp(0.0, self.caps.incline);
@@ -514,6 +530,10 @@ impl Guide {
                 return;
             }
             self.at -= self.size(&self.parts[self.part]);
+            // Una guardada antes de que se apuntara esto empieza a mitad: lo que falta, como estaba previsto.
+            let planned: Vec<_> = self.parts[self.went.len().min(self.part)..self.part].iter().map(|p| (p.speed, p.incline)).collect();
+            self.went.extend(planned);
+            self.went.push(self.target());
             self.part += 1;
         }
     }
@@ -645,6 +665,42 @@ mod tests {
         assert!(andar.iter().any(|p| p.incline == 8.0), "{andar:?}");
         let mins = g.parts.iter().map(|p| p.seconds).sum::<f64>() / 60.0;
         assert!((mins - 45.0).abs() < 0.1, "{mins}");
+    }
+
+    #[test]
+    fn los_tramos_de_verdad() {
+        let (mut g, mut b) = (guide(0, false, 30.0), Belt::new());
+        assert_eq!(g.real(), g.parts, "sin tocar nada, lo previsto");
+        b.start();
+        b.run(&mut g, 260);
+        let k = g.part;
+        (b.s.speed, b.s.incline) = (g.parts[k].speed + 0.6, g.parts[k].incline + 2.0);
+        b.run(&mut g, 10);
+        let r = g.real();
+        assert_eq!(r[..k], g.parts[..k], "lo de antes de tocarla se queda");
+        for (r, p) in r[k..].iter().zip(&g.parts[k..]) {
+            assert!((r.speed - (p.speed + 0.6).min(6.0)).abs() < 0.01 && (r.incline - (p.incline + 2.0).min(6.0)).abs() < 0.01, "{r:?} {p:?}");
+        }
+        while g.part == k {
+            b.run(&mut g, 1);
+        }
+        g.as_planned();
+        let r = g.real();
+        assert!((r[k].speed - g.parts[k].speed - 0.6).abs() < 0.01, "el pasado, como fue");
+        assert_eq!(r[k + 1..], g.parts[k + 1..], "lo que falta, otra vez lo previsto");
+        // Por distancia, los metros son los mismos y dura menos.
+        let mut g = guide(0, true, 3.0);
+        g.more_speed = 0.5;
+        let m = |l: &[Part]| l.iter().map(Part::meters).sum::<f64>();
+        assert!((m(&g.real()) - m(&g.parts)).abs() < 0.01 && g.real()[0].seconds < g.parts[0].seconds);
+        // Una guardada de antes, sin lo que llevaban los pasados.
+        let mut t = serde_json::to_value(guide(0, false, 30.0)).unwrap();
+        t.as_object_mut().unwrap().remove("went");
+        t["part"] = 2.into();
+        let mut g: Guide = serde_json::from_value(t).unwrap();
+        g.more_speed = 0.5;
+        g.advance(g.parts[2].seconds, 4.0);
+        assert_eq!((g.part, g.real()[0].speed, g.real()[2].speed), (3, g.parts[0].speed, g.parts[2].speed + 0.5));
     }
 
     #[test]

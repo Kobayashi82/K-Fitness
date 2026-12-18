@@ -138,6 +138,15 @@ function dice(a: Guiada | undefined, g: Guiada): string | null {
 
 const CLAVES = [...Object.keys(guion).filter((k) => k.startsWith("cinta-")), "fin"];
 
+/** Cuánto se ha subido o bajado con los botones sobre lo previsto: lo que hay que deshacer para volver a ello. */
+function Ajuste({ g }: { g: Guiada }) {
+  const dato = (n: string, v: number, d: number, u: string) => {
+    const cero = Math.abs(v) < 0.5 / 10 ** d;
+    return <span><span className="soft">{n}</span> <b className={`num ${cero ? "" : v > 0 ? "mas" : "menos"}`}>{cero ? "0" : `${v > 0 ? "+" : "−"}${num(Math.abs(v), d)}`} {u}</b></span>;
+  };
+  return <p className="ajuste-cinta"><span>Diferencia con lo previsto</span>{dato("Velocidad", g.moreSpeed, 1, "km/h")}{dato("Cuesta", g.moreIncline, 0, "%")}</p>;
+}
+
 function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiada; pedir: () => void; salir: () => void }) {
   const { data: voz } = usar<AjustesVoz>("get_voice");
   const { data: ajustes } = usar<AjustesEj>("get_exercise");
@@ -253,6 +262,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
           {g.state !== "ending" && <BotonSes ico="parar" texto={seguro ? "¿Seguro?" : "Terminar"} rojo={seguro} onClick={() => (seguro ? haz("end") : setSeguro(true))} />}
         </div>
       </div>
+      <Ajuste g={g} />
     </div>
   );
 }

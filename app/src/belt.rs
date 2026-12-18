@@ -109,12 +109,12 @@ pub fn info(app: &App, user: i64) -> Value {
         let db = app.db.lock().unwrap();
         (treadmill::pending(&db, user), left(&db))
     };
-    let left = before.map(|g| json!({ "title": g.title, "goal": g.goal, "parts": g.parts, "part": g.part, "within": g.within(), "seconds": g.seconds, "meters": g.meters, "progress": g.progress() }));
+    let left = before.map(|g| json!({ "title": g.title, "goal": g.goal, "parts": g.real(), "part": g.part, "within": g.within(), "seconds": g.seconds, "meters": g.meters, "progress": g.progress() }));
     let on = app.belt.on.load(Ordering::Relaxed);
     let s = app.belt.state.lock().unwrap();
     let guide = s.guide.as_ref().map(|g| {
         json!({
-            "title": g.title, "goal": g.goal, "parts": g.parts, "state": g.state, "part": g.part, "left": g.part_left(), "progress": g.progress(), "within": g.within(),
+            "title": g.title, "goal": g.goal, "parts": g.real(), "state": g.state, "part": g.part, "left": g.part_left(), "progress": g.progress(), "within": g.within(),
             "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "ground": g.ground, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
         })
     });

@@ -113,7 +113,7 @@ export type Tramo = { name: string; speed: number; incline: number; seconds: num
 export type Objetivo = { km: boolean; amount: number; run?: boolean };
 /** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */
 export type Guiada = {
-  title: string; goal: Objetivo; parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
+  title: string; goal: Objetivo; /** Como son de verdad: con lo cambiado con los botones de la cinta. */ parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
   seconds: number; meters: number; kcal: number; ground: boolean; moreSpeed: number; moreIncline: number; complete: boolean;
 };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null; /** Lo que ve la cámara de la cinta; `null` sin cámara o si aún no lo sabe. */ walking: boolean | null;
