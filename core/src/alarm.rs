@@ -80,8 +80,9 @@ impl Alarm {
             if minute < self.minute {
                 // Recién encendido sin tocar nada poco antes de la hora: es la Raspberry, y suena en cuanto arranca (su
                 // decisión, 2026-12-17: no esperar a la hora en punto).
-                if pc.fresh && pc.idle.is_none() && minute >= self.minute - EARLY {
-                    return Some(Action::Ring);
+                // Antes de eso lo ha encendido él a mano: buenos días ya, sin esperar a que mueva el ratón (2026-12-18).
+                if pc.fresh && pc.idle.is_none() {
+                    return Some(if minute >= self.minute - EARLY { Action::Ring } else { Action::Greet });
                 }
                 // Levantado poco antes de la hora: ya no suena, y buenos días.
                 return (up && minute >= self.minute - BEFORE).then_some(Action::Greet);
@@ -186,7 +187,9 @@ mod tests {
         assert_eq!(Alarm::default().action(at(1, 8, 0), None, pc(false, true)), Some(Action::Greet));
         // La Raspberry lo enciende antes de la hora: suena en cuanto arranca.
         assert_eq!(a.action(at(1, 9, 57), None, pc(false, true)), Some(Action::Ring));
-        assert_eq!(a.action(at(1, 9, 40), None, pc(false, true)), None, "demasiado pronto: no es la Raspberry");
+        // Encendido a mano antes de eso: buenos días ya, sin tocar nada.
+        assert_eq!(a.action(at(1, 9, 36), None, pc(false, true)), Some(Action::Greet));
+        assert_eq!(a.action(at(1, 7, 0), None, pc(false, true)), Some(Action::Greet));
         assert_eq!(a.action(at(1, 10, 0), None, pc(false, true)), Some(Action::Ring));
         assert_eq!(a.action(at(1, 3, 0), None, pc(false, true)), None, "de madrugada no empieza el día");
     }
