@@ -48,11 +48,13 @@ const MAL: Record<string, Mal[]> = {
   pierna_atras: [["pierna-atras", { corto: 0.45 }, { n: 0 }], ["tronco", { toca: (p, t) => suma({ inc: 34 * hondo(t) })(p) }], ["rodillas-rectas", { toca: (p, t) => suma({ flD: 70 * hondo(t) })(p) }]],
   patada: [["sube-pierna", { corto: 0.5 }, { n: 0 }], ["rapido", { prisa: 3 }]],
   cuadrupedia: [["sube-pierna", { toca: (p) => ({ ...p, muD: Math.max(p.muD, -52), muI: Math.max(p.muI, -52) }) }], ["sube-brazo", { toca: (p) => ({ ...p, mxD: 0.225, mxI: 0.225, myD: 0.07, myI: 0.07 }) }],
-    ["contrario", { toca: (p) => ({ ...p, mxD: p.mxI, mxI: p.mxD, myD: p.myI, myI: p.myD }) }]],
+    ["contrario", { toca: (p) => ({ ...p, mxD: p.mxI, mxI: p.mxD, myD: p.myI, myI: p.myD }) }], ["estira-pierna", { toca: (p) => ({ ...p, flD: Math.max(p.flD, 75), flI: Math.max(p.flI, 75) }) }, { n: 0 }]],
   superman: [["sube-mas", { corto: 0.45 }, { n: 0 }], ["a-la-vez", { toca: (p) => ({ ...p, mu: -87, esp: p.esp }) }]],
   boxeo: [["guardia", { toca: suma({ myD: -0.45, myI: -0.45 }) }], ["mueve", { corto: 0 }]],
 };
 
+// Con «muchas» al final, desde más sitios: más girada y más alta, por los dos lados.
+if (process.argv.includes("muchas")) LADO.push({ giro: 35, alto: 2, lejos: 3 }, { giro: -35, alto: 2, lejos: 3 }, { giro: 155, alto: 1.7, lejos: 3 }, { giro: -155, alto: 1.7, lejos: 3 }, { giro: -15, alto: 1.5, lejos: 2.5 });
 const solo = process.argv[2];
 type Caso = { id: string; que: string; cam: Camara; veces: number; n?: number; ciclos: number };
 const casos: Caso[] = [];
@@ -67,7 +69,7 @@ const mete = (id: string, que: string, cam: Camara, x: Cambio, n?: number) => {
 for (const { id } of ejercicios) {
   if (solo && id !== solo) continue;
   for (const cam of [...LADO, ...(DE_FRENTE_VALE.includes(id) ? FRENTE : [])]) mete(id, "bien", cam, {});
-  for (const [que, x, o] of MAL[id] ?? []) for (const cam of o?.frente ? FRENTE : LADO.slice(0, 4)) mete(id, que, cam, x, o?.n);
+  for (const [que, x, o] of MAL[id] ?? []) for (const cam of o?.frente ? FRENTE : LADO.filter((_, i) => i !== 4)) mete(id, que, cam, x, o?.n);
 }
 const r = spawnSync("cargo", ["run", "-q", "-p", "kfitness-core", "--example", "repeticiones", "--", "-"], { input: lineas.join("\n"), cwd: raiz, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "inherit"] });
 if (r.status) process.exit(r.status);

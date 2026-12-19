@@ -118,8 +118,8 @@ fn kind(exercise: &str) -> Option<(Kind, f64)> {
         "paso_atras" => (Kind::Squat { split: true }, 1.6),
         "talones" => (Kind::Rise { goal: 0.11, short: "sube-talones", lean: false }, 0.8),
         "escalon" => (Kind::Rise { goal: 0.32, short: "sube-escalon", lean: true }, 1.6),
-        "flexion" => (push(100.0, (-40.0, 45.0), Some(false)), 1.2),
-        "flexion_rodillas" => (push(105.0, (-40.0, 55.0), Some(true)), 1.2),
+        "flexion" => (push(94.0, (-40.0, 45.0), Some(false)), 1.2),
+        "flexion_rodillas" => (push(94.0, (-40.0, 55.0), Some(true)), 1.2),
         "flexion_mesa" => (push(110.0, (20.0, 75.0), Some(false)), 1.2),
         "flexion_pared" => (push(100.0, (45.0, 90.0), None), 1.2),
         "fondos" => (Kind::Bend(Bend { joints: [SHOULDERS, ELBOWS, WRISTS], rest: 140.0, goal: 112.0, trunk: (50.0, 90.0), short: "baja", back: Some("estira"), straight: None }), 1.2),
@@ -257,7 +257,8 @@ pub struct Coach {
     turned: Option<f64>,
     turns: u32,
     reach: f32,
-    /// Lo más lejos que han llegado los brazos y las piernas en esta repetición.
+    /// Lo más lejos que han llegado los brazos y las piernas en esta repetición. A cuatro patas, lo que le falta a cada pie para
+    /// llegar a la línea de la espalda, cuando más arriba ha estado.
     far: [f32; 2],
     /// Lo que se han movido las manos hace poco.
     hands: Vec<(f64, f32)>,
@@ -455,7 +456,23 @@ impl Coach {
                 self.seen = Some(t);
                 let (trunk_ok, short, back, straight) = ((x.trunk.0..=x.trunk.1).contains(&lean), x.short, x.back, x.straight);
                 let (rest, goal) = (x.rest, x.goal);
-                let now = self.smooth(angle(a, j, c));
+                let mut bend = angle(a, j, c);
+                // Flexiones en el suelo: con la cámara girada, el codo que se dobla hacia ella parece recto. Lo que baja el hombro
+                // sobre la mano, comparado con el brazo estirado, se ve igual desde todas partes: 0,3 con el pecho abajo, 0,6 a medias.
+                if short == "pecho" && x.trunk.0 < 0.0 {
+                    let h = c.1 - a.1;
+                    if !trunk_ok && self.swing[0].since.is_none() {
+                        self.base[0].0 = None;
+                    } else if bend > 150.0 && h > 0.0 {
+                        let top = self.base[0].0.get_or_insert(h);
+                        *top += (h - *top) * if h > *top { 0.25 } else { 0.02 };
+                    }
+                    if let Some(top) = self.base[0].0 {
+                        // El ángulo que tendría el codo visto justo de lado.
+                        bend = 2.0 * (h / top).clamp(0.0, 1.0).asin().to_degrees();
+                    }
+                }
+                let now = self.smooth(bend);
                 self.ready = trunk_ok || self.swing[0].since.is_some();
                 if !run {
                     return;
@@ -663,11 +680,16 @@ impl Coach {
         self.wrong(t, None);
         // Hacia dónde mira: las manos están en la pared.
         let ahead = side(b, [WRISTS], wide).map_or(1.0, |[w]| (w.0 - hip.0).signum());
+        let shoulder = match (legs[0], legs[1]) {
+            (Some(l), Some(r)) => Some(((l[0].0 + r[0].0) / 2.0, (l[0].1 + r[0].1) / 2.0)),
+            (l, r) => l.or(r).map(|x| x[0]),
+        };
         for k in 0..2 {
             let Some([s, h, n, a]) = legs[k] else { continue };
             let p = match how {
                 Limb::Bug => ((-along(a, h) - 1.02) / 0.3).min((angle(h, n, a) - 105.0) / 45.0),
-                Limb::Dog => (-along(a, h) - 1.02) / 0.25,
+                // También con la rodilla: girado, la pierna que viene hacia la cámara parece larga aunque esté doblada.
+                Limb::Dog => ((-along(a, h) - 1.02) / 0.25).min((angle(h, n, a) - 80.0) / 70.0),
                 Limb::Kick => (angle(s, h, n) - 114.0) / 38.0,
                 Limb::Back => ((h.0 - a.0) * ahead / trunk - 0.2) / 0.42,
             };
@@ -678,18 +700,35 @@ impl Coach {
                 let (right, wrong) = (reach(1 - k), reach(k));
                 let arm = matches!(how, Limb::Bug | Limb::Dog) && wrists.iter().all(Option::is_some);
                 self.watch(&[
-                    ("contrario", arm && wrong && !right), ("sube-brazo", arm && !wrong && !right), ("sube-pierna", how == Limb::Dog && (a.1 - h.1) / trunk > 0.42),
+                    ("contrario", arm && wrong && !right), ("sube-brazo", arm && !wrong && !right),
                     ("tronco", how == Limb::Back && lean < 60.0), ("rodillas-rectas", how == Limb::Back && angle(h, n, a) < 138.0),
                 ]);
             }
+            // A cuatro patas, lo alto que llega el pie se mira contra la línea de la espalda, no contra la cadera: con la cámara
+            // alta o girada, la perspectiva inclina las dos a la vez. Solo con la pierna ya estirada: doblada, el pie sube sin que suba ella. Bien hecho, queda por encima; baja, al menos 0,2 por debajo.
+            if self.swing[k].since.is_none() {
+                self.far[k] = f32::MAX;
+            }
+            if let (Limb::Dog, Some(s), true) = (how, shoulder, p > 0.33 && angle(h, n, a) > 148.0) {
+                let slope = (s.1 - hip.1) / (s.0 - hip.0 + f32::EPSILON);
+                self.far[k] = self.far[k].min((a.1 - h.1 - slope * (a.0 - h.0)) / trunk);
+            }
+            let low = how == Limb::Dog && self.far[k] < f32::MAX && self.far[k] > 0.12;
             let short = match how {
+                _ if low => "sube-pierna",
                 Limb::Bug | Limb::Dog => "estira-pierna",
                 Limb::Kick => "sube-pierna",
                 Limb::Back => "pierna-atras",
             };
             match self.swing[k].feed(t, p) {
-                Some(Rep::Full) => self.done(t),
-                Some(Rep::Short) if other < 0.4 => self.say(t, short),
+                Some(Rep::Full) => {
+                    if low {
+                        self.marks.push(("sube-pierna", self.deep.max(3)));
+                    }
+                    self.done(t);
+                }
+                // Justo después de una buena, es esa misma pierna acabando de bajar.
+                Some(Rep::Short) if other < 0.4 && self.ended.is_none_or(|e| t - e > 0.8) => self.say(t, short),
                 _ => {}
             }
         }

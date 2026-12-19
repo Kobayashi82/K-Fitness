@@ -310,6 +310,9 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
   pie, el tronco echado, sin subir del todo, demasiado deprisa, brazo y pierna del mismo lado…). Lo de cada repetición se
   juzga entero al acabarla, para no corregir por un instante raro. Con cámara solo cuenta lo que ve: si no ve a nadie,
   espera. Por tiempo, si se pide o si se pierde el móvil.
+- **Con la cámara girada o alta** (2026-12-19): un ángulo en la imagen engaña, así que se compara con algo que la perspectiva cambia igual.
+  En las flexiones en el suelo, lo que baja el hombro sobre la mano, contra el brazo estirado; en brazo y pierna contrarios, el pie
+  contra la línea de la espalda. `node ui/test/entrenador.ts flexion muchas` los prueba desde diez sitios.
 - **Cómo se ha afinado:** `node ui/test/entrenador.ts` filma a los muñecos con una cámara imaginaria (`ui/test/filma.ts`:
   los 33 puntos de MediaPipe, con ruido, desde cinco sitios y cuatro alturas), haciendo cada ejercicio bien y con cada fallo,
   y lo pasa por el entrenador de verdad. Bien hecho, tiene que contar todas y no quejarse desde ningún sitio; mal hecho,
