@@ -120,6 +120,7 @@ fn store(app: &App, m: Made) -> Cmd<Value> {
     made::save(&app.db.lock().unwrap(), m).map_err(err)?;
     app.routes.jobs.lock().unwrap().remove(&id);
     app.routes.wake.notify_one();
+    app.voices.notify_one();
     app.together.changed();
     out(id)
 }
@@ -334,6 +335,7 @@ async fn one(app: &App, m: &Made) -> Result<()> {
         // Sin pueblos la ruta vale igual.
         let places = if m.places.is_empty() { towns(app, m, spain).await.inspect_err(|e| eprintln!("pueblos de {}: {e:#}", m.id)).unwrap_or_default() } else { m.places.clone() };
         set(&|m| (m.heights, m.places, m.spain) = (heights.clone(), places.clone(), Some(spain)))?;
+        app.voices.notify_one();
         app.together.changed();
     } else if m.spain.is_none() {
         // Vino de otro con sus alturas.

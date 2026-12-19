@@ -49,6 +49,8 @@ export const ICONOS: Record<string, ReactNode> = {
   nocomprar: <><path d="M3 4.5h2.5l2.2 10.5h10.3l2-7.5H6.6" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /><path d="M3 3l18 18" /></>,
   // Dos flechas que se cruzan en curva: otra receta.
   cambiar: <path d="M4 7.5h13M13.5 4l3.5 3.5-3.5 3.5M20 16.5H7M10.5 13L7 16.5l3.5 3.5" />,
+  // Dos flechas, una arriba y otra abajo: la comida por la cena.
+  intercambiar: <path d="M8 20V4.5M4 8.5l4-4 4 4M16 4v15.5M12 15.5l4 4 4-4" />,
   // «x2»: hacer el doble.
   doble: <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor" stroke="none">x2</text>,
   // Pulgar hacia abajo: no me gusta.

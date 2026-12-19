@@ -23,6 +23,8 @@ export class Locutor {
   private listas = new Map<string, number>();
   private recientes: Record<string, number[]>;
   private turno = 0;
+  /** El guion y, de la ruta, lo de sus sitios. */
+  private guion = GUION;
   private a: AjustesVoz;
 
   constructor(a: AjustesVoz) {
@@ -36,6 +38,16 @@ export class Locutor {
     if (this.a.voz) this.ctx = new AudioContext();
   }
 
+  /** Frases que no están en el guion: las de los sitios de la ruta. */
+  anade(frases: Record<string, string[]>) {
+    this.guion = { ...this.guion, ...frases };
+  }
+
+  /** Se está oyendo algo. */
+  get habla() {
+    return !!this.suena;
+  }
+
   private carga(nombre: string) {
     let p = this.sonidos.get(nombre);
     if (!p) {
@@ -43,6 +55,12 @@ export class Locutor {
       this.sonidos.set(nombre, p);
     }
     return p;
+  }
+
+  /** Si un sitio aún no está grabado (una ruta recién hecha), lo mismo sin decir cuál. */
+  private generica(nombre: string) {
+    const c = /^(ruta-(?:llega|hacia))_/.exec(nombre)?.[1];
+    return c ? this.carga(archivo(c, Math.floor(Math.random() * GUION[c].length))) : null;
   }
 
   private async baja(nombre: string): Promise<ArrayBuffer> {
@@ -55,7 +73,7 @@ export class Locutor {
   /** Elige la próxima variante y la deja cargada. */
   private alista(clave: string, para: string) {
     const ejercicio = propio(clave, para);
-    const l = opciones(GUION, clave, ejercicio);
+    const l = opciones(this.guion, clave, ejercicio);
     if (!l.length) return;
     const de = `${clave}|${ejercicio}`;
     const i = elige(de, l.length, this.recientes);
@@ -75,7 +93,7 @@ export class Locutor {
     const nombres: string[] = [];
     for (const c of d.luego ? [d.clave, d.luego] : [d.clave]) {
       const ejercicio = propio(c, para);
-      const l = opciones(GUION, c, ejercicio);
+      const l = opciones(this.guion, c, ejercicio);
       if (!l.length) {
         nombres.push(archivo(c, 0));
         continue;
@@ -84,7 +102,7 @@ export class Locutor {
       const i = this.listas.get(de) ?? elige(de, l.length, this.recientes);
       recuerda(de, i, l.length, this.recientes);
       const [clave, k] = l[i] ?? l[0];
-      textos.push(GUION[clave][k]);
+      textos.push(this.guion[clave][k]);
       nombres.push(archivo(clave, k));
       this.alista(c, ejercicio);
     }
@@ -100,7 +118,7 @@ export class Locutor {
     if (this.suena && prioridad < this.suena.prioridad) return;
     const mio = ++this.turno;
     // Se descomprime una copia: lo bajado sirve para otra vez.
-    const sonidos = (await Promise.all(nombres.map((n) => this.carga(n).then((b) => (b ? ctx.decodeAudioData(b.slice(0)) : null)).catch(() => null)))).filter((b) => b !== null);
+    const sonidos = (await Promise.all(nombres.map((n) => this.carga(n).then((b) => b ?? this.generica(n)).then((b) => (b ? ctx.decodeAudioData(b.slice(0)) : null)).catch(() => null)))).filter((b) => b !== null);
     if (!sonidos.length || mio !== this.turno) return;
     if (ctx.state === "suspended") await ctx.resume();
     this.calla();

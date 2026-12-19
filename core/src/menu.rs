@@ -395,7 +395,7 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (day, _, id, chosen, done, portions, leftover_of, skipped, custom, nobuy) = row?;
+        let (day, meal, id, chosen, done, portions, leftover_of, skipped, custom, nobuy) = row?;
         // Una receta retirada del recetario no rompe el historial: simplemente no sale.
         if let Some(r) = recipe(&id) {
             let (k, p) = nutrition(r);
@@ -403,7 +403,8 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
             let items = r.con.keys().filter(|i| BOOK.ingredients[*i].pack.is_some()).map(|i| (i.clone(), BOOK.ingredients[i].name.clone())).collect();
             out.push(Meal {
                 day,
-                recipe: r.clone(),
+                // Una cena puede ir a mediodía, y al revés: manda dónde está puesta.
+                recipe: Recipe { comida: meal, ..r.clone() },
                 kcal: k.round() as i64,
                 protein: p.round() as i64,
                 carbs: c.round() as i64,
@@ -487,13 +488,54 @@ fn put(db: &Connection, user: i64, day: &str, meal: &str, id: &str) -> Result<()
     Ok(())
 }
 
+/// Los platos de la comida y de la cena valen para las dos; los del desayuno y la merienda, solo para lo suyo.
+fn fits(of: &str, meal: &str) -> bool {
+    let main = |m: &str| m == "comida" || m == "cena";
+    of == meal || (main(of) && main(meal))
+}
+
+/// Cambia entre sí la comida y la cena de un día. Va con el plato todo lo suyo (la cesta, el doble, la otra cosa puesta
+/// en su lugar y su vale); saltársela es de la hora, y se queda.
+pub fn exchange(db: &Connection, user: i64, day: &str) -> Result<()> {
+    let date: NaiveDate = day.parse()?;
+    let eaten = crate::agenda::eaten(db, user, date)?;
+    for meal in ["comida", "cena"] {
+        if row(db, user, day, meal)?.1 || eaten.iter().any(|e| e.meal == meal) {
+            return Err(anyhow!("la {meal} ya está comida"));
+        }
+    }
+    let (lunch, dinner) = (format!("{day}|comida"), format!("{day}|cena"));
+    if full_row(db, user, day, "cena")?.3.as_deref() == Some(&lunch) {
+        return Err(anyhow!("la cena son las sobras de la comida"));
+    }
+    let get = |meal: &str| {
+        db.query_row("SELECT recipe, chosen, nobuy, custom, portions, leftover_of FROM menu WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, i64>(4)?, r.get::<_, Option<String>>(5)?))
+        })
+    };
+    let (a, b) = (get("comida")?, get("cena")?);
+    let tx = db.unchecked_transaction()?;
+    for (meal, x) in [("cena", a), ("comida", b)] {
+        tx.execute(
+            "UPDATE menu SET recipe=?4, chosen=?5, nobuy=?6, custom=?7, portions=?8, leftover_of=?9 WHERE user_id=?1 AND day=?2 AND meal=?3",
+            params![user, day, meal, x.0, x.1, x.2, x.3, x.4, x.5],
+        )?;
+    }
+    // Las sobras que salgan de ellas, y los vales guardados, siguen al plato.
+    for (table, column) in [("menu", "leftover_of"), ("rewards", "reserved")] {
+        tx.execute(&format!("UPDATE {table} SET {column}=CASE {column} WHEN ?2 THEN ?3 ELSE ?2 END WHERE user_id=?1 AND {column} IN (?2, ?3)"), params![user, lunch, dinner])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 /// Pone una receta del recetario en una comida que aún no se ha hecho.
 pub fn set_recipe(db: &Connection, user: i64, day: &str, meal: &str, id: &str) -> Result<()> {
     let (_, done) = row(db, user, day, meal)?;
     if done {
         return Err(anyhow!("esa comida ya está hecha"));
     }
-    if recipe(id).is_none_or(|r| r.comida != meal) {
+    if recipe(id).is_none_or(|r| !fits(&r.comida, meal)) {
         return Err(anyhow!("esa receta no es para esa comida"));
     }
     put(db, user, day, meal, id)
@@ -1353,6 +1395,36 @@ mod tests {
             assert_eq!(ids.len(), 7);
         }
         assert!(swap(&c, u, "2020-01-01", "comida").is_err());
+    }
+
+    #[test]
+    fn lunch_and_dinner_change_places() {
+        let (c, u) = mem();
+        week(&c, u, mon(), 1900.0).unwrap();
+        let (d0, d1) = (mon().to_string(), (mon() + Days::new(1)).to_string());
+        let at = |day: &str, meal: &str| week(&c, u, mon(), 1900.0).unwrap().into_iter().find(|m| m.day == day && m.recipe.comida == meal).unwrap();
+        let (lunch, dinner) = (at(&d0, "comida").recipe.id, at(&d0, "cena").recipe.id);
+        choose(&c, u, &d0, "cena", true).unwrap();
+        leftovers(&c, u, &d0, "cena", Some((&d1, "comida"))).unwrap();
+        exchange(&c, u, &d0).unwrap();
+        let (a, b) = (at(&d0, "comida"), at(&d0, "cena"));
+        assert_eq!((a.recipe.id.as_str(), b.recipe.id.as_str()), (dinner.as_str(), lunch.as_str()));
+        assert!(a.chosen && !b.chosen && a.portions == 2 && b.portions == 1, "la cesta y el doble van con el plato");
+        assert_eq!(at(&d1, "comida").leftover_of, Some(format!("{d0}|comida")), "y sus sobras lo siguen");
+        assert_eq!(week(&c, u, mon(), 1900.0).unwrap().len(), 28);
+        // Otra vez, como estaba.
+        exchange(&c, u, &d0).unwrap();
+        assert_eq!((at(&d0, "comida").recipe.id, at(&d0, "cena").recipe.id), (lunch.clone(), dinner));
+        leftovers(&c, u, &d0, "cena", None).unwrap();
+        leftovers(&c, u, &d0, "comida", Some((&d0, "cena"))).unwrap();
+        assert!(exchange(&c, u, &d0).is_err(), "las sobras no van antes que el plato");
+        leftovers(&c, u, &d0, "comida", None).unwrap();
+        cook(&c, u, &d0, "comida", true).unwrap();
+        assert!(exchange(&c, u, &d0).is_err(), "ya comida, no");
+        // Una receta de cena se puede poner a mediodía; una de merienda, no.
+        set_recipe(&c, u, &d1, "comida", "revuelto_champinones").unwrap();
+        assert_eq!(at(&d1, "comida").recipe.id, "revuelto_champinones");
+        assert!(set_recipe(&c, u, &d1, "comida", "tortitas_atun").is_err());
     }
 
     #[test]

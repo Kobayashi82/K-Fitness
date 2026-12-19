@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { type Agenda, type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar, cuanto, enKm, llevado, llevas, quedaCardio } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type Agenda, type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, hms, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar, cuanto, enKm, llevado, llevas, quedaCardio, puntosDe, type Ruta } from "./api";
 import Etapa from "./Etapa";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
 import guion from "./voz-guion.json";
-import { pasea } from "./voz-logica";
+import lugares from "./voz-lugares.json";
+import { alSalir, type Dicho, esSitio, frasesLugar, pasea, porRuta, type Punto } from "./voz-logica";
 import type { Vista } from "./Menu";
 import { BotonSes } from "./platos";
 import { Elegir } from "./Combo";
@@ -122,6 +123,7 @@ function dice(a: Guiada | undefined, g: Guiada): string | null {
     if (g.state === "waiting") return "cinta-lista";
     if (g.state === "going" && (a?.state === "taking" || a?.state === "waiting") && g.seconds < 30) return "cinta-empieza";
     if (g.state === "paused") return "cinta-pausa";
+    if (g.state === "cooling") return "cinta-hecha";
     if (g.state === "ending" && g.complete) return "fin";
     return null;
   }
@@ -150,10 +152,17 @@ function Ajuste({ g }: { g: Guiada }) {
 function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiada; pedir: () => void; salir: () => void }) {
   const { data: voz } = usar<AjustesVoz>("get_voice");
   const { data: ajustes } = usar<AjustesEj>("get_exercise");
+  const { data: ruta } = usar<{ current: Ruta; places: [string, number][]; played: boolean; routes: { id: string; km: number }[] }>("get_route", { userId: user.id }, 10000);
   const locutor = useRef<Locutor>(undefined);
   const antes = useRef<Guiada>(undefined);
   // Cuándo habló por última vez.
   const callada = useRef(0);
+  // Lo que espera a que se calle para decirse; lo de la ruta no se pierde porque a la vez cambie el tramo.
+  const cola = useRef<{ d: Dicho; hasta: number }[]>([]);
+  // Los sitios de la ruta y hasta qué kilómetro se ha contado ya.
+  const puntos = useMemo<Punto[]>(() => (ruta ? puntosDe(ruta.current, ruta.places).filter((p) => esSitio(p.n)) : []), [ruta?.current.id, ruta?.places.length]);
+  const por = useRef<{ id: string; km: number }>(undefined);
+  const saludo = useRef(false);
   const [dicho, setDicho] = useState("");
   const [seguro, setSeguro] = useState(false);
   const [msg, setMsg] = useState("");
@@ -163,8 +172,12 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     const l = new Locutor(enVentana ? voz : { ...voz, voz: "" });
     locutor.current = l;
     l.prepara(CLAVES);
+    for (const p of puntos) l.anade(frasesLugar(p.n, lugares));
     return () => void setTimeout(() => l.cierra(), 5000);
   }, [voz]);
+  useEffect(() => {
+    for (const p of puntos) locutor.current?.anade(frasesLugar(p.n, lugares));
+  }, [puntos]);
   useEffect(() => {
     if (!voz) return;
     const a = antes.current;
@@ -172,9 +185,32 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     const manda = dice(a, g);
     antes.current = g;
     if (a?.state !== "going") callada.current = performance.now();
-    const c = manda ?? (g.state === "going" && a?.state === "going" ? pasea(en(a), en(g), voz.nivel, (performance.now() - callada.current) / 1000) : null);
-    if (c) callada.current = performance.now();
-    const t = c && locutor.current?.decir({ clave: c, prioridad: manda ? 3 : 2 });
+    const ahora = performance.now();
+    const apunta = (d: Dicho | null) => d && cola.current.push({ d, hasta: ahora + 25000 });
+    if (g.state === "going") {
+      const rutaId = ruta && ajustes?.onRoute ? ruta.current.id : "";
+      if (ruta && rutaId) {
+        const hecho = ruta.routes.find((r) => r.id === rutaId)?.km ?? 0;
+        const km = hecho + Math.max(0, (d.walk?.meters ?? 0) - (ruta.played ? 0 : (d.walk?.played ?? 0))) / 1000;
+        const p = por.current;
+        // Al guardarse un paseo puede ir un momento hacia atrás; un salto grande no se ha andado ahora.
+        if (p?.id !== rutaId || km - p.km > 0.15) por.current = { id: rutaId, km };
+        else if (km > p.km) {
+          apunta(porRuta(p.km, km, puntos, voz.nivel, ruta.current.stops.at(-1)?.[1]));
+          p.km = km;
+        }
+        if (!saludo.current && voz.nivel > 0 && g.seconds >= 50) {
+          saludo.current = true;
+          apunta(alSalir(km, puntos));
+        }
+      }
+      const c = a?.state === "going" ? pasea(en(a), en(g), voz.nivel, cola.current.length ? 0 : (ahora - callada.current) / 1000) : null;
+      if (c) apunta({ clave: c, prioridad: 2 });
+    } else if (g.state !== "taking") cola.current = [];
+    cola.current = cola.current.filter((x) => x.hasta > ahora);
+    const toca = manda ? { clave: manda, prioridad: 3 as const } : !locutor.current?.habla && ahora - callada.current > 4000 ? cola.current.shift()?.d : undefined;
+    if (toca) callada.current = ahora;
+    const t = toca && locutor.current?.decir(toca);
     if (t) setDicho(t);
   }, [g, voz]);
   // Alguien me anima mientras ando. Lo de antes de empezar, no.
@@ -224,6 +260,9 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
   const queda = Math.max(0, meta - (g.goal.km ? g.meters : g.seconds));
   // Lo que queda por andar, según lo previsto: para saber dónde acabará.
   const faltan = media(g.parts.slice(g.part + 1)) + media([este]) * (1 - g.within);
+  const suave = g.state === "cooling";
+  // Por distancia, lo que se tardará en lo que falta, a este ritmo.
+  const quedaTiempo = suave ? g.cool : g.goal.km ? g.left + g.parts.slice(g.part + 1).reduce((t, p) => t + p.seconds, 0) : queda;
   const quieta = ["waiting", "paused", "parked"].includes(g.state);
   const texto = !d.connected && !quieta ? "Sin señal de la cinta. Si quieres pararla, usa su botón."
     : !d.connected && g.state !== "parked" ? "Buscando la cinta. Comprueba que esté encendida."
@@ -232,6 +271,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     : g.state === "parked" ? "Es de otro día. Pulsa «Seguir» y luego arranca la cinta."
     : g.state === "taking" ? "Enseguida la llevo yo."
     : g.state === "ending" ? "Parando. No te bajes hasta que se quede quieta."
+    : suave ? dicho || "Ya está hecho. Un rato suave y paro la cinta."
     : d.walking === false && (w?.speed ?? 0) > 0 ? "No te veo andar: la sesión espera y no cuenta."
     : dicho || (g.moreSpeed || g.moreIncline ? "Seguimos con tu ajuste." : sig ? "" : "Último tramo.");
 
@@ -239,8 +279,9 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
   const cifras: [string, string, string][] = [
     ["Velocidad", num(w?.speed ?? 0), "km/h"],
     ["Cuesta", num(w?.incline ?? 0, 0), "%"],
-    ["Quedan", g.goal.km ? num(queda / 1000, 2) : reloj(queda), g.goal.km ? "km" : ""],
-    g.goal.km ? ["Tiempo", reloj(g.seconds), ""] : ["Distancia", num(g.meters / 1000, 2), "km"],
+    ["Llevas", hms(g.seconds), ""],
+    ["Quedan", hms(quedaTiempo), ""],
+    ["Distancia", num(g.meters / 1000, 2), g.goal.km ? `de ${num(g.goal.amount)} km` : "km"],
     ["Calorías", num(g.kcal, 0), ""],
     ...(w?.pulse ? [["Pulso aproximado", `${w.pulse}`, ""] as [string, string, string]] : []),
   ];
@@ -249,22 +290,30 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
       <div className="st"><h1>{g.title}</h1></div>
       <dl className="marcador">{cifras.map(([n, v, u]) => <div key={n}><dt>{n}</dt><dd className="num">{v}{u && <small> {u}</small>}</dd></div>)}</dl>
       <div className="ahora">
-        <p><b>{quieta ? (g.state === "waiting" ? "Preparada" : "En pausa") : g.state === "ending" ? "Parando" : este.name}</b>{g.state === "going" && sig && <> Cambia en <span className="num">{reloj(g.left)}</span> <span className="soft">a {sig.name.toLowerCase()}, {num(sig.speed)} km/h{sig.incline ? ` al ${sig.incline} %` : ""}</span></>}</p>
+        <p><b>{quieta ? (g.state === "waiting" ? "Preparada" : "En pausa") : g.state === "ending" ? "Parando" : suave ? "Hecho: rato suave" : este.name}</b>{g.state === "going" && sig && <> Cambia en <span className="num">{reloj(g.left)}</span> <span className="soft">a {sig.name.toLowerCase()}, {num(sig.speed)} km/h{sig.incline ? ` al ${sig.incline} %` : ""}</span></>}</p>
         {g.state === "parked" && <button className="go" onClick={() => haz("resume")}>Seguir</button>}
       </div>
       <Perfil parts={g.parts} part={g.part} within={g.within} />
       {ajustes?.route && ajustes.onRoute ? <Etapa user={user} metros={w?.meters ?? 0} quedan={faltan} hoy /> : <div />}
       <div className="dicho"><Figura id={(w?.speed ?? 0) >= 7 ? "correr" : "cinta"} vel={quieta || !d.connected ? 0 : (w?.speed ?? 0)} cuesta={w?.incline ?? 0} /><p role="status">{msg || texto}</p>
-        <Ajuste g={g} />
+        {!suave && <Ajuste g={g} />}
         <div className="botones-ses">
           <Ojo sitio="cinta" />
           {(g.moreSpeed || g.moreIncline) && (g.state === "going" || g.state === "taking") ? <BotonSes ico="volver" texto="Lo previsto" onClick={() => void haz("plan").then(() => locutor.current?.decir({ clave: "cinta-previsto", prioridad: 3 }))} /> : null}
           {quieta ? <BotonSes ico="luego" texto="Seguir luego" onClick={() => void invoke("belt_do", { what: "later" }).then(salir, (e) => setMsg(frase(String(e))))} /> : <BotonSes ico="ocultar" texto="Ocultar" onClick={salir} />}
-          {g.state !== "ending" && <BotonSes ico="parar" texto={seguro ? "¿Seguro?" : "Terminar"} rojo={seguro} onClick={() => (seguro ? haz("end") : setSeguro(true))} />}
+          {g.state !== "ending" && <BotonSes ico="parar" texto={suave ? "Parar ya" : seguro ? "¿Seguro?" : "Terminar"} rojo={seguro} onClick={() => (seguro || suave ? haz("end") : setSeguro(true))} />}
         </div>
       </div>
     </div>
   );
+}
+
+/** Lo que se ha cambiado la mayor parte del tiempo, si la próxima lo va a tener en cuenta («1 km/h más rápido y con 2 % menos de cuesta»). */
+function aprende(g: Guiada) {
+  // Cortada antes, solo se aprende a ir más suave.
+  const [v, c] = [g.usualSpeed, g.usualIncline].map((x) => (g.complete ? x : Math.min(0, x)));
+  if (g.seconds < 60) return "";
+  return [Math.abs(v) > 0.05 && `${num(Math.abs(v))} km/h más ${v > 0 ? "rápido" : "despacio"}`, Math.abs(c) >= 0.5 && `con ${num(Math.abs(c), 0)} % ${c > 0 ? "más" : "menos"} de cuesta`].filter(Boolean).join(" y ");
 }
 
 /**
@@ -279,8 +328,8 @@ function Resumen({ g, msg, seguir, cerrar }: { g: Guiada; msg: string; seguir: (
   return (
     <>
       <h1>{g.complete ? "Hecho" : "Lo dejamos aquí"}</h1>
-      <div className="cuerpo">{[["Distancia", `${num(g.meters / 1000, 2)} km`], ["Tiempo", reloj(g.seconds)], ["Calorías", num(g.kcal, 0)]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
-      <p className="baja">{g.moreSpeed < -0.05 || g.moreIncline < -0.5 ? "La próxima será un poco más suave." : g.complete && g.moreSpeed > 0.05 ? "Has ido más rápido de lo previsto: la próxima lo tendrá en cuenta." : g.complete ? "La próxima subirá un poquito." : ""}{g.seconds >= 60 ? " El paseo queda en tu historial." : ""}</p>
+      <div className="cuerpo">{[["Distancia", `${num(g.meters / 1000, 2)} km`], ["Tiempo", hms(g.seconds)], ["Calorías", num(g.kcal, 0)]].map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
+      <p className="baja">{aprende(g) ? `La mayor parte del tiempo has ido ${aprende(g)}: la próxima saldrá así.` : g.complete ? "La próxima subirá un poquito." : ""}{g.seconds >= 60 ? " El paseo queda en tu historial." : ""}</p>
       {msg && <p className="error" role="alert">{msg}</p>}
       <div className="botones-ses resumen-ses">
         {!g.complete && <BotonSes ico="empezar" texto="Seguir" onClick={() => ((ya.current = true), seguir())} />}

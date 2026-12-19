@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AL_AZAR, archivo, elige, elogia, type Momento, type Nivel, opciones, pasea, recuerda, sinElogio, toca, vozDeSesion } from "../src/voz-logica.ts";
+import { alSalir, AL_AZAR, archivo, claveLugar, frasesLugar, porRuta, elige, elogia, type Momento, type Nivel, opciones, pasea, recuerda, sinElogio, toca, vozDeSesion } from "../src/voz-logica.ts";
 
 const guion: Record<string, string[]> = JSON.parse(readFileSync(new URL("../src/voz-guion.json", import.meta.url), "utf8"));
 const ejercicios: { id: string }[] = JSON.parse(readFileSync(new URL("../../core/src/ejercicios.json", import.meta.url), "utf8"));
@@ -84,7 +84,7 @@ test("en la cinta: kilómetros, mitad, lo que queda y algún ánimo", () => {
   assert.deepEqual(media.filter((x) => x !== "cinta-postura"), ["cinta-km:1", "cinta-mitad", "cinta-quedan:10", "cinta-quedan:5", "cinta-km:2", "cinta-quedan:2", "cinta-quedan:1"]);
   assert.ok(media.length <= 14 && media.includes("cinta-postura"));
   assert.deepEqual(anda(false, 30, 0), ["cinta-quedan:1"]);
-  assert.deepEqual(anda(true, 2, 1).filter((x) => x !== "cinta-postura"), ["cinta-mitad"]);
+  assert.deepEqual(anda(true, 2, 1).filter((x) => x !== "cinta-postura"), ["cinta-mitad", "cinta-faltan:medio"]);
 });
 
 test("levantarse despacio se dice siempre", () => {
@@ -134,4 +134,25 @@ test("la voz de la sesión: la elegida, o una al azar", () => {
   assert.equal(vozDeSesion("", voces), "");
   assert.deepEqual([0, 0.49, 0.5, 0.99].map((x) => vozDeSesion(AL_AZAR, voces, () => x)), ["Aliya", "Aliya", "Sam", "Sam"]);
   assert.equal(vozDeSesion(AL_AZAR, []), "");
+});
+
+const lugares = JSON.parse(readFileSync(new URL("../src/voz-lugares.json", import.meta.url), "utf8"));
+
+test("por la ruta: lo que falta para cada sitio y la llegada", () => {
+  const puntos = [{ n: "Lanjarón", k: 0 }, { n: "Cáñar", k: 7.5 }, { n: "Soportújar", k: 8.2 }, { n: "Mulhacén, 3.479 m", k: 12 }];
+  const dichos = (nivel: Nivel) => {
+    const out: string[] = [];
+    for (let m = 5; m <= 12000; m += 5) {
+      const d = porRuta((m - 5) / 1000, m / 1000, puntos, nivel);
+      if (d) out.push([d.clave, d.luego].filter(Boolean).join("+").replaceAll("ruta-", ""));
+    }
+    return out;
+  };
+  assert.deepEqual(dichos(1), ["hacia:canar+falta:5", "hacia:canar+falta:3", "hacia:canar+falta:2", "mitad", "hacia:canar+falta:1", "hacia:canar+falta:medio", "hacia:canar+falta:200", "llega:canar+hacia:soportujar",
+    "hacia:soportujar+falta:200", "llega:soportujar+hacia:mulhacen-3-479-m", "hacia:mulhacen-3-479-m+falta:3", "hacia:mulhacen-3-479-m+falta:2", "hacia:mulhacen-3-479-m+falta:1", "hacia:mulhacen-3-479-m+falta:medio", "hacia:mulhacen-3-479-m+falta:200", "llega:mulhacen-3-479-m+fin"]);
+  assert.deepEqual(dichos(0), ["llega:canar", "llega:soportujar", "llega:mulhacen-3-479-m+fin"]);
+  assert.deepEqual([5.4, 5.1, 0.6].map((x) => alSalir(7.5 - x, puntos)?.luego), ["ruta-mas:5", "ruta-unos:5", undefined]);
+  assert.equal(claveLugar("Mulhacén, 3.479 m"), "mulhacen-3-479-m");
+  assert.deepEqual(frasesLugar("Mulhacén, 3.479 m", lugares)["ruta-hacia:mulhacen-3-479-m"], ["Siguiente parada, el Mulhacén.", "Camino del Mulhacén.", "Vamos hacia el Mulhacén.", "Rumbo al Mulhacén."]);
+  for (let n = 1; n <= 12; n++) for (const c of ["falta", "unos", "mas"]) assert.ok(guion[`ruta-${c}:${n}`]?.length);
 });

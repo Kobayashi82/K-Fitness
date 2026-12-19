@@ -132,7 +132,8 @@ fn exercise_met(e: &train::Exercise) -> f64 {
     }
 }
 
-fn kcal(db: &Connection, user_id: i64, a: &Activity) -> Result<Option<f64>> {
+/// Lo que gasta una actividad con el peso de entonces. `None` si no se sabe: sin peso, o sin metros.
+pub fn kcal(db: &Connection, user_id: i64, a: &Activity) -> Result<Option<f64>> {
     if a.kind == "bike" && a.seconds > 0 {
         return Ok(db::weight_at(db, user_id, a.ts)?.map(|w| bike_met(a.resistance) * w * a.seconds as f64 / 3600.0));
     }

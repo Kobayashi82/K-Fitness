@@ -9,7 +9,7 @@ use chrono::{Datelike, Days, NaiveDate, NaiveDateTime};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{menu::{MEALS, monday}, plan, settings, train::{self, Item}, trip, walk};
+use crate::{activity::{self, Activity}, db, guide, menu::{MEALS, monday}, plan, settings, train::{self, Item}, treadmill, trip, walk};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS day_log (
@@ -395,6 +395,65 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
         })
         .collect::<Result<_>>()?;
     Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, away, slots, week, streak: n, best, joker, reserve, ill_left, yesterday }))
+}
+
+/// Calorías quemadas hoy haciendo ejercicio y las que se queman haciendo lo que toca.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Burned {
+    pub kcal: i64,
+    /// `None`: hoy no toca nada (descanso, de viaje, malestar) o no se sabe el peso.
+    pub goal: Option<i64>,
+}
+
+/// `live`: lo que se lleva en la cinta ahora mismo, aún sin guardar. La meta se calcula una vez y vale para todo el día,
+/// aunque al acabar una sesión cambie el nivel; si cambia lo que toca, se calcula otra vez.
+pub fn burned(db: &Connection, user: i64, now: NaiveDateTime, live: f64) -> Result<Burned> {
+    let today = walk::day_of(now);
+    let mut kcal = live;
+    for a in walk::all(db, user)?.iter().filter(|a| walk::day(a.ts) == today) {
+        kcal += activity::kcal(db, user, a)?.unwrap_or(0.0);
+    }
+    let goal = match (get(db, user, now)?, db::last_weight(db, user)?) {
+        (Some(a), Some(w)) if !a.slots.is_empty() && !a.ill && !a.away => {
+            let what = a.slots.iter().map(|s| format!("{}{}{}{:?}", s.id, s.how, s.minutes, s.km)).collect::<String>();
+            let what = format!("{today}{what}");
+            let key = format!("burn-goal:{user}");
+            let saved: Option<(String, i64)> = settings::text(db, &key).and_then(|t| serde_json::from_str(&t).ok());
+            Some(match saved {
+                Some((s, g)) if s == what => g,
+                _ => {
+                    let mut g = 0.0;
+                    for s in &a.slots {
+                        g += planned(db, user, s, w)?;
+                    }
+                    let g = (g / 5.0).round() as i64 * 5;
+                    settings::set_text(db, &key, &serde_json::to_string(&(what, g))?)?;
+                    g
+                }
+            })
+        }
+        _ => None,
+    };
+    Ok(Burned { kcal: kcal.round() as i64, goal: goal.filter(|g| *g > 0) })
+}
+
+/// Lo que se quema haciendo un rato del día entero.
+fn planned(db: &Connection, user: i64, s: &Slot, weight: f64) -> Result<f64> {
+    if s.id == "cinta" && s.how != "bike" {
+        // Como la sesión que haría la app; siempre del mismo tipo, sin las cuestas de la ruta.
+        let (km, amount) = match s.km { Some(km) => (true, km.clamp(0.5, 15.0)), None => (false, (s.minutes as f64).clamp(5.0, 120.0)) };
+        let level = guide::Level { done: 2, ..guide::level(db, user) };
+        let g = guide::build(&level, guide::Caps::default(), guide::Goal { km, amount, run: s.how == "run" }, 0)?;
+        return Ok(g.parts.iter().map(|p| treadmill::burn(weight, p.speed, p.incline, p.seconds)).sum());
+    }
+    let one = |kind: &str, seconds: i64| {
+        activity::kcal(db, user, &Activity { kind: kind.into(), ts: i64::MAX / 2, seconds, meters: None, incline: None, resistance: None, sets: vec![], planned: true, source: "manual".into(), route: None, played: 0.0 }).map(|k| k.unwrap_or(0.0))
+    };
+    if s.id == "cinta" {
+        return one("bike", s.minutes * 60);
+    }
+    // Los minutos de la tabla, a partes iguales entre sus ejercicios.
+    s.items.iter().map(|i| one(&i.exercise, s.minutes * 60 / s.items.len() as i64)).sum()
 }
 
 /// Lo que quedó sin hacer `day`, si contaba, y cómo ha dejado la racha.
@@ -885,5 +944,21 @@ mod tests {
         assert!(log(&db, 1).unwrap().is_empty());
         get(&db, 1, at(2, 10, 0)).unwrap();
         assert_eq!(log(&db, 1).unwrap(), [(day(1), State::Missed)]);
+    }
+
+    #[test]
+    fn what_is_burned_and_what_it_should_be() {
+        let db = test_db();
+        let now = chrono::NaiveDate::from_ymd_opt(2027, 3, 1).unwrap().and_hms_opt(18, 0, 0).unwrap();
+        assert_eq!(burned(&db, 1, now, 12.4).unwrap(), Burned { kcal: 12, goal: None }, "sin plan, solo lo quemado");
+        db.execute("INSERT INTO measurements (user_id, ts, weight, r50, r500, source) VALUES (1, 1000, 80, 500, 500, 'manual')", []).unwrap();
+        let slot = |how: &'static str, km| Slot { id: "cinta", name: "", how, at: 0, minutes: 40, walked: 0, km, km_done: 0.0, items: vec![], names: vec![], left: vec![], done: false, skip: false };
+        let of = |how, km| planned(&db, 1, &slot(how, km), 80.0).unwrap();
+        assert!((150.0..260.0).contains(&of("walk", None)), "{}", of("walk", None));
+        assert!(of("run", None) > of("walk", None) && of("walk", Some(5.0)) > of("walk", Some(2.0)));
+        assert_eq!(of("bike", None).round(), 256.0, "40 min de bici con 80 kg");
+        let items = vec![Item { exercise: "sentadilla".into(), sets: 3, amount: 10, rest: 60 }; 2];
+        let table = Slot { id: "fuerza", minutes: 20, items, ..slot("", None) };
+        assert!((60.0..140.0).contains(&planned(&db, 1, &table, 80.0).unwrap()));
     }
 }

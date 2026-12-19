@@ -5,6 +5,8 @@
     python scripts/voz.py muestras --voces maya,omar --estilos cheerful,warm
     python scripts/voz.py grabar Maya --voz maya --estilo cheerful --efecto cercana
                                                       el guion entero: queda como voz «Maya» en Ajustes
+    python scripts/voz.py faltan                      lo que falte en las voces ya grabadas: frases nuevas y los pueblos de
+                                                      las rutas. Lo lanza también el programa al añadir una ruta
     ... --simular                                     dice lo que haría, sin cargar nada
 
 Usa el Libra de K-Lab con el trabajo de voz de Radio Slop, y pide turno de la gráfica. Lo ya grabado se salta, así que se puede cortar y seguir.
@@ -14,8 +16,13 @@ import html
 import json
 import os
 import shutil
+import socket
+import sqlite3
 import subprocess
 import sys
+import time
+import unicodedata
+import urllib.request
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -48,6 +55,39 @@ def guion():
     return g | {f"numero:{i}": [f"{n}."] for i, n in enumerate(NUMEROS, 1)}
 
 
+def clave_lugar(nombre):
+    """Igual que `claveLugar` en ui/src/voz-logica.ts."""
+    s = unicodedata.normalize("NFD", nombre.lower())
+    return "-".join("".join(c if c.isascii() and c.isalnum() else " " for c in s if not unicodedata.combining(c)).split())[:40].strip("-")
+
+
+def frases_lugar(nombre, v):
+    """Igual que `frasesLugar` en ui/src/voz-logica.ts."""
+    dicho = v["nombres"].get(nombre, nombre)
+    de = lambda t: t.replace("{}", dicho).replace(" a el ", " al ").replace(" de el ", " del ")
+    return {f"{c}:{clave_lugar(nombre)}": [de(t) for t in l] for c, l in v["frases"].items()}
+
+
+def lugares():
+    """Lo que se dice en cada pueblo: primero los de la ruta elegida y las hechas en el programa."""
+    v = json.loads((RAIZ / "ui/src/voz-lugares.json").read_text(encoding="utf8"))
+    rutas = json.loads((RAIZ / "core/src/rutas.json").read_text(encoding="utf8"))
+    relieve = json.loads((RAIZ / "core/src/relieve.json").read_text(encoding="utf8"))
+    actual, hechas = [], []
+    if (DATOS / "kfitness.db").exists():
+        db = sqlite3.connect(f"{(DATOS / 'kfitness.db').as_uri()}?mode=ro", uri=True)
+        actual = [r[0] for r in db.execute("SELECT value FROM texts WHERE key LIKE 'route:%'")]
+        hechas = [r for x in db.execute("SELECT value FROM texts WHERE key='made-routes'") for r in json.loads(x[0]) if not r.get("hidden")]
+        db.close()
+    g = {}
+    for r in sorted(hechas + rutas, key=lambda r: r["id"] not in actual):
+        for nombre, km in r["stops"] + r.get("places", relieve.get(r["id"], {}).get("places", [])):
+            # «Lanjarón · km 1.4» no es un sitio.
+            if km > 0 and " · km " not in nombre and clave_lugar(nombre):
+                g |= frases_lugar(nombre, v)
+    return g
+
+
 def archivo(clave, i):
     """Igual que `archivo` en ui/src/voz-logica.ts."""
     return f"{clave.replace(':', '_')}-{i + 1}"
@@ -78,9 +118,9 @@ def grabar(trabajos, carpeta):
                 p.kill()
                 p.wait()
                 alto.unlink(missing_ok=True)
-                sys.exit("K-Lab ha pedido la gráfica. Vuelve a lanzarlo para seguir.")
+                raise RuntimeError("K-Lab ha pedido la gráfica. Vuelve a lanzarlo para seguir.")
     if p.returncode not in (0, 2):
-        sys.exit(f"Libra ha fallado ({p.returncode})")
+        raise RuntimeError(f"Libra ha fallado ({p.returncode})")
 
 
 def mp3(wav, destino, efecto):
@@ -130,21 +170,81 @@ audio{{display:block;width:290px}}code{{display:block;max-width:290px;margin-top
 def completa(a):
     destino = DATOS / "voz" / a.nombre
     obra = DATOS / "voz-obra" / f"{a.voz}-{a.estilo}"
-    frases = [(archivo(c, i), t) for c, l in guion().items() for i, t in enumerate(l)]
+    frases = [(archivo(c, i), t) for c, l in (guion() | lugares()).items() for i, t in enumerate(l)]
     print(f"«{a.nombre}»: {len(frases)} frases con {a.voz}, {a.estilo}, efecto {a.efecto}, en {destino}")
     if a.simular:
         return
     obra.mkdir(parents=True, exist_ok=True)
     grabar([trabajo(obra / f"{n}.wav", t, a.voz, a.estilo) for n, t in frases], obra)
+    if sin := [n for n, _ in frases if not (obra / f"{n}.json").exists()]:
+        sys.exit(f"Han fallado {len(sin)} frases. Vuelve a lanzarlo para seguir.")
     # Se prepara aparte y se cambia de golpe: una voz a medias no llega a usarse.
     nueva = destino.with_name(f".{a.nombre}.nueva")
     shutil.rmtree(nueva, ignore_errors=True)
     for n, _ in frases:
         mp3(obra / f"{n}.wav", nueva / f"{n}.mp3", a.efecto)
+    (nueva / "voz.json").write_text(json.dumps({"voz": a.voz, "estilo": a.estilo, "efecto": a.efecto}), encoding="utf8")
     if destino.exists():
         shutil.rmtree(destino)
     nueva.rename(destino)
     print("Lista. Elígela en K-Fitness, en Ajustes.")
+
+
+def como(carpeta):
+    """Con qué se grabó una voz. Las de antes no lo tienen apuntado: se saca de sus WAV, sin efectos."""
+    f = carpeta / "voz.json"
+    if f.exists():
+        return json.loads(f.read_text(encoding="utf8"))
+    obra = next((DATOS / "voz-obra").glob(f"{carpeta.name.lower()}-*"), None)
+    return obra and {"voz": obra.name.split("-")[0], "estilo": obra.name.split("-")[1], "efecto": "natural"}
+
+
+def viva(url):
+    try:
+        urllib.request.urlopen(url, timeout=3).close()
+        return True
+    except OSError:
+        return False
+
+
+def faltan(a):
+    """Completa las voces ya grabadas, en tandas: cada una queda puesta al acabarla, y si algo se corta se sigue luego."""
+    cerrojo = socket.socket()
+    try:
+        cerrojo.bind(("127.0.0.1", 7119))
+    except OSError:
+        sys.exit("Ya se están grabando.")
+    TANDA = 60
+    for intento in range(1 if a.auto else 360):
+        todas = [(archivo(c, i), t) for c, l in (guion() | lugares()).items() for i, t in enumerate(l)]
+        voces = [(d, c) for d in sorted((DATOS / "voz").iterdir()) if d.is_dir() and not d.name.startswith(".") and (c := como(d))]
+        pendientes = [(d, c, n, t) for d, c in voces for n, t in todas if not (d / f"{n}.mp3").exists()]
+        # Lo primero de cada voz antes que lo último de una.
+        orden = {n: i for i, (n, _) in enumerate(todas)}
+        pendientes.sort(key=lambda x: orden[x[2]] // (TANDA // max(1, len(voces))))
+        print(f"Faltan {len(pendientes)} audios en {len(voces)} voces.", flush=True)
+        if a.simular or not pendientes:
+            return
+        try:
+            for k in range(0, len(pendientes), TANDA):
+                # Cerrado, se espera: quizá lo estén actualizando.
+                if not viva("http://127.0.0.1:8095/estado"):
+                    raise RuntimeError("K-Lab está cerrado")
+                tanda = pendientes[k:k + TANDA]
+                obra = lambda c: DATOS / "voz-obra" / f"{c['voz']}-{c['estilo']}"
+                grabar([trabajo(obra(c) / f"{n}.wav", t, c["voz"], c["estilo"]) for _, c, n, t in tanda], obra(tanda[0][1]))
+                for d, c, n, _ in tanda:
+                    if (obra(c) / f"{n}.json").exists():
+                        # Aparte y de golpe: el programa puede estar leyendo la carpeta.
+                        mp3(obra(c) / f"{n}.wav", d.parent / f".{d.name}.tmp.mp3", c["efecto"])
+                        os.replace(d.parent / f".{d.name}.tmp.mp3", d / f"{n}.mp3")
+                for d, c in voces:
+                    (d / "voz.json").write_text(json.dumps(c), encoding="utf8")
+                print(f"{time.strftime('%H:%M:%S')}  {min(k + TANDA, len(pendientes))} de {len(pendientes)}", flush=True)
+        except Exception as e:
+            print(f"Se ha cortado: {e}", flush=True)
+        if not a.auto:
+            time.sleep(20)
 
 
 def lista(permitidas):
@@ -169,14 +269,16 @@ def main():
     g.add_argument("--voz", choices=VOCES, required=True)
     g.add_argument("--estilo", choices=ESTILOS, default="warm")
     g.add_argument("--efecto", choices=list(EFECTOS), default="natural")
-    for x in (m, g):
+    f = q.add_parser("faltan")
+    f.add_argument("--auto", action="store_true", help="lanzado por el programa: una sola vuelta, y nada si K-Lab está cerrado")
+    for x in (m, g, f):
         x.add_argument("--simular", action="store_true")
     a = p.parse_args()
     if a.orden == "grabar" and not (a.nombre.replace(" ", "").isalnum() and len(a.nombre) <= 30):
         p.error("el nombre, solo con letras, números y espacios")
     if falta := [x for x in (PYTHON, LIBRA, TURNOS / "gpuswap_cliente.py") if not x.exists()]:
         sys.exit(f"Falta: {', '.join(map(str, falta))}")
-    muestras(a) if a.orden == "muestras" else completa(a)
+    {"muestras": muestras, "faltan": faltan, "grabar": completa}[a.orden](a)
 
 
 if __name__ == "__main__":

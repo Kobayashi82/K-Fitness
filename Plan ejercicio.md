@@ -70,7 +70,8 @@ K-Fitness/
 - **Voz:** Aliya y Sam, de Libra, estilo alegre (`cheerful`) y sin efectos. En Ajustes se elige una, o «Al azar» (una
   distinta o no en cada sesión). Guion en `ui/src/voz-guion.json`, cuándo habla en `ui/src/voz-logica.ts` y grabador en `scripts/voz.py`:
   `python scripts/voz.py grabar Sam --voz sam --estilo cheerful` graba el guion entero (si cambia una frase, borrar antes su WAV y su JSON de `voz-obra`, y repetirlo
-  con las dos). Las grabaciones no están en el repo. Mientras habla, la música del PC baja al 30 % (`app/src/duck.rs`, mezclador de Windows por aplicación; solo en la ventana).
+  con las dos). `python scripts/voz.py faltan` graba solo lo que falte en las voces que hay: frases nuevas y los sitios de las rutas. El
+  programa lo lanza solo (`voice::record_missing`) al arrancar, al añadir una ruta y cada hora, si K-Lab está abierto. Las grabaciones no están en el repo. Mientras habla, la música del PC baja al 30 % (`app/src/duck.rs`, mezclador de Windows por aplicación; solo en la ventana).
 - Lo deciden reglas fijas, no una IA, para que sea previsible y se pueda comprobar.
 - Día de enfermo o de lesión: el plan se adapta y los avisos de ejercicio se paran.
 - Catálogo de ejercicios a partir de free-exercise-db (más de 800, con imágenes, licencia Unlicense). Hay que traducir
@@ -150,7 +151,12 @@ K-Fitness/
   turnan. «Vamos» en la app y arrancar con el botón de la cinta; entonces la app lleva la velocidad y la inclinación.
   - La app nunca la arranca. Si se para, espera, y al arrancar sigue en el mismo punto, a cualquier hora de ese día. Otro día hay que
     pulsar «Seguir».
-  - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. También ajusta las siguientes.
+  - Lo que se cambie con los botones se respeta y vale para el resto de la sesión. Ajusta las siguientes con lo que
+    se ha llevado la mayor parte del tiempo (`Guide::usual`, la mediana por tiempo): un rato corto a +3 km/h no cuenta como todo a +3. Con las
+    cuestas de la ruta, lo cambiado en la cuesta se aprende aparte (`Level::ground`) y se suma a las suyas.
+  - Al acabar no para de golpe: baja a 2 km/h y luego a 1,5, en llano, 100 segundos en total (`State::Cooling`). «Parar ya» la para
+    al momento, y «Terminar» antes de acabar, también.
+  - El tiempo que se lleva y el que queda, siempre en HH:mm:ss; por distancia, el que queda es a ese ritmo.
   - La gráfica enseña las velocidades y cuestas que va a poner de verdad, con ese ajuste y sus topes (`Guide::real`); los tramos
     pasados, como fueron. A la derecha del mensaje, en dos filas, la diferencia con lo previsto.
   - «Lo previsto» (sale si se ha tocado algo) olvida lo cambiado con los botones y el programa vuelve a llevarla.
@@ -225,7 +231,8 @@ K-Fitness/
   - «Hacer el doble»: se cocinan dos raciones y la otra queda como sobras en una comida o cena de los dos días siguientes,
     sin comprar ni cocinar.
   - «En casa»: lo comprado se apunta con la fecha y una caducidad según el producto; lo demás, a mano. Lo que caduca en dos
-    días sale en Comida, Hoy («Gasta antes»), con recetas que lo usan para ponerlas hoy o mañana.
+    días sale en Comida, Hoy («Gasta antes»), con recetas que lo usan: se elige una y para qué comida de las que quedan.
+  - La comida y la cena de un día se cambian una por otra (`menu::exchange`); los platos de una valen para la otra.
   - Cada comida por hacer dice si está todo en casa o qué falta. Lo que hay se reparte por orden: primero las comidas de la
     cesta, por fecha; después las demás con lo que sobre (si hay para la comida y no para la cena, a la cena le falta).
   - Falta: añadir recetas propias desde el programa.
@@ -337,7 +344,9 @@ App de Android en `camara/` (Kotlin, CameraX), porque una página web no puede d
   generales (`camara-baja:sentadilla` y `camara-baja` se mezclan). También: qué serie es («Vamos con la tercera»), el
   ejercicio que viene en el descanso, lo que queda de sesión, los segundos que quedan en las largas, «Ahora sí» al corregir
   un fallo y «Te están saliendo perfectas» tras varias seguidas bien. En la cinta: los kilómetros, la mitad, los minutos que
-  quedan y, de vez en cuando, un ánimo o un consejo de postura.
+  quedan y, de vez en cuando, un ánimo o un consejo de postura. Y por la ruta (`porRuta`): adónde se va y cuánto falta al
+  empezar y a 10, 5, 3, 2 y 1 km, 500 y 200 m; la llegada a cada sitio y cuál viene. Los nombres van en `ui/src/voz-lugares.json`
+  (plantillas y cómo se dicen los raros); sin grabar aún, dice lo mismo sin el nombre.
 - Habla poco: los números y lo importante. Una corrección tiene prioridad sobre un ánimo.
 - Baja el volumen de la música o del vídeo mientras habla.
 - Ajustes: cuánto anima (nada, normal, mucho) y si cuenta en voz alta. Lo que dice sale también escrito.
@@ -457,6 +466,8 @@ el usuario, 2026-12-13).
   minutos antes y a la hora, con «Vamos», «Más tarde» y «Hoy no»; sin respuesta, pasada una hora propone otra.
   - Racha por días cumplidos; descanso y «No me encuentro bien» ni suman ni rompen; un comodín por semana para el primer fallo
     (solo si hay racha que salvar). «No me encuentro bien», como mucho 2 días cada 14; desde el tercero cuenta como sin hacer.
+  - En su tarjeta, las calorías quemadas hoy con el ejercicio y una barra hasta las que se queman haciendo lo que toca
+    (`agenda::burned`; se calcula una vez al día), con lo que falta o lo que se pasa. Sin meta en descanso, de viaje o con malestar.
   - En Hoy, la racha dice qué falta hoy para sumar, marca la semana (hecho, comodín, sin hacer, enfermo, descanso) y el
     siguiente objetivo. Si ayer quedó algo sin hacer, sale una vez arriba con lo que ha pasado con la racha.
     «Hoy no» y no acabar el día cuentan como fallo. Sin castigo de ejercicio extra (decisión del usuario).

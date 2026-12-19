@@ -123,10 +123,50 @@ export function pasea(a: Paseo | undefined, g: Paseo, nivel: Nivel, callada: num
   if (!g.km) for (const [min, desde] of [[1, 5], [2, 10], [5, 14], [10, 24]]) if ((nivel > 0 || min === 1) && g.amount >= desde && cruza(todo - min * 60)) return `cinta-quedan:${min}`;
   if (nivel === 0) return null;
   if (todo >= (g.km ? 1000 : 600) && cruza(todo / 2)) return "cinta-mitad";
+  if (g.km) for (const [m, c] of [[2000, "2"], [1000, "1"], [500, "medio"]] as const) if (todo >= m * 1.5 && cruza(todo - m)) return `cinta-faltan:${c}`;
   const km = Math.floor(g.meters / 1000);
   if (km >= 1 && km <= 5 && Math.floor(a.meters / 1000) < km && !(g.km && todo - g.meters < 150)) return `cinta-km:${km}`;
   if (callada < (nivel === 2 ? 100 : 210) || todo - ahora < todo * 0.06) return null;
   return azar() < 0.5 ? "cinta-postura" : "cinta-animo";
+}
+
+// ---- Los sitios de la ruta ----
+
+/** Un punto de la ruta y su kilómetro. */
+export type Punto = { n: string; k: number };
+type Lugares = { frases: Record<string, string[]>; nombres: Record<string, string> };
+
+/** El nombre de un sitio, para sus frases y sus archivos. Igual que `clave_lugar` en scripts/voz.py. */
+export const claveLugar = (n: string) => n.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/ /g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+/** «Lanjarón · km 1.4» es un punto del trazado, no un sitio. */
+export const esSitio = (n: string) => !n.includes(" · km ") && !!claveLugar(n);
+/** Lo que se dice al ir a un sitio y al llegar. Igual que `frases_lugar` en scripts/voz.py. */
+export const frasesLugar = (n: string, l: Lugares): Record<string, string[]> =>
+  Object.fromEntries(Object.entries(l.frases).map(([c, f]) => [`${c}:${claveLugar(n)}`, f.map((t) => t.replace("{}", () => l.nombres[n] ?? n).replace(/ a el /g, " al ").replace(/ de el /g, " del "))]));
+
+/** Lo que se dice al pasar del kilómetro `a` al `b` de la ruta, que mide `fin`: que se llega a un sitio y cuál viene, o lo que falta para él. */
+export function porRuta(a: number, b: number, puntos: Punto[], nivel: Nivel, fin = puntos.at(-1)?.k ?? 0): Dicho | null {
+  const cruza = (x: number) => a < x && b >= x;
+  const aqui = puntos.filter((p) => p.k > 0 && cruza(p.k)).at(-1);
+  const sig = puntos.find((p) => p.k > b);
+  if (aqui) return di(`ruta-llega:${claveLugar(aqui.n)}`, 2, cruza(fin) ? "ruta-fin" : !sig ? undefined : nivel > 0 ? `ruta-hacia:${claveLugar(sig.n)}` : undefined);
+  // El final, si no tiene nombre.
+  if (cruza(fin)) return di("ruta-fin", 2);
+  if (!sig || nivel === 0) return null;
+  const desde = puntos.filter((p) => p.k <= b).at(-1)?.k ?? 0;
+  const avisa = [...(nivel === 2 ? [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1] : [10, 5, 3, 2, 1]), 0.5, 0.2].find((x) => sig.k - desde > x + 0.25 && cruza(sig.k - x));
+  if (avisa) return di(`ruta-hacia:${claveLugar(sig.n)}`, 2, `ruta-falta:${avisa === 0.5 ? "medio" : avisa === 0.2 ? "200" : avisa}`);
+  return fin >= 3 && cruza(fin / 2) ? di("ruta-mitad", 2) : null;
+}
+
+/** Al poco de empezar: adónde se va y, más o menos, cuánto falta. */
+export function alSalir(km: number, puntos: Punto[]): Dicho | null {
+  const sig = puntos.find((p) => p.k > km);
+  if (!sig) return null;
+  const falta = sig.k - km;
+  const n = Math.round(falta);
+  const cuanto = falta < 0.75 || falta > 12.9 ? undefined : Math.abs(falta - n) <= 0.25 ? `ruta-unos:${n}` : `ruta-mas:${Math.floor(falta)}`;
+  return di(`ruta-hacia:${claveLugar(sig.n)}`, 2, cuanto);
 }
 
 /** Las frases que valen para una clave: las propias del ejercicio y las de todos. Cada una, con su clave y su número. */

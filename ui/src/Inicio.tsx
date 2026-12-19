@@ -61,6 +61,7 @@ export default function Inicio(p: Props) {
   const { data: a, pedir: pedirA } = usar<Agenda | null>("get_agenda", { userId: user.id }, 30000);
   const { data: h, pedir } = usar<Hoy>("get_today", undefined, 1000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
+  const { data: quemado } = usar<Quemado>("get_burned", { userId: user.id }, 5000);
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 30000);
   const { data: c } = usar<Cintura>("get_waist", { userId: user.id }, 60000);
   const { data: menu, pedir: pedirM } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
@@ -114,6 +115,7 @@ export default function Inicio(p: Props) {
               const titulo = TITULO[st];
               return <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={titulo}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>;
             })}</span>
+            {quemado && <Quemadas q={quemado} />}
             <span className="iconos-racha">
               {!a.away && (a.ill || ratos.some((r) => !r.done)) && (
                 <button className="malestar con-ayuda" aria-pressed={a.ill} aria-label={MALESTAR(a).join(". ")} onClick={(e) => (e.stopPropagation(), void haz(a.ill ? "well" : "ill"))}>
@@ -131,6 +133,28 @@ export default function Inicio(p: Props) {
         <BloqueComida user={user} menu={menu} comido={comido ?? []} ver={ver} cambiado={() => (pedirM(), pedirC())} />
       </div>
     </>
+  );
+}
+
+type Quemado = { kcal: number; goal: number | null };
+
+/** Las calorías quemadas hoy con el ejercicio. Con meta (lo que se quema haciendo lo que toca), una barra; lo que pasa de ella, en otro color. */
+function Quemadas({ q }: { q: Quemado }) {
+  const { kcal, goal } = q;
+  const n = (x: number) => x.toLocaleString("es");
+  const de = Math.max(goal ?? 0, kcal, 1);
+  const pasa = goal ? kcal - goal : 0;
+  const nota = !goal ? "" : pasa > 0 ? `${n(pasa)} de más` : pasa === 0 ? "Conseguido" : `Faltan ${n(-pasa)}`;
+  return (
+    <div className="quemadas">
+      <small><span>Quemadas hoy <b className="num">{n(kcal)}</b>{goal ? ` de ${n(goal)}` : ""} kcal</span><span>{nota}</span></small>
+      {goal && (
+        <div role="img" aria-label={`${n(kcal)} de ${n(goal)} kcal. ${nota}`}>
+          <i style={{ width: `${(Math.min(kcal, goal) / de) * 100}%` }} />
+          {pasa > 0 && <i className="demas" style={{ width: `${(pasa / de) * 100}%` }} />}
+        </div>
+      )}
+    </div>
   );
 }
 

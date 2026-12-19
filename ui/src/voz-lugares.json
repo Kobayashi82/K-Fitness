@@ -1,0 +1,13 @@
+{
+  "frases": {
+    "ruta-llega": ["Ya hemos llegado a {}.", "Estamos en {}.", "Hemos llegado a {}. Muy bien.", "Mira, {}. Ya estamos aquí.", "Y aquí está {}."],
+    "ruta-hacia": ["Siguiente parada, {}.", "Camino de {}.", "Vamos hacia {}.", "Rumbo a {}."]
+  },
+  "nombres": {
+    "Mulhacén, 3.479 m": "el Mulhacén",
+    "Mirador de Trevélez": "el mirador de Trevélez",
+    "Hoya del Portillo": "la Hoya del Portillo",
+    "Barranco del Muerto": "el Barranco del Muerto",
+    "Baños de Sierra Elvira": "los Baños de Sierra Elvira"
+  }
+}

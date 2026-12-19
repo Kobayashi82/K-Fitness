@@ -85,6 +85,8 @@ struct App {
     link: link::Link,
     /// La música, bajada mientras habla la voz.
     duck: duck::Duck,
+    /// Ha cambiado alguna ruta: puede haber sitios sin grabar en las voces.
+    voices: tokio::sync::Notify,
 }
 
 type Cmd<T> = Result<T, String>;
@@ -699,6 +701,12 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(res.map_err(err)?)
         }
+        // La comida y la cena de un día, una por otra.
+        "menu_exchange" => {
+            let res = menu::exchange(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "day")?);
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
         "menu_set" => {
             let (user, day, meal, recipe): (i64, String, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "recipe")?);
             let res = menu::set_recipe(&app.db.lock().unwrap(), user, &day, &meal, &recipe);
@@ -781,6 +789,10 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "reward_smash" => out(rewards::smash(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "reward_eat" => out(rewards::eat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?, now()).map_err(err)?),
         "seen_goals" => out(progress::mark_seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),
+        "get_burned" => {
+            let live = belt::live_kcal(app);
+            out(agenda::burned(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local(), live).map_err(err)?)
+        }
         "get_agenda" => out(agenda::get(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local()).map_err(err)?),
         "agenda_do" => {
             let (user, what, id): (i64, String, String) = (arg(v, "userId")?, arg(v, "what")?, arg(v, "id")?);
@@ -1385,7 +1397,7 @@ fn main() {
             }
             let belt = belt::Belt::load(&conn);
             let cameras = cameras::Cameras::load(&conn);
-            app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), routes: Default::default(), link: Default::default(), duck: Default::default() });
+            app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), routes: Default::default(), link: Default::default(), duck: Default::default(), voices: Default::default() });
 
             // KFITNESS_PORT: una copia de pruebas con la de verdad abierta. Solo la web: ni icono, ni avisos, ni báscula, ni cinta.
             if std::env::var_os("KFITNESS_PORT").is_some() {
@@ -1453,6 +1465,7 @@ fn main() {
             tauri::async_runtime::spawn(roads::run(app.handle().clone()));
             tauri::async_runtime::spawn(together::run(app.handle().clone()));
             tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
+            tauri::async_runtime::spawn(voice::record_missing(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));
             tauri::async_runtime::spawn(watch_scale(app.handle().clone(), rx));
             tauri::async_runtime::spawn(belt::watch(app.handle().clone()));

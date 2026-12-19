@@ -1,10 +1,11 @@
 //! La voz de las sesiones: frases ya grabadas con Libra (scripts/voz.py), cada voz en su carpeta.
 
-use std::path::PathBuf;
+use std::{os::windows::process::CommandExt, path::PathBuf, time::Duration};
 
 use anyhow::{Result, anyhow};
 use kfitness_core::settings;
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
 
 use crate::App;
 
@@ -66,6 +67,31 @@ pub fn save(app: &App, mut v: Voice) -> Result<()> {
 fn path(app: &App, voice: &str, name: &str) -> Option<PathBuf> {
     let plain = |s: &str, extra: &str| !s.is_empty() && s.len() <= 60 && s.chars().all(|c| c.is_alphanumeric() || extra.contains(c));
     (plain(voice, " ") && plain(name, "_-")).then(|| app.dir.join("voz").join(voice).join(format!("{name}.mp3")))
+}
+
+/// Graba lo que falte en las voces que hay (los sitios de una ruta nueva), con scripts/voz.py y el Libra de K-Lab, sin
+/// ventana. Se mira al arrancar, al cambiar las rutas y cada hora: con K-Lab cerrado u ocupado, queda para la siguiente.
+pub async fn record_missing(handle: AppHandle) {
+    let Some(script) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.join("scripts/voz.py"))).filter(|s| s.exists()) else { return };
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    loop {
+        let app = handle.state::<App>();
+        if !load(&app).voces.is_empty() {
+            let (script, data) = (script.clone(), app.dir.clone());
+            let done = tokio::task::spawn_blocking(move || {
+                std::process::Command::new("python").arg(script).args(["faltan", "--auto"]).env("KFITNESS_DATA", data).creation_flags(0x0800_0000).output()
+            }).await;
+            match done {
+                Ok(Ok(o)) if !o.status.success() => eprintln!("voces: {}", String::from_utf8_lossy(&o.stderr).trim()),
+                Ok(Err(e)) => eprintln!("voces: {e}"),
+                _ => {}
+            }
+        }
+        tokio::select! {
+            _ = app.voices.notified() => {}
+            _ = tokio::time::sleep(Duration::from_secs(3600)) => {}
+        }
+    }
 }
 
 pub fn clip(app: &App, voice: &str, name: &str) -> Result<Vec<u8>> {

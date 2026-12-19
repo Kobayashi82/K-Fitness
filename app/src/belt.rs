@@ -61,6 +61,11 @@ impl Belt {
     }
 }
 
+/// Calorías de lo que se está andando, aún sin guardar.
+pub fn live_kcal(app: &App) -> f64 {
+    app.belt.state.lock().unwrap().recorder.walk.as_ref().map_or(0.0, |w| w.kcal)
+}
+
 /// ¿Se está andando en la cinta ahora mismo?
 pub fn moving(app: &App) -> bool {
     app.belt.state.lock().unwrap().recorder.walk.as_ref().is_some_and(|w| w.speed > 0.0)
@@ -113,9 +118,10 @@ pub fn info(app: &App, user: i64) -> Value {
     let on = app.belt.on.load(Ordering::Relaxed);
     let s = app.belt.state.lock().unwrap();
     let guide = s.guide.as_ref().map(|g| {
+        let usual = g.usual();
         json!({
             "title": g.title, "goal": g.goal, "parts": g.real(), "state": g.state, "part": g.part, "left": g.part_left(), "progress": g.progress(), "within": g.within(),
-            "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "ground": g.ground, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "complete": g.complete,
+            "seconds": g.seconds, "meters": g.meters, "kcal": g.kcal, "ground": g.ground, "moreSpeed": g.more_speed, "moreIncline": g.more_incline, "usualSpeed": usual.0, "usualIncline": usual.1, "cool": g.cool_left(), "complete": g.complete,
         })
     });
     json!({ "on": on, "connected": s.connected, "walk": s.recorder.walk, "done": done, "guide": guide, "walking": s.walking, "left": left })
@@ -124,7 +130,7 @@ pub fn info(app: &App, user: i64) -> Value {
 /// Para el enlace: si está conectada, lo último que ha marcado y si hay una sesión guiada que la está llevando.
 pub fn link_state(app: &App) -> (bool, Option<device::Data>, bool) {
     let s = app.belt.state.lock().unwrap();
-    (s.connected, s.last, s.guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Waiting | Stage::Taking | Stage::Going | Stage::Paused)))
+    (s.connected, s.last, s.guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Waiting | Stage::Taking | Stage::Going | Stage::Cooling | Stage::Paused)))
 }
 
 /// Una orden de otro programa (el enlace). Las comprobaciones las hace quien la manda.
@@ -138,7 +144,7 @@ pub fn order(app: &App, o: device::Order) -> Cmd<()> {
 
 /// Suelta la cinta para que la use otro programa, o la vuelve a coger.
 pub fn set_on(app: &App, on: bool) -> Cmd<()> {
-    if !on && app.belt.state.lock().unwrap().guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Taking | Stage::Going | Stage::Ending)) {
+    if !on && app.belt.state.lock().unwrap().guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Taking | Stage::Going | Stage::Cooling | Stage::Ending)) {
         return Err("hay una sesión en marcha: termínala antes".into());
     }
     settings::set(&app.db.lock().unwrap(), "treadmill_off", !on as i64).map_err(err)?;

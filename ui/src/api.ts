@@ -70,7 +70,7 @@ export const llevas = (r: Cardio) => (enKm(r) ? `Llevas ${num(r.kmDone)} de ${nu
 export const parteCardio = (r: Cardio) => Math.min(1, enKm(r) ? r.kmDone / r.km! : r.walked / Math.max(1, r.minutes));
 export type EnForma = { date: string; gentle: boolean; walking: number; steps: Record<string, number> };
 export type Plan = { number: number; easy: boolean; today: string; fitness: EnForma; retest: boolean; days: { date: string; title: string; tasks: Tarea[] }[] };
-export type Ruta = { id: string; name: string; stops: [string, number][]; legs: [number, number][][] };
+export type Ruta = { id: string; name: string; /** Hecha en el programa: sus lugares no están grabados. */ custom: boolean; stops: [string, number][]; legs: [number, number][][] };
 /** Todos los puntos de una ruta, en orden: las paradas y los pueblos de en medio. */
 export const puntosDe = (r: Ruta, places: [string, number][]) =>
   [...r.stops.map(([n, k]) => ({ n, k, parada: true })), ...places.map(([n, k]) => ({ n, k, parada: false }))].sort((a, b) => a.k - b.k);
@@ -108,7 +108,7 @@ export type Caminos = { home: Casa; list: Camino[] };
 export type EstadoGrupo = { id: string; name: string; hidden: boolean; connected: boolean; error: string; people: { id: string; name: string; icon: string; photo: string | null; shown: boolean }[] };
 export type Totales = { times: number; seconds: number; days: number; km: number; sets: number };
 /** Un paseo en la cinta: en curso, o terminado y guardado. */
-export type EnCinta = { start: number; seconds: number; meters: number; speed: number; incline: number; pulse: number; kcal: number };
+export type EnCinta = { start: number; seconds: number; meters: number; /** De esos, los andados jugando. */ played: number; speed: number; incline: number; pulse: number; kcal: number };
 export type Paseo = { id: number; ts: number; seconds: number; meters: number; incline: number; kcal: number };
 /** Ajustes de la cinta y de los ejercicios. */
 export type AjustesEj = { fullscreen: boolean; route: boolean; ground: boolean; played: boolean; /** Lo de la cinta avanza la ruta elegida («Ninguna» al prepararla: no). */ onRoute: boolean; caps: { speed: number; incline: number; route: number; run: number } };
@@ -116,8 +116,8 @@ export type Tramo = { name: string; speed: number; incline: number; seconds: num
 export type Objetivo = { km: boolean; amount: number; run?: boolean };
 /** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */
 export type Guiada = {
-  title: string; goal: Objetivo; /** Como son de verdad: con lo cambiado con los botones de la cinta. */ parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
-  seconds: number; meters: number; kcal: number; ground: boolean; moreSpeed: number; moreIncline: number; complete: boolean;
+  title: string; goal: Objetivo; /** Como son de verdad: con lo cambiado con los botones de la cinta. */ parts: Tramo[]; state: "waiting" | "taking" | "going" | "paused" | "parked" | /** Hecha: un rato suave antes de parar. */ "cooling" | "ending" | "done"; part: number; left: number; progress: number; /** Parte hecha del tramo, de 0 a 1. */ within: number;
+  seconds: number; meters: number; kcal: number; ground: boolean; moreSpeed: number; moreIncline: number; /** El ajuste de la mayor parte del tiempo: el que se aprende. */ usualSpeed: number; usualIncline: number; /** Segundos que quedan del rato suave. */ cool: number; complete: boolean;
 };
 export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; done: Paseo[]; guide: Guiada | null; /** Lo que ve la cámara de la cinta; `null` sin cámara o si aún no lo sabe. */ walking: boolean | null;
   /** La cortada hoy antes de acabar, para seguirla donde se dejó. */
@@ -225,6 +225,8 @@ export const rato = (s: number) => {
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
+/** «00:42:10»: horas, minutos y segundos. */
+export const hms = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map((n) => String(Math.floor(Math.max(0, n))).padStart(2, "0")).join(":");
 export const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 /** «Lunes», de «2027-03-01». */

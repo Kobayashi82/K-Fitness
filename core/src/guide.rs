@@ -27,6 +27,10 @@ const NIGHT: i64 = 3_600_000;
 /// Cambio de velocidad en cada orden.
 const STEP: f64 = 0.5;
 const SLOWEST: f64 = 1.5;
+/// Al acabar, antes de parar la banda: (hasta cuántos segundos, a qué velocidad), en llano.
+const COOL: [(f64, f64); 2] = [(60.0, 2.0), (100.0, 1.5)];
+/// Con la sesión acabada y la banda sin moverse este tiempo, se da por parada aunque la cinta diga «pausa».
+const STOPPED: i64 = 15_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Caps {
@@ -70,6 +74,9 @@ pub struct Level {
     pub run: f64,
     #[serde(default)]
     pub runs: i64,
+    /// Cuando las cuestas son las de la ruta: lo que se les suma (o quita), en %.
+    #[serde(default)]
+    pub ground: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -109,6 +116,8 @@ pub enum State {
     Paused,
     /// Se quedó a medias otro día: sigue guardada, pero hay que decir que se sigue.
     Parked,
+    /// Hecha del todo: un rato suave antes de parar.
+    Cooling,
     /// Hecha del todo, o terminada antes: solo falta que se pare la banda.
     Ending,
     Done,
@@ -163,6 +172,31 @@ pub struct Guide {
     /// De los tramos ya pasados, la velocidad y la cuesta que llevaban al acabar.
     #[serde(default)]
     went: Vec<(f64, f64)>,
+    /// Cuánto rato se ha llevado cada ajuste, sin contar calentar y aflojar.
+    #[serde(default)]
+    kept: Vec<Kept>,
+    /// Segundos que se lleva del rato suave del final, y si lo ha tocado quien anda (entonces no se le manda más velocidad).
+    #[serde(default)]
+    cooled: f64,
+    #[serde(default)]
+    own_cool: bool,
+}
+
+/// Un ajuste (km/h y %, sobre lo previsto) y los segundos que se ha llevado. `trot`: trotando.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Kept {
+    speed: f64,
+    incline: f64,
+    trot: bool,
+    seconds: f64,
+}
+
+/// El valor que parte el tiempo por la mitad: un rato corto muy por encima o por debajo no lo mueve.
+fn middle(mut l: Vec<(f64, f64)>) -> f64 {
+    l.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let half = l.iter().map(|x| x.1).sum::<f64>() / 2.0;
+    let mut sum = 0.0;
+    l.iter().find(|x| { sum += x.1; sum >= half }).map_or(0.0, |x| x.0)
 }
 
 /// Los ratos de correr según las sesiones de correr ya hechas: segundos trotando, segundos andando y cuántas veces.
@@ -215,7 +249,7 @@ fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: "Correr: trote y andar".into(), ground: false, run: true, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, went: vec![], learned: false,
+        caps: Caps { speed: caps.run.max(caps.speed), ..caps }, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, went: vec![], learned: false, kept: vec![], cooled: 0.0, own_cool: false,
     })
 }
 
@@ -264,7 +298,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     parts.extend(cool);
     Ok(Guide {
         title: title.into(), ground: false, run: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
-        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, went: vec![], learned: false,
+        caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, went: vec![], learned: false, kept: vec![], cooled: 0.0, own_cool: false,
     })
 }
 
@@ -286,7 +320,7 @@ pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, gr
         let mut first = true;
         while left > 0.01 {
             let trot = g.run && p.name == "Trotar";
-            let slope = (grade(meters).clamp(0.0, caps.route) * if gentle { 0.5 } else { 1.0 }).min(if trot { TROT } else { f64::MAX });
+            let slope = ((grade(meters).max(0.0) + level.ground).clamp(0.0, caps.route) * if gentle { 0.5 } else { 1.0 }).min(if trot { TROT } else { f64::MAX });
             let mut incline = slope.round();
             // Un trozo muy corto, por delante o por detrás, no da tiempo ni a que suba el motor: sigue como estaba.
             if let Some(l) = out.last()
@@ -342,6 +376,30 @@ impl Guide {
         self.seconds > 0.0 && self.last_at >= start
     }
 
+    /// El ajuste de la mayor parte del tiempo (km/h y %): es lo que se aprende, no lo último que se puso. Corriendo, la
+    /// velocidad es la del trote.
+    pub fn usual(&self) -> (f64, f64) {
+        let of = |pick: fn(&Kept) -> f64, trot: bool| middle(self.kept.iter().filter(|k| !trot || k.trot).map(|k| (pick(k), k.seconds)).collect());
+        (of(|k| k.speed, self.run), of(|k| k.incline, false))
+    }
+
+    fn tally(&mut self, seconds: f64) {
+        let name = self.parts[self.part].name.as_str();
+        if seconds <= 0.0 || matches!(name, "Calentar" | "Aflojar") {
+            return;
+        }
+        let (trot, speed, incline) = (name == "Trotar", (self.more_speed * 10.0).round() / 10.0, self.more_incline.round());
+        match self.kept.iter_mut().find(|k| k.trot == trot && k.speed == speed && k.incline == incline) {
+            Some(k) => k.seconds += seconds,
+            None => self.kept.push(Kept { speed, incline, trot, seconds }),
+        }
+    }
+
+    /// Segundos que quedan del rato suave del final.
+    pub fn cool_left(&self) -> f64 {
+        if self.state == State::Cooling { (COOL[COOL.len() - 1].0 - self.cooled).max(0.0) } else { 0.0 }
+    }
+
     /// Seguir con una que se quedó a medias.
     pub fn resume(&mut self, now: i64) {
         if self.state == State::Parked {
@@ -367,7 +425,7 @@ impl Guide {
 
     /// «Terminar», antes de tiempo. La banda se para si está en marcha.
     pub fn end(&mut self, now: i64) {
-        let moving = matches!(self.state, State::Taking | State::Going);
+        let moving = matches!(self.state, State::Taking | State::Going | State::Cooling);
         self.go(if moving { State::Ending } else { State::Done }, now);
         self.asked_at = 0;
     }
@@ -416,8 +474,8 @@ impl Guide {
     pub fn idle(&mut self, now: i64) {
         if matches!(self.state, State::Waiting | State::Paused) && now - self.since > NIGHT && walk::day(now / 1000) != walk::day(self.since / 1000) {
             self.go(State::Parked, now);
-        } else if matches!(self.state, State::Taking | State::Going | State::Ending) && now - self.last_at > LOST {
-            self.go(if self.state == State::Ending { State::Done } else { State::Paused }, now);
+        } else if matches!(self.state, State::Taking | State::Going | State::Cooling | State::Ending) && now - self.last_at > LOST {
+            self.go(if matches!(self.state, State::Cooling | State::Ending) { State::Done } else { State::Paused }, now);
         }
     }
 
@@ -432,7 +490,9 @@ impl Guide {
         if s.phase != Phase::Moving {
             match self.state {
                 State::Taking | State::Going => self.go(State::Paused, now),
-                State::Ending if s.phase == Phase::Idle => self.go(State::Done, now),
+                // La ha parado quien anda: ya estaba hecha. Si aún se moviera, se le manda parar.
+                State::Cooling => self.go(if s.phase == Phase::Idle { State::Done } else { State::Ending }, now),
+                State::Ending if s.phase == Phase::Idle || now - self.since > STOPPED => self.go(State::Done, now),
                 _ => {}
             }
             self.asked = None;
@@ -461,6 +521,9 @@ impl Guide {
             }
             return None;
         }
+        if self.state == State::Cooling {
+            return self.cool(now, s, step as f64);
+        }
         if matches!(self.state, State::Waiting | State::Paused) || (gap && self.state == State::Going) {
             self.go(State::Taking, now);
             self.asked = None;
@@ -470,11 +533,15 @@ impl Guide {
             }
         }
         self.kcal += burn(s.weight, s.speed, s.incline, step as f64);
+        if self.state == State::Going {
+            self.tally(step as f64);
+        }
         self.advance(step as f64, s.speed);
         if self.complete {
-            self.go(State::Ending, now);
-            self.asked_at = now;
-            return Some(Order::Stop);
+            self.go(State::Cooling, now);
+            // Lo que hubiera pedido y aún no haya hecho no es un toque de quien anda.
+            (self.asked, self.reached) = (Some(self.asked.unwrap_or(cur)), self.asked.is_none_or(|a| a == cur));
+            return None;
         }
         if self.state == State::Taking {
             if now - self.since < TAKE || now - self.still < STILL {
@@ -503,6 +570,36 @@ impl Guide {
         }
         let next = if (v - cur.0).abs() <= STEP + 0.01 { v } else { cur.0 + STEP.copysign(v - cur.0) };
         let next = ((next * 10.0).round() / 10.0, c);
+        (self.asked, self.reached, self.asked_at) = (Some(next), false, now);
+        Some(Order::Set { speed: next.0, incline: next.1 })
+    }
+
+    /// Ya está hecha: se baja poco a poco y se anda suave un rato antes de parar. Lo andado también cuenta.
+    fn cool(&mut self, now: i64, s: Seen, step: f64) -> Option<Order> {
+        self.kcal += burn(s.weight, s.speed, s.incline, step);
+        self.seconds += step;
+        self.meters += s.speed / 3.6 * step;
+        // Con el reloj, no con lo andado: si se baja antes y la cámara la ve sola, la banda tiene que pararse igual.
+        self.cooled = (now - self.since) as f64 / 1000.0;
+        let Some((_, v)) = COOL.iter().find(|c| self.cooled < c.0) else {
+            self.go(State::Ending, now);
+            self.asked_at = now;
+            return Some(Order::Stop);
+        };
+        let cur = (s.speed, s.incline);
+        if self.asked.is_none_or(|a| a == cur) {
+            self.reached = true;
+        } else if self.reached || now - self.asked_at > DEAF {
+            self.own_cool = true;
+        } else {
+            return None;
+        }
+        // Nunca se acelera para esto.
+        let to = (v.min(s.speed), 0.0);
+        if self.own_cool || cur == to || now - self.asked_at < PACE {
+            return None;
+        }
+        let next = (((s.speed - STEP).max(to.0) * 10.0).round() / 10.0, 0.0);
         (self.asked, self.reached, self.asked_at) = (Some(next), false, now);
         Some(Order::Set { speed: next.0, incline: next.1 })
     }
@@ -544,27 +641,32 @@ fn key(user: i64) -> String {
 }
 
 pub fn level(db: &Connection, user: i64) -> Level {
-    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Level { speed: 4.0, incline: 3.0, done: 0, run: run_start(), runs: 0 })
+    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Level { speed: 4.0, incline: 3.0, done: 0, run: run_start(), runs: 0, ground: 0.0 })
 }
 
-/// Lo que enseña una sesión: si se acabó sin bajarla, la próxima es un poco más dura; y si se ajustó, va hacia ahí.
+/// Lo que enseña una sesión: si se ajustó, la próxima ya sale como se fue la mayor parte del tiempo; y si se acabó sin
+/// bajarla ni subirla, un poco más dura.
 pub fn learn(db: &Connection, user: i64, g: &Guide) -> Result<()> {
     let mut l = level(db, user);
-    let up = g.complete && g.more_speed > -0.05 && g.more_incline > -0.5;
-    let half = |x: f64, max: f64| (x / 2.0).clamp(-max, max);
+    let (speed, incline) = g.usual();
     // Cortarla pronto no dice que se quisiera más.
-    let ease = |x: f64| if g.complete { x } else { x.min(0.0) };
-    if g.run {
-        // El ajuste vale para toda la sesión; lo que cuenta es el trote. Andar se queda como estaba.
-        l.run = (l.run + half(ease(g.more_speed), 0.4)).clamp(5.5, 12.0);
-        l.runs += up as i64;
-        return settings::set_text(db, &key(user), &serde_json::to_string(&l)?);
+    let ease = |x: f64, max: f64| if g.complete { x.clamp(-max, max) } else { x.clamp(-max, 0.0) };
+    let (speed, incline) = (ease(speed, 1.5), ease(incline, 4.0));
+    let same = g.complete && speed.abs() < 0.05 && incline.abs() < 0.5;
+    if g.ground {
+        // Las cuestas de la ruta no dicen nada de las que pone la app: se apunta aparte.
+        l.ground = (l.ground + incline).clamp(-10.0, 6.0);
+    } else {
+        l.incline = (l.incline + incline + if same && !g.run { 0.2 } else { 0.0 }).clamp(1.0, 12.0);
     }
-    l.speed = (l.speed + half(ease(g.more_speed), 0.4) + if up { 0.1 } else { 0.0 }).clamp(2.5, 10.0);
-    // Las cuestas de la ruta no dicen nada de las que pone la app.
-    let hills = if g.ground { 0.0 } else { 1.0 };
-    l.incline = (l.incline + hills * ( half(ease(g.more_incline), 1.0) + if up { 0.2 } else { 0.0 })).clamp(1.0, 12.0);
-    l.done += g.complete as i64;
+    if g.run {
+        // Lo que cuenta es el trote. Andar se queda como estaba.
+        l.run = (l.run + speed).clamp(5.5, 12.0);
+        l.runs += (g.complete && speed > -0.05 && incline > -0.5) as i64;
+    } else {
+        l.speed = (l.speed + speed + if same { 0.1 } else { 0.0 }).clamp(2.5, 10.0);
+        l.done += g.complete as i64;
+    }
     settings::set_text(db, &key(user), &serde_json::to_string(&l)?)
 }
 
@@ -625,7 +727,7 @@ mod tests {
                     }
                     Some(Order::Stop) => {
                         self.stops += 1;
-                        self.s = Seen::default();
+                        (self.s, self.order) = (Seen::default(), None);
                     }
                     None => {}
                 }
@@ -634,7 +736,7 @@ mod tests {
     }
 
     fn lv(done: i64) -> Level {
-        Level { speed: 4.0, incline: 3.0, done, run: 7.0, runs: 0 }
+        Level { speed: 4.0, incline: 3.0, done, run: 7.0, runs: 0, ground: 0.0 }
     }
 
     fn guide(done: i64, km: bool, amount: f64) -> Guide {
@@ -802,7 +904,7 @@ mod tests {
             assert!(b.sent.is_empty(), "los primeros segundos, quieta");
             b.run(&mut g, 4000);
             assert_eq!((g.state, g.complete, b.stops), (State::Done, true, 1));
-            if km { assert!((g.meters - amount * 1000.0).abs() < 10.0, "{}", g.meters) } else { assert!((g.seconds - amount * 60.0).abs() < 4.0, "{}", g.seconds) }
+            if km { assert!((40.0..75.0).contains(&(g.meters - amount * 1000.0)), "{}", g.meters) } else { assert!((g.seconds - amount * 60.0 - 100.0).abs() < 4.0, "{}", g.seconds) }
             let mut last = 0.8;
             for (v, _) in &b.sent {
                 assert!((v - last).abs() <= STEP + 0.01 && *v <= 6.0, "de {last} a {v}");
@@ -957,18 +1059,109 @@ mod tests {
     }
 
     #[test]
+    fn it_slows_down_before_stopping() {
+        let (mut g, mut b) = (guide(1, false, 10.0), Belt::new());
+        b.start();
+        while g.state != State::Cooling {
+            b.run(&mut g, 1);
+        }
+        assert!(g.complete && b.stops == 0);
+        b.run(&mut g, 40);
+        assert_eq!((b.s.speed, b.s.incline), (2.0, 0.0));
+        b.run(&mut g, 40);
+        assert_eq!((b.s.speed, b.stops), (1.5, 0));
+        b.run(&mut g, 30);
+        assert_eq!((g.state, b.stops), (State::Done, 1));
+        // Si la toca quien anda, no se le discute; y para igual.
+        let (mut g, mut b) = (guide(1, false, 10.0), Belt::new());
+        b.start();
+        while g.state != State::Cooling {
+            b.run(&mut g, 1);
+        }
+        b.run(&mut g, 30);
+        b.s.speed = 3.0;
+        b.run(&mut g, 50);
+        assert_eq!((b.s.speed, g.state), (3.0, State::Cooling));
+        b.run(&mut g, 30);
+        assert_eq!((g.state, b.stops), (State::Done, 1));
+        // Se baja antes: la cámara la ve sola, y la banda se para igual.
+        let (mut g, mut b) = (guide(1, false, 10.0), Belt::new());
+        b.start();
+        while g.state != State::Cooling {
+            b.run(&mut g, 1);
+        }
+        let meters = g.meters;
+        b.s.alone = true;
+        b.run(&mut g, 110);
+        assert_eq!((g.state, b.stops, g.meters), (State::Done, 1, meters));
+        // La para con su botón, o con «Terminar».
+        for button in [true, false] {
+            let (mut g, mut b) = (guide(1, false, 10.0), Belt::new());
+            b.start();
+            while g.state != State::Cooling {
+                b.run(&mut g, 1);
+            }
+            if button { b.pause() } else { g.end(b.now) }
+            b.run(&mut g, 20);
+            assert_eq!((g.state, b.s.speed), (State::Done, 0.0));
+        }
+    }
+
+    #[test]
+    fn most_of_the_time_is_what_counts() {
+        let (mut g, mut b) = (guide(2, false, 45.0), Belt::new());
+        b.start();
+        b.run(&mut g, 260);
+        b.s.speed = g.parts[g.part].speed + 1.0;
+        b.run(&mut g, 1500);
+        b.s.speed = g.parts[g.part].speed + 3.0;
+        b.run(&mut g, 300);
+        assert!((g.more_speed - 3.0).abs() < 0.01);
+        assert_eq!(g.usual(), (1.0, 0.0), "cinco minutos a +3 no cuentan como todo a +3");
+        b.run(&mut g, 3000);
+        assert!(g.complete);
+        let g: Guide = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        // Solo un rato corto, sin más: nada.
+        let (mut h, mut b) = (guide(2, false, 45.0), Belt::new());
+        b.start();
+        b.run(&mut h, 1000);
+        (b.s.speed, b.s.incline) = (h.parts[h.part].speed + 2.0, h.parts[h.part].incline + 3.0);
+        b.run(&mut h, 300);
+        h.as_planned();
+        b.run(&mut h, 3000);
+        assert_eq!((h.complete, h.usual()), (true, (0.0, 0.0)));
+        let db = crate::db::test_db();
+        learn(&db, 1, &g).unwrap();
+        assert!((level(&db, 1).speed - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_slopes_of_the_route_are_learned_apart() {
+        let db = crate::db::test_db();
+        let mut g = build_on(&lv(0), Caps::default(), Goal { km: false, amount: 30.0, run: false }, 0, "x", |_| 8.0).unwrap();
+        g.complete = true;
+        g.kept = vec![Kept { speed: 0.0, incline: -3.0, trot: false, seconds: 900.0 }];
+        learn(&db, 1, &g).unwrap();
+        let l = level(&db, 1);
+        assert_eq!((l.speed, l.incline, l.ground), (4.0, 3.0, -3.0));
+        let g = build_on(&l, Caps::default(), Goal { km: false, amount: 30.0, run: false }, 0, "x", |_| 8.0).unwrap();
+        assert_eq!(g.parts.iter().map(|p| p.incline).fold(0.0, f64::max), 5.0, "la próxima, 3 % menos");
+    }
+
+    #[test]
     fn learns_from_the_buttons() {
         let db = crate::db::test_db();
         let mut g = guide(0, false, 20.0);
+        let all = |speed: f64| vec![Kept { speed, incline: 0.0, trot: false, seconds: 600.0 }];
         g.complete = true;
         learn(&db, 1, &g).unwrap();
-        assert_eq!(level(&db, 1), Level { speed: 4.1, incline: 3.2, done: 1, run: 7.0, runs: 0 });
-        g.more_speed = -0.6;
+        assert_eq!(level(&db, 1), Level { speed: 4.1, incline: 3.2, done: 1, run: 7.0, runs: 0, ground: 0.0 });
+        g.kept = all(-0.6);
         learn(&db, 1, &g).unwrap();
-        assert!((level(&db, 1).speed - 3.8).abs() < 1e-9);
-        (g.complete, g.more_speed) = (false, 2.0);
+        assert!((level(&db, 1).speed - 3.5).abs() < 1e-9);
+        (g.complete, g.kept) = (false, all(2.0));
         learn(&db, 1, &g).unwrap();
-        assert!((level(&db, 1).speed - 3.8).abs() < 1e-9, "a medias no sube");
+        assert!((level(&db, 1).speed - 3.5).abs() < 1e-9, "a medias no sube");
         assert_eq!(level(&db, 1).done, 2);
     }
 }
