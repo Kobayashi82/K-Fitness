@@ -247,8 +247,8 @@ export function coloca(p: Postura, m: Modo = {}, avisa?: (que: string, cuanto: n
       pon(k(`${DEDOS[i]}2`), g2);
       pon(k(`${DEDOS[i]}3`), qq(g2, giro(d.eje, pu * 62 + mas * 0.5 - d.ya[2])));
     });
-    // El pulgar: abierto en el plano de la mano cuando está plana, y cruzado por delante de los dedos al cerrar el puño.
-    const abre = qmez(NADA, f.plano, (1 - pu) ** 7);
+    // El pulgar: abierto en el plano de la mano cuando está plana (`pul`, grados de más, para apoyarla en el suelo), y cruzado por delante de los dedos al cerrar el puño.
+    const abre = qmez(NADA, qq(giro(f.dedos, s * v("pul", l)), f.plano), (1 - pu) ** 7);
     const cierra = topa(pu * 1.15 - 0.15);
     pon(k("pulgar1"), qq(mano, qmez(abre, f.pulgar1, cierra)));
     pon(k("pulgar2"), qq(mano, qmez(abre, f.pulgar2, cierra)));
