@@ -13,7 +13,7 @@ import { EnViaje } from "./Viaje";
 import { DatosPeso, DatosTension } from "./DatosSalud";
 import { verGente } from "./Gente";
 import type { Vista } from "./Menu";
-import { Primero } from "./Plan";
+import { estadoDe, MARCA, Primero, TITULO } from "./Plan";
 
 type Props = { user: User; ver: (v: Vista) => void; entrenar: (i: Item[]) => void; caminar: () => void; asistente: () => void };
 
@@ -25,8 +25,6 @@ const duracion = (seg: number) => {
 };
 
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
-const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", away: "✈", curso: "◐", fuera: "○" };
-const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", away: "De viaje", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
 const COMODIN = (queda: boolean, reserva = 0): [string, string] => {
   const comprados = (n: number) => (n === 1 ? "uno comprado" : `${n} comprados`);
   if (queda) return ["Comodín de la semana: lo tienes", `Si un día no haces lo que toca, salva la racha.${reserva > 0 ? ` Y tienes ${comprados(reserva)} de reserva.` : ""}`];
@@ -113,8 +111,7 @@ export default function Inicio(p: Props) {
             <strong className="num">{a.streak}<em> {a.streak === 1 ? "día" : "días"}</em></strong>
             <small className="hoy-racha">{racha(a).hoy}</small>
             <span>{a.week.map(([d, st0]) => {
-              // Hoy, sin acabar: en curso. Antes de empezar a llevar la cuenta: no contaba.
-              const st = st0 === "open" ? (d === a.today ? "curso" : d < a.today ? "fuera" : "open") : st0;
+              const st = estadoDe(d, st0, a.today);
               const titulo = TITULO[st];
               return <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={titulo}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>;
             })}</span>

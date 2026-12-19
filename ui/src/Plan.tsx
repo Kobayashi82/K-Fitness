@@ -7,6 +7,12 @@ import Figura from "./Figura";
 
 const detalle = (t: Tarea) => (t.item ? `${t.item.sets} × ${t.item.amount}${t.reps ? "" : " s"}` : cuanto(t));
 
+/** Cómo quedó cada día (hecho, comodín, malo, de viaje…): igual en la racha de Hoy y en la semana de Mi plan. */
+export const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", away: "✈", curso: "◐", fuera: "○" };
+export const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", away: "De viaje", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
+/** Hoy, sin acabar: en curso. Antes de empezar a llevar la cuenta: no contaba. */
+export const estadoDe = (d: string, st: string, hoy: string) => (st === "open" ? (d === hoy ? "curso" : d < hoy ? "fuera" : "open") : st);
+
 /** Sin saber cómo está la persona, no se propone nada. */
 export function Primero({ empezar }: { empezar: () => void }) {
   return (
@@ -104,6 +110,10 @@ export function Semana({ plan, agenda, asistente }: { plan: Plan; agenda?: Agend
   // Lo de un día que ya pasó y se quedó sin terminar, en rojo. Malo o de viaje no contaba.
   const pasado = (dia: string) => dia < plan.today && !["ill", "away"].includes(agenda?.week.find(([x]) => x === dia)?.[1] ?? "");
   const falto = (t: Tarea, dia = d.date) => !t.done && pasado(dia);
+  const estado = (dia: string) => {
+    const st = agenda?.week.find(([x]) => x === dia)?.[1];
+    return st ? estadoDe(dia, st, plan.today) : "open";
+  };
   const punto = (l: Tarea[], c: string, dia: string) => l.length > 0 && <i className={`punto-plan ${c} ${l.every((t) => t.done) ? "lleno" : l.some((t) => falto(t, dia)) ? "falto" : ""}`} />;
   return (
     <section className="bloque semana-plan">
@@ -114,10 +124,12 @@ export function Semana({ plan, agenda, asistente }: { plan: Plan; agenda?: Agend
       <div className="tira-dias" role="group" aria-label="Días de la semana">
         {plan.days.map((x) => {
           const dia = new Date(`${x.date}T12:00`);
+          const st = estado(x.date);
           const listo = x.tasks.length > 0 && x.tasks.every((t) => t.done);
           return (
-            <button key={x.date} aria-pressed={x.date === visto} aria-label={`${diaDe(x.date)}${listo ? ", hecho" : ""}`} onClick={() => ver(x.date)}
+            <button key={x.date} aria-pressed={x.date === visto} aria-label={`${diaDe(x.date)}${TITULO[st] ? `, ${TITULO[st].toLowerCase()}` : listo ? ", hecho" : ""}`} title={TITULO[st]} onClick={() => ver(x.date)}
               className={`dia-plan ${x.date === plan.today ? "es-hoy" : ""} ${listo ? "listo" : ""} ${x.tasks.length ? "" : "libre"}`}>
+              {MARCA[st] && st !== "rest" && <i className={`marca-dia e-${st}`} aria-hidden>{MARCA[st]}</i>}
               <small>{LETRA[(dia.getDay() + 6) % 7]}</small><b className="num">{dia.getDate()}</b>
               <span className="puntos-dia">{punto(x.tasks.filter((t) => t.item), "f", x.date)}{punto(x.tasks.filter((t) => !t.item), "c", x.date)}</span>
             </button>
@@ -125,7 +137,7 @@ export function Semana({ plan, agenda, asistente }: { plan: Plan; agenda?: Agend
         })}
       </div>
       <div className="dia-visto">
-        <h3>{d.date === plan.today ? "Hoy" : diaDe(d.date)}{d.tasks.length > 0 && d.tasks.every((t) => t.done) && <span className="soft"> · hecho ✓</span>}</h3>
+        <h3>{d.date === plan.today ? "Hoy" : diaDe(d.date)}{["joker", "ill", "away"].includes(estado(d.date)) ? <span className="soft"> · {TITULO[estado(d.date)]}</span> : d.tasks.length > 0 && d.tasks.every((t) => t.done) && <span className="soft"> · hecho ✓</span>}</h3>
         {d.tasks.length === 0 ? <p className="soft">{d.date < plan.fitness.date ? "Antes de empezar el plan." : "Descanso. Si te apetece, un paseo tranquilo."}</p> : (
           <div className="ejercicios-dia">
             {cardio && <div className={`es-c ${cardio.done ? "lista" : falto(cardio) ? "falto" : ""}`}><Figura key={visto} id={COMO[cardio.kind as Como].figura} /><b>{cardio.name}</b><span>{cardio.done ? "Hecho ✓" : falto(cardio) ? `Sin terminar · ${cuanto(cardio)}` : cuanto(cardio)}</span></div>}
