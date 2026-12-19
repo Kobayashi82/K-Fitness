@@ -1,7 +1,7 @@
 import { espejo, MEDIDAS as L, type Modo, type Postura } from "./esqueleto";
 import { RAD } from "./mates";
 import type { Movimiento } from "./movimientos";
-import { BOCA_ARRIBA, EN_PARED, ESTERILLA, LOMO, M, PIE, RODILLA } from "./piezas";
+import { APOYADA, BOCA_ARRIBA, CADERA, EN_CADERA, EN_PARED, EN_SUELO, ESTERILLA, LOMO, M, PIE, RODILLA } from "./piezas";
 import { type Claves, pistas } from "./pistas";
 
 /**
@@ -30,12 +30,6 @@ const va = (base: Postura, a: Postura, b: Postura, mas: Postura = {}, medio?: Po
 const COMUN = { s: 9, gesto: 0, aguanta: [ENTRA, 0.51] as [number, number] };
 const MURO: Movimiento["objetos"] = [["muro", [0.6, 0, 0], 180]];
 const MANOS_MURO: Postura = { mx: 0.52, my: 1.3, mz: 0.2, cod: 24, puno: 0.06 };
-/** La mano en la cadera: la muñeca por fuera, los dedos hacia delante. Ajustada a la malla con test/choques.ts. */
-const CADERA = { dedos: [0.85, -0.02, -0.52], palma: [-0.29, -0.01, -0.96] } as const;
-const EN_CADERA: Postura = { mx: -0.036, my: 1.077, mz: 0.243, cod: 78 };
-/** La mano entera en el suelo, con el pulgar también: la muñeca baja. */
-const EN_SUELO = { dedos: [1, -0.05, -0.12], palma: [0.03, -1, 0] };
-const APOYADA: Postura = { my: 0.037 + M, puno: 0, pul: 22 };
 /** De rodillas, la cadera según lo que se incline el muslo: la rodilla no se mueve. */
 const sobreRodilla = (mu: number, rodilla: number): Postura => ({ x: rodilla - L.muslo * Math.sin(mu * RAD), y: RODILLA + M + L.muslo * Math.cos(mu * RAD), mu, fl: 90 + mu, tob: 62 });
 

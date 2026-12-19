@@ -39,6 +39,7 @@ const cab = (lejos: number) => `#version 300 es
 precision highp float;
 precision highp int;
 #define LEJOS ${lejos.toFixed(2)}
+#define AXILA vec3(-.005,1.31,.175)
 `;
 
 export const LEJOS = 6.5;
@@ -47,7 +48,7 @@ export const MAX_MUSCULOS = 18;
 
 export const cuerpo = (huesos: number) => [`${C}
 layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in float aA;layout(location=3)in uvec4 aI;layout(location=4)in vec4 aW;
-uniform vec4 uQ[${huesos}];uniform vec4 uD[${huesos}];uniform float uAire;
+uniform vec4 uQ[${huesos}];uniform vec4 uD[${huesos}];uniform float uAire;uniform vec2 uAxila;
 ${CAMARA}
 out vec3 vReposo,vN;out float vA;
 void main(){
@@ -56,6 +57,9 @@ void main(){
   vec3 c=(p-vec3(.03,1.27,0.))/vec3(.22,.17,.2);
   float g=exp(-dot(c,c)*1.4)*uAire;
   p+=vec3(max(0.,aN.x)*.017+.002,.004,aN.z*.006)*g;
+  // Con el brazo arriba, la piel de la axila se recoge: sin esto, al doblar tanto sale un bulto en el costado.
+  vec3 x=(vec3(p.xy,abs(p.z))-AXILA)/vec3(.15,.10,.075);
+  p.z-=sign(p.z)*exp(-dot(x,x))*(p.z>0.?uAxila.x:uAxila.y);
   // Los signos de los giros ya vienen casados de hueso en hueso (pinta.ts).
   vec4 q=uQ[aI.x]*aW.x,d=uD[aI.x]*aW.x;
   for(int i=1;i<4;i++){q+=uQ[aI[i]]*aW[i];d+=uD[aI[i]]*aW[i];}

@@ -400,7 +400,7 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
   - Para retocarlo: `npm --prefix ui run dev` y `http://localhost:1421/munecos.html` (opciones, al principio de `hoja.ts`;
     `lupa=manoD` enseña las manos de cerca). `node ui/test/figura.test.ts ver` mide pies hundidos, brazos que se meten en el
     cuerpo y tirones; `npm --prefix ui test` no deja pasar ninguno. `node ui/test/choques.ts est_` mide con la malla qué parte se mete en
-    otra, cuántos milímetros y cuándo, y a qué alto quedan las manos y los pies del suelo; en los estiramientos también es prueba.
+    otra, cuántos milímetros y cuándo, y a qué alto quedan las manos y los pies del suelo; es prueba en todos los ejercicios y estiramientos. Al subir un brazo, la piel de la axila se recoge (`axila` en `pinta.ts`).
 
 ### 14. Mediciones: peso y tensión
 

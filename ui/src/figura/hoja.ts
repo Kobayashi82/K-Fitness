@@ -3,6 +3,7 @@
 //   giros=90,0,-90  varias cámaras de cada uno   on=quad,glut  otros músculos
 //   lupa=manoD,manoI  de cerca, cada hueso aparte   cerca=.17  a cuántos metros
 //   recorte=-.3,-.1,.3,.5  solo ese trozo, en metros desde (0, 0,8)
+//   mas=homD:-20;homD:-20,btD:40  el mismo con esas medidas cambiadas, uno por cada «;»
 //   gesto=.5  cara de esfuerzo
 //   tema=claro  col=4  alto=300  giro=-60,10 (otra cámara)  vel=5  cuesta=8
 import { ponTema, TEMAS } from "../temas";
@@ -20,6 +21,13 @@ const num = (n: string) => (q.has(n) ? +q.get(n)! : undefined);
 // Para mirar las manos: puno=0,.3,1
 for (const n of q.get("puno")?.split(",") ?? []) EX[`puno${n}`] = { ...EX.quieto, f: () => ({ ...EX.quieto.f(0, {}), puno: +n, abre: +(q.get("abre") ?? 0.3), br: 60, co: 60, ba: 20, pr: 0, mun: 0 }) };
 const hechos: Promise<void>[] = [];
+// Variantes para comparar: copias con alguna medida cambiada.
+for (const v of q.get("mas")?.split(";") ?? []) {
+  const c = Object.fromEntries(v.split(",").filter(Boolean).map((x) => [x.split(":")[0], +x.split(":")[1]]));
+  const id = ids.find((x) => !x.includes(" "))!;
+  EX[`${id} ${v}`] = { ...EX[id], f: (t, o) => ({ ...EX[id].f(t, o), ...c }) };
+  ids.push(`${id} ${v}`);
+}
 for (const id of ids) {
   if (q.has("giro")) EX[id].camara = q.get("giro")!.split(",").map(Number) as [number, number];
   if (q.has("gesto")) EX[id].gesto = +q.get("gesto")!;

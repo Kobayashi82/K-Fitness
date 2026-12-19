@@ -4,7 +4,7 @@ import { mezcla, suave, TAU, type V } from "./mates";
 import type { Musculo } from "./musculos";
 import { ALTO_CINTA, inclinaPedal, MESA, PEDAL } from "./objetos";
 import { pistas } from "./pistas";
-import { BOCA_ARRIBA, EN_CABEZA, EN_PARED, ESTERILLA, M, PIE, PLANA, puente, RODILLA, tabla, tablaRodillas } from "./piezas";
+import { APOYADA, BOCA_ARRIBA, CADERA, EN_CABEZA, EN_CADERA, EN_PARED, EN_SUELO, ESTERILLA, M, PIE, puente, RODILLA, tabla, tablaRodillas } from "./piezas";
 import { ESTIRAR } from "./estirar";
 
 export type { Opciones } from "./andares";
@@ -117,13 +117,13 @@ export const EX: Record<string, Movimiento> = {
     f: pistas({ ...PIE, px: 0.045, pz: 0.13, rod: 7 }, [
       [0, { x: 0.05, y: 0.952, inc: 1, esp: 3, cab: 2, br: 4, co: 15, ba: 7, pr: 28, esf: 0.15 }],
       [0.08, { x: 0.02, y: 0.942, inc: 8, br: 16 }],
-      [0.24, { x: -0.18, y: 0.755, inc: 36, esp: 5, cab: 14, br: 78, co: 22, pr: 70, esf: 0.7 }],
-      [0.37, { x: -0.32, y: 0.575, inc: 33, esp: 6, cab: 14, br: 72, co: 28, esf: 0.85 }],
-      [0.415, { x: -0.338, y: 0.545, inc: 20, esp: 6, cab: 8, br: 52, co: 42, esf: 0.3 }],
-      [0.465, { x: -0.34, y: 0.543, inc: 0, esp: 4, cab: 3, br: 19, co: 45, esf: 0.1, res: 0.6 }],
-      [0.515, { x: -0.34, y: 0.543, inc: 3, br: 21, co: 45, esf: 0.2, res: 0.9 }],
-      [0.6, { x: -0.325, y: 0.552, inc: 36, esp: 6, cab: 15, br: 74, co: 28, esf: 0.9 }],
-      [0.69, { x: -0.2, y: 0.71, inc: 38, esp: 5, cab: 15, br: 82, co: 22, esf: 1, res: 0.3 }],
+      [0.24, { x: -0.18, y: 0.755, inc: 36, esp: 5, cab: 14, br: 78, co: 30, pr: 70, esf: 0.7 }],
+      [0.37, { x: -0.32, y: 0.575, inc: 33, esp: 6, cab: 14, br: 72, co: 36, esf: 0.85 }],
+      [0.415, { x: -0.338, y: 0.545, inc: 20, esp: 6, cab: 8, br: 52, co: 50, esf: 0.3 }],
+      [0.465, { x: -0.34, y: 0.543, inc: 0, esp: 4, cab: 3, br: 19, co: 53, esf: 0.1, res: 0.6 }],
+      [0.515, { x: -0.34, y: 0.543, inc: 3, br: 21, co: 53, esf: 0.2, res: 0.9 }],
+      [0.6, { x: -0.325, y: 0.552, inc: 36, esp: 6, cab: 15, br: 74, co: 36, esf: 0.9 }],
+      [0.69, { x: -0.2, y: 0.71, inc: 38, esp: 5, cab: 15, br: 82, co: 30, esf: 1, res: 0.3 }],
       [0.8, { x: 0, y: 0.895, inc: 12, esp: 3, cab: 5, br: 34, co: 18, esf: 0.6 }],
       [0.88, { x: 0.052, y: 0.953, inc: 0, cab: 2, br: 5, co: 15, ba: 7, pr: 30, esf: 0.2, res: 0 }],
     ]),
@@ -145,7 +145,7 @@ export const EX: Record<string, Movimiento> = {
   },
   escalon: {
     n: "Escalón", s: 3.4, on: ["quad", "glut"], camara: [30, 9], cambia: true, objetos: [["cajon", [0.43, 0, 0]]],
-    f: pistas({ ...PIE, pg: 4 }, [
+    f: pistas({ ...PIE, pg: 4, ba: 13 }, [
       [0, { x: 0, y: 0.954, inc: 1, z: 0, cab: 4, pxD: -0.02, pyD: 0, proD: 0, pxI: -0.02, pyI: 0, proI: 0, brD: 3, brI: 3, coI: 15, esfD: 0.15, esfI: 0.15 }],
       [0.04, { pxD: -0.02, pyD: 0, proD: -8, z: -0.02 }],
       [0.12, { x: 0.02, y: 0.95, inc: 3, z: -0.03, cab: 12, pxD: 0.16, pyD: 0.25, proD: -16, brD: -10, brI: 20, coI: 35, esfD: 0.4 }],
@@ -163,7 +163,7 @@ export const EX: Record<string, Movimiento> = {
   marcha: {
     n: "Rodillas arriba", s: 1.25, on: ["quad", "abd"], cd: 1, gesto: 0.35, camara: [34, 8],
     f: (() => {
-      const g = pistas({ ...PIE, pz: 0.09, pg: 3, ba: 17, bt: 14, pr: 10, puno: 0.6 }, [
+      const g = pistas({ ...PIE, pz: 0.09, pg: 3, ba: 25, bt: 4, pr: 10, puno: 0.6 }, [
         [0, { px: -0.02, py: 0, pro: 0, rod: 2, ded: 1, br: 24, co: 88, e_quad: 0.2 }],
         [0.06, { px: -0.03, py: 0.03, pro: -18, ded: 0.7, br: 14, e_quad: 0.7 }],
         [0.15, { px: 0.12, py: 0.28, pro: -20, ded: 0.4, br: -16, co: 98, e_quad: 0.95 }],
@@ -182,8 +182,8 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   zancada: {
-    n: "Zancadas", s: 3.6, on: ["quad", "glut"], camara: [32, 8], modo: { ancla: "lumbar", mano: { dedos: [0.86, -0.1, -0.5], palma: [-0.42, -0.42, -0.8] } },
-    f: pistas({ ...PIE, pxD: 0.36, pxI: -0.54, pg: 3, pgI: 0, mx: -0.012, my: 1.092, mz: 0.2, cod: 88, puno: 0.3, abre: 0.5 }, [
+    n: "Zancadas", s: 3.6, on: ["quad", "glut"], camara: [32, 8], modo: { ancla: "lumbar", mano: { dedos: [...CADERA.dedos], palma: [...CADERA.palma] } },
+    f: pistas({ ...PIE, pxD: 0.36, pxI: -0.54, pg: 3, pgI: 0, ...EN_CADERA, my: 1.1, mz: 0.25, puno: 0.05, myD: 1.125 }, [
       [0, { x: -0.005, y: 0.805, inc: 2, cab: 3, proI: -48, esfD: 0.35, esfI: 0.25 }],
       [0.07, { y: 0.8, res: 1 }],
       [0.42, { x: -0.03, y: 0.525, inc: 4, cab: 5, proI: -62, esfD: 1, esfI: 0.7, res: 0.6 }],
@@ -206,7 +206,7 @@ export const EX: Record<string, Movimiento> = {
   },
   paso_atras: {
     n: "Paso atrás", s: 3.6, on: ["quad", "glut"], camara: [32, 8], cambia: true,
-    f: pistas({ ...PIE, pg: 4, pxI: -0.02, pyI: 0, pr: 20 }, [
+    f: pistas({ ...PIE, pg: 4, pxI: -0.02, pyI: 0, pr: 20, ba: 18 }, [
       [0, { x: 0, y: 0.954, inc: 1, cab: 2, z: 0, pxD: -0.02, pyD: 0, proD: 0, dedD: 1, brD: 3, brI: 3, coD: 15, coI: 15, esfI: 0.15, esfD: 0.1 }],
       [0.05, { z: -0.03, proD: -14, pyD: 0.004, pxD: -0.03, res: 1 }],
       [0.15, { x: -0.04, y: 0.915, inc: 4, pxD: -0.34, pyD: 0.06, proD: -42, dedD: 0.75, brD: 8, brI: -4, esfI: 0.5 }],
@@ -273,10 +273,10 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   flexion_rodillas: {
-    n: "Con rodillas", s: 3.2, on: ["tri", "pec", "del"], camara: [22, 12], objetos: ESTERILLA, suelo: M, modo: { suelta: true, puesta: true, mano: PLANA },
+    n: "Con rodillas", s: 3.2, on: ["tri", "pec", "del"], camara: [22, 12], objetos: ESTERILLA, suelo: M, modo: { suelta: true, puesta: true, mano: EN_SUELO },
     f: (() => {
-      const g = pistas({ mx: 0.32, my: 0.058 + M, mz: 0.25, puno: 0.02, esp: 0, ade: 5 }, [
-        [0, { g: 35.6, cod: 24, esf: 0.35, res: 0.2 }], [0.06, { res: 1 }], [0.42, { g: 11.5, cod: 44, esf: 0.95, res: 0.7 }], [0.49, { g: 11.3, cod: 44, esf: 1 }], [0.7, { g: 25, esf: 1, res: 0.2 }], [0.86, { g: 35.8, cod: 24, esf: 0.45, res: 0 }],
+      const g = pistas({ mx: 0.32, ...APOYADA, hom: -10, mz: 0.25, esp: 0, ade: 5 }, [
+        [0, { g: 35.6, cod: 24, esf: 0.35, res: 0.2 }], [0.06, { res: 1 }], [0.42, { g: 10.5, cod: 44, esf: 0.95, res: 0.7 }], [0.49, { g: 10.3, cod: 44, esf: 1 }], [0.7, { g: 25, esf: 1, res: 0.2 }], [0.86, { g: 35.8, cod: 24, esf: 0.45, res: 0 }],
       ]);
       return (t: number) => {
         const p = g(t);
@@ -285,10 +285,10 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   flexion: {
-    n: "Flexiones", s: 3.2, on: ["tri", "pec", "del"], camara: [22, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: PLANA },
+    n: "Flexiones", s: 3.2, on: ["tri", "pec", "del"], camara: [22, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: EN_SUELO },
     f: (() => {
-      const g = pistas({ mx: 0.55, my: 0.058 + M, mz: 0.25, pz: 0.07, puno: 0.02, ade: 5 }, [
-        [0, { g: 18.2, cod: 24, esf: 0.4, res: 0.2, esp: 1 }], [0.06, { res: 1 }], [0.42, { g: 2.2, cod: 46, esf: 0.95, res: 0.7, esp: -1 }], [0.49, { g: 2, cod: 46, esf: 1 }], [0.68, { g: 10, esf: 1, res: 0.2 }], [0.86, { g: 18.4, cod: 24, esf: 0.5, res: 0, esp: 1.5 }],
+      const g = pistas({ mx: 0.55, ...APOYADA, mz: 0.25, pz: 0.07, ade: 5 }, [
+        [0, { g: 18.2, cod: 24, esf: 0.4, res: 0.2, esp: 1 }], [0.06, { res: 1 }], [0.42, { g: 1.2, cod: 46, esf: 0.95, res: 0.7, esp: -1 }], [0.49, { g: 1, cod: 46, esf: 1 }], [0.68, { g: 10, esf: 1, res: 0.2 }], [0.86, { g: 18.4, cod: 24, esf: 0.5, res: 0, esp: 1.5 }],
       ]);
       return (t: number) => {
         const p = g(t);
@@ -340,9 +340,9 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   plancha_alta: {
-    n: "Plancha alta", s: 4, on: ["abd", "obl", "tri"], camara: [22, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: PLANA },
+    n: "Plancha alta", s: 4, on: ["abd", "obl", "tri"], camara: [22, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: EN_SUELO },
     f: (() => {
-      const g = pistas({ mx: 0.56, my: 0.058 + M, mz: 0.22, pz: 0.07, cod: 20, puno: 0.02, cab: 66, ade: 7, e_tri: 0.55 }, [[0, { g: 18.6, res: 0, esp: 1, esf: 0.75 }], [0.42, { g: 18.8, res: 1, esp: 2, esf: 0.95 }], [0.5, { res: 1 }], [0.9, { res: 0.05 }]]);
+      const g = pistas({ mx: 0.56, ...APOYADA, mz: 0.22, pz: 0.07, cod: 20, cab: 66, ade: 7, e_tri: 0.55 }, [[0, { g: 18.6, res: 0, esp: 1, esf: 0.75 }], [0.42, { g: 18.8, res: 1, esp: 2, esf: 0.95 }], [0.5, { res: 1 }], [0.9, { res: 0.05 }]]);
       return (t: number) => {
         const p = g(t);
         return { ...p, ...tabla(p.g + 0.05 * sen(t * 24), -0.87) };
@@ -350,11 +350,11 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   escalador: {
-    n: "Escalador", s: 2.1, on: ["abd", "obl", "quad"], cd: 1, gesto: 0.7, camara: [24, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: PLANA },
+    n: "Escalador", s: 2.1, on: ["abd", "obl", "quad"], cd: 1, gesto: 0.7, camara: [24, 12], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: EN_SUELO },
     f: (() => {
       const t0 = tabla(16.5, -0.87);
       const atras: Postura = { px: -0.87, py: M, pro: -70 };
-      const g = pistas({ mx: 0.555, my: 0.058 + M, mz: 0.22, cod: 18, puno: 0.02, pz: 0.07, ade: 7, cab: 66 }, [
+      const g = pistas({ mx: 0.555, ...APOYADA, mz: 0.22, cod: 18, pz: 0.07, ade: 7, cab: 66 }, [
         [0, { ...atras, ded: 1, rod: 0, e_quad: 0.3 }],
         [0.07, { ...tob(-0.66, 0.27, -70), ded: 0.75, e_quad: 0.8 }],
         [0.17, { ...tob(-0.3, 0.3, -52), ded: 0.6, rod: 5 }],
@@ -407,9 +407,9 @@ export const EX: Record<string, Movimiento> = {
 
   // ================= Glúteos y espalda =================
   puente: {
-    n: "Puente de glúteos", s: 3.4, on: ["fem", "glut"], camara: [20, 10], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: { dedos: [1, 0, 0.06], palma: [0, -1, 0] } },
+    n: "Puente de glúteos", s: 3.4, on: ["fem", "glut"], camara: [20, 10], objetos: ESTERILLA, suelo: M, modo: { puesta: true, mano: { dedos: [1, -0.05, 0.06], palma: [0, -1, 0] } },
     f: (() => {
-      const g = pistas({ ...BOCA_ARRIBA, cab: -86, px: 0.4, pz: 0.125, mx: 0.02, my: 0.058 + M, mz: 0.315, cod: 25, puno: 0.02, rod: 3 }, [
+      const g = pistas({ ...BOCA_ARRIBA, cab: -86, px: 0.4, pz: 0.125, mx: 0.02, ...APOYADA, mz: 0.315, cod: 25, rod: 3 }, [
         [0, { g: 0, esp: 4, esf: 0.2, res: 0.6 }], [0.05, { g: 0, res: 1, esf: 0.35 }], [0.36, { g: 29.5, esp: -2, esf: 1, res: 0.1 }], [0.52, { g: 30, esp: -3, esf: 1, res: 0 }], [0.88, { g: 0, esp: 4, esf: 0.25, res: 0.5 }],
       ]);
       return (t: number) => {
@@ -419,9 +419,9 @@ export const EX: Record<string, Movimiento> = {
     })(),
   },
   puente_una: {
-    n: "Puente a una pierna", s: 3.4, on: ["fem", "glut"], camara: [22, 10], objetos: ESTERILLA, suelo: M, modo: { suelta: { I: true }, puesta: true, mano: { dedos: [1, 0, 0.06], palma: [0, -1, 0] } },
+    n: "Puente a una pierna", s: 3.4, on: ["fem", "glut"], camara: [22, 10], objetos: ESTERILLA, suelo: M, modo: { suelta: { I: true }, puesta: true, mano: { dedos: [1, -0.05, 0.06], palma: [0, -1, 0] } },
     f: (() => {
-      const g = pistas({ ...BOCA_ARRIBA, cab: -86, px: 0.4, pz: 0.1, mx: 0.02, my: 0.058 + M, mz: 0.315, cod: 25, puno: 0.02, abI: 2, flI: 5, tobI: 8, esfI: 0.15 }, [
+      const g = pistas({ ...BOCA_ARRIBA, cab: -86, px: 0.4, pz: 0.1, mx: 0.02, ...APOYADA, mz: 0.315, cod: 25, abI: 2, flI: 5, tobI: 8, esfI: 0.15 }, [
         [0, { g: 0, esp: 4, muI: 143, esfD: 0.25, res: 0.6 }], [0.05, { g: 0, res: 1, esfD: 0.4 }], [0.36, { g: 28.5, esp: -2, muI: 125, esfD: 1, res: 0.1 }], [0.52, { g: 29, esp: -3, muI: 124, esfD: 1, res: 0 }], [0.88, { g: 0, esp: 4, muI: 143, esfD: 0.3, res: 0.5 }],
       ]);
       return (t: number) => {
@@ -443,26 +443,26 @@ export const EX: Record<string, Movimiento> = {
     ]),
   },
   patada: {
-    n: "Patada atrás", s: 3, on: ["glut", "fem"], camara: [-14, 12], objetos: ESTERILLA, suelo: M, modo: { suelta: true, puesta: true, mano: PLANA },
-    f: pistas({ x: -0.25, y: RODILLA + M + L.muslo, inc: 78, esp: 1, cab: 71, mx: 0.225, my: 0.058 + M, mz: 0.2, cod: 20, puno: 0.02, muI: 0, flI: 92, tobI: 65, ab: 0, esfI: 0.12, ade: 3 }, [
-      [0, { muD: 0, flD: 92, tobD: 65, lad: 0, z: 0, esfD: 0.2 }],
+    n: "Patada atrás", s: 3, on: ["glut", "fem"], camara: [-14, 12], objetos: ESTERILLA, suelo: M, modo: { suelta: true, puesta: true, mano: EN_SUELO },
+    f: pistas({ x: -0.25, y: RODILLA + M + L.muslo, inc: 78, esp: 1, cab: 71, mx: 0.225, ...APOYADA, mz: 0.2, cod: 20, muI: 0, flI: 86, tobI: 70, ab: 0, esfI: 0.12, ade: 3 }, [
+      [0, { muD: 0, flD: 86, tobD: 70, lad: 0, z: 0, esfD: 0.2 }],
       [0.08, { muD: 1, flD: 98, tobD: 50, res: 1, z: -0.012 }],
       [0.4, { muD: -93, flD: 88, tobD: -8, lad: -3, z: -0.018, esfD: 1, res: 0.1 }],
       [0.52, { muD: -94, flD: 88, tobD: -8, lad: -3, z: -0.018, esfD: 1, res: 0 }],
       [0.8, { muD: -6, flD: 99, tobD: 46, z: -0.01, esfD: 0.4 }],
-      [0.9, { muD: 0, flD: 92, tobD: 65, lad: 0, z: 0, esfD: 0.22, res: 0.5 }],
+      [0.9, { muD: 0, flD: 86, tobD: 70, lad: 0, z: 0, esfD: 0.22, res: 0.5 }],
     ]),
   },
   cuadrupedia: {
-    n: "Cuatro patas", s: 4, on: ["glut", "lum", "del"], camara: [20, 12], objetos: ESTERILLA, suelo: M, cambia: true, modo: { suelta: true, puesta: true, mano: PLANA },
-    f: pistas({ x: -0.25, y: RODILLA + M + L.muslo, inc: 78, esp: 0, mxI: 0.225, myI: 0.058 + M, mz: 0.2, cod: 20, pr: 48, mun: 2, puno: 0.04, muD: 0, flD: 92, tobD: 65, ab: 0, ade: 3 }, [
-      [0, { mxD: 0.225, myD: 0.058 + M, muI: 0, flI: 92, tobI: 65, cab: 74, z: 0, lad: 0, homD: 0, libD: 0, esf: 0.2, e_delD: 0.15, e_glutI: 0.15 }],
-      [0.07, { mxD: 0.245, myD: 0.075 + M, libD: 0.05, muI: -2, flI: 94, tobI: 62, res: 1, z: 0.008 }],
+    n: "Cuatro patas", s: 4, on: ["glut", "lum", "del"], camara: [20, 12], objetos: ESTERILLA, suelo: M, cambia: true, modo: { suelta: true, puesta: true, mano: EN_SUELO },
+    f: pistas({ x: -0.25, y: RODILLA + M + L.muslo, inc: 78, esp: 0, mxI: 0.2, myI: 0.037 + M, mz: 0.2, cod: 20, pr: 48, mun: 2, puno: 0, pul: 22, muD: 0, flD: 86, tobD: 70, ab: 0, ade: 3 }, [
+      [0, { mxD: 0.2, myD: 0.037 + M, muI: 0, flI: 86, tobI: 70, cab: 74, z: 0, lad: 0, homD: 0, libD: 0, esf: 0.2, e_delD: 0.15, e_glutI: 0.15 }],
+      [0.07, { mxD: 0.225, myD: 0.056 + M, libD: 0.05, muI: -2, flI: 88, tobI: 67, res: 1, z: 0.008 }],
       [0.24, { mxD: 0.57, myD: 0.33, libD: 0.7, muI: -46, flI: 52, tobI: 34, e_delD: 0.7, e_glutI: 0.7 }],
       [0.42, { mxD: 0.79, myD: 0.67, libD: 1, muI: -93, flI: 4, tobI: 14, cab: 70, z: 0.016, lad: 1.5, homD: 4, esf: 1, e_delD: 1, e_glutI: 1, res: 0.2 }],
       [0.54, { mxD: 0.792, myD: 0.675, libD: 1, muI: -93.5, flI: 4, tobI: 14, cab: 70, z: 0.016, lad: 1.5, homD: 4, esf: 1, e_delD: 1, e_glutI: 1, res: 0.1 }],
       [0.72, { mxD: 0.57, myD: 0.33, libD: 0.7, muI: -46, flI: 52, tobI: 34, e_delD: 0.6, e_glutI: 0.6 }],
-      [0.88, { mxD: 0.225, myD: 0.058 + M, muI: 0, flI: 92, tobI: 65, cab: 74, z: 0, lad: 0, homD: 0, libD: 0, esf: 0.25, e_delD: 0.15, e_glutI: 0.15, res: 0.4 }],
+      [0.88, { mxD: 0.2, myD: 0.037 + M, muI: 0, flI: 86, tobI: 70, cab: 74, z: 0, lad: 0, homD: 0, libD: 0, esf: 0.25, e_delD: 0.15, e_glutI: 0.15, res: 0.4 }],
     ]),
   },
   superman: {

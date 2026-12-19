@@ -36,6 +36,13 @@ const CAMBIO = 0.5;
 /** Lo que se apoya, y a qué alto queda su articulación cuando toca el suelo. */
 const APOYA: Record<string, number> = { punteraD: 0.04, punteraI: 0.04, pieD: 0.06, pieI: 0.06, piernaD: 0.07, piernaI: 0.07, manoD: 0.04, manoI: 0.04, cadera: 0.08 };
 
+/** Cuánto se recoge la piel de la axila, en metros: nada hasta poner el brazo en cruz, y todo con él arriba del todo. */
+const axila = (h: Huesos, l: "D" | "I") => {
+  const q = h.q[hueso("pecho")];
+  const b = gira([-q[0], -q[1], -q[2], q[3]], res(h.p[hueso(`ante${l}`)], h.p[hueso(`brazo${l}`)]));
+  return 0.045 * suave(0, 0.95, b[1] / Math.hypot(b[0], b[1], b[2]));
+};
+
 const rgb = (h: string): V => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 
 // ---------- La gráfica ----------
@@ -326,6 +333,7 @@ export class Muneco {
       comun(uc);
       this.huesos(gl, uc, h);
       gl.uniform1f(uc.uAire, p.res ?? 0);
+      gl.uniform2f(uc.uAxila, axila(h, "D"), axila(h, "I"));
       for (const [n, c] of COLORES) gl.uniform3f(uc[n], c[0], c[1], c[2]);
       this.musculos(gl, uc, m, p, quieto() ? 0 : parpadea(ahora / 1000 + this.semilla));
     }
