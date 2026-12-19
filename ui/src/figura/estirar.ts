@@ -55,17 +55,17 @@ const UNO: Record<string, Movimiento> = {
   },
   est_cuadriceps: {
     n: "Cuádriceps", on: ["quad"], camara: [28, 8], objetos: MURO, ...COMUN,
-    modo: { suelta: { D: true }, puesta: { I: true }, ancla: { D: "punteraD" }, mano: (_, l) => (l === "I" ? EN_PARED : { dedos: [-0.1, -0.5, -0.85], palma: [-0.45, -0.85, 0.1] }) },
+    modo: { suelta: { D: true }, puesta: { I: true }, ancla: { D: "punteraD" }, mano: (_, l) => (l === "I" ? EN_PARED : { dedos: [0.1, -0.3, -0.95], palma: [-0.2, -0.95, 0.25] }) },
     f: va({ ...PIE, mxI: 0.52, myI: 1.3, mzI: 0.2, codI: 24, punoI: 0.06, codD: 10, punoD: 0.45, homD: -4, z: -0.03, pzI: 0.085, abD: 1, esfI: 0 },
-      { x: 0, y: 0.95, inc: 3, esp: 3, cab: 2, muD: 0, flD: 152, tobD: 44, mxD: 0.11, myD: 0.02, mzD: 0.175 },
-      { x: 0.01, y: 0.952, inc: 1, esp: 0, cab: 2, muD: -6, flD: 154, tobD: 46, mxD: 0.14, myD: 0.066, mzD: 0.16 }, { muD: -10, esp: -2, mxD: 0.147, myD: 0.086, mzD: 0.153 }),
+      { x: 0, y: 0.95, inc: 3, esp: 3, cab: 2, muD: -9, flD: 157, tobD: 44, mxD: 0.1, myD: 0.1, mzD: 0.255 },
+      { x: 0.01, y: 0.952, inc: 1, esp: 0, cab: 2, muD: -11, flD: 159, tobD: 46, mxD: 0.1, myD: 0.1, mzD: 0.255 }, { muD: -16, esp: -2 }),
   },
   est_isquios: {
     n: "Parte de atrás del muslo", on: ["fem"], camara: [24, 8], ...COMUN,
     modo: { puesta: true, mano: { dedos: [0.75, -0.6, -0.25], palma: [-0.5, -0.85, 0] } },
     f: va({ ...PIE, pg: 4, pxI: -0.02, pz: 0.1, cod: 20, puno: 0.12, esfI: 0 },
       { x: 0, y: 0.95, inc: 2, esp: 3, cab: 2, pxD: -0.02, pyD: 0, proD: 0, mx: 0.06, my: 0.9, mz: 0.2 },
-      { x: -0.2, y: 0.855, inc: 42, esp: 5, cab: 30, pxD: 0.3, pyD: 0, proD: 22, mx: -0.01, my: 0.71, mz: 0.14 }, { inc: 47, x: -0.21, mx: 0.02, my: 0.675 },
+      { x: -0.2, y: 0.855, inc: 42, esp: 5, cab: 30, pxD: 0.285, pyD: 0, proD: 22, mx: -0.01, my: 0.718, mz: 0.145 }, { inc: 47, x: -0.21, mx: 0.02, my: 0.683 },
       { x: -0.08, y: 0.91, inc: 18, cab: 12, pxD: 0.16, pyD: 0.05, proD: 10, mx: 0.05, my: 0.83, mz: 0.17 }),
   },
   est_pecho: {
@@ -86,7 +86,7 @@ const UNO: Record<string, Movimiento> = {
     n: "Tríceps", on: ["tri"], camara: [150, 10], ...COMUN,
     modo: { ancla: { I: "anteD" }, mano: (_, l) => (l === "I" ? { dedos: [0.3, 0.2, 0.9], palma: [0.35, 0.9, 0.2] } : undefined) },
     f: va({ ...PIE, pz: 0.12, esfI: 0, puno: 0.15, punoI: 0.4, baD: 4, prD: 10, mxI: CODO[0] - 0.02, myI: CODO[1] - 0.035, mzI: -CODO[2] + 0.02, codI: 40 },
-      { esp: 3, cab: 10, brD: 150, btD: 0, coD: 95, homD: 2 }, { esp: 1, cab: 14, brD: 172, btD: 10, coD: 128, homD: 6 }, { brD: 178, coD: 132 }),
+      { esp: 3, cab: 10, brD: 150, btD: 0, coD: 95, homD: 2 }, { esp: 1, cab: 14, brD: 172, baD: 0, btD: 38, coD: 136, homD: 6 }, { brD: 178, baD: -4, coD: 140 }),
   },
   est_costado: {
     n: "Costado", on: ["obl", "esp"], camara: [72, 8], ...COMUN,
@@ -121,7 +121,7 @@ const UNO: Record<string, Movimiento> = {
     modo: { suelta: true, puesta: true, mano: PLANA },
     f: pistas({ x: -0.25, y: RODILLA + M + L.muslo, mx: 0.225, my: 0.058 + M, mz: 0.2, cod: 14, puno: 0.02, mu: 0, fl: 92, tob: 65, ab: 0, ade: 3 }, [
       [0, { inc: 76, esp: 2, cab: 72, res: 0.5, esf: 0.3, hom: 0 }],
-      [0.25, { inc: 92, esp: -22, cab: 54, res: 1, esf: 0.35, hom: -3 }],
+      [0.25, { inc: 94, esp: -28, cab: 22, res: 1, esf: 0.35, hom: -3 }],
       [0.5, { inc: 76, esp: 2, cab: 78, res: 0.5, esf: 0.4, hom: 0 }],
       [0.75, { inc: 60, esp: 46, cab: 128, res: 0, esf: 1, hom: 4 }],
     ]),

@@ -19,6 +19,7 @@ function useEstirado(user: User, cada?: number) {
   const l = (data ?? []).map((e): Hecho => ({ id: -e.id, kind: ESTIRAR, ts: e.ts, seconds: e.seconds, meters: null, incline: null, resistance: null, sets: [], source: "", route: null, played: 0, kcal: null, partOf: null, que: e.items.map(([id]) => libro?.find((x) => x.id === id)?.name ?? id) }));
   return { l, pedir };
 }
+const corto = (seg: number) => (seg < 60 ? `${seg} s` : rato(seg));
 const DIA = 86400000;
 
 const lunes = (d: Date) => {
@@ -104,7 +105,7 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
         <article key={h.id} className="hecho-tarjeta e">
           <div className="muneco-hecho"><Figura id="est_costado" /></div>
           <div className="cab-hecho"><h2>Estiramientos</h2><p className="soft">{horas(h.ts, h.ts + h.seconds)} · {h.que!.join(", ")}</p></div>
-          <Datos d={[["Tiempo", rato(h.seconds)], ["Estiramientos", `${h.que!.length}`]]} />
+          <Datos d={[["Tiempo", corto(h.seconds)], ["Estiramientos", `${h.que!.length}`]]} />
         </article>
       ))}</div>}
     </>
@@ -203,7 +204,7 @@ export default function Historial({ user }: { user: User }) {
   const e = de.get(cual);
   const totales = (todo: Hecho[], dias?: number, hs = todo.filter((h) => h.kind !== ESTIRAR), es = suma(todo.filter((h) => h.kind === ESTIRAR).map((h) => h.seconds))) => [
     hs.length > 0 && rato(suma(hs.map((h) => h.seconds))),
-    es > 0 && `${rato(es)} estirando`,
+    es > 0 && `${corto(es)} estirando`,
     dias !== undefined && `${dias} ${dias === 1 ? "día" : "días"}`,
     km(hs) > 0 && `${num(km(hs))} km`,
     kcalDe(hs) > 0 && `${hs.some((h) => h.kcal && estimada(h)) ? "unas " : ""}${kcalDe(hs)} kcal`,
@@ -235,7 +236,7 @@ export default function Historial({ user }: { user: User }) {
                   <h3>{d[0].toUpperCase() + d.slice(1)}{hs.length > 1 && <span className="soft"> · {totales(hs)}</span>}</h3>
                   {hs.map((h) => h.kind === ESTIRAR ? (
                     <FilaHecho key={h.id} nombre="Estiramientos" mas={`${reloj(h.ts)} · ${h.que!.join(", ")}`} cardio={false} estira>
-                      <span className="fila"><b className="cuanto-hecho">{rato(h.seconds)}</b><Borrar icono que="estos estiramientos" si={() => void invoke("delete_stretch", { userId: user.id, id: -h.id }).then(estirado.pedir)} /></span>
+                      <span className="fila"><b className="cuanto-hecho">{corto(h.seconds)}</b><Borrar icono que="estos estiramientos" si={() => void invoke("delete_stretch", { userId: user.id, id: -h.id }).then(estirado.pedir)} /></span>
                     </FilaHecho>
                   ) : <Fila key={h.id} user={user} h={h} de={de} nombre={nombre(h.kind)} cardio={cardio(h.kind)} ruta={rutas?.routes.find((r) => r.id === h.route)?.name} cambiado={pedir} />)}
                 </div>

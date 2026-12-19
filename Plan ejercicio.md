@@ -64,6 +64,15 @@ K-Fitness/
 - **Hecho:** catálogo de 28 ejercicios animados en su propia página, para hacerlos sueltos, y sesiones a medida. Con
   buscador (2026-12-16, `ui/src/busca.ts`): sin acentos, por nombre, músculo, material, «suelo» o «de pie» y otros nombres
   (squat, plank…); también al montar una sesión.
+- **Hecho: estiramientos** (2026-12-19, `core/src/stretch.rs`, `core/src/estiramientos.json`, `ui/src/Estirar.tsx`). 14, guiados con
+  muñeco y voz, sin cámara: 30 segundos, con cada lado los que lo piden. Son opcionales: no cuentan para la racha, los minutos de la
+  semana ni el plan. Se ofrecen en Hoy y en Mi plan hasta 90 minutos después de hacer algo (tabla, caminar, correr o bici), y al acabar
+  una sesión; van con lo que se ha trabajado y con las molestias del asistente, primero los de pie. «Ahora no» los quita hasta el
+  siguiente ejercicio. El catálogo está en Ejercicio → Ejercicios → Estiramientos. Tienen su parte en el historial, las estadísticas,
+  los logros y el coach, y dan un punto por minuto (diez al día como mucho).
+- **Hecho: agujetas** (2026-12-19). Uno o dos días después de un esfuerzo, Hoy pregunta si hay agujetas y dónde. Con agujetas, menos
+  series y repeticiones en esa zona (`plan::soften`), estiramientos de 20 segundos y, si son las piernas, no se propone correr. Si duele
+  mucho, esa zona ni se trabaja ni se estira ese día: entra otra. Estirar apenas quita las agujetas, y el programa no dice lo contrario.
 - Orden de una sesión (`train::order`, el mismo en `ui/src/orden.ts`): primero los de pie y luego los de suelo, y sin dos
   seguidos de la misma zona si se puede. Las tablas del plan salen así, y al montar una sesión lo hace el botón «Ordenar».
   Al hacerla, una serie de cada ejercicio por vuelta.
@@ -384,7 +393,7 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
   toca. Cada ejercicio se define con unas pocas posturas y el resto se
   calcula (rodillas, codos, hombros, dedos y el pie que rueda de talón a puntera), así que añadir uno no exige dibujarlo ni
   descargar vídeos. Hecho (2026-12-16), en `ui/src/figura/`:
-  - `movimientos.ts` y `andares.ts`, las posturas; `esqueleto.ts`, lo que se calcula; `objetos.ts`, la cinta, la bici, la
+  - `movimientos.ts`, `estirar.ts` y `andares.ts`, las posturas (`piezas.ts`, las que se repiten; `<id>~`, el otro lado de un estiramiento); `esqueleto.ts`, lo que se calcula; `objetos.ts`, la cinta, la bici, la
     silla…; `musculos.ts` y `colores.ts`; `pinta.ts` y `sombreadores.ts`, el dibujo (WebGL, todos en un solo lienzo).
   - En la cinta anda o corre a la velocidad y con la cuesta de verdad, y espera de pie si está parada.
   - El cuerpo sale de `scripts/cuerpo.py`, a partir de la malla libre de MakeHuman.

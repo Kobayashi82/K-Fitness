@@ -134,7 +134,7 @@ function Estiramientos({ s, que }: { s: NonNullable<Datos["stretch"]>; que: stri
           <div><p className="soft">Días</p><p className="num">{s.days}</p><Cambio v={s.days} antes={dias} texto={String} que={que} /></div>
           <div><p className="soft">Tiempo</p><p className="num">{rato(s.seconds)}</p><Cambio v={s.seconds} antes={seg} texto={rato} que={que} /></div>
         </div>
-        <div className="ranking zonas-estirar">{s.areas.map(([a, n]) => <div key={a}><b>{ZONAS[a]}</b><i style={{ width: `${(n / max) * 100}%` }} /><span>{n ? (n < 60 ? `${n} s` : rato(n)) : "Nada"}</span></div>)}</div>
+        <div className="ranking zonas-fuerza zonas-estirar">{s.areas.map(([a, n]) => <div key={a}><b>{ZONAS[a]}</b><i style={{ width: `${(n / max) * 100}%` }} /><span>{n ? (n < 60 ? `${n} s` : rato(n)) : "Nada"}</span></div>)}</div>
         {s.top && <p className="soft nota">El que más haces: {s.top[0].toLowerCase()}, {veces(s.top[1])}.</p>}
       </>}
     </>

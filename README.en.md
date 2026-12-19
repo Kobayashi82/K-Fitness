@@ -27,6 +27,7 @@ treadmill, weight and meals share a single history. It runs on the PC and, throu
 - **Weekly plan**: strength, cardio and rest, with gradual increases, adjusted to what actually gets done. Cardio is shared
   between walking, running and cycling, some days by time and others by distance.
 - **Guided session**: a 3D figure does each exercise and shows the muscles at work, while a voice guides and encourages.
+- **Stretches**: guided ones after exercise, matched to what you just did. If you are sore, the plan eases off there.
 - **Camera exercises**: pose detection on the PC itself, on the CPU, to count the repetitions done properly and call out
   mistakes.
 - **Treadmill**: reads speed, incline, distance and time over Bluetooth, and drives it in guided sessions. With a camera, it

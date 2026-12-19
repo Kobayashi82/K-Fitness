@@ -26,6 +26,7 @@ K-Fitness lleva el plan de ejercicio de cada día, avisa de cuándo toca moverse
 - **Plan semanal**: fuerza, cardio y descanso, con subidas graduales y ajustado a lo que se va cumpliendo. El cardio se
   reparte entre andar, correr y bici, unos días por tiempo y otros por kilómetros.
 - **Sesión guiada**: un muñeco en 3D hace cada ejercicio y enseña los músculos que trabajan, y una voz indica y anima.
+- **Estiramientos**: al acabar, los que van con lo que has hecho, guiados. Si tienes agujetas, el plan afloja en esa zona.
 - **Ejercicios con cámara**: detecta la postura en el propio PC, en la CPU, para contar las repeticiones bien hechas y decir
   los fallos en voz alta.
 - **Cinta de andar**: lee por Bluetooth velocidad, inclinación, distancia y tiempo, y en las sesiones guiadas la maneja. Con

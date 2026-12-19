@@ -1,5 +1,5 @@
 // node scripts/pruebas/contraste.mjs <tema> [ancho] [parte]: recorre las vistas, abre tarjetas, formularios y desplegables, y apunta textos e iconos con poco contraste.
-// Entera tarda unos 3 minutos. Por partes (1 a 4, todas hacen falta), se pueden lanzar a la vez y tarda menos de uno.
+// Entera tarda unos 3 minutos. Por partes (1 a 5, todas hacen falta), se pueden lanzar a la vez y tarda menos de uno.
 // Antes: node scripts/pruebas/proxy.mjs y, en ui, KFITNESS_API=http://127.0.0.1:7310 npx vite --port 1431 (en http://localhost:1431). Con PRUEBA=1 comprueba que detecta un fallo puesto a propósito.
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
@@ -128,6 +128,21 @@ await ev(`document.querySelector(".cifra-hecho")?.click()`); await sleep(400); a
 // Historial: una fila corrigiéndose.
 await ir("historial");
 await ev(`document.querySelector(".hecho-fila .cantidad-compra")?.click()`); await sleep(400); await pasa("historial · corrigiendo");
+}
+
+if (parte === "0" || parte === "5") {
+// Estiramientos: el catálogo, una ficha, la tanda propuesta, la sesión y el final. Y las agujetas, marcadas.
+const boton = (t) => ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(${JSON.stringify(t)}))?.click()`);
+const estira = async (pasos) => { await ir("ejercicios"); await ev(`sessionStorage.setItem("estirar", ${JSON.stringify(JSON.stringify({ steps: pasos }))}); dispatchEvent(new Event("estirar"))`); await sleep(1200); };
+await ir("ejercicios"); await boton("Estiramientos"); await sleep(900); await pasa("estiramientos");
+await ev(`document.querySelector(".fichas button")?.click()`); await sleep(500); await pasa("estiramientos · ficha");
+await estira([{ id: "est_gemelo", seconds: 20, soft: true }, { id: "est_gato", seconds: 30, soft: false }]);
+await ev(`document.querySelectorAll(".estirar-fichas button")[1]?.click()`); await sleep(300); await pasa("estirar · propuestos, uno quitado");
+await ev(`document.querySelectorAll(".estirar-fichas button")[1]?.click()`); await boton("Empezar"); await sleep(1000); await pasa("estirar · sesión");
+await boton("Pausa"); await sleep(300); await pasa("estirar · pausa");
+await boton("Terminar"); await sleep(500); await pasa("estirar · fin");
+await ir("hoy"); await ev(`document.querySelectorAll(".zonas-agujetas button")[0]?.click()`); await sleep(200);
+await ev(`(() => { const b = document.querySelectorAll(".zonas-agujetas button")[1]; b?.click(); })()`); await sleep(200); await ev(`document.querySelectorAll(".zonas-agujetas button")[1]?.click()`); await sleep(300); await pasa("hoy · agujetas");
 }
 
 console.log(informe.join("\n") || "sin avisos");

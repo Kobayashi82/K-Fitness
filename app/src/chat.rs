@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
-use kfitness_core::{activity::Activity, agenda, db, menu, plan, pressure, progress, settings, sitting, stretch, train, waist, walk};
+use kfitness_core::{activity::Activity, agenda, db, menu, pressure, progress, settings, sitting, stretch, train, waist, walk};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

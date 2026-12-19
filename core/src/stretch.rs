@@ -81,7 +81,7 @@ fn after(kind: &str, incline: f64) -> Vec<&'static str> {
     match kind {
         "walk" if incline < 3.0 => vec!["est_gemelo", "est_isquios", "est_cuadriceps", "est_cadera"],
         "walk" | "run" => vec!["est_gemelo", "est_soleo", "est_isquios", "est_cuadriceps", "est_cadera"],
-        "bike" => vec!["est_cuadriceps", "est_cadera", "est_rodilla_pecho", "est_isquios", "est_nino"],
+        "bike" => vec!["est_cuadriceps", "est_cadera", "est_rodilla_pecho", "est_isquios", "est_nino", "est_gemelo"],
         "talones" => vec!["est_gemelo", "est_soleo"],
         "boxeo" => vec!["est_hombro", "est_pecho", "est_costado"],
         _ => match train::exercise(kind).map(|e| e.area.as_str()) {

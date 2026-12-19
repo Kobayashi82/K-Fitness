@@ -67,7 +67,6 @@ export default function Estirar({ user, salir }: { user: User; salir: () => void
 
 const PRONTO = 7;
 const LADO = 5;
-const seg = () => performance.now() / 1000;
 const CLAVES = Object.keys(guion).filter((k) => k.startsWith("estira-"));
 
 /** Uno detrás de otro: colocarse, aguantar respirando y, los de un lado, cambiar al otro. */
