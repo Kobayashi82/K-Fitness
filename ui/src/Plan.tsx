@@ -94,14 +94,17 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
 const LETRA = ["L", "M", "X", "J", "V", "S", "D"];
 
 /** La semana: una tira de 7 días con un punto de fuerza y otro de cardio (rellenos, hechos); al tocar un día, lo que toca. */
-export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void }) {
+export function Semana({ plan, agenda, asistente }: { plan: Plan; agenda?: Agenda | null; asistente: () => void }) {
   const [visto, ver] = useState(plan.days.some((d) => d.date === plan.today) ? plan.today : plan.days[0].date);
   const conAlgo = plan.days.filter((d) => d.tasks.length > 0);
   const hechos = conAlgo.filter((d) => d.tasks.every((t) => t.done)).length;
   const d = plan.days.find((x) => x.date === visto) ?? plan.days[0];
   const fuerza = d.tasks.filter((t) => t.item);
   const cardio = d.tasks.find((t) => !t.item);
-  const punto = (l: Tarea[], c: string) => l.length > 0 && <i className={`punto-plan ${c} ${l.every((t) => t.done) ? "lleno" : ""}`} />;
+  // Lo de un día que ya pasó y se quedó sin terminar, en rojo. Malo o de viaje no contaba.
+  const pasado = (dia: string) => dia < plan.today && !["ill", "away"].includes(agenda?.week.find(([x]) => x === dia)?.[1] ?? "");
+  const falto = (t: Tarea, dia = d.date) => !t.done && pasado(dia);
+  const punto = (l: Tarea[], c: string, dia: string) => l.length > 0 && <i className={`punto-plan ${c} ${l.every((t) => t.done) ? "lleno" : l.some((t) => falto(t, dia)) ? "falto" : ""}`} />;
   return (
     <section className="bloque semana-plan">
       <div className="cab"><h2>Semana {plan.number}</h2><span className="soft">{hechos} de {conAlgo.length} días hechos</span></div>
@@ -116,7 +119,7 @@ export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void 
             <button key={x.date} aria-pressed={x.date === visto} aria-label={`${diaDe(x.date)}${listo ? ", hecho" : ""}`} onClick={() => ver(x.date)}
               className={`dia-plan ${x.date === plan.today ? "es-hoy" : ""} ${listo ? "listo" : ""} ${x.tasks.length ? "" : "libre"}`}>
               <small>{LETRA[(dia.getDay() + 6) % 7]}</small><b className="num">{dia.getDate()}</b>
-              <span className="puntos-dia">{punto(x.tasks.filter((t) => t.item), "f")}{punto(x.tasks.filter((t) => !t.item), "c")}</span>
+              <span className="puntos-dia">{punto(x.tasks.filter((t) => t.item), "f", x.date)}{punto(x.tasks.filter((t) => !t.item), "c", x.date)}</span>
             </button>
           );
         })}
@@ -125,12 +128,12 @@ export function Semana({ plan, asistente }: { plan: Plan; asistente: () => void 
         <h3>{d.date === plan.today ? "Hoy" : diaDe(d.date)}{d.tasks.length > 0 && d.tasks.every((t) => t.done) && <span className="soft"> · hecho ✓</span>}</h3>
         {d.tasks.length === 0 ? <p className="soft">{d.date < plan.fitness.date ? "Antes de empezar el plan." : "Descanso. Si te apetece, un paseo tranquilo."}</p> : (
           <div className="ejercicios-dia">
-            {cardio && <div className={`es-c ${cardio.done ? "lista" : ""}`}><Figura key={visto} id={COMO[cardio.kind as Como].figura} /><b>{cardio.name}</b><span>{cardio.done ? "Hecho ✓" : cuanto(cardio)}</span></div>}
-            {fuerza.map((t) => <div key={`${visto}${t.kind}`} className={`es-f ${t.done ? "lista" : ""}`}><Figura id={t.kind} /><b>{t.name}</b><span>{t.done ? "Hecho ✓" : detalle(t)}</span></div>)}
+            {cardio && <div className={`es-c ${cardio.done ? "lista" : falto(cardio) ? "falto" : ""}`}><Figura key={visto} id={COMO[cardio.kind as Como].figura} /><b>{cardio.name}</b><span>{cardio.done ? "Hecho ✓" : falto(cardio) ? `Sin terminar · ${cuanto(cardio)}` : cuanto(cardio)}</span></div>}
+            {fuerza.map((t) => <div key={`${visto}${t.kind}`} className={`es-f ${t.done ? "lista" : falto(t) ? "falto" : ""}`}><Figura id={t.kind} /><b>{t.name}</b><span>{t.done ? "Hecho ✓" : falto(t) ? `Sin terminar · ${detalle(t)}` : detalle(t)}</span></div>)}
           </div>
         )}
       </div>
-      <p className="leyenda"><span><i className="punto-plan f lleno" /> Fuerza</span><span><i className="punto-plan c lleno" /> Cardio</span><span><i className="punto-plan c" /> Sin rellenar, pendiente</span></p>
+      <p className="leyenda"><span><i className="punto-plan f lleno" /> Fuerza</span><span><i className="punto-plan c lleno" /> Cardio</span><span><i className="punto-plan c" /> Sin rellenar, pendiente</span>{plan.days.some((x) => x.tasks.some((t) => falto(t, x.date))) && <span><i className="punto-plan falto" /> Sin terminar</span>}</p>
       <p className="soft nota">Sube poco a poco, y solo cuando cumples la semana.{plan.fitness.gentle && " Ahora es muy suave a propósito: cuando lo consultes con tu médico, repite las preguntas."}{" "}
         {!plan.retest && <button className="enlace dentro" onClick={asistente}>Repetir las preguntas y las pruebas</button>}</p>
     </section>

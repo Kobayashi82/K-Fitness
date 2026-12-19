@@ -61,7 +61,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
       <Actividades user={user} ultimas={h.last} de={de} sesiones={sesiones} ruta={undefined} caminar={caminar} empezar={setCorre} editar={setEdita}
         crear={() => setEdita({ id: null, name: "", items: [] })} verEjercicios={verEjercicios} hecho={() => (pedirH(), pedirPlan(), pedirAg())} />
 
-      {plan && <Semana plan={plan} asistente={asistente} />}
+      {plan && <Semana plan={plan} agenda={agenda} asistente={asistente} />}
 
       <section className="bloque lo-ultimo">
         <div className="cab"><h2>Lo último</h2>{h.last.length > 0 && <button className="enlace" onClick={verHistorial}>Ver todo</button>}</div>
