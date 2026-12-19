@@ -1,4 +1,4 @@
-import { mediaPorDias, num, type Peso, type Plan, type Semana, type Tension, type User, usar, logica } from "./api";
+import { type Agenda, COMO, type Como, cuanto, mediaPorDias, num, type Peso, type Plan, type Semana, type Tension, type User, usar, logica } from "./api";
 import Figura from "./Figura";
 
 const DIA = 86400;
@@ -16,9 +16,11 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: s } = usar<Semana>("get_menu", { userId: user.id, offset: 0 });
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
+  const { data: a } = usar<Agenda | null>("get_agenda", { userId: user.id });
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id });
-  if (!t || !s || !pesos || plan === undefined) return null;
+  if (!t || !s || !pesos || plan === undefined || a === undefined) return null;
   const toca = plan?.days.find((x) => x.date === plan.today);
+  const cardio = toca?.tasks.find((x) => !x.item);
   const d = logica();
   const hoy = s.meals.filter((m) => m.day === s.today);
   const marcadas = hoy.filter((m) => m.chosen);
@@ -35,8 +37,8 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
           {(t.due > 0 || !pesado) && <button className="go" onClick={medir}>Peso y tensión</button>}
         </section>
         <section>
-          <h2>{!plan ? "Tu plan de ejercicio" : toca?.tasks.length ? `Hoy toca: ${toca.title.toLowerCase()}` : "Hoy, descanso"}</h2>
-          {toca?.tasks.map((x) => <p key={x.kind} className="linea"><span>{x.name}</span><span className="soft">{x.done ? "Hecho" : x.item ? `${x.item.sets} series` : `${x.minutes} min`}</span></p>)}
+          <h2>{!plan ? "Tu plan de ejercicio" : toca?.tasks.length ? `${a?.away ? "De viaje. Si te apetece" : "Hoy toca"}: ${toca.title.toLowerCase()}` : "Hoy, descanso"}</h2>
+          {toca?.tasks.map((x) => <p key={x.kind} className="linea"><span>{x.name}</span><span className="soft">{x.done ? "Hecho" : x.item ? `${x.item.sets} series` : cuanto(x)}</span></p>)}
           <button className="enlace" onClick={entrenar}>{plan ? "Ver el plan" : "Prepararlo"}</button>
         </section>
         <section>
@@ -49,7 +51,7 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
           <p>{ten === null ? "Con un par de semanas de pesadas te diré hacia dónde va." : Math.abs(ten) < 0.1 ? "Igual que la semana anterior." : `${num(Math.abs(ten))} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`}</p>
         </section>
       </div>
-      <div className="escena"><Figura id="cinta" /></div>
+      <div className="escena"><Figura id={COMO[(cardio?.kind ?? "walk") as Como].figura} /></div>
     </div>
   );
 }

@@ -72,7 +72,7 @@ pub struct Fitness {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Task {
-    /// `walk` o el identificador de un ejercicio.
+    /// `walk` (en `agenda::week`, también `run` o `bike`) o el identificador de un ejercicio.
     pub kind: String,
     pub name: String,
     /// Minutos, si es caminar.

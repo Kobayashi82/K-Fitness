@@ -52,7 +52,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
     <>
       <h1>Mi plan</h1>
 
-      {plan ? <Hoy user={user} plan={plan} agenda={agenda} empezar={setCorre} caminar={caminar} cambiado={pedirAg} /> : <Primero empezar={asistente} />}
+      {plan ? <Hoy user={user} plan={plan} agenda={agenda} empezar={setCorre} caminar={caminar} cambiado={() => (pedirAg(), pedirPlan())} /> : <Primero empezar={asistente} />}
 
       <Actividades user={user} ultimas={h.last} de={de} sesiones={sesiones} ruta={undefined} caminar={caminar} empezar={setCorre} editar={setEdita}
         crear={() => setEdita({ id: null, name: "", items: [] })} verEjercicios={verEjercicios} hecho={() => (pedirH(), pedirPlan(), pedirAg())} />

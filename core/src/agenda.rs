@@ -455,6 +455,39 @@ fn default_how(day: NaiveDate) -> &'static (&'static str, &'static str) {
     [&HOW[0], &HOW[2], &HOW[1]][day.num_days_from_ce().rem_euclid(3) as usize]
 }
 
+/// La semana del plan, diciendo cómo se hace el cardio de cada día: lo elegido hoy, lo que propone la rotación o, si ya ha
+/// pasado, lo que más se hizo. Es la que se enseña: `plan::week` solo sabe de minutos y kilómetros, y diría siempre caminar.
+pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<plan::Week>> {
+    let Some(mut w) = plan::week(db, user, today)? else { return Ok(None) };
+    let chosen = sync(db, user, today)?.slots.get("cinta").and_then(|m| m.how.clone());
+    let all = walk::all(db, user)?;
+    for d in &mut w.days {
+        let day: NaiveDate = d.date.parse()?;
+        let of = |id: &str| HOW.iter().find(|h| h.0 == id);
+        let how = if day == today {
+            chosen.as_deref().and_then(of)
+        } else if day < today {
+            let time = |id: &str| all.iter().filter(|a| a.kind == id && walk::day(a.ts) == day).map(|a| a.seconds).sum::<i64>();
+            HOW.iter().filter(|h| time(h.0) > 0).max_by_key(|h| time(h.0))
+        } else {
+            None
+        }
+        .unwrap_or_else(|| default_how(day));
+        for t in d.tasks.iter_mut().filter(|t| t.item.is_none()) {
+            (t.kind, t.name) = (how.0.into(), how.1.into());
+        }
+        d.title = match (d.title, how.0) {
+            ("Paseo largo", "run") => "Carrera larga",
+            ("Paseo largo", "bike") => "Bici larga",
+            ("Tabla y paseo corto", "run") => "Tabla y carrera corta",
+            ("Tabla y paseo corto", "bike") => "Tabla y bici corta",
+            ("Caminar", _) => how.1,
+            (t, _) => t,
+        };
+    }
+    Ok(Some(w))
+}
+
 /// «Cambiar por»: hoy el cardio se hace corriendo o en bici. Los minutos cuentan igual.
 pub fn set_how(db: &Connection, user: i64, now: NaiveDateTime, how: &str) -> Result<()> {
     if !HOW.iter().any(|h| h.0 == how) {
@@ -736,6 +769,22 @@ mod tests {
         assert_eq!((w.streak, w.ill_left), (2, 0));
         assert_eq!(w.yesterday.map(|y| y.effect), Some("joker"));
         assert_eq!((a(16).ill_left, a(17).ill_left), (1, 2), "pasados 14 días, vuelven");
+    }
+
+    #[test]
+    fn the_week_says_the_same_as_today() {
+        let db = ready(20);
+        for n in 0..6 {
+            let a = get(&db, 1, at(n, 9, 0)).unwrap().unwrap();
+            let s = a.slots.iter().find(|s| s.id == "cinta").unwrap();
+            let w = week(&db, 1, day(n)).unwrap().unwrap();
+            let t = w.days[n as usize].tasks.iter().find(|t| t.item.is_none()).unwrap();
+            assert_eq!((t.kind.as_str(), t.name.as_str(), t.km), (s.how, s.name, s.km), "{n}");
+        }
+        set_how(&db, 1, at(5, 10, 0), "run").unwrap();
+        assert_eq!(week(&db, 1, day(5)).unwrap().unwrap().days[5].title, "Carrera larga");
+        set_how(&db, 1, at(5, 10, 0), "walk").unwrap();
+        assert_eq!(week(&db, 1, day(5)).unwrap().unwrap().days[5].title, "Paseo largo");
     }
 
     #[test]

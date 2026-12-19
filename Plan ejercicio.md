@@ -417,6 +417,8 @@ comparar.
   - Sin despertador ese día o pasada su hora: PC recién encendido, buenos días enseguida; si ya estaba encendido, cuando
     se use tras haber dormido (3 horas o más sin tocarlo desde las 5:00). Despierto toda la noche, no hay buenos días.
   - Los buenos días abren la ventana directamente en el resumen del día.
+    Dice lo mismo que Hoy y que la semana de Mi plan: el cardio de cada día (caminar, correr o bici) sale de `agenda::week`,
+    no de `plan::week`.
   - Reinicio: el día ya ha empezado y no se repite.
 - Hora, días, saltar mañana, volumen, música y 10 minutos más. Se calla solo a los 30 minutos.
 - Música: una lista de carpetas y canciones sueltas, que se eligen con un explorador de las carpetas del PC (también desde

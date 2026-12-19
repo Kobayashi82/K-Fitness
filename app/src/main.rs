@@ -890,7 +890,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(())
         }
         "uneat" => out(agenda::uneat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
-        "get_plan" => out(plan::week(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
+        "get_plan" => out(agenda::week(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
         "get_voice" => out(voice::load(app)),
         "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),
         "assess" => out(plan::assess(&app.db.lock().unwrap(), arg(v, "userId")?, &arg(v, "answers")?, kfitness_core::walk::today()).map_err(err)?),

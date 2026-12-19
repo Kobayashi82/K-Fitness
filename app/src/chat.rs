@@ -436,7 +436,7 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
     });
 
     part("Plan de la semana", &|| {
-        let Some(w) = plan::week(db, user, today)? else { return Ok(String::new()) };
+        let Some(w) = agenda::week(db, user, today)? else { return Ok(String::new()) };
         let mut s = format!("Semana {} del plan{}.", w.number, if w.easy { ", de descarga (más suave)" } else { "" });
         if w.retest {
             s += " Toca repetir las pruebas.";
