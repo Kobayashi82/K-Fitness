@@ -117,6 +117,7 @@ K-Fitness/
   en `ui/src/api.ts`); si esa comida ya ha pasado, es lo que sale puesto, y «He comido esto» también usa esa hora.
 - **Hecho** (2026-12-20): el mismo texto da siempre las mismas calorías: la IA calcula sin azar, con cantidades fijas para los cafés,
   y lo calculado se guarda (texto `food-guesses`, `Saved` en `app/src/ia.rs`) hasta que cambien el modelo o las instrucciones.
+  Lo que no está en la tabla (churros) conserva sus primeras cifras se escriba como se escriba. La leche es entera si no se dice otra.
 - **Hecho:** «Progreso» (`core/src/progress.rs`), todo calculado del historial. Estadísticas: arriba lo que no depende del periodo
   (racha, esta semana y calendario de medio año); luego, por semana, mes, año o siempre, cuatro cifras comparadas con el
   periodo anterior si hay datos, minutos por día, semana o mes (cardio y fuerza, raya de 150 min de la OMS), fuerza por

@@ -229,13 +229,14 @@ impl Guesses {
             return Ok(id);
         }
         tauri::async_runtime::spawn(async move {
-            let res = guess(&text, &|s: &str| self.set(id, Guess::Working { step: s.into() })).await;
-            if let Ok((items, title)) = &res
+            let mut res = guess(&text, &|s: &str| self.set(id, Guess::Working { step: s.into() })).await;
+            if let Ok((items, title)) = &mut res
                 && !items.is_empty()
             {
                 let app = handle.state::<crate::App>();
                 let db = app.db.lock().unwrap();
                 let mut s = saved(&db);
+                s.same_foods(&text, items);
                 s.add(&text, items, title);
                 // Si no se puede guardar, se calculará otra vez: no es un fallo.
                 let _ = serde_json::to_string(&s).map(|t| settings::set_text(&db, SAVED, &t));
@@ -258,12 +259,38 @@ const KEEP: usize = 500;
 struct Saved {
     with: String,
     list: Vec<(String, Vec<Bite>, String)>,
+    /// Lo que no está en la tabla, con lo que se dijo la primera vez: por 100 g y lo que pesa una pieza.
+    #[serde(default)]
+    foods: Vec<(String, Bite)>,
 }
 
 impl Saved {
     fn find(&self, text: &str) -> Option<(Vec<Bite>, String)> {
         let k = plain(text);
         self.list.iter().find(|x| x.0 == k).map(|x| (x.1.clone(), x.2.clone()))
+    }
+
+    /// Un alimento que no está en la tabla lleva siempre lo mismo, se escriba como se escriba («2 churros», «dos churros»).
+    fn same_foods(&mut self, text: &str, items: &mut [Bite]) {
+        let text = plain(text);
+        for b in items.iter_mut().filter(|b| b.food.is_none()) {
+            let k = plain(&b.name).split(' ').map(|w| w.trim_end_matches('s')).collect::<Vec<_>>().join(" ");
+            let Some((_, first)) = self.foods.iter().find(|x| x.0 == k) else {
+                self.foods.push((k, b.clone()));
+                let extra = self.foods.len().saturating_sub(KEEP);
+                self.foods.drain(..extra);
+                continue;
+            };
+            // Las mismas piezas, con el peso de entonces; si ha dicho los gramos, los suyos.
+            let said = text.split(|c: char| !c.is_ascii_digit()).any(|n| n == b.grams.to_string());
+            if let (Some(now), Some(then), false) = (&b.unit, &first.unit, said) {
+                b.grams = ((b.grams / now.grams * 2.0).round().max(1.0) / 2.0 * then.grams).round();
+            }
+            if first.unit.is_some() {
+                b.unit = first.unit.clone();
+            }
+            (b.kcal100, b.protein100, b.carbs100, b.fat100, b.fiber100) = (first.kcal100, first.protein100, first.carbs100, first.fat100, first.fiber100);
+        }
     }
 
     fn add(&mut self, text: &str, items: &[Bite], title: &str) {
@@ -280,7 +307,7 @@ fn saved(db: &rusqlite::Connection) -> Saved {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (config().model, prompt()).hash(&mut h);
     let with = format!("{:x}", h.finish());
-    settings::text(db, SAVED).and_then(|t| serde_json::from_str::<Saved>(&t).ok()).filter(|s| s.with == with).unwrap_or(Saved { with, list: vec![] })
+    settings::text(db, SAVED).and_then(|t| serde_json::from_str::<Saved>(&t).ok()).filter(|s| s.with == with).unwrap_or(Saved { with, list: vec![], foods: vec![] })
 }
 
 /// Sin mayúsculas, tildes, puntuación ni espacios de más: «Café  cortado.» es «cafe cortado». La coma decimal se queda.
@@ -458,11 +485,13 @@ fn prompt() -> String {
          - unit, units y unitGrams: si se come por piezas (huevos, yogures, tostadas, rebanadas, latas, frutas, galletas), \
          una pieza en singular y en plural (\"huevo\", \"huevos\") y los gramos de una, sin cáscara ni hueso. Si no se cuenta \
          por piezas (arroz, aceite, patatas fritas, un plato de lentejas), \"\", \"\" y 0.\n\
-         Si algo va frito, rebozado o con salsa, añade aparte el aceite que absorbe (food \"aceite\") y el rebozado (harina, huevo).\n\
+         Si algo va frito, rebozado o con salsa, añade aparte el aceite que absorbe (food \"aceite\") y el rebozado (harina, huevo). \
+         Lo que ya se vende frito (churros, donuts, croquetas, patatas de bolsa) ya lleva su aceite: no lo añadas.\n\
          - reward: si es un capricho de la lista de premios de abajo (cualquier pizza es «pizza-media», salvo que sea \
          entera; cualquier hamburguesa, «hamburguesa»), su identificador; si no, \"\".\n\
-         Cafés, si no dice cuánto: cortado, 40 ml de café y 40 ml de leche; café con leche, 50 ml de café y 150 ml de \
-         leche; manchado, 20 ml de café y 180 ml de leche. Si no dice qué leche, food \"leche\".\n\
+         Cafés, si no dice cuánto: cortado, 40 ml de café y 40 ml de leche; café con leche, 40 ml de café y 150 ml de \
+         leche; manchado, 20 ml de café y 180 ml de leche. Una taza normal, 200 ml: tres cuartas partes de leche son 150 ml. La leche, siempre entera (food \
+         \"leche_entera\"), salvo que diga otra. Una galleta maría pesa 6 g.\n\
          No añadas nada que no haya dicho.\n\
          Y title: un nombre corto para todo lo comido, como lo diría alguien en España, con mayúscula al principio y en \
          menos de 40 letras (\"Huevos cocidos con crema de calabaza\", \"Bocadillo de jamón\").\n\n\
@@ -519,7 +548,7 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
         match serde_json::from_str::<Answer>(content) {
             Ok(a) => {
                 let title: String = a.title.trim().chars().take(60).collect();
-                return Ok((fix(a), title));
+                return Ok((fix(a, text), title));
             }
             Err(e) => last = anyhow!("la respuesta del modelo no se entiende: {e}"),
         }
@@ -528,14 +557,20 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
 }
 
 /// Lo de la tabla manda sobre lo que diga el modelo, y nada de cantidades absurdas.
-fn fix(a: Answer) -> Vec<Bite> {
+fn fix(a: Answer, text: &str) -> Vec<Bite> {
+    // La leche es entera si no se dice otra.
+    let other_milk = plain(text).contains("desnatada") || plain(text).contains("semi");
     let foods: HashMap<String, menu::Food> = menu::foods().into_iter().map(|f| (f.id.clone(), f)).collect();
+    // El aceite de freír, aparte solo si hace falta: lo que ya trae su grasa (unos churros) no lo lleva dos veces.
+    let oil = |b: &RawBite| b.food == "aceite" && b.name.to_lowercase().contains("absorb");
+    let already = a.items.iter().filter(|b| !oil(b)).all(|b| !foods.contains_key(&b.food) && b.fat100 >= 10.0);
     a.items
         .into_iter()
+        .filter(|b| !(already && oil(b)))
         .filter(|b| !b.name.trim().is_empty() && b.grams > 0.0)
         .take(12)
         .map(|b| {
-            let known = foods.get(&b.food);
+            let known = foods.get(if b.food == "leche" && !other_milk { "leche_entera" } else { &b.food });
             // Lo que diga el modelo, si existe; si no, por las palabras.
             let reward = rewards::item(b.reward.trim()).or_else(|| rewards::find(&b.name)).map(|i| i.id.clone());
             Bite {
@@ -575,6 +610,28 @@ mod tests {
     }
 
     #[test]
+    fn a_food_keeps_its_first_numbers() {
+        let churros = |grams, kcal100, one| Bite { name: "churros".into(), food: None, grams, kcal100, protein100: 5.0, carbs100: 40.0, fat100: 20.0, fiber100: 1.0, unit: Some(Unit { one: "churro".into(), many: "churros".into(), grams: one }), reward: None };
+        let mut s = Saved::default();
+        s.same_foods("2 churros", &mut [churros(100.0, 410.0, 50.0)]);
+        let mut b = [churros(180.0, 390.0, 60.0)];
+        s.same_foods("tres churros", &mut b);
+        assert_eq!((b[0].grams, b[0].kcal100), (150.0, 410.0));
+        let mut b = [churros(120.0, 390.0, 60.0)];
+        s.same_foods("120 g de churros", &mut b);
+        assert_eq!((b[0].grams, b[0].kcal100), (120.0, 410.0));
+    }
+
+    #[test]
+    fn milk_is_whole_unless_said() {
+        let milk = |text| {
+            let b = RawBite { name: "leche".into(), food: "leche".into(), grams: 150.0, kcal100: 50.0, protein100: 3.3, carbs100: 4.8, fat100: 1.6, fiber100: 0.0, unit: String::new(), units: String::new(), unit_grams: 0.0, reward: String::new() };
+            fix(Answer { items: vec![b], title: String::new() }, text)[0].food.clone().unwrap()
+        };
+        assert_eq!((milk("café con leche"), milk("café con leche semidesnatada")), ("leche_entera".into(), "leche".into()));
+    }
+
+    #[test]
     fn the_book_wins() {
         let a = Answer {
             items: vec![
@@ -585,7 +642,7 @@ mod tests {
             ],
             title: String::new(),
         };
-        let b = fix(a);
+        let b = fix(a, "");
         assert_eq!(b.len(), 3);
         assert_eq!((b[0].food.as_deref(), b[0].kcal100), (Some("huevo"), 143.0));
         assert_eq!((b[1].food.as_deref(), b[1].kcal100), (None, 120.0));
