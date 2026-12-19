@@ -20,6 +20,8 @@ com.miui.notes com.miui.phrase com.miui.player com.miui.videoplayer com.miui.scr
 com.miui.weather2 com.miui.yellowpage com.miui.cloudbackup com.miui.cleanmaster com.miui.gallery com.android.soundrecorder
 com.xiaomi.discover com.xiaomi.glgm com.xiaomi.joyose com.xiaomi.mipicks com.xiaomi.midrop com.xiaomi.miplay_client com.xiaomi.payment
 com.xiaomi.scanner com.xiaomi.simactivate.service com.xiaomi.upnp com.xiaomi.calendar com.android.calendar
+com.google.android.apps.googleassistant com.google.android.apps.walletnfcrel com.google.android.apps.subscriptions.red com.google.android.apps.restore
+com.google.android.calendar com.google.android.contactkeys com.mi.healthglobal com.miui.cleaner com.miui.mediaeditor com.miui.extraphoto com.xiaomi.barrage
 '@
 # Al quitar Facemoji, Android pasa solo al teclado de Google, si está.
 $puestas = (& $adb $cual shell pm list packages) -replace '^package:', '' | ForEach-Object Trim
