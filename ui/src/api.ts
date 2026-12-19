@@ -43,11 +43,14 @@ export type Comida = {
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean; uses?: [string, string, string][]; packs: number; unit: number; fixed: boolean; skip: boolean; grams: boolean; manual: boolean };
+/** Un viaje: día de salida, el de vuelta previsto (si se sabe) y el de vuelta de verdad. */
+export type Viaje = { from: string; until: string | null; ended: string | null };
 export type Alarma = {
   enabled: boolean; minute: number; days: boolean[]; skip: string | null; volume: number;
   /** Carpetas y canciones sueltas. */
   music: string[];
   tomorrow: string;
+  away: Viaje | null;
   /** Lo mismo, con sus canciones: 0 si ya no está. */
   sources: { path: string; folder: boolean; songs: number }[];
 };
@@ -124,9 +127,9 @@ export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; don
 export type Como = "walk" | "run" | "bike";
 export const COMO: Record<Como, { figura: string; haciendo: string }> = { walk: { figura: "cinta", haciendo: "andando" }, run: { figura: "correr", haciendo: "trotando y andando" }, bike: { figura: "bici", haciendo: "de bici" } };
 export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; km: number | null; kmDone: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
-export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker";
+export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker" | "away";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "reserve" | "broken" | "none"; streak: number };
-export type Agenda = { today: string; ill: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; /** Comodines comprados sin gastar. */ reserve: number; ill_left: number; yesterday: Ayer | null };
+export type Agenda = { today: string; ill: boolean; /** De viaje: lo de hoy es opcional. */ away: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; /** Comodines comprados sin gastar. */ reserve: number; ill_left: number; yesterday: Ayer | null };
 export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null };
 /** El día empieza a las 5:00, como en el PC (walk.rs): la madrugada es todavía el día anterior. */
 const INICIO_DIA = 5 * 3600000;

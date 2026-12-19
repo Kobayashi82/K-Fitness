@@ -49,7 +49,7 @@ K-Fitness lleva el plan de ejercicio de cada día, avisa de cuándo toca moverse
 - **Tienda**: el ejercicio da puntos para cambiarlos por caprichos o por comodines para la racha.
 - **Juntos**: rutas y duelos con otras personas, también con quien use Weight Tracker.
 - **Coach**: un chat con una IA local que conoce tus datos.
-- **Despertador**, que puede encender el PC.
+- **Despertador**, que puede encender el PC, y modo de viaje, que lo calla y congela la racha.
 
 ### Datos
 

@@ -11,7 +11,7 @@ use chrono::{Local, Timelike};
 use serde::Serialize;
 use kfitness_core::{
     alarm::{self, Action},
-    settings,
+    settings, trip, walk,
 };
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use windows::Win32::{
@@ -270,7 +270,10 @@ fn step(app: &AppHandle) -> Result<()> {
             (now() - snooze < MAX_RING).then_some(Action::Ring)
         } else {
             let local = Local::now().naive_local();
-            let action = alarm::load(&db).action(local, alarm::started(&db), pc).filter(|a| *a == Action::Ring || !busy);
+            let mut cfg = alarm::load(&db);
+            // De viaje no suena, desde el día siguiente al de salida.
+            cfg.enabled &= !trip::now(&db, walk::today())?.is_some_and(|t| t.silent(walk::today()));
+            let action = cfg.action(local, alarm::started(&db), pc).filter(|a| *a == Action::Ring || !busy);
             if action.is_some() {
                 alarm::start_day(&db, local.date())?;
             }

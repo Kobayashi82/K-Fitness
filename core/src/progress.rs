@@ -143,19 +143,28 @@ fn good_weeks(active: &BTreeSet<NaiveDate>) -> BTreeMap<NaiveDate, NaiveDate> {
     by.into_iter().filter_map(|(w, d)| Some((w, *d.get(WEEK_DAYS - 1)?))).collect()
 }
 
-/// Semanas buenas seguidas hasta cada una.
-fn streaks(good: &BTreeMap<NaiveDate, NaiveDate>) -> Vec<(NaiveDate, NaiveDate, i64)> {
+/// ¿Va la semana `b` justo después de la `a`? Las de viaje de en medio no cuentan.
+fn follows(a: NaiveDate, b: NaiveDate, trips: &BTreeSet<NaiveDate>) -> bool {
+    let mut w = a + Days::new(7);
+    while w < b && trips.contains(&w) {
+        w = w + Days::new(7);
+    }
+    w >= b
+}
+
+/// Semanas buenas seguidas hasta cada una. Las de viaje (`trips`, sus lunes) ni suman ni rompen, si no son buenas.
+fn streaks(good: &BTreeMap<NaiveDate, NaiveDate>, trips: &BTreeSet<NaiveDate>) -> Vec<(NaiveDate, NaiveDate, i64)> {
     let mut out: Vec<(NaiveDate, NaiveDate, i64)> = Vec::new();
     for (w, d) in good {
-        let n = out.last().filter(|(last, ..)| *last + Days::new(7) == *w).map_or(1, |x| x.2 + 1);
+        let n = out.last().filter(|(last, ..)| follows(*last, *w, trips)).map_or(1, |x| x.2 + 1);
         out.push((*w, *d, n));
     }
     out
 }
 
 /// La racha de ahora: la semana en curso suma si ya está cumplida, pero no rompe nada si aún no.
-fn streak_now(all: &[(NaiveDate, NaiveDate, i64)], today: NaiveDate) -> i64 {
-    all.last().filter(|(w, ..)| *w + Days::new(7) >= monday(today)).map_or(0, |x| x.2)
+fn streak_now(all: &[(NaiveDate, NaiveDate, i64)], today: NaiveDate, trips: &BTreeSet<NaiveDate>) -> i64 {
+    all.last().filter(|(w, ..)| follows(*w, monday(today), trips)).map_or(0, |x| x.2)
 }
 
 /// Ratos en la silla, de quien esté delante del PC: (inicio, fin).
@@ -249,7 +258,8 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, HABIT, "dias", "días", &sum(active.iter().map(|d| (*d, 1.0))), &[(5.0, "🌱"), (20.0, "📅"), (50.0, "🔥"), (100.0, "💎"), (250.0, "🌳")], |n| format!("{n} días activos"));
     add(o, HABIT, "seguidos", "días", &in_a_row(&active), &[(7.0, "🗓️"), (14.0, "📌"), (30.0, "🏯")], |n| format!("Ejercicio {n} días seguidos"));
     let good = good_weeks(&active);
-    add(o, HABIT, "racha", "semanas", &best(streaks(&good).iter().map(|(_, d, n)| (*d, *n as f64))), &[(2.0, "🔗"), (4.0, "⛓️"), (8.0, "🧗"), (12.0, "🚀"), (26.0, "🌟"), (52.0, "👑")], |n| format!("{n} semanas seguidas con {WEEK_DAYS} días activos"));
+    let trips = crate::trip::weeks(db, today)?;
+    add(o, HABIT, "racha", "semanas", &best(streaks(&good, &trips).iter().map(|(_, d, n)| (*d, *n as f64))), &[(2.0, "🔗"), (4.0, "⛓️"), (8.0, "🧗"), (12.0, "🚀"), (26.0, "🌟"), (52.0, "👑")], |n| format!("{n} semanas seguidas con {WEEK_DAYS} días activos"));
     let mut minutes: BTreeMap<NaiveDate, i64> = BTreeMap::new();
     let mut full = Vec::new();
     for a in all {
@@ -352,11 +362,11 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
         w.1 |= *s == crate::agenda::State::Missed;
     }
     // Solo las semanas ya acabadas.
-    let clean: Vec<(NaiveDate, bool)> = by_week.into_iter().filter(|(w, _)| *w < monday(today)).map(|(w, (done, missed))| (w + Days::new(6), done && !missed)).collect();
+    let clean: Vec<(NaiveDate, bool)> = by_week.into_iter().filter(|(w, (_, missed))| *w < monday(today) && (*missed || !trips.contains(w))).map(|(w, (done, missed))| (w + Days::new(6), done && !missed)).collect();
     add(o, HABIT, "semanas-perfectas", "semanas", &sum(clean.iter().filter(|(_, ok)| *ok).map(|(d, _)| (*d, 1.0))), &[(1.0, "🌈"), (4.0, "🏅"), (12.0, "🏆")], |n| count(n, "Semana perfecta: todo lo del plan, sin comodín", "{} semanas perfectas"));
     let mut run = (None::<NaiveDate>, 0.0);
     let no_net = best(clean.iter().map(|(d, ok)| {
-        run.1 = if !*ok { 0.0 } else if run.0.is_some_and(|p| p + Days::new(7) == *d) { run.1 + 1.0 } else { 1.0 };
+        run.1 = if !*ok { 0.0 } else if run.0.is_some_and(|p| follows(monday(p), monday(*d), &trips)) { run.1 + 1.0 } else { 1.0 };
         run.0 = Some(*d);
         (*d, run.1)
     }));
@@ -695,11 +705,11 @@ fn bars(all: &[Activity], from: NaiveDate, today: NaiveDate) -> (Vec<Bar>, &'sta
 
 /// Estadísticas de los últimos `span` días, hoy incluido; con 0, de siempre. `all`, por orden de fecha.
 pub fn stats(db: &Connection, all: &[Activity], today: NaiveDate, span: u64) -> Result<Stats> {
-    Ok(stats_of(&sits(db)?, all, today, span))
+    Ok(stats_of(&sits(db)?, all, today, span, &crate::trip::weeks(db, today)?))
 }
 
 /// Lo mismo, con los ratos en la silla ya leídos.
-fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64) -> Stats {
+fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64, trips: &BTreeSet<NaiveDate>) -> Stats {
     let end = today + Days::new(1);
     let from = if span == 0 { NaiveDate::MIN } else { end - Days::new(span) };
     let within = |a: NaiveDate, b: NaiveDate| all.iter().filter(|x| (a..b).contains(&walk::day(x.ts))).collect::<Vec<_>>();
@@ -737,7 +747,7 @@ fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64) 
     }
     let first = monday(today) - Days::new(7 * (CALENDAR - 1));
     let calendar = first.iter_days().take_while(|d| *d <= today).map(|d| (d.to_string(), per_day.get(&d).map_or(0, |s| (s + 59) / 60))).collect();
-    let runs = streaks(&good_weeks(&per_day.keys().copied().collect()));
+    let runs = streaks(&good_weeks(&per_day.keys().copied().collect()), trips);
 
     let (mut weekdays, mut moments) = ([0; 7], [0; 3]);
     for a in &now {
@@ -758,7 +768,7 @@ fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64) 
         calendar,
         bars,
         by: by_unit,
-        streak: streak_now(&runs, today),
+        streak: streak_now(&runs, today, trips),
         best_streak: runs.iter().map(|x| x.2).max().unwrap_or(0),
         weekdays,
         moments,
@@ -779,6 +789,16 @@ mod tests {
 
     fn ts(n: u64, hour: u32) -> i64 {
         Local.from_local_datetime(&day(n).and_hms_opt(hour, 0, 0).unwrap()).unwrap().timestamp()
+    }
+
+    #[test]
+    fn trips_do_not_break_weeks() {
+        let good = BTreeMap::from([(day(0), day(2)), (day(21), day(23))]);
+        let trips = BTreeSet::from([day(7), day(14)]);
+        assert_eq!(streaks(&good, &trips).iter().map(|x| x.2).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(streaks(&good, &BTreeSet::from([day(7)])).last().unwrap().2, 1, "una de en medio sin viaje sí rompe");
+        let one = streaks(&BTreeMap::from([(day(0), day(2))]), &trips);
+        assert_eq!((streak_now(&one, day(22), &trips), streak_now(&one, day(22), &BTreeSet::new())), (1, 0));
     }
 
     fn walk(n: u64, km: f64, route: &str) -> Activity {

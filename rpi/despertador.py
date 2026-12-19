@@ -12,6 +12,7 @@ import json
 import os
 import socket
 import sys
+import tempfile
 import time
 import urllib.request
 from datetime import datetime, timedelta
@@ -40,18 +41,25 @@ def fetch(ip):
     return clean(a)
 
 
+def away(t):
+    """Los días de viaje, de salida y de vuelta (o None si no se sabe), como AAAA-MM-DD."""
+    return [t["from"], t.get("until")] if t and not t.get("ended") else None
+
+
 def clean(a):
     try:
-        alarm = {"enabled": a["enabled"] is True, "minute": int(a["minute"]), "days": [d is True for d in a["days"]], "skip": a.get("skip")}
-    except (KeyError, TypeError, ValueError):
+        alarm = {"enabled": a["enabled"] is True, "minute": int(a["minute"]), "days": [d is True for d in a["days"]], "skip": a.get("skip"), "away": away(a.get("away"))}
+    except (AttributeError, KeyError, TypeError, ValueError):
         return None
     return alarm if 0 <= alarm["minute"] < 1440 and len(alarm["days"]) == 7 else None
 
 
 def load():
     try:
-        return clean(json.loads(STATE.read_text()))
-    except (OSError, ValueError):
+        a = json.loads(STATE.read_text())
+        trip = a.pop("away", None)  # ya limpio
+        return {**clean(a), "away": trip}
+    except (OSError, TypeError, ValueError):
         return None
 
 
@@ -61,8 +69,14 @@ def save(alarm):
     tmp.replace(STATE)
 
 
+def travelling(alarm, day):
+    """De viaje. El día de salida aún se despierta en casa; el de vuelta ya no."""
+    trip, d = alarm.get("away"), day.isoformat()
+    return bool(trip) and trip[0] < d and (trip[1] is None or d <= trip[1])
+
+
 def rings(alarm, day):
-    return alarm["enabled"] and alarm["days"][day.weekday()] and alarm["skip"] != day.isoformat()
+    return not travelling(alarm, day) and alarm["enabled"] and alarm["days"][day.weekday()] and alarm["skip"] != day.isoformat()
 
 
 def due(alarm, now):
@@ -128,6 +142,17 @@ def test():
     assert not due({**a, "days": [False] + [True] * 6}, t) and due({**a, "skip": "2027-03-02"}, t)
     assert due({**a, "minute": 1}, datetime(2027, 3, 1, 23, 57)), "pasada la medianoche"
     assert clean({"enabled": True, "minute": 9999, "days": [True] * 7}) is None and clean({}) is None and clean(None) is None
+    trip = clean({**a, "away": {"from": "2027-03-01", "until": None, "ended": None}})
+    assert due(trip, t) and not due(trip, t + timedelta(days=1)) and not due(trip, t + timedelta(days=90)), "de viaje"
+    trip = clean({**a, "away": {"from": "2027-02-20", "until": "2027-03-01", "ended": None}})
+    assert not due(trip, t) and due(trip, t + timedelta(days=1)), "ya ha vuelto"
+    global STATE
+    with tempfile.TemporaryDirectory() as d:
+        STATE = Path(d) / "a.json"
+        save(trip)
+        assert load() == trip
+        save(a)
+        assert load() == {**a, "away": None}, "lo guardado antes de haber viajes"
     print("bien")
 
 

@@ -426,6 +426,15 @@ comparar.
   opción está en Ajustes → Avisos y horario, solo en la ventana del PC. Al arrancar, el programa apunta el inicio de
   Windows a sí mismo, esté donde esté; una copia de pruebas (`KFITNESS_DATA`) no lo toca.
 - Al sonar pone el volumen de Windows elegido y quita el silencio; al pararlo, lo deja como estaba.
+- **Estoy de viaje** (Ajustes → Avisos y horario; `core/src/trip.rs`), con día de salida y, si se sabe, de vuelta:
+  - Desde el día siguiente al de salida, ni suena ni se enciende el PC. La Raspberry guarda las fechas.
+  - La racha se congela (también la semanal de Estadísticas): lo hecho suma, lo no hecho ni rompe ni quita puntos. Sin avisos
+    de ejercicio ni de medirse.
+  - Desde ese mismo día, usar el ratón o el teclado con las manos 5 minutos distintos en 10, la cinta o la báscula termina el
+    viaje. El control remoto no cuenta: su entrada es simulada y Windows la da sin aparato de origen (`devices/src/hands.rs`).
+    Para verlo en directo: `cargo run -p kfitness-devices --example manos`.
+  - Solo vale con un día entero fuera entre la salida y la vuelta; si no, sus días cuentan como cualquier otro (para que no
+    sirva de excusa, decisión del usuario, 2026-12-19). No se puede declarar un viaje ya pasado.
 - Dejar la alarma del móvil como respaldo.
 - Falta: el resumen con la voz de Libra, y el ejercicio del día cuando haya plan.
 

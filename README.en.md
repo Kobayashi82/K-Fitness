@@ -51,7 +51,7 @@ treadmill, weight and meals share a single history. It runs on the PC and, throu
 - **Shop**: exercise earns points to spend on treats or on jokers that save the streak.
 - **Together**: routes and duels with other people, including Weight Tracker users.
 - **Coach**: a chat with a local AI that knows your data.
-- **Alarm clock**, which can turn the PC on.
+- **Alarm clock**, which can turn the PC on, and a travel mode that silences it and freezes the streak.
 
 ### Data
 

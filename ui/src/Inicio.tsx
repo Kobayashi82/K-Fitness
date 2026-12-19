@@ -23,8 +23,8 @@ const duracion = (seg: number) => {
 };
 
 const COMIDAS: [string, string, number][] = [["desayuno", "Desayuno", 13], ["comida", "Comida", 17], ["merienda", "Merienda", 20], ["cena", "Cena", 24]];
-const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", curso: "◐", fuera: "○" };
-const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
+const MARCA: Record<string, string> = { done: "✓", missed: "✕", ill: "✚", rest: "–", open: "", joker: "★", away: "✈", curso: "◐", fuera: "○" };
+const TITULO: Record<string, string> = { done: "Hecho", missed: "Sin hacer", ill: "No te encontrabas bien", rest: "Descanso", joker: "Lo pagó el comodín", away: "De viaje", fuera: "Aún no se llevaba la cuenta", curso: "Hoy, en curso" };
 const COMODIN = (queda: boolean, reserva = 0): [string, string] => {
   const comprados = (n: number) => (n === 1 ? "uno comprado" : `${n} comprados`);
   if (queda) return ["Comodín de la semana: lo tienes", `Si un día no haces lo que toca, salva la racha.${reserva > 0 ? ` Y tienes ${comprados(reserva)} de reserva.` : ""}`];
@@ -43,7 +43,8 @@ function racha(a: Agenda) {
   const quedan = a.slots.filter((r) => !r.done && !r.skip);
   const hoyHecho = a.slots.length > 0 && a.slots.every((r) => r.done);
   const que = [...new Set(quedan.map((r) => (r.id === "cinta" ? "caminar" : "la tabla")))].join(" y ");
-  const hoy = a.ill
+  const hoy = a.away && !hoyHecho && a.slots.length > 0 ? "De viaje: ni suma ni rompe. Si lo haces, suma."
+    : a.ill
     ? a.ill_left > 0 ? "Hoy no te encuentras bien: ni suma ni rompe." : "Hoy cuenta como día sin hacer: ya habías usado los 2 días de estas dos semanas."
     : a.slots.length === 0 ? "Hoy toca descanso: ni suma ni rompe."
     : hoyHecho ? "Hoy ya suma. ✓"
@@ -82,7 +83,7 @@ export default function Inicio(p: Props) {
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
       <div className="mosaico hoy">
-        {ratos.map((r) => <Tarjeta key={r.id} r={r} ill={!!a?.ill} empezar={() => (void haz("go", r.id), r.how === "bike" ? (sessionStorage.setItem("abrir-actividad", "bici"), ver("entrenar")) : r.id === "cinta" ? p.caminar() : p.entrenar(r.left))} haz={(w) => haz(w, r.id)} />)}
+        {ratos.map((r) => <Tarjeta key={r.id} r={r} ill={!!a?.ill} away={!!a?.away} empezar={() => (void haz("go", r.id), r.how === "bike" ? (sessionStorage.setItem("abrir-actividad", "bici"), ver("entrenar")) : r.id === "cinta" ? p.caminar() : p.entrenar(r.left))} haz={(w) => haz(w, r.id)} />)}
         {plan && ratos.length === 0 && (
           <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} Si te apetece, un paseo.</small><Figura id="andar" /></div>
         )}
@@ -112,7 +113,7 @@ export default function Inicio(p: Props) {
               return <i key={d} className={`${d === a.today ? "eshoy" : ""} e-${st}`} title={titulo}>{diaDe(d)[0]}<b>{MARCA[st]}</b></i>;
             })}</span>
             <span className="iconos-racha">
-              {(a.ill || ratos.some((r) => !r.done)) && (
+              {!a.away && (a.ill || ratos.some((r) => !r.done)) && (
                 <button className="malestar con-ayuda" aria-pressed={a.ill} aria-label={MALESTAR(a).join(". ")} onClick={(e) => (e.stopPropagation(), void haz(a.ill ? "well" : "ill"))}>
                   <svg viewBox="0 0 24 24" aria-hidden><path d="M10 14.3V5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0zM12 17.5v-6.5" /></svg>
                   <Ayuda titulo={MALESTAR(a)[0]} texto={MALESTAR(a)[1]} donde="abajo-dcha" />
@@ -165,14 +166,14 @@ function AvisoAyer({ y, cerrar }: { y: Ayer; cerrar: () => void }) {
   );
 }
 
-function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () => void; haz: (what: string) => void }) {
+function Tarjeta({ r, ill, away, empezar, haz }: { r: Rato; ill: boolean; away: boolean; empezar: () => void; haz: (what: string) => void }) {
   const falta = r.at - ahoraMin();
   const cinta = r.id === "cinta";
   // Lo empezado se sigue: queda lo que falta, no el rato entero.
   const hechos = r.items.length - r.left.length;
   const empezado = !r.done && (cinta ? llevado(r) > 0 : hechos > 0);
   const quedan = cinta ? quedaCardio(r) : r.left.length;
-  const cuando = r.done ? "Hecho" : r.skip ? "Hoy no" : empezado ? "A medias" : falta > 0 ? `A las ${hora(r.at)}` : falta > -60 ? "Ahora" : `Tocaba a las ${hora(r.at)}`;
+  const cuando = r.done ? "Hecho" : r.skip ? "Hoy no" : empezado ? "A medias" : away ? "Opcional" : falta > 0 ? `A las ${hora(r.at)}` : falta > -60 ? "Ahora" : `Tocaba a las ${hora(r.at)}`;
   const nombres = (empezado ? r.left.map((i) => r.names[r.items.findIndex((x) => x.exercise === i.exercise)] ?? "") : r.names).filter(Boolean);
   return (
     <div className={`b-rato ${cinta ? "es-cinta" : "es-fuerza"} ${r.done ? "hecho" : ""} ${r.skip ? "saltado" : ""}`}>
@@ -187,7 +188,7 @@ function Tarjeta({ r, ill, empezar, haz }: { r: Rato; ill: boolean; empezar: () 
       ) : (
         <span className="fila acciones">
           <Accion ico="empezar" principal titulo={r.how === "bike" ? "Apuntarla" : empezado ? "Seguir" : "Empezar"} texto={r.how === "bike" ? "Al terminar la bici" : undefined} onClick={empezar} />
-          {!ill && <Accion ico="no" titulo="Hoy no" texto="Gasta el comodín; sin él, se rompe la racha" onClick={() => haz("skip")} />}
+          {!ill && !away && <Accion ico="no" titulo="Hoy no" texto="Gasta el comodín; sin él, se rompe la racha" onClick={() => haz("skip")} />}
         </span>
       ))}
       <Figura id={cinta ? COMO[(r.how || "walk") as Como].figura : r.left[0]?.exercise ?? r.items[0]?.exercise ?? "sentadilla"} />

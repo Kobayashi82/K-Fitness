@@ -9,7 +9,7 @@ use chrono::{Datelike, Days, NaiveDate, NaiveDateTime};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{menu::{MEALS, monday}, plan, settings, train::{self, Item}, walk};
+use crate::{menu::{MEALS, monday}, plan, settings, train::{self, Item}, trip, walk};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS day_log (
@@ -96,6 +96,8 @@ pub enum State {
     Open,
     /// Sin hacer, pero lo ha pagado el comodín.
     Joker,
+    /// De viaje y sin hacer: ni suma ni rompe.
+    Away,
 }
 
 /// Días «no me encuentro bien» que no cuentan en contra, en cada `ILL_SPAN` días. Desde el siguiente, cuenta como sin hacer.
@@ -116,6 +118,8 @@ fn ill_before(db: &Connection, user: i64, day: NaiveDate) -> Result<i64> {
 pub struct Agenda {
     pub today: String,
     pub ill: bool,
+    /// Está de viaje: lo de hoy es opcional.
+    pub away: bool,
     pub slots: Vec<Slot>,
     pub week: Vec<(String, State)>,
     pub streak: i64,
@@ -229,10 +233,12 @@ pub fn closed(db: &Connection, user: i64, today: NaiveDate) -> Result<Closed> {
 fn log(db: &Connection, user: i64) -> Result<Vec<(NaiveDate, State)>> {
     let mut st = db.prepare("SELECT day, result FROM day_log WHERE user_id=?1 ORDER BY day")?;
     let rows = st.query_map([user], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let trips = trip::all(db)?;
     let mut out = vec![];
     for r in rows {
         let (d, s) = r?;
-        out.push((d.parse()?, match s.as_str() { "done" => State::Done, "missed" => State::Missed, "ill" => State::Ill, _ => State::Rest }));
+        let d: NaiveDate = d.parse()?;
+        out.push((d, match s.as_str() { "done" => State::Done, "missed" if trips.iter().any(|t| t.covers(d)) => State::Away, "missed" => State::Missed, "ill" => State::Ill, _ => State::Rest }));
     }
     Ok(out)
 }
@@ -356,11 +362,14 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     }
     slots.sort_by_key(|s| s.at);
 
+    let away = trip::away(db, today)?;
     let mut days = log(db, user)?;
     let state = if slots.is_empty() {
         State::Rest
     } else if slots.iter().all(|s| s.done) {
         State::Done
+    } else if away {
+        State::Away
     } else if marks.ill && ill_before(db, user, today)? < ILL_DAYS {
         State::Ill
     } else if marks.ill || slots.iter().any(|s| s.skip && !s.done) {
@@ -385,7 +394,7 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
             Ok((d.to_string(), s))
         })
         .collect::<Result<_>>()?;
-    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, slots, week, streak: n, best, joker, reserve, ill_left, yesterday }))
+    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, away, slots, week, streak: n, best, joker, reserve, ill_left, yesterday }))
 }
 
 /// Lo que quedó sin hacer `day`, si contaba, y cómo ha dejado la racha.
@@ -479,7 +488,7 @@ pub fn ill(db: &Connection, user: i64, now: NaiveDateTime, on: bool) -> Result<(
 /// El aviso que toca dar ahora. Se da una vez antes y otra a la hora; si no se hace caso, se propone otra hora.
 pub fn notice(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<&'static str>> {
     let Some(a) = get(db, user, now)? else { return Ok(None) };
-    if a.ill {
+    if a.ill || a.away {
         return Ok(None);
     }
     let m = walk::minute_of(now);
@@ -727,6 +736,35 @@ mod tests {
         assert_eq!((w.streak, w.ill_left), (2, 0));
         assert_eq!(w.yesterday.map(|y| y.effect), Some("joker"));
         assert_eq!((a(16).ill_left, a(17).ill_left), (1, 2), "pasados 14 días, vuelven");
+    }
+
+    #[test]
+    fn a_trip_freezes_the_streak() {
+        let db = ready(20);
+        do_all(&db, 0);
+        do_all(&db, 1);
+        trip::set(&db, day(2), day(2), None).unwrap();
+        let a = |n: u64| get(&db, 1, at(n, 10, 0)).unwrap().unwrap();
+        assert_eq!((a(2).away, a(2).week[2].1, a(2).streak), (true, State::Away, 2));
+        assert_eq!(notice(&db, 1, at(2, 19, 0)).unwrap(), None, "de viaje no se avisa");
+        // Lo que se hace fuera, suma.
+        do_all(&db, 4);
+        let w = a(12);
+        assert_eq!((w.streak, w.joker, w.yesterday.is_none()), (3, true, true));
+        trip::seen_home(&db, day(12)).unwrap();
+        assert_eq!((a(12).away, a(13).away, a(13).streak), (true, false, 3));
+        assert!(closed(&db, 1, day(13)).unwrap().0.iter().all(|(_, s)| *s != State::Missed), "ni quita puntos");
+    }
+
+    #[test]
+    fn a_false_trip_counts_as_missed() {
+        let db = ready(20);
+        do_all(&db, 0);
+        trip::set(&db, day(1), day(1), None).unwrap();
+        assert_eq!(get(&db, 1, at(1, 23, 0)).unwrap().unwrap().week[1].1, State::Away);
+        trip::seen_home(&db, day(2)).unwrap();
+        let a = get(&db, 1, at(2, 10, 0)).unwrap().unwrap();
+        assert_eq!((a.away, a.week[1].1, a.joker), (false, State::Joker, false), "lo paga el comodín, como siempre");
     }
 
     #[test]

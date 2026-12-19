@@ -6,6 +6,7 @@ import Despertador from "./Despertador";
 import Picoteo from "./Picoteo";
 import { Accion } from "./platos";
 import { eligeTema, TEMAS, tema } from "./temas";
+import Viaje from "./Viaje";
 import Voz from "./Voz";
 import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, type Tendencia, hora, invoke, type NoGusta, num, type User, usar } from "./api";
 
@@ -36,6 +37,7 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
       <div className="filtros grupos" role="tablist">{GRUPOS.map(([k, t]) => <button key={k} role="tab" aria-selected={grupo === k} aria-pressed={grupo === k} onClick={() => setGrupo(k)}>{t}</button>)}</div>
       {grupo === "comida" && <><Picoteo /><NoMeGusta user={user} /></>}
       {grupo === "avisos" && <div className="ajustes">
+        <Viaje />
         <div>
           <h2>Avisarme de que me levante cada</h2>
           <span className="paso">

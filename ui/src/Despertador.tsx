@@ -2,7 +2,7 @@ import { Hora } from "./Combo";
 import { invoke as tauri } from "@tauri-apps/api/core";
 import { Accion } from "./platos";
 import { useEffect, useRef, useState } from "react";
-import { type Alarma, hora, invoke, usar } from "./api";
+import { type Alarma, diaCorto, hora, invoke, usar } from "./api";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
 
@@ -152,13 +152,15 @@ export default function Despertador() {
   const [msg, setMsg] = useState("");
   const [explorar, setExplorar] = useState(false);
   if (!data) return null;
-  const { tomorrow, sources, ...a } = data;
+  const { tomorrow, sources, away, ...a } = data;
+  const deViaje = away && away.from < tomorrow;
   const cambia = (n: Partial<Alarma>) =>
     invoke("set_alarm", { alarm: { ...a, ...n } }).then(() => (setMsg(""), pedir()), (e) => setMsg(String(e)));
   const manana = a.skip === tomorrow;
   return (
     <>
       <p className="soft nota">La Raspberry enciende el PC unos minutos antes y K-Fitness te despierta con música en cuanto arranca. Si has usado el PC en la media hora de antes, no suena: sale el resumen del día. El día empieza a las 5:00. Deja puesta también la alarma del móvil.</p>
+      {deViaje && a.enabled && <p className="nota"><b>Estás de viaje: no suena {away.until ? `hasta después del ${diaCorto(away.until)}` : "hasta que vuelvas"}.</b> Se cambia en Avisos y horario.</p>}
       <div className="ajustes">
         <div>
           <h2>Despertarme</h2>
@@ -176,7 +178,7 @@ export default function Despertador() {
             ))}
           </span>
         </div>
-        {a.enabled && (
+        {a.enabled && !deViaje && (
           <div>
             <h2>Mañana</h2>
             <button className="go b" onClick={() => cambia({ skip: manana ? null : tomorrow })}>{manana ? "No suena. Volver a ponerlo" : "Saltar solo mañana"}</button>

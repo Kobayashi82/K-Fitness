@@ -130,7 +130,7 @@ function Racha({ d }: { d: Datos }) {
         <div>
           <p className="soft">Racha</p>
           <p className="num">{d.streak} <small>{semanas(d.streak)}</small></p>
-          <p className="soft">{d.streak ? "seguidas" : "Una semana cuenta"} con 3 días activos o más{d.best_streak > d.streak && ` · Tu mejor: ${d.best_streak}`}</p>
+          <p className="soft">{d.streak ? "seguidas" : "Una semana cuenta"} con 3 días activos o más, sin contar las de viaje{d.best_streak > d.streak && ` · Tu mejor: ${d.best_streak}`}</p>
         </div>
         <div className="esta-semana">
           <p className="soft">Esta semana</p>

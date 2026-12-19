@@ -1,9 +1,10 @@
-// node scripts/pruebas/contraste.mjs <tema> [ancho]: recorre las vistas, abre tarjetas, formularios y desplegables, y apunta textos e iconos con poco contraste.
+// node scripts/pruebas/contraste.mjs <tema> [ancho] [parte]: recorre las vistas, abre tarjetas, formularios y desplegables, y apunta textos e iconos con poco contraste.
+// Entera tarda unos 3 minutos. Por partes (1 a 4, todas hacen falta), se pueden lanzar a la vez y tarda menos de uno.
 // Antes: node scripts/pruebas/proxy.mjs y, en ui, KFITNESS_API=http://127.0.0.1:7310 npx vite --port 1431 (en http://localhost:1431). Con PRUEBA=1 comprueba que detecta un fallo puesto a propósito.
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
-const [tema = "piscina", ancho = "1280"] = process.argv.slice(2);
-const port = 9600 + Math.floor(Math.random() * 200);
+const [tema = "piscina", ancho = "1280", parte = "0"] = process.argv.slice(2);
+const port = 9600 + Math.floor(Math.random() * 5000);
 const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "kf-a-"))}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tabs; for (let i = 0; i < 50; i++) { try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(200); } }
@@ -87,11 +88,14 @@ await ir("hoy");
 await ev(`localStorage.setItem("tema", ${JSON.stringify(tema)})`);
 const VISTAS = ["hoy", "entrenar", "hechohoy", "ejercicios", "historial", "cinta", "ruta", "gente", "progreso", "logros", "tienda", "comer", "semana", "compra", "encasa", "medirme", "peso", "tension", "cintura", "informe", "coach", "ajustes"];
 if (process.env.PRUEBA) { await ir("hoy"); await ev(`document.querySelector("main").insertAdjacentHTML("afterbegin", '<p style="color:#111;background:#000">malo</p><div style="background:color-mix(in srgb, #5fe0d0 90%, #fff)"><b style="color:#eaf4ff">claro</b></div>')`); await pasa("PRUEBA"); console.log(informe.join("\n")); process.exit(0); }
-for (const v of VISTAS) {
+// Las tres primeras partes se reparten las vistas; la cuarta es todo lo que se abre a mano.
+for (const [k, v] of VISTAS.entries()) {
+  if (parte !== "0" && k % 3 !== +parte - 1) continue;
   await ir(v);
   await pasa(v);
   await combos(v);
 }
+if (parte === "0" || parte === "4") {
 // Mi plan: cada tarjeta de «Hacer otra cosa» abierta, con sus desplegables; y «Otra hora».
 await ir("entrenar");
 const tarjetas = await ev(`document.querySelectorAll(".actividad").length`);
@@ -124,6 +128,7 @@ await ev(`document.querySelector(".cifra-hecho")?.click()`); await sleep(400); a
 // Historial: una fila corrigiéndose.
 await ir("historial");
 await ev(`document.querySelector(".hecho-fila .cantidad-compra")?.click()`); await sleep(400); await pasa("historial · corrigiendo");
+}
 
 console.log(informe.join("\n") || "sin avisos");
 if (errores.length) console.log("ERRORES JS:\n" + errores.join("\n"));

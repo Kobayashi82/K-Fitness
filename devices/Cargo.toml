@@ -1,6 +1,6 @@
 [package]
 name = "kfitness-devices"
-description = "K-Fitness: aparatos Bluetooth (báscula y cinta)"
+description = "K-Fitness: aparatos (báscula, cinta, ratón y teclado)"
 version.workspace = true
 edition.workspace = true
 
@@ -11,6 +11,7 @@ btleplug = "0.11"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 futures = "0.3"
 uuid = "1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["signal"] }

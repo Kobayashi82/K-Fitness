@@ -45,10 +45,11 @@ use kfitness_core::{
     sitting::{self, Config, Seen, Tracker},
     train::{self, Session},
     treadmill,
+    trip,
     waist,
     walk,
 };
-use kfitness_devices::scale::{self, Event as Scale};
+use kfitness_devices::{hands, scale::{self, Event as Scale}};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -351,11 +352,42 @@ struct AlarmView {
     alarm: Alarm,
     tomorrow: NaiveDate,
     sources: Vec<wake::Source>,
+    /// De viaje: la Raspberry no enciende el PC desde el día siguiente al de salida hasta el de vuelta.
+    away: Option<trip::Trip>,
 }
 
 fn get_alarm(app: &App) -> AlarmView {
-    let alarm = alarm::load(&app.db.lock().unwrap());
-    AlarmView { sources: wake::sources(&alarm.music), alarm, tomorrow: kfitness_core::walk::today() + Days::new(1) }
+    let today = walk::today();
+    let (alarm, away) = {
+        let db = app.db.lock().unwrap();
+        (alarm::load(&db), trip::now(&db, today).ok().flatten())
+    };
+    AlarmView { sources: wake::sources(&alarm.music), alarm, tomorrow: today + Days::new(1), away }
+}
+
+#[derive(Serialize)]
+struct TripView {
+    today: NaiveDate,
+    /// El que está en curso o el que viene.
+    trip: Option<trip::Trip>,
+    /// Uno que se ha quedado en nada hace poco, por haber vuelto enseguida.
+    void: Option<trip::Trip>,
+    /// Cuándo se ha usado el PC por última vez con las manos, y cuándo por control remoto (0: nunca), para comprobarlo.
+    hands: (i64, i64),
+}
+
+fn get_trip(app: &App) -> Cmd<TripView> {
+    let (db, today) = (app.db.lock().unwrap(), walk::today());
+    Ok(TripView { today, trip: trip::now(&db, today).map_err(err)?, void: trip::void(&db, today).map_err(err)?, hands: hands::last() })
+}
+
+/// Alguien usa el PC, la cinta o la báscula: si estaba de viaje, es que ha vuelto.
+fn seen_home(db: &Connection, how: &str) {
+    match trip::seen_home(db, walk::today()) {
+        Ok(true) => println!("fin del viaje: {how}"),
+        Ok(false) => {}
+        Err(e) => eprintln!("viaje: {e:#}"),
+    }
 }
 
 /// Para despertar, el programa tiene que arrancar con Windows: al activarlo se deja puesto.
@@ -962,6 +994,9 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             close_cheer_window(handle);
             out(())
         }
+        "get_trip" => out(get_trip(app)?),
+        "set_trip" => out(trip::set(&app.db.lock().unwrap(), walk::today(), arg(v, "from")?, arg(v, "until")?).map_err(err)?),
+        "stop_trip" => out(trip::stop(&app.db.lock().unwrap(), walk::today()).map_err(err)?),
         "set_alarm" => out(set_alarm(handle, app, arg(v, "alarm")?)?),
         "test_alarm" => out(wake::start(handle).map_err(err)?),
         "browse_music" => out(wake::browse(&arg::<Option<String>>(v, "dir")?.unwrap_or_default()).map_err(err)?),
@@ -1143,6 +1178,10 @@ fn measure_due(db: &Connection) -> Result<bool> {
         return Ok(false);
     }
     let Some(user) = active_user(db)? else { return Ok(false) };
+    // De viaje no tiene aquí ni el tensiómetro ni la báscula.
+    if trip::away(db, walk::today())? {
+        return Ok(false);
+    }
     // La cintura, una mañana a la semana.
     let due = pressure::due(&pressure::all(db, user.id)?, now()) > 0 || (key % 2 == 0 && waist::due(&waist::all(db, user.id)?, t.date_naive()));
     if due {
@@ -1231,6 +1270,11 @@ fn watch_sitting(app: AppHandle) {
         let (quiet, measure) = {
             let db = st.db.lock().unwrap();
             let quiet = paused(&db);
+            if hands::here() {
+                seen_home(&db, "se usa el PC");
+            } else if belt::moving(st.inner()) {
+                seen_home(&db, "se usa la cinta");
+            }
             (quiet, !quiet && !busy && !playing && idle < 60 && measure_due(&db).unwrap_or(false))
         };
         // Lo que toca hacer y a qué hora. Si está ocupado a pantalla completa, jugando o no hay nadie, se espera.
@@ -1284,6 +1328,9 @@ async fn watch_scale(app: AppHandle, mut rx: tokio::sync::mpsc::UnboundedReceive
             Scale::Stored { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock().unwrap(), *timestamp, *weight, *r50, *r500, "stored"),
             _ => Ok(None),
         };
+        if matches!((&ev, &saved), (Scale::Measured { .. }, Ok(_))) {
+            seen_home(&st.db.lock().unwrap(), "se usa la báscula");
+        }
         if matches!(saved, Ok(Some(_))) {
             st.together.changed();
         }
@@ -1391,6 +1438,7 @@ fn main() {
             if let Some(level) = std::env::args().find_map(|a| a.strip_prefix("--aviso=").and_then(|n| n.parse().ok())) {
                 if level == 5 { show_cheer(app.handle())? } else { show_alert(app.handle(), level)? }
             }
+            hands::watch();
             let handle = app.handle().clone();
             std::thread::spawn(move || watch_sitting(handle));
             let handle = app.handle().clone();

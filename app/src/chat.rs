@@ -407,6 +407,9 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
             }
             s += "\n";
         }
+        if a.away {
+            s += "Está de viaje: el ejercicio de hoy es opcional, la racha está congelada y lo que haga suma.\n";
+        }
         if a.ill {
             s += "Hoy ha dicho que no se encuentra bien.\n";
         }
@@ -421,6 +424,7 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
                     agenda::State::Done => "hecho",
                     agenda::State::Missed => "sin hacer",
                     agenda::State::Ill => "malo",
+                    agenda::State::Away => "de viaje",
                     agenda::State::Rest => "descanso",
                     agenda::State::Joker => "pagado con el comodín",
                     agenda::State::Open => "pendiente",
