@@ -533,3 +533,5 @@
 :root[data-tema]{& .tira-dias{padding:4px}& .dia-plan{justify-content:center;gap:2px;min-height:58px;padding:8px 0;border-radius:9px;font-size:14px;font-weight:600;color:var(--paint)}& .dia-plan b{font-size:18px;line-height:1.1;min-height:20px}& .dia-plan .puntos-dia{height:20px;align-items:center}
 & .dia-plan:is(.e-open,.e-curso){background:color-mix(in srgb,#9a86e6 38%,var(--bloque))}& .dia-plan.e-curso b{color:var(--cardio)}& .dia-plan:is(.e-rest,.e-fuera){background:color-mix(in srgb,var(--paint) 16%,var(--bloque));color:var(--soft)}& .dia-plan.e-done{background:var(--b-comida);color:var(--tinta)}& .dia-plan.e-missed{background:#c0392b;color:#fff}& .dia-plan.e-joker{background:#e0a526;color:#1b1400}& .dia-plan:is(.e-ill,.e-away){background:var(--alza);color:var(--soft)}
 & .dia-plan,& .dia-plan[aria-pressed=true]:not(.es-hoy){box-shadow:none}& .dia-plan.es-hoy{box-shadow:inset 0 0 0 2px var(--cardio)}& .dia-plan[aria-pressed=true]{outline:2px solid var(--paint);outline-offset:2px}}
+/* Un bloque justo debajo de una gráfica, separado como los demás. */
+:root[data-tema]{& .grafica+.bloque{margin-top:10px}}
