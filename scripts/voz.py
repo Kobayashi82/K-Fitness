@@ -7,7 +7,7 @@
                                                       el guion entero: queda como voz «Maya» en Ajustes
     ... --simular                                     dice lo que haría, sin cargar nada
 
-Usa el Libra de Radio Slop y pide turno en GPU Swap. Lo ya grabado se salta, así que se puede cortar y seguir.
+Usa el Libra de Radio Slop y pide turno de la gráfica a K-Lab. Lo ya grabado se salta, así que se puede cortar y seguir.
 """
 import argparse
 import html
@@ -23,7 +23,7 @@ RADIO = Path(os.environ.get("RADIO_SLOP", "E:/K-Lab/Audio/Radio Slop"))
 PYTHON = RADIO / "data/tts/env-libra/Scripts/python.exe"
 MODELO = RADIO / "data/tts/models/libra"
 LIBRA = RADIO / "radio/trabajos/libra.py"
-GPUSWAP = Path("E:/ProjectAI/GPU Swap/src/gpuswap")
+TURNOS = RADIO / "radio"  # su cliente de turnos de la gráfica: los da K-Lab
 DATOS = Path(os.environ.get("KFITNESS_DATA") or Path(os.environ["LOCALAPPDATA"]) / "com.kobayashi82.kfitness")
 
 VOCES = ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"]
@@ -62,8 +62,8 @@ def grabar(trabajos, carpeta):
     faltan = [t for t in trabajos if not Path(t["salida"]).with_suffix(".json").exists()]
     if not faltan:
         return
-    sys.path.insert(0, str(GPUSWAP))
-    from cliente import turno
+    sys.path.append(str(TURNOS))
+    from gpuswap_cliente import turno
     lista = carpeta / "trabajos.json"
     lista.write_text(json.dumps(faltan, ensure_ascii=False), encoding="utf8")
     alto = lista.with_suffix(".alto")
@@ -78,7 +78,7 @@ def grabar(trabajos, carpeta):
                 p.kill()
                 p.wait()
                 alto.unlink(missing_ok=True)
-                sys.exit("GPU Swap ha pedido la gráfica. Vuelve a lanzarlo para seguir.")
+                sys.exit("K-Lab ha pedido la gráfica. Vuelve a lanzarlo para seguir.")
     if p.returncode not in (0, 2):
         sys.exit(f"Libra ha fallado ({p.returncode})")
 
@@ -174,7 +174,7 @@ def main():
     a = p.parse_args()
     if a.orden == "grabar" and not (a.nombre.replace(" ", "").isalnum() and len(a.nombre) <= 30):
         p.error("el nombre, solo con letras, números y espacios")
-    if falta := [x for x in (PYTHON, MODELO, LIBRA, GPUSWAP / "cliente.py") if not x.exists()]:
+    if falta := [x for x in (PYTHON, MODELO, LIBRA, TURNOS / "gpuswap_cliente.py") if not x.exists()]:
         sys.exit(f"Falta: {', '.join(map(str, falta))}")
     muestras(a) if a.orden == "muestras" else completa(a)
 
