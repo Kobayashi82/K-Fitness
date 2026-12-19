@@ -7,7 +7,7 @@
                                                       el guion entero: queda como voz «Maya» en Ajustes
     ... --simular                                     dice lo que haría, sin cargar nada
 
-Usa el Libra de Radio Slop y pide turno de la gráfica a K-Lab. Lo ya grabado se salta, así que se puede cortar y seguir.
+Usa el Libra de K-Lab con el trabajo de voz de Radio Slop, y pide turno de la gráfica. Lo ya grabado se salta, así que se puede cortar y seguir.
 """
 import argparse
 import html
@@ -20,8 +20,8 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 RADIO = Path(os.environ.get("RADIO_SLOP", "E:/K-Lab/Audio/Radio Slop"))
-PYTHON = RADIO / "data/tts/env-libra/Scripts/python.exe"
-MODELO = RADIO / "data/tts/models/libra"
+PYTHON = RADIO / ".venv/Scripts/python.exe"
+VOZ = "http://127.0.0.1:8082"  # el servicio de voz de K-Lab, donde está Libra
 LIBRA = RADIO / "radio/trabajos/libra.py"
 TURNOS = RADIO / "radio"  # su cliente de turnos de la gráfica: los da K-Lab
 DATOS = Path(os.environ.get("KFITNESS_DATA") or Path(os.environ["LOCALAPPDATA"]) / "com.kobayashi82.kfitness")
@@ -69,8 +69,8 @@ def grabar(trabajos, carpeta):
     alto = lista.with_suffix(".alto")
     alto.unlink(missing_ok=True)
     print(f"{len(faltan)} frases. Esperando turno de la GPU…", flush=True)
-    with turno("k-fitness", ["libra"], prioridad="fondo", segundos=20 + 6 * len(faltan)) as t:
-        p = subprocess.Popen([PYTHON, LIBRA, MODELO, lista], env=os.environ | {"HF_HUB_OFFLINE": "1"})
+    with turno("k-fitness", ["voz"], prioridad="fondo", segundos=20 + 6 * len(faltan)) as t:
+        p = subprocess.Popen([PYTHON, LIBRA, VOZ, lista])
         while p.poll() is None:
             if t.esperar_cancelacion(0.5):
                 # Alguien necesita la gráfica: se corta ya, y al repetir sigue por donde iba.
@@ -174,7 +174,7 @@ def main():
     a = p.parse_args()
     if a.orden == "grabar" and not (a.nombre.replace(" ", "").isalnum() and len(a.nombre) <= 30):
         p.error("el nombre, solo con letras, números y espacios")
-    if falta := [x for x in (PYTHON, MODELO, LIBRA, TURNOS / "gpuswap_cliente.py") if not x.exists()]:
+    if falta := [x for x in (PYTHON, LIBRA, TURNOS / "gpuswap_cliente.py") if not x.exists()]:
         sys.exit(f"Falta: {', '.join(map(str, falta))}")
     muestras(a) if a.orden == "muestras" else completa(a)
 
