@@ -18,6 +18,8 @@ consejos();
 teclado();
 vigilarAyudas();
 soloNumeros();
+// El menú del botón derecho es el del navegador (recargar, imprimir…): en el programa no pinta nada.
+if (enVentana) addEventListener("contextmenu", (e) => e.preventDefault());
 
 const aviso = location.hash.match(/^#aviso-([0-5])$/);
 const informe = location.hash.match(/^#informe-pdf=(.*)$/);

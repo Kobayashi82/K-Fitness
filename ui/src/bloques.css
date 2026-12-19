@@ -454,11 +454,11 @@
 /* Hora y fecha propias (los del navegador no siguen el tema). */
 :root[data-tema]{& .hora-combo{display:inline-flex;align-items:center;gap:6px}& .hora-combo .combo-boton{min-width:84px;width:auto}& .hora-combo>b{font-size:20px}
 & .fecha-combo .combo-boton{min-width:170px;width:auto}& .calendario-combo{width:300px;padding:10px;white-space:normal}& .calendario-combo li{white-space:nowrap}
-& .cab-calendario{display:flex;align-items:center;gap:4px;margin-bottom:8px}& .cab-calendario .combo{flex:1}& .cab-calendario .combo-boton{width:100%;min-width:0;height:36px;font-size:15px;padding:4px 8px}
+& .cab-calendario{display:flex;align-items:center;gap:4px;margin-bottom:8px}& .cab-calendario .combo{flex:1;width:auto;min-width:0}& .cab-calendario .combo+.combo{flex:0 0 84px}& .cab-calendario .combo-boton{width:100%;min-width:0;height:36px;font-size:15px;padding:4px 8px}
 & .cab-calendario>button,& .dias-calendario button,& .pie-calendario button{border:0;background:none;color:var(--paint-base);cursor:pointer;border-radius:8px}
 & .cab-calendario>button{display:grid;place-items:center;width:32px;height:32px;flex:none}& .cab-calendario>button:hover{background:var(--alza)}& .cab-calendario svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 & .dias-calendario{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}& .dias-calendario small{font-size:12px;font-weight:700;color:var(--soft);padding:4px 0}
-& .dias-calendario button{height:34px;font-size:15px}& .dias-calendario button:hover{background:var(--alza)}& .dias-calendario .es-hoy{box-shadow:inset 0 0 0 1.5px var(--cardio)}& .dias-calendario [aria-pressed=true]{background:var(--cardio);color:var(--deep);font-weight:700}
+& .dias-calendario button{display:grid;place-items:center;width:100%;min-width:0;height:34px;padding:0;font-size:15px;line-height:1}& .dias-calendario button:hover{background:var(--alza)}& .dias-calendario .es-hoy{box-shadow:inset 0 0 0 1.5px var(--cardio)}& .dias-calendario [aria-pressed=true]{background:var(--cardio);color:var(--deep);font-weight:700}
 & .pie-calendario{display:flex;justify-content:space-between;margin-top:6px}& .pie-calendario button{font-size:14px;padding:6px 8px;text-decoration:underline;text-underline-offset:3px}& .pie-calendario button:hover{background:var(--alza)}}
 :root[data-tema]{& .fila-casa .fecha-combo{display:block;min-width:0}& .fila-casa .fecha-combo .combo-boton{min-width:0;width:100%;height:34px;padding:2px 8px;font-size:15px}& .fila-casa .fecha-combo .combo-flecha{display:none}& .fila-casa .calendario-combo{left:auto;right:0}}
 /* Con la cámara abierta, los botones siguen centrados (no se bajan a su pie). */
@@ -517,3 +517,4 @@
 /* Ajustes → Avisos: «Estoy de viaje», con las fechas y el botón en fila. */
 :root[data-tema]{& .viaje-datos{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;flex:none}& .viaje-datos label{display:flex;flex-direction:column;gap:4px;width:150px}& .viaje-datos :is(.combo,.combo-boton){width:100%;min-width:0}}
 @media(max-width:900px){:root[data-tema] .viaje-datos{flex:0 1 auto}}
+:root[data-tema]{& .viaje-datos label+label .calendario-combo{left:auto;right:0}& .fecha-combo>.combo-boton .combo-flecha{transform:none}}
