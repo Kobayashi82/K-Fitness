@@ -429,6 +429,7 @@ comparar.
   Windows a sí mismo, esté donde esté; una copia de pruebas (`KFITNESS_DATA`) no lo toca.
 - Al sonar pone el volumen de Windows elegido y quita el silencio; al pararlo, lo deja como estaba.
 - **Estoy de viaje** (Ajustes → Avisos y horario; `core/src/trip.rs`), con día de salida y, si se sabe, de vuelta:
+  - Mientras dura, sale arriba en Hoy, con la fecha de vuelta y «Ya he vuelto» (pregunta antes). También desde la web.
   - Desde el día siguiente al de salida, ni suena ni se enciende el PC. La Raspberry guarda las fechas.
   - La racha se congela (también la semanal de Estadísticas): lo hecho suma, lo no hecho ni rompe ni quita puntos. Sin avisos
     de ejercicio ni de medirse.

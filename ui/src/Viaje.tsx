@@ -35,3 +35,33 @@ export default function Viaje() {
     </div>
   );
 }
+
+/** En Hoy, mientras dura: hasta cuándo, cambiar la vuelta y «Ya he vuelto». Pregunta antes: acabarlo por error no se deshace. */
+export function EnViaje({ cambiado }: { cambiado: () => void }) {
+  const { data, pedir } = usar<Datos>("get_trip", undefined, 10000);
+  const [msg, setMsg] = useState("");
+  const [seguro, setSeguro] = useState(false);
+  const t = data?.trip;
+  if (!t || t.from > data.today) return null;
+  const manda = (cmd: string, args: Record<string, unknown> = {}) => invoke(cmd, args).then(() => (setMsg(""), setSeguro(false), pedir(), cambiado()), (e) => setMsg(String(e)));
+  const ano = +data.today.slice(0, 4);
+  return (
+    <section className="bloque en-viaje">
+      <div>
+        <h2><span aria-hidden>✈ </span>Estás de viaje</h2>
+        <p className="soft">Desde el {diaCorto(t.from)}{t.until ? ` hasta el ${diaCorto(t.until)}` : ", sin fecha de vuelta"}. La racha está congelada{t.from < data.today ? " y el despertador no suena" : " y el despertador no suena desde mañana"}.</p>
+        {msg && <p className="error" role="alert">{msg}</p>}
+      </div>
+      <div className="viaje-datos">
+        {seguro ? <>
+          <b>¿Ya estás en casa?</b>
+          <button className="go" onClick={() => manda("stop_trip")}>Sí, terminar el viaje</button>
+          <button className="go b" onClick={() => setSeguro(false)}>No</button>
+        </> : <>
+          <label>Vuelta<Fecha etiqueta="Día de vuelta" vacia desde={ano} hasta={ano + 1} valor={t.until ?? ""} cambia={(x) => manda("set_trip", { from: t.from, until: x || null })} /></label>
+          <button className="go" onClick={() => setSeguro(true)}>Ya he vuelto</button>
+        </>}
+      </div>
+    </section>
+  );
+}

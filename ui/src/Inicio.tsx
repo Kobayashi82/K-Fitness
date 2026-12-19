@@ -8,6 +8,7 @@ import Ofertas from "./Ofertas";
 import { Avatar, cara } from "./Avatares";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
+import { EnViaje } from "./Viaje";
 import { DatosPeso, DatosTension } from "./DatosSalud";
 import { verGente } from "./Gente";
 import type { Vista } from "./Menu";
@@ -77,6 +78,7 @@ export default function Inicio(p: Props) {
   const ratos = a?.slots ?? [];
   return (
     <>
+      <EnViaje cambiado={pedirA} />
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
       <ResumenSemana user={user} />
       <Animos user={user} ver={ver} />

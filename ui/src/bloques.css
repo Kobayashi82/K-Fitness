@@ -518,3 +518,6 @@
 :root[data-tema]{& .viaje-datos{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;flex:none}& .viaje-datos label{display:flex;flex-direction:column;gap:4px;width:150px}& .viaje-datos :is(.combo,.combo-boton){width:100%;min-width:0}}
 @media(max-width:900px){:root[data-tema] .viaje-datos{flex:0 1 auto}}
 :root[data-tema]{& .viaje-datos label+label .calendario-combo{left:auto;right:0}& .fecha-combo>.combo-boton .combo-flecha{transform:none}}
+/* Hoy: de viaje, arriba del todo. */
+:root[data-tema]{& .en-viaje{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 24px;margin:0 0 14px;padding:16px 18px;box-shadow:inset 0 0 0 2px var(--cardio)}& .en-viaje>div:first-child{flex:1 1 300px}& .en-viaje h2,& .en-viaje p{margin:0}& .en-viaje .viaje-datos>b{align-self:center}& .en-viaje .viaje-datos label:only-of-type .calendario-combo{left:auto;right:0}}
+@media(max-width:900px){:root[data-tema] .en-viaje .viaje-datos label:only-of-type .calendario-combo{left:0;right:auto}}
