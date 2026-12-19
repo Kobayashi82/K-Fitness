@@ -110,7 +110,7 @@ K-Fitness/
   puesta en lugar de una comida (`agenda::fix_eaten`, orden `fix_eaten`).
 - Lo comido fuera del menú o en lugar de una comida lleva un nombre corto (el que se enseña) y lo que se escribió, que es lo
   que lee la IA (`eaten.detail`, `Custom.detail`). Al calcular, si no hay nombre, la IA propone uno (`title`).
-- **Hecho** (2026-12-20): la gráfica de un ejercicio lleva un punto por día, con todo lo de ese día junto (`porDia`); en «Hoy», los
+- **Hecho** (2026-12-20): la gráfica de un ejercicio lleva un punto por día, con todo lo de ese día junto (`porDia`); las del peso y las medidas del cuerpo, con la media del día, y en las medidas la línea pasa por los puntos. En «Hoy», los
   estiramientos van en su sitio por la hora. El orden, los filtros y el periodo de las gráficas se recuerdan en cada aparato
   (`ui/src/recuerda.ts`): una pantalla nueva con filtros lo usa en vez de `useState`.
 - **Hecho** (2026-12-20): lo comido se puede apuntar a la hora de su comida («En el desayuno»: 9:00, 14:00, 18:00 y 21:00, `haceDe`

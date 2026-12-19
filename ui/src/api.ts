@@ -219,6 +219,15 @@ export const hace = (iso: string) => {
   const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
   return Number.isNaN(m) ? "" : m < 2 ? "Ahora mismo." : m < 60 ? `Hace ${m} minutos.` : m < 1440 ? `Hace ${Math.floor(m / 60)} h.` : `Hace ${Math.floor(m / 1440)} días.`;
 };
+/** Un punto por día con todo lo de ese día: sumado (10 km y luego 3 son 13) o su media. A mediodía, o ahora si aún no ha llegado. */
+export function porDia<T extends { ts: number }>(l: T[], v: (deEseDia: T[]) => number) {
+  const dias = new Map<string, T[]>();
+  for (const x of l) {
+    const d = isoDia(logica(x.ts * 1000));
+    dias.set(d, [...(dias.get(d) ?? []), x]);
+  }
+  return [...dias].sort(([a], [b]) => a.localeCompare(b)).map(([d, xs]) => ({ ts: Math.min(new Date(`${d}T12:00`).getTime(), Date.now()) / 1000, v: v(xs) }));
+}
 /** Media en la que cada día cuenta igual, aunque tenga varios datos. */
 export function mediaPorDias(p: { ts: number; v: number }[]) {
   const dias = new Map<string, number[]>();

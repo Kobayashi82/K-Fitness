@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Elegir } from "./Combo";
-import { COMO, type Como, type Ejercicio, type Estira, type Estirado, frase, hoyIso, invoke, isoDia, logica, num, OTROS, rato, type User, usar } from "./api";
+import { COMO, type Como, type Ejercicio, type Estira, type Estirado, frase, hoyIso, invoke, isoDia, logica, num, porDia, OTROS, rato, type User, usar } from "./api";
 import { Accion } from "./platos";
 import Borrar from "./Borrar";
 import Figura from "./Figura";
@@ -46,16 +46,6 @@ const estimada = (h: Hecho) => !(h.kind in OTROS);
 const kcalDe = (hs: Hecho[]) => Math.round(suma(hs.map((h) => h.kcal ?? 0)));
 const km0 = (hs: Hecho[]) => suma(hs.map((h) => h.meters ?? 0)) / 1000;
 const km = (hs: Hecho[]) => suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000;
-
-/** Un punto por día con todo lo de ese día junto: 10 km y luego 3 son 13, no una subida y una bajada. A mediodía, o ahora si aún no ha llegado. */
-function porDia(hs: Hecho[], v: (hs: Hecho[]) => number) {
-  const dias = new Map<string, Hecho[]>();
-  for (const h of hs) {
-    const d = isoDia(logica(h.ts * 1000));
-    dias.set(d, [...(dias.get(d) ?? []), h]);
-  }
-  return [...dias].sort(([a], [b]) => a.localeCompare(b)).map(([d, l]) => ({ ts: Math.min(new Date(`${d}T12:00`).getTime(), Date.now()) / 1000, v: v(l) }));
-}
 
 /**
  * Lo hecho hoy, lo último primero: cada rato andando, corriendo o en bici, los ejercicios y los estiramientos. Los de una
@@ -239,7 +229,7 @@ export default function Historial({ user }: { user: User }) {
           </div>
           {cual && (
             <Grafica clave="historial" porDias titulo={`Evolución: ${nombre(cual)}`} decimales={e ? 0 : 1}
-              series={[{ nombre: nombre(cual), color: cardio(cual) ? "var(--cardio)" : "var(--fuerza)", puntos: porDia(visto, (hs) => (e ? suma(hs.flatMap((h) => h.sets)) : enKm ? km0(hs) : suma(hs.map((h) => h.seconds)) / 60)) }]} />
+              series={[{ nombre: nombre(cual), color: cardio(cual) ? "var(--cardio)" : "var(--fuerza)", puntos: porDia(visto, (hs: Hecho[]) => (e ? suma(hs.flatMap((h) => h.sets)) : enKm ? km0(hs) : suma(hs.map((h) => h.seconds)) / 60)) }]} />
           )}
           {cual && <p className="soft nota">{e ? (e.unit === "reps" ? "Repeticiones de cada día, todas juntas." : "Segundos de cada día, todos juntos.") : enKm ? "Kilómetros de cada día, todos juntos." : "Minutos de cada día, todos juntos."}</p>}
           {visto.length === 0 && <p className="soft">Nada de esto todavía.</p>}

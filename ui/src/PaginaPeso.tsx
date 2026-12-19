@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { diaCorto, fechaCorta, fechaHora, invoke, num, type Peso, type Tendencia, type User, usar } from "./api";
+import { diaCorto, fechaCorta, fechaHora, invoke, num, porDia, type Peso, type Tendencia, type User, usar } from "./api";
 import Borrar from "./Borrar";
 import { tendencia } from "./Dia";
 import Grafica from "./Grafica";
@@ -7,6 +7,7 @@ import { Info } from "./platos";
 import { useVerMas } from "./VerMas";
 import { GRUPOS, type Medida, NIVELES, nivelDe, persona, type Rango } from "./medidas";
 
+const media = (l: { v: number }[]) => l.reduce((t, x) => t + x.v, 0) / l.length;
 const con = (p?: Peso) => !!p?.composition && p.composition.fat > 0;
 
 export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: User; pesos: Peso[]; pesarme: () => void; recarga: () => void }) {
@@ -45,8 +46,8 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
           <div className="detalle">
             <p>{m.que}{r && nivel !== "normal" && ` Ahora, ${uni(nivel === "bajo" ? r.de - v : v - r.a)} ${nivel === "bajo" ? "por debajo" : "por encima"} de lo normal.`}</p>
             {r && <Barra v={v} r={r} decimales={m.decimales} />}
-            <Grafica clave="medidas" titulo={`Evolución: ${m.nombre}`} decimales={m.decimales} unidad={m.unidad}
-              series={[{ nombre: m.nombre, color: "var(--peso)", media: true, puntos: pesos.filter((x) => (m.cuerpo ? con(x) : x.composition)).map((x) => ({ ts: x.timestamp, v: m.valor(x.composition!) })) }]} />
+            <Grafica clave="medidas" porDias titulo={`Evolución: ${m.nombre}`} decimales={m.decimales} unidad={m.unidad} ayuda={{ titulo: "Un punto por día, con la media de sus pesadas", texto: "La báscula calcula esto con una corriente muy pequeña, y cambia con el agua, la hora, la comida o el ejercicio. Mira hacia dónde va en varias semanas, no de un día a otro." }}
+              series={[{ nombre: m.nombre, color: "var(--peso)", puntos: porDia(pesos.filter((x) => (m.cuerpo ? con(x) : x.composition)).map((x) => ({ ts: x.timestamp, v: m.valor(x.composition!) })), media) }]} />
           </div>
         )}
       </div>
@@ -59,9 +60,9 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
           <p className="soft baja">{esUltima ? "Última pesada" : "Pesada"}, {fechaHora(p.timestamp)}. {esUltima && (ten === null ? "Con un par de semanas de pesadas te diré hacia dónde va." : Math.abs(ten) < 0.1 ? "Igual que la semana anterior, de media." : `${num(Math.abs(ten), 2)} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`)}</p></div>
         <div className="fila">{!esUltima && <button className="go b" onClick={() => setCual(undefined)}>Ver la última</button>}<button className="go" onClick={pesarme}>Pesarme</button></div>
       </div>
-      <Grafica titulo="Evolución del peso" decimales={2} unidad="kg" series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: pesos.map((x) => ({ ts: x.timestamp, v: x.weight })) }]}
+      <Grafica porDias titulo="Evolución del peso" decimales={2} unidad="kg" series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: porDia(pesos.map((x) => ({ ts: x.timestamp, v: x.weight })), media) }]}
         limites={tr?.goal != null ? [{ v: tr.goal, texto: num(tr.goal), color: "var(--comida)", siCabe: true }] : []}
-        ayuda={{ titulo: "Cada punto es una pesada; la línea, la tendencia", texto: `Fíjate en la línea: el dato de un día sube y baja por el agua y la comida.${tr?.goal != null ? " La raya verde es tu peso objetivo, cuando ya estás cerca." : ""}` }} />
+        ayuda={{ titulo: "Cada punto es un día; la línea, la tendencia", texto: `Fíjate en la línea: el dato de un día sube y baja por el agua y la comida.${tr?.goal != null ? " La raya verde es tu peso objetivo, cuando ya estás cerca." : ""}` }} />
       {tr && <Rumbo t={tr} />}
 
       {!con(p) && <p className="ojo">En esta pesada solo hay peso. Para medir lo demás, súbete descalzo y con los pies secos sobre las placas de metal.</p>}
