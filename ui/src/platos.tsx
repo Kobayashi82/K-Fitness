@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Buscar, Elegir } from "./Combo";
 import { piezaDe } from "./Picoteo";
-import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, invoke, isoDia, type Monedero, type Nutri, type Premio, premioDe, type User, usar, type Vale } from "./api";
+import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, frase, haceDe, invoke, isoDia, type Monedero, type Nutri, type Premio, premioDe, type User, usar, type Vale } from "./api";
 import { avisaMonedas, DibujoPremio, Moneda } from "./premio";
 
 export const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
@@ -190,6 +190,10 @@ function racion(f: Alimento) {
 
 const CUANDO = [["0", "Ahora"], ["30", "Hace media hora"], ["60", "Hace una hora"], ["120", "Hace dos horas"], ["240", "Hace cuatro horas"]].map(([valor, texto]) => ({ valor, texto }));
 
+const EN: Record<string, string> = { desayuno: "En el desayuno", comida: "En la comida", merienda: "En la merienda", cena: "En la cena" };
+/** Cuándo se ha comido: a la hora de esa comida (lo primero) o hace un rato. Fuera del menú, las comidas que ya han pasado. */
+const cuandos = (meal?: string) => [...(meal ? [meal] : Object.keys(EN).filter((m) => haceDe(m) > 0)).map((m) => ({ valor: m, texto: EN[m] })), ...CUANDO];
+
 /** Lo que se apunta: para qué comida, qué, lo que lleva y, si ya se ha comido, hace cuántos minutos (`null`: aún no). */
 export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null; rewards?: Cobro[]; detail?: string };
 /** Un premio de la tienda en lo apuntado: con su vale (`voucher`) o pagado con puntos. */
@@ -224,7 +228,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
   const [titulo, setTitulo] = useState(antes?.detail ? antes.name : "");
   const [kcal, setKcal] = useState(antes?.kcal != null ? String(antes.kcal) : "");
   // Con «en», por defecto aún no comido (si su hora no ha pasado); elegir «Ya lo he comido» pide cuándo.
-  const [hace, setHace] = useState<string | null>(en && !pasada && !antes ? null : "0");
+  const [hace, setHace] = useState<string | null>(en && !antes ? (pasada ? en.meal : null) : "0");
   const [calc, setCalc] = useState<Calculo>();
   const [bocados, setBocados] = useState<Bocado[]>([]);
   const [busca, setBusca] = useState("");
@@ -318,7 +322,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
       return comido || v ? [{ item: p.id, voucher: v?.id ?? null }] : [];
     });
     const corto = titulo.trim();
-    guardar({ meal, name: (corto || texto).slice(0, 200), detail: corto && corto !== texto ? texto.slice(0, 300) : undefined, n, hace: hace === null ? null : +hace, rewards }).then(() => rewards.length && avisaMonedas()).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
+    guardar({ meal, name: (corto || texto).slice(0, 200), detail: corto && corto !== texto ? texto.slice(0, 300) : undefined, n, hace: hace === null ? null : hace in EN ? haceDe(hace) : +hace, rewards }).then(() => rewards.length && avisaMonedas()).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
   };
   // La lista de alimentos, solo si el cálculo no ha podido (la IA entiende cualquier cosa escrita).
   const conLista = calc?.state === "error" || (calc?.state === "done" && calc.items.length === 0);
@@ -337,7 +341,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
           {libres.map((v) => <button key={v.id} type="button" className="vale-chip" title={`Añadir ${v.item.name.toLowerCase()} (${v.item.portion}) con su vale`} onClick={() => usarVale(v)}><DibujoPremio p={v.item} /><span>{v.item.name}<small>{v.item.kcal} kcal</small></span></button>)}
         </div>
       )}
-      <label className="que-comido">{en && !antes ? "Qué vas a comer" : "Qué has comido"}
+      <label className="que-comido">{en && hace === null ? "Qué vas a comer" : "Qué has comido"}
         <span className="escribir-comida">
           <textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} />
           <Accion ico="calcular" titulo="Calcular lo que lleva" texto="Lo separa en alimentos con sus calorías, proteína y fibra" donde="arriba-dcha" disabled={!name.trim() || calc?.state === "working"} onClick={() => void calcular()} />
@@ -404,7 +408,7 @@ export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = []
         {en && !pasada && !antes && (
           <Accion ico="comido" className="ya-o-no" pulsado={hace !== null} titulo={hace === null ? "Aún no lo has comido" : "Ya lo has comido"} texto={hace === null ? "Tócalo si ya te lo has comido" : "Tócalo si aún no"} onClick={() => setHace(hace === null ? "0" : null)} />
         )}
-        {hace !== null && !antes && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={CUANDO} /></label>}
+        {hace !== null && !antes && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={cuandos(en?.meal)} /></label>}
         {antes
           ? <Accion ico="listo" principal className="enviar-otra" disabled={enviando} titulo="Guardar" sinAyuda onClick={() => enviar()} />
           : <Accion ico={en ? "otra" : "mas"} principal className="enviar-otra" disabled={enviando} titulo={en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"} texto={en ? undefined : "Lo apunta en lo que has comido"} onClick={() => enviar()} />}

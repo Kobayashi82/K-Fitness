@@ -3,7 +3,8 @@ import { useAtras } from "./atras";
 import { type Atajo, kcalAtajo, nutriAtajo } from "./Picoteo";
 import { avisaMonedas, DibujoPremio } from "./premio";
 import { Accion, AccionCompra, type Apunte, cifras, comer, enLista, Falta, NOMBRES, OtraCosa, plato } from "./platos";
-import { type Alimento, caduca, type Comida, comidaPasada, type Comido, diaDe, type Monedero, falta, frase, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
+import { type Alimento, caduca, type Comida, comidaPasada, type Comido, diaDe, type Monedero, falta, frase, haceDe, invoke, isoDia, num, type ProteinaDia, type Pronto, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
+import { useRecuerda } from "./recuerda";
 
 const ORDEN = ["desayuno", "comida", "merienda", "cena"];
 
@@ -144,7 +145,7 @@ export default function Comer({ user }: { user: User }) {
   const { data: s, error, pedir } = usar<Semana>("get_menu", { userId: user.id, offset });
   const [abierta, abrir] = useState<string>();
   const [fallo, setFallo] = useState("");
-  const [pasados, setPasados] = useState(false);
+  const [pasados, setPasados] = useRecuerda("semana-pasados", false);
   useAtras(!!abierta, () => abrir(undefined));
   const receta = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -356,7 +357,7 @@ export function ComerDia({ user, cual: c1 }: { user: User; cual: 0 | 1 }) {
                   <span className="fila acciones">
                     {!m.skipped && hoy && (ya.length > 0 || m.done
                       ? <Accion ico="comido" pulsado titulo="Comido" texto="Toca si al final no lo has comido" onClick={() => void descomer(m, ya)} />
-                      : <Accion ico="comido" titulo="He comido esto" texto={p.otra ? p.name : undefined} onClick={() => void comer(user, m).then(todo, err)} />)}
+                      : <Accion ico="comido" titulo="He comido esto" texto={paso ? `Se apunta a la hora ${m.meal === "desayuno" ? "del desayuno" : `de la ${m.meal}`}` : p.otra ? p.name : undefined} onClick={() => void comer(user, m, paso ? haceDe(m.meal) : 0).then(todo, err)} />)}
                     {!ya.length && !m.done && !m.skipped && (hoy || !paso) && <Accion ico="otra" titulo="Comes algo distinto" texto={p.otra ? "Cambiarla por otra cosa" : undefined} onClick={() => setOtro(m.meal)} />}
                     {!cambio ? null : <Accion ico="intercambiar" titulo={`Cambiarla por la ${NOMBRES[cambio.meal].toLowerCase()}`} texto={`${plato(cambio).name} pasa aquí, y esto, a la ${NOMBRES[cambio.meal].toLowerCase()}`} onClick={() => void invoke("menu_exchange", { userId: user.id, day: m.day }).then(todo, err)} />}
                     {!ya.length && !m.done && !paso && <Accion ico="saltar" pulsado={m.skipped} titulo={m.skipped ? "Ya no me la salto" : "Me la salto"} texto={m.skipped ? undefined : "Ni se compra ni se cocina"} onClick={() => void saltar(m, !m.skipped)} />}

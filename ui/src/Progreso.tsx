@@ -3,6 +3,7 @@ import { ZONAS } from "./Estirar";
 import { Accion } from "./platos";
 import { Elegir } from "./Combo";
 import { diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
+import { useRecuerda } from "./recuerda";
 
 const PERIODOS = [[7, "Semana", "la semana anterior"], [30, "Mes", "el mes anterior"], [365, "Año", "el año anterior"], [0, "Todo", ""]] as const;
 const SEMANA = ["L", "M", "X", "J", "V", "S", "D"];
@@ -29,7 +30,7 @@ export default function Progreso({ user, logros, recien }: { user: User; logros:
 }
 
 function Estadisticas({ user }: { user: User }) {
-  const [dias, setDias] = useState(30);
+  const [dias, setDias] = useRecuerda("progreso-dias", 30, (d) => PERIODOS.some(([n]) => n === d));
   const [todos, setTodos] = useState(false);
   const { data: d, error } = usar<Datos>("get_progress", { userId: user.id, days: dias });
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
@@ -272,8 +273,12 @@ const FILTROS: [string, (m: Meta) => boolean, Orden[]][] = [
 
 /** Los conseguidos, con su fecha, y los demás, con lo que falta. `recien`: los del aviso, si se viene de él. */
 function Logros({ user, recien }: { user: User; recien: string[] }) {
-  const [filtro, setFiltro] = useState(recien.length ? 1 : 0);
-  const [orden, setOrden] = useState<Orden>();
+  const [suyo, setSuyo] = useRecuerda("logros-filtro", 0, (i) => i in FILTROS);
+  const [orden, setOrden] = useRecuerda<Orden | "">("logros-orden", "");
+  // Al venir del aviso, los conseguidos con los nuevos primero, sin cambiar lo que se tenía elegido.
+  const [aviso, setAviso] = useState(recien.length > 0);
+  const filtro = aviso ? 1 : suyo;
+  const setFiltro = (i: number) => (setAviso(false), setSuyo(i));
   const { data: todos, error } = usar<Meta[]>("get_goals", { userId: user.id });
   if (error) return <p className="error">{error}</p>;
   if (!todos) return null;
@@ -287,7 +292,7 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
   const valor = (m: Meta, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
   const avance = (m: Meta) => (m.date ? -1 : m.now / m.target);
   const [, vale, ordenes] = FILTROS[filtro];
-  const como = orden && ordenes.includes(orden) ? orden : ordenes[0];
+  const como = !aviso && orden && ordenes.includes(orden) ? orden : ordenes[0];
   const lista = l.filter(vale);
   const nuevo = (m: Meta) => +recien.includes(m.id);
   const enFila = [...lista].sort(como === "fecha" ? (a, b) => nuevo(b) - nuevo(a) || (b.date ?? "").localeCompare(a.date ?? "") || avance(b) - avance(a) : (a, b) => avance(b) - avance(a) || (b.date ?? "").localeCompare(a.date ?? ""));
@@ -309,7 +314,7 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
       </div>
       <div className="preparar">
         <div className="filtros">{FILTROS.map(([n, f], i) => <button key={n} aria-pressed={i === filtro} onClick={() => setFiltro(i)}>{n} ({l.filter(f).length})</button>)}</div>
-        <Elegir etiqueta="Orden de los logros" valor={como} opciones={ordenes.map((o) => ({ valor: o, texto: ORDENES[o] }))} cambia={(o) => setOrden(o as Orden)} />
+        <Elegir etiqueta="Orden de los logros" valor={como} opciones={ordenes.map((o) => ({ valor: o, texto: ORDENES[o] }))} cambia={(o) => (aviso && setFiltro(1), setOrden(o as Orden))} />
       </div>
       {como !== "temas" && (enFila.length ? <div className="logros">{enFila.map(ficha)}</div> : <p className="soft">{filtro === 1 ? "Aún no tienes ninguno. El primero está a un kilómetro o a un ejercicio." : "No queda ninguno: los tienes todos."}</p>)}
       {como === "temas" && filtro === 0 && cerca.length > 0 && <><h2 className="sep">Los que tienes más cerca</h2><div className="logros">{cerca.map(ficha)}</div></>}

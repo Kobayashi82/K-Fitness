@@ -6,6 +6,7 @@ import Borrar from "./Borrar";
 import Figura from "./Figura";
 import Grafica from "./Grafica";
 import { useVerMas } from "./VerMas";
+import { useRecuerda } from "./recuerda";
 
 type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null; /** De lo corrido, el paseo del mismo rato en la cinta. */ partOf: number | null; /** De lo estirado, qué. */ que?: string[] };
 type Rutas = { routes: { id: string; name: string }[] };
@@ -43,11 +44,22 @@ export function FilaHecho({ nombre, mas, cardio, estira, children }: { nombre: s
 /** Las de los ejercicios se estiman por su dificultad y el tiempo: van con «unas». */
 const estimada = (h: Hecho) => !(h.kind in OTROS);
 const kcalDe = (hs: Hecho[]) => Math.round(suma(hs.map((h) => h.kcal ?? 0)));
+const km0 = (hs: Hecho[]) => suma(hs.map((h) => h.meters ?? 0)) / 1000;
 const km = (hs: Hecho[]) => suma(hs.map((h) => (h.kind === "bike" ? 0 : h.meters ?? 0))) / 1000;
 
+/** Un punto por día con todo lo de ese día junto: 10 km y luego 3 son 13, no una subida y una bajada. A mediodía, o ahora si aún no ha llegado. */
+function porDia(hs: Hecho[], v: (hs: Hecho[]) => number) {
+  const dias = new Map<string, Hecho[]>();
+  for (const h of hs) {
+    const d = isoDia(logica(h.ts * 1000));
+    dias.set(d, [...(dias.get(d) ?? []), h]);
+  }
+  return [...dias].sort(([a], [b]) => a.localeCompare(b)).map(([d, l]) => ({ ts: Math.min(new Date(`${d}T12:00`).getTime(), Date.now()) / 1000, v: v(l) }));
+}
+
 /**
- * Lo hecho hoy, lo último primero: cada rato andando, corriendo o en bici, y los ejercicios. Los de una sesión se guardan
- * todos al acabarla, así que los que acaban a la vez van juntos. Lo andado y lo corrido en un mismo rato, también.
+ * Lo hecho hoy, lo último primero: cada rato andando, corriendo o en bici, los ejercicios y los estiramientos. Los de una
+ * sesión se guardan todos al acabarla, así que los que acaban a la vez van juntos. Lo andado y lo corrido en un mismo rato, también.
  */
 export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
   const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id }, 15000);
@@ -75,14 +87,7 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
   if (kcal > 0) cifras.push(["Calorías", `${hoy.some((h) => h.kcal && estimada(h)) ? "unas " : ""}${kcal}`]);
   cifras.push([grupos.length === 1 ? "Sesión" : "Sesiones", `${grupos.length}`]);
   const una = (h: Hecho) => ({ user, h, e: de.get(h.kind), nombre: de.get(h.kind)?.name ?? OTROS[h.kind] ?? h.kind, cambiado: pedir });
-  return (
-    <>
-      <h1>Hoy</h1>
-      {hoy.length === 0 && suyo.length > 0 ? null : hoy.length === 0 ? <p className="baja">Todavía nada. Aquí irá saliendo lo que hagas hoy. <button className="enlace dentro" onClick={plan}>Ver qué toca</button></p> : (
-        <>
-          <div className="cuerpo">{cifras.map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
-          <div className="hechos-hoy">
-            {grupos.map((g) => (g.length === 1
+  const tarjeta = (g: Hecho[]) => (g.length === 1
               ? <Tarjeta key={g[0].id} {...una(g[0])} ruta={rutas?.routes.find((r) => r.id === g[0].route)?.name} />
               : g[0].kind in OTROS ? (
                 <article key={g[0].id} className="hecho-tarjeta sesion c">
@@ -97,17 +102,23 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
                   <Datos d={[["Tiempo", rato(suma(g.map((h) => h.seconds)))], ["Series", `${suma(g.map((h) => h.sets.length))}`], ...(kcalDe(g) > 0 ? [["Calorías", `unas ${kcalDe(g)}`, "kcal"] as Dato] : [])]} />
                   <div className="de-la-sesion">{g.map((h) => <Mini key={h.id} {...una(h)} />)}</div>
                 </article>
-              )))}
-          </div>
-        </>
-      )}
-      {suyo.length > 0 && <div className="hechos-hoy">{suyo.map((h) => (
-        <article key={h.id} className="hecho-tarjeta e">
-          <div className="muneco-hecho"><Figura id="est_costado" /></div>
-          <div className="cab-hecho"><h2>Estiramientos</h2><p className="soft">{horas(h.ts, h.ts + h.seconds)} · {h.que!.join(", ")}</p></div>
-          <Datos d={[["Tiempo", corto(h.seconds)], ["Estiramientos", `${h.que!.length}`]]} />
-        </article>
-      ))}</div>}
+              ));
+  const estirada = (h: Hecho) => (
+    <article key={h.id} className="hecho-tarjeta e">
+      <div className="muneco-hecho"><Figura id="est_costado" /></div>
+      <div className="cab-hecho"><h2>Estiramientos</h2><p className="soft">{horas(h.ts, h.ts + h.seconds)} · {h.que!.join(", ")}</p></div>
+      <Datos d={[["Tiempo", corto(h.seconds)], ["Estiramientos", `${h.que!.length}`]]} />
+    </article>
+  );
+  // Todo junto, por cuándo se acabó: lo último, arriba.
+  const todo = [...grupos.map((g) => ({ fin: Math.max(...g.map(acaba)), sale: () => tarjeta(g) })), ...suyo.map((h) => ({ fin: acaba(h), sale: () => estirada(h) }))].sort((a, b) => b.fin - a.fin);
+  return (
+    <>
+      <h1>Hoy</h1>
+      {!todo.length ? <p className="baja">Todavía nada. Aquí irá saliendo lo que hagas hoy. <button className="enlace dentro" onClick={plan}>Ver qué toca</button></p> : <>
+        {hoy.length > 0 && <div className="cuerpo">{cifras.map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>}
+        <div className="hechos-hoy">{todo.map((x) => x.sale())}</div>
+      </>}
     </>
   );
 }
@@ -178,12 +189,15 @@ export default function Historial({ user }: { user: User }) {
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
   const { data: rutas } = usar<Rutas>("get_route", { userId: user.id });
   const estirado = useEstirado(user);
-  const [tipo, setTipo] = useState<Tipo>("");
-  const [cual, setCual] = useState("");
+  const [tipo0, setTipo] = useRecuerda<Tipo>("historial-tipo", "");
+  const [cual0, setCual] = useRecuerda("historial-ejercicio", "");
   const de = new Map((ej ?? []).map((e) => [e.id, e]));
   const nombre = (k: string) => de.get(k)?.name ?? OTROS[k] ?? (k === ESTIRAR ? "Estiramientos" : k);
   const cardio = (k: string) => k in OTROS || !!de.get(k)?.cardio;
   const l = l0 && [...l0, ...estirado.l].sort((a, b) => b.ts - a.ts);
+  // Lo recordado que ya no está (se borró todo lo de ese tipo) no deja la lista vacía.
+  const tipo = tipo0 === "estirar" && !estirado.l.length ? "" : tipo0;
+  const cual = l?.some((h) => h.kind === cual0) ? cual0 : "";
   const vale = (h: Hecho) => !tipo || (h.kind === ESTIRAR ? tipo === "estirar" : tipo !== "estirar" && cardio(h.kind) === (tipo === "cardio"));
   const visto = (l ?? []).filter((h) => (cual ? h.kind === cual : vale(h)));
   // Por semanas, de la más reciente a la más antigua; dentro, por días.
@@ -202,6 +216,8 @@ export default function Historial({ user }: { user: User }) {
   const [vistas, mas] = useVerMas(semanas, 4);
   if (!l || !ej) return null;
   const e = de.get(cual);
+  // La bici sin distancia, por minutos.
+  const enKm = visto.some((h) => h.meters);
   const totales = (todo: Hecho[], dias?: number, hs = todo.filter((h) => h.kind !== ESTIRAR), es = suma(todo.filter((h) => h.kind === ESTIRAR).map((h) => h.seconds))) => [
     hs.length > 0 && rato(suma(hs.map((h) => h.seconds))),
     es > 0 && `${corto(es)} estirando`,
@@ -222,10 +238,10 @@ export default function Historial({ user }: { user: User }) {
             <Elegir etiqueta="Un ejercicio" placeholder="Un ejercicio" valor={cual} cambia={setCual} opciones={[{ valor: "", texto: "Todos" }, ...opciones.map((k) => ({ valor: k, texto: nombre(k) }))]} />
           </div>
           {cual && (
-            <Grafica titulo={`Evolución: ${nombre(cual)}`} decimales={e ? 0 : 1}
-              series={[{ nombre: nombre(cual), color: cardio(cual) ? "var(--cardio)" : "var(--fuerza)", puntos: [...visto].reverse().map((h) => ({ ts: h.ts, v: e ? suma(h.sets) : h.meters ? h.meters / 1000 : h.seconds / 60 })) }]} />
+            <Grafica clave="historial" porDias titulo={`Evolución: ${nombre(cual)}`} decimales={e ? 0 : 1}
+              series={[{ nombre: nombre(cual), color: cardio(cual) ? "var(--cardio)" : "var(--fuerza)", puntos: porDia(visto, (hs) => (e ? suma(hs.flatMap((h) => h.sets)) : enKm ? km0(hs) : suma(hs.map((h) => h.seconds)) / 60)) }]} />
           )}
-          {cual && <p className="soft nota">{e ? (e.unit === "reps" ? "Repeticiones en total, cada vez." : "Segundos en total, cada vez.") : "Kilómetros cada vez."}</p>}
+          {cual && <p className="soft nota">{e ? (e.unit === "reps" ? "Repeticiones de cada día, todas juntas." : "Segundos de cada día, todos juntos.") : enKm ? "Kilómetros de cada día, todos juntos." : "Minutos de cada día, todos juntos."}</p>}
           {visto.length === 0 && <p className="soft">Nada de esto todavía.</p>}
           {vistas.map((s) => (
             <section key={+s.desde} className="bloque semana-hecha">
@@ -236,7 +252,7 @@ export default function Historial({ user }: { user: User }) {
                   <h3>{d[0].toUpperCase() + d.slice(1)}{hs.length > 1 && <span className="soft"> · {totales(hs)}</span>}</h3>
                   {hs.map((h) => h.kind === ESTIRAR ? (
                     <FilaHecho key={h.id} nombre="Estiramientos" mas={`${reloj(h.ts)} · ${h.que!.join(", ")}`} cardio={false} estira>
-                      <span className="fila"><b className="cuanto-hecho">{corto(h.seconds)}</b><Borrar icono que="estos estiramientos" si={() => void invoke("delete_stretch", { userId: user.id, id: -h.id }).then(estirado.pedir)} /></span>
+                      <span className="iconos-de-fila"><b className="cuanto-hecho">{corto(h.seconds)}</b><Borrar icono que="estos estiramientos" si={() => void invoke("delete_stretch", { userId: user.id, id: -h.id }).then(estirado.pedir)} /></span>
                     </FilaHecho>
                   ) : <Fila key={h.id} user={user} h={h} de={de} nombre={nombre(h.kind)} cardio={cardio(h.kind)} ruta={rutas?.routes.find((r) => r.id === h.route)?.name} cambiado={pedir} />)}
                 </div>

@@ -1,6 +1,7 @@
 import { invoke as tauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { diaCorto, enVentana, fechaHora, frase, invoke, num, type User, usar } from "./api";
+import { useRecuerda } from "./recuerda";
 import { useAtras } from "./atras";
 import Grafica from "./Grafica";
 
@@ -23,8 +24,8 @@ const ts = (d: string) => new Date(`${d}T12:00`).getTime() / 1000;
 /** El informe para el médico: se elige qué incluir y sale una hoja para imprimir o guardar como PDF. */
 export default function Informe({ user }: { user: User }) {
   const [paso, setPaso] = useState(0);
-  const [dias, setDias] = useState(28);
-  const [partes, setPartes] = useState<Parte[]>(["tension", "peso", "ejercicio"]);
+  const [dias, setDias] = useRecuerda("informe-dias", 28);
+  const [partes, setPartes] = useRecuerda<Parte[]>("informe-partes", ["tension", "peso", "ejercicio"], Array.isArray);
   const [notas, setNotas] = useState<string>();
   const [nombre, setNombre] = useState<string>();
   const { data: nombreGuardado } = usar<string>("get_report_name");

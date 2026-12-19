@@ -15,9 +15,10 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, bail};
-use kfitness_core::{menu, rewards};
+use kfitness_core::{menu, rewards, settings};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tauri::{AppHandle, Manager};
 
 const GPU_SWAP: &str = "http://127.0.0.1:8095";
 const LLAMA: &str = "http://127.0.0.1:8082";
@@ -158,7 +159,7 @@ pub async fn models(url: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Bite {
     pub name: String,
     /// Del recetario, si lo es.
@@ -175,7 +176,7 @@ pub struct Bite {
     pub reward: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Unit {
     pub one: String,
     pub many: String,
@@ -209,7 +210,8 @@ impl Guesses {
     }
 
     /// Empieza a calcular y devuelve el número con el que preguntar después.
-    pub fn start(&'static self, text: String) -> Result<u64, String> {
+    /// El mismo texto da siempre lo mismo: lo ya calculado se guarda, y no se vuelve a preguntar al modelo.
+    pub fn start(&'static self, handle: AppHandle, text: String) -> Result<u64, String> {
         let text = text.trim().to_string();
         if text.is_empty() || text.chars().count() > 300 {
             return Err("escribe qué has comido, en pocas palabras".into());
@@ -221,8 +223,23 @@ impl Guesses {
             jobs.retain(|k, _| *k + 20 > id);
             jobs.insert(id, Guess::Working { step: "Preparando".into() });
         }
+        let known = saved(&handle.state::<crate::App>().db.lock().unwrap()).find(&text);
+        if let Some((items, title)) = known {
+            self.set(id, Guess::Done { items, title });
+            return Ok(id);
+        }
         tauri::async_runtime::spawn(async move {
             let res = guess(&text, &|s: &str| self.set(id, Guess::Working { step: s.into() })).await;
+            if let Ok((items, title)) = &res
+                && !items.is_empty()
+            {
+                let app = handle.state::<crate::App>();
+                let db = app.db.lock().unwrap();
+                let mut s = saved(&db);
+                s.add(&text, items, title);
+                // Si no se puede guardar, se calculará otra vez: no es un fallo.
+                let _ = serde_json::to_string(&s).map(|t| settings::set_text(&db, SAVED, &t));
+            }
             self.set(id, match res {
                 Ok((items, title)) => Guess::Done { items, title },
                 Err(e) => Guess::Error { error: format!("{e:#}") },
@@ -230,6 +247,52 @@ impl Guesses {
         });
         Ok(id)
     }
+}
+
+/// Lo ya calculado, en los ajustes de la base.
+const SAVED: &str = "food-guesses";
+const KEEP: usize = 500;
+
+/// `with`: con qué modelo e instrucciones. Si cambian, lo guardado ya no vale. Lo último, al final.
+#[derive(Default, Serialize, Deserialize)]
+struct Saved {
+    with: String,
+    list: Vec<(String, Vec<Bite>, String)>,
+}
+
+impl Saved {
+    fn find(&self, text: &str) -> Option<(Vec<Bite>, String)> {
+        let k = plain(text);
+        self.list.iter().find(|x| x.0 == k).map(|x| (x.1.clone(), x.2.clone()))
+    }
+
+    fn add(&mut self, text: &str, items: &[Bite], title: &str) {
+        let k = plain(text);
+        self.list.retain(|x| x.0 != k);
+        self.list.push((k, items.to_vec(), title.into()));
+        let extra = self.list.len().saturating_sub(KEEP);
+        self.list.drain(..extra);
+    }
+}
+
+fn saved(db: &rusqlite::Connection) -> Saved {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (config().model, prompt()).hash(&mut h);
+    let with = format!("{:x}", h.finish());
+    settings::text(db, SAVED).and_then(|t| serde_json::from_str::<Saved>(&t).ok()).filter(|s| s.with == with).unwrap_or(Saved { with, list: vec![] })
+}
+
+/// Sin mayúsculas, tildes, puntuación ni espacios de más: «Café  cortado.» es «cafe cortado». La coma decimal se queda.
+fn plain(text: &str) -> String {
+    let t: Vec<char> = text.to_lowercase().chars().map(|c| match c { 'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' | 'ü' => 'u', c => c }).collect();
+    let digit = |i: Option<usize>| i.and_then(|i| t.get(i)).is_some_and(char::is_ascii_digit);
+    let s: String = t.iter().enumerate().map(|(i, &c)| match c {
+        ',' | '.' if digit(i.checked_sub(1)) && digit(Some(i + 1)) => ',',
+        ',' | '.' | ';' | ':' | '!' | '?' | '¡' | '¿' => ' ',
+        c => c,
+    }).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 async fn guess(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<(Vec<Bite>, String)> {
@@ -398,6 +461,8 @@ fn prompt() -> String {
          Si algo va frito, rebozado o con salsa, añade aparte el aceite que absorbe (food \"aceite\") y el rebozado (harina, huevo).\n\
          - reward: si es un capricho de la lista de premios de abajo (cualquier pizza es «pizza-media», salvo que sea \
          entera; cualquier hamburguesa, «hamburguesa»), su identificador; si no, \"\".\n\
+         Cafés, si no dice cuánto: cortado, 40 ml de café y 40 ml de leche; café con leche, 50 ml de café y 150 ml de \
+         leche; manchado, 20 ml de café y 180 ml de leche. Si no dice qué leche, food \"leche\".\n\
          No añadas nada que no haya dicho.\n\
          Y title: un nombre corto para todo lo comido, como lo diría alguien en España, con mayúscula al principio y en \
          menos de 40 letras (\"Huevos cocidos con crema de calabaza\", \"Bocadillo de jamón\").\n\n\
@@ -429,7 +494,9 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
         "messages": [{ "role": "system", "content": prompt() }, { "role": "user", "content": text }],
         "response_format": { "type": "json_schema", "json_schema": { "name": "comida", "schema": schema } },
         "max_tokens": 2000,
-        "temperature": 0.2,
+        // Sin azar: el mismo texto, el mismo resultado.
+        "temperature": 0.0,
+        "seed": 1,
     });
     let mut last = anyhow!("el modelo no ha contestado");
     for _ in 0..3 {
@@ -494,6 +561,18 @@ fn fix(a: Answer) -> Vec<Bite> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_text_gives_the_same() {
+        let bite = |grams| Bite { name: "leche".into(), food: None, grams, kcal100: 50.0, protein100: 3.3, carbs100: 4.8, fat100: 1.6, fiber100: 0.0, unit: None, reward: None };
+        let mut s = Saved::default();
+        s.add("Café cortado de cápsula, con leche.", &[bite(40.0)], "Café cortado");
+        let s: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(s.find("  cafe cortado de capsula con leche").map(|x| (x.0[0].grams, x.1)), Some((40.0, "Café cortado".into())));
+        assert!(s.find("café con leche").is_none());
+        assert_ne!(plain("1,5 yogures"), plain("15 yogures"));
+        assert_eq!(plain("1.5 yogures"), plain("1,5 yogures"));
+    }
 
     #[test]
     fn the_book_wins() {

@@ -1,5 +1,6 @@
 import { type PointerEvent, useEffect, useId, useRef, useState } from "react";
-import { fechaHora, mediaPorDias, num } from "./api";
+import { fechaHora, logica, mediaPorDias, num } from "./api";
+import { useRecuerda } from "./recuerda";
 import { Info } from "./platos";
 
 type Punto = { ts: number; v: number };
@@ -32,8 +33,9 @@ function fechas(t0: number, t1: number, ancho: number) {
 }
 
 /** `fijo`: un periodo fijo, sin botones para cambiarlo (el informe). `unidad`: para la burbuja. */
-export default function Grafica({ series, limites = [], decimales = 0, titulo, fijo, unidad = "", ayuda }: { series: Serie[]; limites?: Limite[]; decimales?: number; titulo: string; fijo?: number; unidad?: string; /** Un «?» con lo que hay que saber para leerla. */ ayuda?: { titulo: string; texto?: string } }) {
-  const [rango, setRango] = useState<number>(fijo ?? 30);
+export default function Grafica({ series, limites = [], decimales = 0, titulo, fijo, unidad = "", ayuda, clave, porDias }: { series: Serie[]; limites?: Limite[]; decimales?: number; titulo: string; fijo?: number; unidad?: string; /** Un «?» con lo que hay que saber para leerla. */ ayuda?: { titulo: string; texto?: string }; /** Con qué nombre se recuerda el periodo elegido (si no, por su título). */ clave?: string; /** Un punto por día: la burbuja dice el día, sin hora. */ porDias?: boolean }) {
+  const [elegido, setRango] = useRecuerda<number>(`grafica-${clave ?? titulo}`, 30, (d) => RANGOS.some(([n]) => n === d));
+  const rango = fijo ?? elegido;
   const [ancho, setAncho] = useState(900);
   const [sobre, setSobre] = useState<number>();
   const caja = useRef<HTMLDivElement>(null);
@@ -48,7 +50,7 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo, f
   const ahora = Date.now() / 1000;
   const chico = ancho < 560;
   // La semana son 7 días enteros, hasta el final de hoy.
-  const hoy = new Date().setHours(0, 0, 0, 0) / 1000;
+  const hoy = (porDias ? logica() : new Date()).setHours(0, 0, 0, 0) / 1000;
   const semana = rango === 7;
   const desde = semana ? hoy - 6 * DIA : rango ? ahora - rango * DIA : 0;
   const hasta = semana ? hoy + DIA : ahora;
@@ -124,7 +126,7 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo, f
         </svg>
         {enSobre !== undefined && valores.length > 0 && (
           <span className={`burbuja ${x(enSobre) > W * 0.7 ? "a-la-izq" : x(enSobre) < W * 0.3 ? "a-la-dcha" : ""}`} style={{ left: `${(x(enSobre) / W) * 100}%`, top: Math.max(0, Math.min(...valores.map(({ p, m }) => y(m?.v ?? p.v))) - 10) }}>
-            <b>{fechaHora(enSobre)}</b>
+            <b>{porDias ? logica(enSobre * 1000).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" }).replace(/^./, (c) => c.toUpperCase()) : fechaHora(enSobre)}</b>
             {valores.map(({ s, p, m }) => <span key={s.nombre}>{valores.length > 1 && <i style={{ background: s.color }} />}{valores.length > 1 && `${s.nombre}: `}{fmt(p.v)}{m && Math.abs(m.v - p.v) >= 10 ** -decimales / 2 && <small> · tendencia {fmt(m.v)}</small>}</span>)}
           </span>
         )}

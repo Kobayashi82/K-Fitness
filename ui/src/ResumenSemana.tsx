@@ -56,7 +56,7 @@ type Semana = {
 /** «Vuestra semana»: el duelo, los km entre todos, los caminos y los logros de cada uno. Se cierra con «Tu semana». */
 function VuestraSemana({ user }: { user: User }) {
   const { data: d } = usar<Semana>("get_week_together", { userId: user.id }, 600000);
-  const [grupo, setGrupo] = useState(sessionStorage.getItem("grupo") ?? "");
+  const [grupo, setGrupo] = useState(localStorage.getItem("grupo") ?? "");
   if (!d || !d.people.length) return null;
   const grupos = d.groups.filter((g) => d.people.some((p) => p.groups.includes(g.id)));
   const g = grupos.find((x) => x.id === grupo);
@@ -72,7 +72,7 @@ function VuestraSemana({ user }: { user: User }) {
   return (
     <div className="bloque resumen-semana vuestra-semana">
       <h2>Vuestra semana</h2>
-      {grupos.length > 1 && <div className="filtros" role="group" aria-label="Grupo">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => (sessionStorage.setItem("grupo", x.id), setGrupo(x.id))}>{x.name}</button>)}</div>}
+      {grupos.length > 1 && <div className="filtros" role="group" aria-label="Grupo">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => (localStorage.setItem("grupo", x.id), setGrupo(x.id))}>{x.name}</button>)}</div>}
       {duelo.length > 0 && <>
         <div className="podio">{duelo.slice(0, 3).map((x, i) => <p key={x.id}><span className="medalla" aria-hidden>{MEDALLAS[i]}</span><Cara icono={x.icon} /> <b>{x.name}</b> <span className="num">{km(x.km!)}</span></p>)}</div>
         {puesto > 2 && <p className="soft">Tú quedaste {puesto + 1}.º, con {km(d.me.km)}.</p>}

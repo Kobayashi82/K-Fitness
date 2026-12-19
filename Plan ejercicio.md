@@ -110,6 +110,13 @@ K-Fitness/
   puesta en lugar de una comida (`agenda::fix_eaten`, orden `fix_eaten`).
 - Lo comido fuera del menú o en lugar de una comida lleva un nombre corto (el que se enseña) y lo que se escribió, que es lo
   que lee la IA (`eaten.detail`, `Custom.detail`). Al calcular, si no hay nombre, la IA propone uno (`title`).
+- **Hecho** (2026-12-20): la gráfica de un ejercicio lleva un punto por día, con todo lo de ese día junto (`porDia`); en «Hoy», los
+  estiramientos van en su sitio por la hora. El orden, los filtros y el periodo de las gráficas se recuerdan en cada aparato
+  (`ui/src/recuerda.ts`): una pantalla nueva con filtros lo usa en vez de `useState`.
+- **Hecho** (2026-12-20): lo comido se puede apuntar a la hora de su comida («En el desayuno»: 9:00, 14:00, 18:00 y 21:00, `haceDe`
+  en `ui/src/api.ts`); si esa comida ya ha pasado, es lo que sale puesto, y «He comido esto» también usa esa hora.
+- **Hecho** (2026-12-20): el mismo texto da siempre las mismas calorías: la IA calcula sin azar, con cantidades fijas para los cafés,
+  y lo calculado se guarda (texto `food-guesses`, `Saved` en `app/src/ia.rs`) hasta que cambien el modelo o las instrucciones.
 - **Hecho:** «Progreso» (`core/src/progress.rs`), todo calculado del historial. Estadísticas: arriba lo que no depende del periodo
   (racha, esta semana y calendario de medio año); luego, por semana, mes, año o siempre, cuatro cifras comparadas con el
   periodo anterior si hay datos, minutos por día, semana o mes (cardio y fuerza, raya de 150 min de la OMS), fuerza por

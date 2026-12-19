@@ -748,7 +748,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "drop_stock" => out(menu::drop_stock(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
         "get_use_soon" => out(menu::use_soon(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today(), 2).map_err(err)?),
-        "food_guess" => out(ia::GUESSES.start(arg(v, "text")?)?),
+        "food_guess" => out(ia::GUESSES.start(handle.clone(), arg(v, "text")?)?),
         "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
         // Cambiar lo que se compra de algo en la lista: `packs` envases, `null` para quitarlo, o `clear` para volver a lo que diga el menú.

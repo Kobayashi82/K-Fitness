@@ -9,6 +9,7 @@ import { Hoy, Primero, Semana } from "./Plan";
 import Sesion from "./Sesion";
 import { CatalogoEstirar, irEstirar, ProponEstirar } from "./Estirar";
 import { FilaHecho } from "./Historial";
+import { useRecuerda } from "./recuerda";
 import Borrar from "./Borrar";
 import { ordenSesion } from "./orden";
 
@@ -33,9 +34,9 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   const [corre, setCorre] = useState(primero);
   // Atrás, en plena sesión, lleva al resumen: lo hecho no se pierde.
   const enSesion = useRef<() => boolean>(() => false);
-  const f = useFiltros(ejercicios ?? []);
+  const f = useFiltros(ejercicios ?? [], "ejercicios");
   const [abierto, abrir] = useState<string>();
-  const [estira, setEstira] = useState(false);
+  const [estira, setEstira] = useRecuerda("catalogo-estirar", false);
   useAtras(!!(corre || edita || abierto), () => {
     if (corre) return enSesion.current();
     setEdita(undefined);
@@ -97,10 +98,12 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   );
 }
 
-/** Qué ejercicios se ven: por zona del cuerpo, por tipo y por lo que se escriba. */
-function useFiltros(todos: Ejercicio[]) {
-  const [zona, setZona] = useState("");
-  const [ver, setVer] = useState({ fuerza: true, cardio: true, dePie: false });
+/** Qué ejercicios se ven: por zona del cuerpo y por tipo (se recuerdan, en cada sitio los suyos) y por lo que se escriba. */
+function useFiltros(todos: Ejercicio[], donde: string) {
+  const [zona0, setZona] = useRecuerda(`${donde}-zona`, "");
+  // Una zona que ya no está en la tabla no deja la lista vacía.
+  const zona = todos.some((e) => e.area === zona0) ? zona0 : "";
+  const [ver, setVer] = useRecuerda(`${donde}-tipo`, { fuerza: true, cardio: true, dePie: false });
   const [que, setQue] = useState("");
   const encontrados = busca(todos, que);
   const lista = encontrados.filter((e) => (!zona || e.area === zona) && (e.cardio ? ver.cardio : ver.fuerza) && (!ver.dePie || !e.floor));
@@ -192,7 +195,7 @@ function Editor({ user, sesion, ejercicios, de, cerrar, empezar }: { user: User;
   const [error, setError] = useState("");
   const [arrastra, setArrastra] = useState<number>();
   const form = useRef<HTMLFormElement>(null);
-  const f = useFiltros(ejercicios);
+  const f = useFiltros(ejercicios, "editor");
   const items = filas.map((x) => x.i);
   const mueve = (k: number, a: number) => {
     const l = [...filas];

@@ -29,7 +29,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?
   const [edita, setEdita] = useState<Hecha | "nueva">();
   const [creada, setCreada] = useState("");
   // El grupo que se ve en el mapa, el mismo que en Juntos.
-  const [grupo, setGrupo] = useState(sessionStorage.getItem("grupo") ?? "");
+  const [grupo, setGrupo] = useState(localStorage.getItem("grupo") ?? "");
   useAtras(!!edita, () => setEdita(undefined));
   // A quién se acerca el mapa: a nadie (toda la ruta), a todos los que andan por ella, a uno o, con «mano», adonde se lleve.
   const [cerca, setCerca] = useState("");
@@ -92,7 +92,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?
         </div>
       )}
 
-      {grupos.length > 1 && <div className="filtros grupos-juntos" role="group" aria-label="Grupo que se ve en el mapa">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => (sessionStorage.setItem("grupo", x.id), setGrupo(x.id))}>{x.name}</button>)}</div>}
+      {grupos.length > 1 && <div className="filtros grupos-juntos" role="group" aria-label="Grupo que se ve en el mapa">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => (localStorage.setItem("grupo", x.id), setGrupo(x.id))}>{x.name}</button>)}</div>}
       <Mapa key={`m${r.id}${propia?.rev ?? ""}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} fina={d.fine ?? true} fuera={!!d.world} propia={propia} mira={mira} setMira={setMira} enlace={enlace} enlaza={enlaza} />
       <Perfil key={`p${r.id}${d.heights.length}`} ruta={r.id} h={d.heights} len={len} puntos={puntos} gente={gente} cerca={cerca} setCerca={setCerca} mira={mira} setMira={setMira} enlace={enlace} enlaza={enlaza} />
 

@@ -254,6 +254,10 @@ export const fechaHora = (ts: number) =>
 
 /** Hora a la que se da por pasada cada comida. */
 const PASA: Record<string, number> = { desayuno: 12, comida: 17, merienda: 20, cena: 24 };
+/** La hora a la que se suele hacer cada comida, para apuntarla más tarde. */
+const SUELE: Record<string, number> = { desayuno: 9, comida: 14, merienda: 18, cena: 21 };
+/** Cuántos minutos hace de la hora de esa comida, hoy; 0 si aún no ha llegado. */
+export const haceDe = (meal: string) => Math.max(0, ahoraMin() - (SUELE[meal] ?? 24) * 60);
 /** Si una comida del menú ya ha pasado: un día anterior, o hoy pasada su hora. */
 export const comidaPasada = (day: string, meal: string, today: string) => day < today || (day === today && horaLogica() >= (PASA[meal] ?? 24));
 export type EnCesta = { day: string; meal: string; name: string };

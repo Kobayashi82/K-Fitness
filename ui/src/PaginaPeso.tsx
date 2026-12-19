@@ -45,7 +45,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
           <div className="detalle">
             <p>{m.que}{r && nivel !== "normal" && ` Ahora, ${uni(nivel === "bajo" ? r.de - v : v - r.a)} ${nivel === "bajo" ? "por debajo" : "por encima"} de lo normal.`}</p>
             {r && <Barra v={v} r={r} decimales={m.decimales} />}
-            <Grafica titulo={`Evolución: ${m.nombre}`} decimales={m.decimales} unidad={m.unidad}
+            <Grafica clave="medidas" titulo={`Evolución: ${m.nombre}`} decimales={m.decimales} unidad={m.unidad}
               series={[{ nombre: m.nombre, color: "var(--peso)", media: true, puntos: pesos.filter((x) => (m.cuerpo ? con(x) : x.composition)).map((x) => ({ ts: x.timestamp, v: m.valor(x.composition!) })) }]} />
           </div>
         )}

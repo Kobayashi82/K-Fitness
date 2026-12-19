@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Asks, enVentana, type Estira, frase, invoke, type PasoEstira, reloj, type Sore, type User, usar } from "./api";
+import { useRecuerda } from "./recuerda";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
 import { EX } from "./figura/movimientos";
@@ -292,7 +293,7 @@ export function Agujetas({ user, cambiado }: { user: User; cambiado: () => void 
 export function CatalogoEstirar() {
   const { data: libro } = usar<Estira[]>("get_stretches");
   const [abierto, abrir] = useState<string>();
-  const [zona, setZona] = useState("");
+  const [zona, setZona] = useRecuerda("estirar-zona", "", (z) => !z || z in ZONAS);
   useAtras(!!abierto, () => abrir(undefined));
   if (!libro) return null;
   const e = libro.find((x) => x.id === abierto);

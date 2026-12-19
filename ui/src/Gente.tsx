@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type Amigo, type Animado, type Caminos, type EstadoGrupo, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
+import { useRecuerda } from "./recuerda";
 import { Avatar, lugar, Cara, cara } from "./Avatares";
 import { useAtras } from "./atras";
 import { NuestroCamino } from "./Caminos";
@@ -23,13 +24,13 @@ type Todo = {
 export const COLORES = ["var(--peso)", "var(--comida)", "var(--fuerza)", "#e6b8ff"];
 
 /** Abre la pantalla de una persona, desde cualquier sitio. */
-export const verGente = (id: string, ver: (v: Vista) => void) => (sessionStorage.setItem("gente", id), ver("gente"));
+export const verGente = (id: string, ver: (v: Vista) => void) => (localStorage.setItem("gente", id), ver("gente"));
 
 /** Con quién camino: lo que comparte cada uno, al lado de lo mío. */
 export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vista) => void; ajustes: () => void }) {
   const { data: d, pedir } = usar<Datos>("get_share", { userId: user.id }, 5000);
-  const [quien, setQuien] = useState(sessionStorage.getItem("gente") ?? "");
-  const [grupo, setGrupo] = useState(sessionStorage.getItem("grupo") ?? "");
+  const [quien, setQuien] = useState(localStorage.getItem("gente") ?? "");
+  const [grupo, setGrupo] = useState(localStorage.getItem("grupo") ?? "");
   if (!d) return null;
   // Los grupos que se ven y tienen a alguien: con más de uno, se elige cuál (o todos).
   const grupos = d.groups.filter((g) => d.friends.some((f) => f.groups.includes(g.id)));
@@ -46,8 +47,8 @@ export default function Gente({ user, ver, ajustes }: { user: User; ver: (v: Vis
       {!d.connected && <div className="fila"><button className="go" onClick={ajustes}>Configurarlo</button></div>}
     </>
   );
-  const elige = (id: string) => (sessionStorage.setItem("gente", id), setQuien(id));
-  const eligeGrupo = (id: string) => (sessionStorage.setItem("grupo", id), setGrupo(id));
+  const elige = (id: string) => (localStorage.setItem("gente", id), setQuien(id));
+  const eligeGrupo = (id: string) => (localStorage.setItem("grupo", id), setGrupo(id));
   return (
     <>
       {d.error && <p className="error">{frase(d.error)}</p>}
@@ -101,9 +102,9 @@ function Detalle({ a, user, color }: { a: Amigo; user: User; color: string }) {
         </div>
       )}
       {t.stats && t.weeks.length > 0 && <Semanas t={t} a={a} color={color} />}
-      {t.weight.length > 0 && <><h2 className="sep">Su peso</h2><Grafica titulo={`Peso de ${a.name}`} decimales={2} unidad="kg" series={[{ nombre: "Peso", color, puntos: t.weight.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
-      {t.waist.length > 0 && <><h2 className="sep">Su cintura</h2><Grafica titulo={`Cintura de ${a.name}`} decimales={1} unidad="cm" series={[{ nombre: "Cintura", color, puntos: t.waist.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
-      {t.pressure.length > 0 && <><h2 className="sep">Su tensión</h2><Grafica titulo={`Tensión de ${a.name}`} unidad="mmHg" limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]} series={[{ nombre: "Alta (SYS)", color: "var(--peso)", puntos: t.pressure.map(([d, v]) => ({ ts: ts(d), v })) }, { nombre: "Baja (DIA)", color: "var(--comida)", puntos: t.pressure.map(([d, , v]) => ({ ts: ts(d), v })) }]} /></>}
+      {t.weight.length > 0 && <><h2 className="sep">Su peso</h2><Grafica clave="gente-peso" titulo={`Peso de ${a.name}`} decimales={2} unidad="kg" series={[{ nombre: "Peso", color, puntos: t.weight.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
+      {t.waist.length > 0 && <><h2 className="sep">Su cintura</h2><Grafica clave="gente-cintura" titulo={`Cintura de ${a.name}`} decimales={1} unidad="cm" series={[{ nombre: "Cintura", color, puntos: t.waist.map(([d, v]) => ({ ts: ts(d), v })) }]} /></>}
+      {t.pressure.length > 0 && <><h2 className="sep">Su tensión</h2><Grafica clave="gente-tension" titulo={`Tensión de ${a.name}`} unidad="mmHg" limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]} series={[{ nombre: "Alta (SYS)", color: "var(--peso)", puntos: t.pressure.map(([d, v]) => ({ ts: ts(d), v })) }, { nombre: "Baja (DIA)", color: "var(--comida)", puntos: t.pressure.map(([d, , v]) => ({ ts: ts(d), v })) }]} /></>}
       {t.goals.shared && <Logros t={t} a={a} />}
     </>
   );
@@ -135,7 +136,7 @@ const MEDIDAS = [["km", "Kilómetros"], ["steps", "Pasos"], ["minutes", "Minutos
 
 /** Las últimas semanas, los dos lado a lado. Al pasar el ratón o tocar una semana, su burbuja; con un clic, sus días. */
 function Semanas({ t, a, color }: { t: Todo; a: Amigo; color: string }) {
-  const [que, setQue] = useState<(typeof MEDIDAS)[number][0]>("km");
+  const [que, setQue] = useRecuerda<(typeof MEDIDAS)[number][0]>("gente-medida", "km", (v) => MEDIDAS.some(([k]) => k === v));
   const [sobre, setSobre] = useState<number>();
   const [abierta, setAbierta] = useState<number>();
   useAtras(abierta !== undefined, () => setAbierta(undefined));
@@ -222,8 +223,8 @@ const FILTROS: [string, (m: Suyo) => boolean, Orden[]][] = [
 
 /** Sus logros, igual que mi pantalla de logros: resumen, filtros, orden y por temas. */
 function Logros({ t, a }: { t: Todo; a: Amigo }) {
-  const [filtro, setFiltro] = useState(0);
-  const [orden, setOrden] = useState<Orden>();
+  const [filtro, setFiltro] = useRecuerda("gente-logros-filtro", 0, (i) => i in FILTROS);
+  const [orden, setOrden] = useRecuerda<Orden | "">("gente-logros-orden", "");
   const l = t.goals.list;
   const van = l.filter((m) => m.theirs).length;
   const juntos = l.filter((m) => m.theirs && m.mine).length;
