@@ -12,6 +12,15 @@ test("en los estiramientos, las manos no se meten en el cuerpo", () => {
   }
 });
 
+test("al despertarse, tampoco", () => {
+  const m = EX.despertar;
+  const B = ["manoD", "manoI", "antebrazoD", "antebrazoI"];
+  for (let t = 0; t < 0.98; t += 0.02) {
+    const { P } = malla(postura(m, t), m.modo);
+    if (Object.values(rapido(P, B)).some((c) => c.mm >= 20)) for (const [que, c] of Object.entries(choques(P, B))) assert.ok(c.mm < 20, `${t.toFixed(2)}: ${que} entra ${c.mm.toFixed(0)} mm`);
+  }
+});
+
 test("en los ejercicios, tampoco", () => {
   const ids: string[] = JSON.parse(readFileSync(new URL("../../core/src/ejercicios.json", import.meta.url), "utf8")).map((e: { id: string }) => e.id);
   for (const id of ids) for (let t = 0; t < 1; t += 0.1) {

@@ -38,6 +38,8 @@ export function mide(id: string, op = {}) {
   const seg = typeof m.s === "function" ? m.s(op) : m.s;
   for (let k = 0; k < N * 2; k++) {
     const t = k / N;
+    // Los que no acaban como empiezan saltan al volver, cuando no se ven.
+    if (m.corte && t % 1 > 0.985) { antes = vel = []; continue; }
     const p = postura(m, t, op);
     const h = coloca(p, m.modo, (q, c) => { if (q.startsWith("brazo")) r.brazo = Math.max(r.brazo, c); if (c > r.alcance) Object.assign(r, { alcance: c, cual: `${q}@${t.toFixed(2)}` }); });
     if (k % 4 === 0) {

@@ -1,4 +1,4 @@
-import { cruz, giro, gira, por, type Q, recto, res, sum, TAU, uni, type V, X, Y } from "./mates";
+import { cruz, giro, gira, mezcla, por, type Q, recto, res, suave, sum, TAU, uni, type V, X, Y } from "./mates";
 
 /** Materiales, por su sitio en la paleta del sombreador (pinta.ts). */
 export const MAT = { objeto: 0, claro: 1, acento: 2, pantalla: 3, tela: 4, banda: 5, oscuro: 6 } as const;
@@ -140,6 +140,8 @@ export const PEDAL = { c: [0.13, 0.33] as const, r: 0.155, z: 0.125 };
 export const ALTO_CINTA = 0.15;
 export const ASIENTO = 0.455;
 export const MESA = 0.735;
+/** La cama, a lo largo de z, con la cabecera en +z: alto del colchón y el borde por el que se sale. */
+export const CAMA = { alto: 0.46, borde: 0.1, ancho: 0.95 };
 
 const silla = (): Parte[] => {
   const s = nueva();
@@ -179,6 +181,7 @@ const mesaT = (x0: number, x1: number, z0: number, z1: number) => {
   return m;
 };
 
+const PLIEGUES = 12;
 const trozoPared = (alto: number, ancho: number): Parte[] => [{ pieza: nueva().caja([0, alto / 2, 0], [0.05, alto, ancho], 0.02, "tela").caja([0.018, 0.045, 0], [0.04, 0.09, ancho], 0.01, "objeto") }];
 
 export const OBJETOS: Record<string, () => Parte[]> = {
@@ -244,6 +247,35 @@ export const OBJETOS: Record<string, () => Parte[]> = {
     m.caja([0.368, MESA + 0.013, 0.278], [0.098, 0.026, 0.054], 0.012, "oscuro");
     return [{ pieza: m }];
   },
+  cama: () => {
+    const { alto, borde, ancho } = CAMA;
+    const c = nueva();
+    const x = borde - ancho / 2;
+    c.caja([x, alto - 0.1, 0], [ancho, 0.2, 2.02], 0.055, "claro").caja([x, alto - 0.235, 0], [ancho + 0.02, 0.1, 2.06], 0.02);
+    c.caja([x, 0.47, 1.045], [ancho + 0.04, 0.9, 0.05], 0.024);
+    for (const s of [-1, 1]) for (const z of [-0.94, 0.94]) c.tubo([[x + s * (ancho / 2 - 0.07), 0.2, z], [x + s * (ancho / 2 - 0.07), 0.02, z]], 0.024, "oscuro");
+    c.caja([x, alto + 0.045, 0.77], [0.66, 0.13, 0.36], 0.062, "claro", giro(X, -8));
+    return [{ pieza: c }];
+  },
+  // La manta, acolchada: cada pliegue es una pieza, y al apartarla se van juntando a los pies.
+  manta: () => Array.from({ length: PLIEGUES }, (_, i) => {
+    const { alto, borde, ancho } = CAMA;
+    const x = borde - ancho / 2;
+    const k = i / (PLIEGUES - 1);
+    const h = alto + mezcla(0.305, 0.345, suave(0.5, 1, k));
+    const l = ancho / 2 + 0.05;
+    return {
+      pieza: nueva().tubo([[x - l, alto - 0.13, 0], [x - l + 0.02, alto + 0.03, 0], [x - 0.22, h - 0.05, 0], [x, h, 0], [x + 0.22, h - 0.05, 0], [x + l - 0.02, alto + 0.03, 0], [x + l, alto - 0.13, 0]], 0.062, "tela", 12),
+      mueve: ({ t }: Contexto) => {
+        const f = t - Math.floor(t);
+        // Primero hasta las espinillas, al incorporarse; y hasta el final, al sacar los pies.
+        const [a, b] = [suave(0.17, 0.27, f), suave(0.28, 0.35, f)];
+        const z0 = 0.03 - k * 0.99;
+        const z1 = Math.min(z0, -0.5 - k * 0.46);
+        return { p: [0, -0.15 * suave(0.33, 0.39, f), mezcla(mezcla(z0, z1, a), -0.82 - k * 0.17, b)] as V };
+      },
+    };
+  }),
   mesa: () => [{ pieza: tablero(0.10, 0.80, -0.42, 0.44) }],
   // El aparato sobre la mesa, el manguito en el brazo derecho y la goma entre los dos.
   tensiometro: () => {

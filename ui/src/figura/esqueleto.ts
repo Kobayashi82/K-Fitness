@@ -13,7 +13,7 @@ import { arco, cruz, dot, gira, giro, inv, largo, lleva, NADA, por, type Q, qmez
  * Brazos con la mano puesta: mx, my, mz, la muñeca; cod, codo hacia fuera. Con `mano`, hacia dónde van los dedos y la palma.
  * Brazos sueltos: br, hacia delante desde el pecho; ba, abierto; bt, girado hacia dentro; co, codo doblado; pr, palma hacia
  *   atrás o abajo; mun, muñeca doblada.
- * lib, cuánto se suelta la mano de `mano` para seguir al antebrazo (0 a 1). puno, 0 plana a 1 cerrada; abre, dedos juntos (0) o separados (1); te1 a te4, cada dedo un poco más doblado; hom, hombro subido; ade, hombro adelantado; res, aire en el pecho (0 a 1).
+ * lib, cuánto se suelta la mano de `mano` para seguir al antebrazo (0 a 1). puno, 0 plana a 1 cerrada; abre, dedos juntos (0) o separados (1); te1 a te4, cada dedo un poco más doblado; hom, hombro subido; ade, hombro adelantado; res, aire en el pecho (0 a 1); ojos, cerrados (1).
  */
 export type Postura = Record<string, number>;
 export type Lado = "D" | "I";

@@ -65,7 +65,7 @@ export function Sonando() {
   }, []);
   return (
     <div className="sonando">
-      <Figura id="silla" />
+      <Figura id="despertar" />
       <div>
         <p className="soft">{t.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" })}</p>
         <p className="num">{t.getHours()}:{String(t.getMinutes()).padStart(2, "0")}</p>

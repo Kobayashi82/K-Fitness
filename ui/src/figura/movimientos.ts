@@ -1,8 +1,8 @@
 import { andar, correr, cos, enCinta, type Opciones, pasoAndar, pasoCorrer, sen, tob, tobillo, velAndar, velCorrer } from "./andares";
 import { espejo, MEDIDAS as L, type Modo, type Postura } from "./esqueleto";
-import { mezcla, suave, TAU, type V } from "./mates";
+import { mezcla, RAD, suave, TAU, type V } from "./mates";
 import type { Musculo } from "./musculos";
-import { ALTO_CINTA, inclinaPedal, MESA, PEDAL } from "./objetos";
+import { ALTO_CINTA, CAMA, inclinaPedal, MESA, PEDAL } from "./objetos";
 import { pistas } from "./pistas";
 import { APOYADA, BOCA_ARRIBA, CADERA, EN_CABEZA, EN_CADERA, EN_PARED, EN_SUELO, ESTERILLA, M, PIE, puente, RODILLA, tabla, tablaRodillas } from "./piezas";
 import { ESTIRAR } from "./estirar";
@@ -39,6 +39,8 @@ export type Movimiento = {
   zancada?: (o: Opciones) => number;
   /** Un estiramiento: entre qué momentos se aguanta la postura. Antes se entra en ella, y después se sale. */
   aguanta?: [number, number];
+  /** No acaba como empieza: se desvanece al final y vuelve a salir desde el principio. */
+  corte?: boolean;
   /** Cómo está si la cinta está parada. */
   parado?: Movimiento;
 };
@@ -83,6 +85,48 @@ const levantarse = pistas({ ...SILLA, cod: 18 }, [
   [0.835, { x: -0.5, y: 0.545, inc: 14, esp: 8, cab: 8, mx: -0.2, my: 0.67, mz: 0.16, px: -0.1 }],
   [0.88, { x: -0.3, inc: 4, px: 0.08, pro: -5, mx: 0.02, my: 0.79, mz: 0.17 }],
   [0.93, { x: -0.14, y: 0.545, inc: 1, esp: 7, cab: 6, px: 0.27, pro: 0, mx: 0.22, my: T + 0.02, mz: 0.14, cod: 18 }],
+]);
+// De la cama: dormido, se incorpora apartando la manta, saca las piernas, espera sentado en el borde, se levanta y se estira.
+// Tumbado mira a -z y sale por su derecha, hacia +x. Mientras gira, cada pie y cada mano van por su lado.
+const B = CAMA.alto;
+const ambos = (p: Postura): Postura => Object.fromEntries(Object.entries(p).flatMap(([n, v]) => [[`${n}D`, v], [`${n}I`, v]]));
+const DORMIDO: Postura = {
+  x: -0.38, y: B + 0.095, z: 0, gir: -90, inc: -90, esp: 5, cab: -76, cabG: -90, ojos: 1, hom: 0,
+  pxD: -0.25, pxI: -0.51, pyD: B, pyI: B, pzD: -0.895, pzI: 0.895, pro: 62, pgD: -78, pgI: 102,
+  mxD: -0.31, myD: B + 0.312, mzD: 0.15, codD: 45, mxI: -0.71, myI: B + 0.045, mzI: -0.02, codI: 12, anD: -150, anI: 90, lib: 0,
+};
+const EN_BORDE = ambos({ mx: -0.06, my: B + 0.045, mz: 0.32, cod: 14, an: 30 });
+const PISA = ambos({ px: 0.27, py: 0, pz: 0.13, pg: 6 });
+const DE_PIE: Postura = { x: 0.245, y: 0.932, inc: 1, esp: 2, cab: 0, hom: 0, res: 0.2, pro: 0, gir: 0, cabG: 0, ojos: 0, pr: 40, lib: 1, ...PISA, ...ambos({ mx: 0.3, my: 0.875, mz: 0.275, cod: 14, an: 0 }) };
+/** La mano plana, con los dedos hacia `an` grados (0, al frente; 90, hacia fuera). */
+const enCama = (p: Postura, l: "D" | "I") => ({ dedos: [Math.cos(p[`an${l}`] * RAD), -0.05, Math.sin(p[`an${l}`] * RAD)], palma: [0, -1, 0] });
+const despertar = pistas({ rod: 3, puno: 0.2 }, [
+  [0, { ...DORMIDO, res: 0 }],
+  [0.07, { res: 1 }],
+  [0.14, { ...DORMIDO, res: 0 }],
+  [0.155, { ojos: 0 }],
+  [0.165, { mxD: -0.2, myD: B + 0.33, mzD: 0.24 }],
+  [0.19, { inc: -80, esp: 16, cab: -44, anD: -70, mxD: -0.1, myD: B + 0.05, mzD: 0.3, mxI: -0.7, mzI: -0.25 }],
+  [0.27, { ...DORMIDO, ojos: 0, inc: -25, esp: 20, cab: 4, mxD: -0.12, myD: B + 0.045, mzD: 0.23, codD: 10, anD: -60, mxI: -0.66, mzI: -0.2, codI: 10, anI: 108, lib: 0 }],
+  [0.34, { x: -0.36, inc: -23, esp: 18, cab: 12, gir: -82, cabG: -76, pxD: -0.2, pzD: -0.56, pyD: B + 0.02, pxI: -0.44, pzI: 0.58, pyI: B + 0.01, pro: 20, pgD: -70, pgI: 96, mxD: -0.13, mzD: 0.25, mxI: -0.62, myI: B + 0.2, mzI: 0.12, lib: 0 }],
+  [0.395, { x: -0.28, gir: -42, cabG: -30, inc: -19, pxD: 0.22, pzD: -0.34, pyD: B - 0.05, pxI: 0.04, pzI: 0.56, pyI: B + 0.05, pro: 10, pgD: -32, pgI: 52, mxD: -0.23, mzD: 0.3, mxI: -0.36, myI: B + 0.26, mzI: 0.26 }],
+  [0.46, { x: -0.14, y: B + 0.09, gir: 0, cabG: 0, inc: 2, esp: 14, cab: 12, ...PISA, pro: 0, ...EN_BORDE, res: 0 }],
+  [0.51, { res: 1, esp: 9, cab: 4 }],
+  [0.56, { res: 0, esp: 14, cab: 9 }],
+  [0.61, { res: 1, esp: 9, cab: 2 }],
+  [0.65, { x: -0.14, y: B + 0.09, inc: 4, esp: 10, cab: 4, gir: 0, cabG: 0, ...PISA, ...EN_BORDE, res: 0.3, pro: 0, lib: 0, pr: 76 }],
+  [0.672, ambos({ mx: 0.06, my: B + 0.25, mz: 0.25 })],
+  [0.69, { x: -0.13, y: B + 0.095, inc: 36, esp: 12, cab: 16, ...ambos({ mx: 0.2, my: 0.665, mz: 0.17, cod: 26, an: 0 }), lib: 0.2 }],
+  [0.725, { x: 0, y: 0.68, inc: 41, cab: 18, ...ambos({ mx: 0.26, my: 0.772, mz: 0.2 }) }],
+  [0.748, ambos({ mx: 0.29, my: 0.825, mz: 0.29 })],
+  [0.77, { x: 0.2, y: 0.88, inc: 12, esp: 8, cab: 6, ...ambos({ mx: 0.32, my: 0.84, mz: 0.27, cod: 12 }), lib: 1, pr: 60 }],
+  [0.795, { x: 0.245, y: 0.932, inc: 1, esp: 2, cab: 0, ...ambos({ mx: 0.42, my: 1.04, mz: 0.44, cod: 14 }), hom: 1, res: 0.6, pro: 0, pr: 30 }],
+  [0.82, { ...ambos({ mx: 0.38, my: 1.48, mz: 0.66, cod: 30 }), hom: 5, pro: -4 }],
+  [0.85, { x: 0.275, y: 0.954, inc: -3, esp: -9, cab: -16, ...ambos({ mx: 0.29, my: 1.98, mz: 0.22, cod: 62 }), hom: 10, res: 1, pro: -13 }],
+  [0.885, { x: 0.275, y: 0.956, esp: -11, cab: -18, ...ambos({ mx: 0.27, my: 1.985, mz: 0.23, cod: 62 }), hom: 11, pro: -14 }],
+  [0.91, { ...ambos({ mx: 0.38, my: 1.48, mz: 0.66, cod: 30 }), hom: 5, pro: -4 }],
+  [0.935, DE_PIE],
+  [0.99, DE_PIE],
 ]);
 /** Los dedos sobre las teclas, cada mano a lo suyo. */
 const teclea = (p: Postura, t: number, cuanto = 1): Postura => {
@@ -532,6 +576,9 @@ export const EX: Record<string, Movimiento> = {
   silla: {
     n: "Levántate", s: 9, on: [], camara: [30, 10], objetos: [["silla", (t) => [atrasSilla(t).x, 0, 0]], ["escritorio"]], modo: { puesta: true },
     f: (t) => teclea({ ...levantarse(t), pr: mezcla(76, 30, suave(0.5, 0.57, t) * (1 - suave(0.74, 0.8, t))) }, t * 2, 1 - suave(0.2, 0.25, t) * (1 - suave(0.94, 0.99, t))),
+  },
+  despertar: {
+    n: "Despertar", s: 14, on: [], camara: [62, 13], corte: true, objetos: [["cama"], ["manta"]], modo: { puesta: true, descalzo: true, mano: enCama }, f: despertar,
   },
   vacio: { n: "Vacío", s: 9, on: [], camara: [30, 11], objetos: [["silla", [-0.3, 0, 0.05], -34], ["escritorio"]], nadie: true, f: () => ({}) },
   quieto: { n: "De pie", s: 4, on: [], camara: [30, 8], f: pistas(PIE, [[0, { x: 0 }], [0.5, { x: 0.004 }]]) },

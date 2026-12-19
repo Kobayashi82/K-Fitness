@@ -400,6 +400,7 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
     silla…; `musculos.ts` y `colores.ts`; `pinta.ts` y `sombreadores.ts`, el dibujo (WebGL, todos en un solo lienzo).
   - En la cinta anda o corre a la velocidad y con la cuesta de verdad, y espera de pie si está parada.
   - El cuerpo sale de `scripts/cuerpo.py`, a partir de la malla libre de MakeHuman.
+  - Los que no acaban como empiezan llevan `corte`: se desvanecen al final y vuelven a salir desde el principio (`despertar`).
   - Para retocarlo: `npm --prefix ui run dev` y `http://localhost:1421/munecos.html` (opciones, al principio de `hoja.ts`;
     `lupa=manoD` enseña las manos de cerca). `node ui/test/figura.test.ts ver` mide pies hundidos, brazos que se meten en el
     cuerpo y tirones; `npm --prefix ui test` no deja pasar ninguno. `node ui/test/choques.ts est_` mide con la malla qué parte se mete en
@@ -449,6 +450,8 @@ comparar.
 - Arranca con Windows, sin ventana, en el icono de la bandeja (`--oculto`); al activar el despertador se pone solo. La
   opción está en Ajustes → Avisos y horario, solo en la ventana del PC. Al arrancar, el programa apunta el inicio de
   Windows a sí mismo, esté donde esté; una copia de pruebas (`KFITNESS_DATA`) no lo toca.
+- Mientras suena, el muñeco duerme en su cama, se incorpora apartando la manta, se sienta en el borde, se levanta y se
+  estira (`despertar` en `movimientos.ts`; la cama y la manta, en `objetos.ts`).
 - Al sonar pone el volumen de Windows elegido y quita el silencio; al pararlo, lo deja como estaba.
 - **Estoy de viaje** (Ajustes → Avisos y horario; `core/src/trip.rs`), con día de salida y, si se sabe, de vuelta:
   - Mientras dura, sale arriba en Hoy, con la fecha de vuelta y «Ya he vuelto» (pregunta antes). También desde la web.

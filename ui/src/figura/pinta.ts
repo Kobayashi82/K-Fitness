@@ -335,7 +335,7 @@ export class Muneco {
       gl.uniform1f(uc.uAire, p.res ?? 0);
       gl.uniform2f(uc.uAxila, axila(h, "D"), axila(h, "I"));
       for (const [n, c] of COLORES) gl.uniform3f(uc[n], c[0], c[1], c[2]);
-      this.musculos(gl, uc, m, p, quieto() ? 0 : parpadea(ahora / 1000 + this.semilla));
+      this.musculos(gl, uc, m, p, Math.max(p.ojos ?? 0, quieto() ? 0 : parpadea(ahora / 1000 + this.semilla)));
     }
     const pinta = (sombra: V | null, fuerza = 0) => {
       const us = (u: Programa["u"], alto: number) => {
@@ -435,8 +435,11 @@ export class Muneco {
     const [x, y, w, h] = this.sitio;
     if (this.cv.width !== w || this.cv.height !== h) [this.cv.width, this.cv.height] = [w, h];
     else this.g2.clearRect(0, 0, w, h);
-    this.g2.drawImage(g.cv, x, g.cv.height - y - h, w, h, 0, 0, w, h);
     const { m, h: hu, caja } = this.hecho!;
+    const f = this.fase - Math.floor(this.fase);
+    this.g2.globalAlpha = m.corte ? topa(Math.min(f / 0.03, (0.985 - f) / 0.03)) : 1;
+    this.g2.drawImage(g.cv, x, g.cv.height - y - h, w, h, 0, 0, w, h);
+    this.g2.globalAlpha = 1;
     if (this.op.marcas && m.marcas) this.numera(m, hu, caja);
   }
 
