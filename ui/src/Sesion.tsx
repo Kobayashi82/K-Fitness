@@ -40,14 +40,14 @@ function pitido(alto: boolean) {
   } catch { /* sin sonido se puede seguir */ }
 }
 
-type Props = { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void; alternar?: boolean };
+type Props = { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void; alternar?: boolean; estirar: (done: string[]) => void };
 
 export default function Sesion(p: Props) {
   const { data, error } = usar<AjustesVoz>("get_voice");
   return data || error ? <Marchando {...p} voz={data ?? { voz: "", voces: [], nivel: 1, contar: false, volumen: 100 }} /> : null;
 }
 
-function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = true }: Props & { voz: AjustesVoz }) {
+function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = true, estirar }: Props & { voz: AjustesVoz }) {
   const turnos = useMemo(() => ordenar(items, (i) => ejercicios.get(items[i].exercise)!.floor, alternar), []);
   const m = useRef<Marcha>({ k: 0, fase: "pronto", t: 0 });
   const de = (k: number) => turnos[Math.min(k, turnos.length - 1)];
@@ -70,7 +70,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
     locutor.current = l;
     const suyos = [...new Set(items.map((i) => i.exercise))];
     // Las de la cinta, no; las que son de un ejercicio, solo las de los de hoy.
-    const claves = Object.keys(guion).filter((k) => !k.startsWith("cinta-"));
+    const claves = Object.keys(guion).filter((k) => !/^(cinta|ruta|estira)/.test(k));
     l.prepara(claves.filter((k) => !k.startsWith("camara-") && (!/^(ejercicio|luego|consejo):/.test(k) || suyos.includes(k.split(":")[1]))));
     l.prepara([...new Set(claves.filter((k) => k.startsWith("camara-")).map((k) => k.split(":")[0]))], suyos);
     // Al terminar, la última frase acaba de sonar.
@@ -220,7 +220,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
     return () => void w?.release();
   }, []);
 
-  if (fin) return <Resumen user={user} hechos={hechos.current} ejercicios={ejercicios} cerrar={cerrar} camara={cam.current.usada} />;
+  if (fin) return <Resumen user={user} hechos={hechos.current} ejercicios={ejercicios} cerrar={cerrar} estirar={estirar} camara={cam.current.usada} />;
 
   const x = m.current;
   const descanso = x.fase === "descanso";
@@ -273,13 +273,13 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   );
 }
 
-function Resumen({ user, hechos, ejercicios, cerrar, camara }: { user: User; hechos: Hecho[]; ejercicios: Map<string, Ejercicio>; cerrar: () => void; camara: boolean }) {
+function Resumen({ user, hechos, ejercicios, cerrar, estirar, camara }: { user: User; estirar: (done: string[]) => void; hechos: Hecho[]; ejercicios: Map<string, Ejercicio>; cerrar: () => void; camara: boolean }) {
   const [l, setL] = useState(() => hechos.filter((h) => h.sets.length));
   const [error, setError] = useState("");
   const guardando = useRef(false);
   const [sensacion, setSensacion] = useState<number>();
   const min = useMemo(() => Math.round(l.reduce((t, h) => t + h.seconds, 0) / 60), [l]);
-  const guardar = async () => {
+  const guardar = async (luego = cerrar) => {
     if (guardando.current) return;
     guardando.current = true;
     try {
@@ -293,7 +293,7 @@ function Resumen({ user, hechos, ejercicios, cerrar, camara }: { user: User; hec
         setL([...quedan]);
       }
       if (sensacion) await invoke("session_feedback", { userId: user.id, exercises: hechos.filter((h) => h.sets.length).map((h) => h.exercise), feel: sensacion });
-      cerrar();
+      luego();
     } catch (x) {
       setError(frase(String(x)));
     } finally {
@@ -317,7 +317,7 @@ function Resumen({ user, hechos, ejercicios, cerrar, camara }: { user: User; hec
       <h2>¿Cómo ha sido?</h2>
       <div className="opciones">{([[1, "Fácil"], [0, "Bien"], [-1, "Dura"]] as const).map(([v, t]) => <button key={v} aria-pressed={sensacion === v} onClick={() => setSensacion(v)}>{t}</button>)}</div>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="fila"><button className="go" onClick={guardar}>Guardar</button><button className="enlace" onClick={cerrar}>No guardar</button></div>
+      <div className="fila"><button className="go" onClick={() => void guardar()}>Guardar</button><button className="go b" onClick={() => void guardar(() => (cerrar(), estirar(hechos.filter((h) => h.sets.length).map((h) => h.exercise))))}>Guardar y estirar</button><button className="enlace" onClick={cerrar}>No guardar</button></div>
     </>
   );
 }

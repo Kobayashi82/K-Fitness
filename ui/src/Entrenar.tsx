@@ -7,6 +7,7 @@ import Actividades from "./Actividades";
 import { busca } from "./busca";
 import { Hoy, Primero, Semana } from "./Plan";
 import Sesion from "./Sesion";
+import { CatalogoEstirar, irEstirar, ProponEstirar } from "./Estirar";
 import { FilaHecho } from "./Historial";
 import Borrar from "./Borrar";
 import { ordenSesion } from "./orden";
@@ -34,6 +35,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   const enSesion = useRef<() => boolean>(() => false);
   const f = useFiltros(ejercicios ?? []);
   const [abierto, abrir] = useState<string>();
+  const [estira, setEstira] = useState(false);
   useAtras(!!(corre || edita || abierto), () => {
     if (corre) return enSesion.current();
     setEdita(undefined);
@@ -42,7 +44,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   if (!ejercicios || !sesiones || !h || plan === undefined) return null;
   const de = new Map(ejercicios.map((e) => [e.id, e]));
 
-  if (corre) return <Sesion user={user} items={corre} ejercicios={de} atras={enSesion} cerrar={() => (setCorre(undefined), pedirH(), pedirPlan(), pedirAg())} />;
+  if (corre) return <Sesion user={user} items={corre} ejercicios={de} atras={enSesion} cerrar={() => (setCorre(undefined), pedirH(), pedirPlan(), pedirAg())} estirar={irEstirar} />;
   if (edita)
     return <Editor user={user} sesion={edita} ejercicios={ejercicios} de={de} cerrar={() => (setEdita(undefined), pedir())} empezar={(i) => (setEdita(undefined), pedir(), setCorre(i))} />;
 
@@ -51,6 +53,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   if (!catalogo) return (
     <>
       <h1>Mi plan</h1>
+      <ProponEstirar user={user} />
 
       {plan ? <Hoy user={user} plan={plan} agenda={agenda} empezar={setCorre} caminar={caminar} cambiado={() => (pedirAg(), pedirPlan())} /> : <Primero empezar={asistente} />}
 
@@ -73,7 +76,9 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   );
   return (
     <>
-      <div className="cab"><h1>Ejercicios</h1>{crear}</div>
+      <div className="cab"><h1>{estira ? "Estiramientos" : "Ejercicios"}</h1>{!estira && crear}</div>
+      <div className="filtros que-catalogo"><button aria-pressed={!estira} onClick={() => setEstira(false)}>Ejercicios</button><button aria-pressed={estira} onClick={() => (abrir(undefined), setEstira(true))}>Estiramientos</button></div>
+      {estira ? <CatalogoEstirar /> : <>
       <p className="soft baja">Pulsa uno para ver cómo se hace, hacerlo suelto o meterlo en una sesión.</p>
       <Filtros f={f} />
       <div className={e ? "catalogo con" : "catalogo"}>
@@ -87,7 +92,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
         </div>
         {e && <Ficha key={e.id} e={e} cerrar={() => abrir(undefined)} hacer={(i) => setCorre([i])} sesion={(i) => setEdita({ id: null, name: "", items: [i] })} />}
       </div>
-
+      </>}
     </>
   );
 }

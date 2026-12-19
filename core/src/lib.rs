@@ -20,6 +20,7 @@ pub mod settings;
 pub mod share;
 pub mod snacks;
 pub mod sitting;
+pub mod stretch;
 pub mod terrain;
 pub mod train;
 pub mod treadmill;

@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
-use kfitness_core::{activity::Activity, agenda, db, menu, plan, pressure, progress, settings, sitting, train, waist, walk};
+use kfitness_core::{activity::Activity, agenda, db, menu, plan, pressure, progress, settings, sitting, stretch, train, waist, walk};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -462,6 +462,18 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
             s += &format!(" {};", activity(a));
         }
         Ok(if s.is_empty() { "Nada apuntado.".into() } else { s.trim_start().to_string() })
+    });
+
+    part("Estiramientos y agujetas", &|| {
+        let mut s = match stretch::stats(db, user, today, 14)? {
+            Some(x) if x.times > 0 => format!("En 14 días ha estirado {} veces, {} en total.", x.times, minutes(x.seconds)),
+            _ => "No ha estirado en los últimos 14 días (es opcional).".into(),
+        };
+        if let Some(a) = stretch::asks(db, user, today)?.today {
+            let l: Vec<_> = a.iter().map(|(z, n)| format!("{z} ({})", if *n > 1 { "duele mucho" } else { "agujetas" })).collect();
+            s += &if l.is_empty() { " Hoy dice que no tiene agujetas.".into() } else { format!(" Hoy le duele: {}.", l.join(", ")) };
+        }
+        Ok(s)
     });
 
     part("Totales", &|| {

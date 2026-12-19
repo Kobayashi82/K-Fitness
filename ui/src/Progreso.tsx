@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ZONAS } from "./Estirar";
 import { Accion } from "./platos";
 import { Elegir } from "./Combo";
 import { diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
@@ -106,6 +107,8 @@ function Estadisticas({ user }: { user: User }) {
             </>
           )}
 
+          {d.stretch && <Estiramientos s={d.stretch} que={que} />}
+
           {sueltos.length > 0 && <>
             <h2 className="sep">Tus récords andando</h2>
             <div className="cuerpo records">{sueltos.map(([k, n, f]) => <div key={k}><p className="soft">{n}</p><p className="num">{f(record(k)!.value)}</p><p className="soft cambia">{k === "semana" && "La del "}{diaCorto(record(k)!.date)}</p></div>)}</div>
@@ -114,6 +117,26 @@ function Estadisticas({ user }: { user: User }) {
       )}
 
       {d.chair && <EnLaSilla s={d.chair} antes={d.chair_before} que={que} />}
+    </>
+  );
+}
+
+/** Lo estirado en el periodo, por zonas: aparte, porque no cuenta para los minutos ni para la racha. */
+function Estiramientos({ s, que }: { s: NonNullable<Datos["stretch"]>; que: string }) {
+  const max = Math.max(1, ...s.areas.map(([, n]) => n));
+  const [v, dias, seg] = s.before ?? [];
+  return (
+    <>
+      <h2 className="sep">Estiramientos</h2>
+      {s.times === 0 ? <p className="bloque">En este tiempo no has estirado.</p> : <>
+        <div className="cuerpo">
+          <div><p className="soft">Veces</p><p className="num">{s.times}</p><Cambio v={s.times} antes={v} texto={String} que={que} /></div>
+          <div><p className="soft">Días</p><p className="num">{s.days}</p><Cambio v={s.days} antes={dias} texto={String} que={que} /></div>
+          <div><p className="soft">Tiempo</p><p className="num">{rato(s.seconds)}</p><Cambio v={s.seconds} antes={seg} texto={rato} que={que} /></div>
+        </div>
+        <div className="ranking zonas-estirar">{s.areas.map(([a, n]) => <div key={a}><b>{ZONAS[a]}</b><i style={{ width: `${(n / max) * 100}%` }} /><span>{n ? (n < 60 ? `${n} s` : rato(n)) : "Nada"}</span></div>)}</div>
+        {s.top && <p className="soft nota">El que más haces: {s.top[0].toLowerCase()}, {veces(s.top[1])}.</p>}
+      </>}
     </>
   );
 }

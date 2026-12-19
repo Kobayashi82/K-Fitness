@@ -214,6 +214,11 @@ fn worth(g: &Goal) -> i64 {
         "series" => &[(100.0, 30), (500.0, 120), (1000.0, 300)],
         "recetas" => &[(1.0, 10), (10.0, 40), (50.0, 150), (150.0, 350)],
         "tomas" => &[(10.0, 20), (50.0, 80), (100.0, 150)],
+        "estirar" => &[(1.0, 10), (10.0, 40), (50.0, 150), (100.0, 300)],
+        "estirar-minutos" => &[(60.0, 50), (300.0, 150), (1000.0, 400)],
+        "estirar-distintos" => &[(7.0, 30), (f64::MAX, 80)],
+        "estirar-despues" => &[(5.0, 30), (20.0, 100), (60.0, 300)],
+        "estirar-seguidos" => &[(3.0, 20), (7.0, 60)],
         id => {
             return match id {
                 "imc" if g.id == "imc-30" => 300,
@@ -305,6 +310,12 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
     for a in all {
         *by_day.entry(walk::day(a.ts)).or_default() += session(a);
     }
+    // Estirar da un punto por minuto, hasta diez al día: es un extra, no sustituye al ejercicio.
+    let mut soft: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+    for s in crate::stretch::history(db, user)? {
+        *soft.entry(walk::day(s.ts)).or_default() += s.seconds;
+    }
+    moves.extend(soft.into_iter().map(|(d, s)| Move { day: d.to_string(), what: "Estirar".into(), points: ((s + 30) / 60).min(10) }).filter(|m| m.points > 0));
     moves.extend(by_day.into_iter().filter(|(_, p)| *p > 0).map(|(d, p)| Move { day: d.to_string(), what: "Ejercicio".into(), points: p }));
     let (days, paid) = agenda::closed(db, user, today)?;
     for (d, s) in &days {

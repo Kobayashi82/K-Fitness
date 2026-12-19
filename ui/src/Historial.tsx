@@ -1,15 +1,24 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Elegir } from "./Combo";
-import { COMO, type Como, type Ejercicio, frase, hoyIso, invoke, isoDia, logica, num, OTROS, rato, type User, usar } from "./api";
+import { COMO, type Como, type Ejercicio, type Estira, type Estirado, frase, hoyIso, invoke, isoDia, logica, num, OTROS, rato, type User, usar } from "./api";
 import { Accion } from "./platos";
 import Borrar from "./Borrar";
 import Figura from "./Figura";
 import Grafica from "./Grafica";
 import { useVerMas } from "./VerMas";
 
-type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null; /** De lo corrido, el paseo del mismo rato en la cinta. */ partOf: number | null };
+type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null; /** De lo corrido, el paseo del mismo rato en la cinta. */ partOf: number | null; /** De lo estirado, qué. */ que?: string[] };
 type Rutas = { routes: { id: string; name: string }[] };
-type Tipo = "" | "cardio" | "fuerza";
+type Tipo = "" | "cardio" | "fuerza" | "estirar";
+
+/** Lo estirado, como una cosa más del historial (con su id en negativo). Va aparte en los totales. */
+const ESTIRAR = "stretch";
+function useEstirado(user: User, cada?: number) {
+  const { data, pedir } = usar<Estirado[]>("get_stretch_history", { userId: user.id }, cada);
+  const { data: libro } = usar<Estira[]>("get_stretches");
+  const l = (data ?? []).map((e): Hecho => ({ id: -e.id, kind: ESTIRAR, ts: e.ts, seconds: e.seconds, meters: null, incline: null, resistance: null, sets: [], source: "", route: null, played: 0, kcal: null, partOf: null, que: e.items.map(([id]) => libro?.find((x) => x.id === id)?.name ?? id) }));
+  return { l, pedir };
+}
 const DIA = 86400000;
 
 const lunes = (d: Date) => {
@@ -21,9 +30,9 @@ const suma = (v: number[]) => v.reduce((a, b) => a + b, 0);
 const n = (s: string) => +s.replace(",", ".");
 
 /** Una fila de lo hecho: una raya del color del cardio o de la fuerza, qué y sus detalles, y a la derecha lo principal. */
-export function FilaHecho({ nombre, mas, cardio, children }: { nombre: string; mas: string; cardio: boolean; children: ReactNode }) {
+export function FilaHecho({ nombre, mas, cardio, estira, children }: { nombre: string; mas: string; cardio: boolean; estira?: boolean; children: ReactNode }) {
   return (
-    <div className={`hecho-fila ${cardio ? "c" : "f"}`}>
+    <div className={`hecho-fila ${estira ? "e" : cardio ? "c" : "f"}`}>
       <span className="que-hecho"><b>{nombre}</b><small>{mas}</small></span>
       {children}
     </div>
@@ -43,7 +52,9 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
   const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id }, 15000);
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
   const { data: rutas } = usar<Rutas>("get_route", { userId: user.id });
+  const estirado = useEstirado(user, 15000);
   if (!l || !ej) return null;
+  const suyo = estirado.l.filter((h) => isoDia(logica(h.ts * 1000)) === hoyIso()).reverse();
   const de = new Map(ej.map((e) => [e.id, e]));
   const deHoy = l.filter((h) => isoDia(logica(h.ts * 1000)) === hoyIso());
   const corrido = (h: Hecho) => deHoy.filter((x) => x.partOf === h.id);
@@ -66,7 +77,7 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
   return (
     <>
       <h1>Hoy</h1>
-      {hoy.length === 0 ? <p className="baja">Todavía nada. Aquí irá saliendo lo que hagas hoy. <button className="enlace dentro" onClick={plan}>Ver qué toca</button></p> : (
+      {hoy.length === 0 && suyo.length > 0 ? null : hoy.length === 0 ? <p className="baja">Todavía nada. Aquí irá saliendo lo que hagas hoy. <button className="enlace dentro" onClick={plan}>Ver qué toca</button></p> : (
         <>
           <div className="cuerpo">{cifras.map(([n, v]) => <div key={n}><p className="soft">{n}</p><p className="num">{v}</p></div>)}</div>
           <div className="hechos-hoy">
@@ -89,6 +100,13 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
           </div>
         </>
       )}
+      {suyo.length > 0 && <div className="hechos-hoy">{suyo.map((h) => (
+        <article key={h.id} className="hecho-tarjeta e">
+          <div className="muneco-hecho"><Figura id="est_costado" /></div>
+          <div className="cab-hecho"><h2>Estiramientos</h2><p className="soft">{horas(h.ts, h.ts + h.seconds)} · {h.que!.join(", ")}</p></div>
+          <Datos d={[["Tiempo", rato(h.seconds)], ["Estiramientos", `${h.que!.length}`]]} />
+        </article>
+      ))}</div>}
     </>
   );
 }
@@ -155,15 +173,18 @@ function Mini({ user, h, e, nombre, cambiado }: Una) {
 
 /** El diario de lo hecho: filtros, semanas con sus totales y cada día con lo suyo. Lo principal se toca para corregirlo. */
 export default function Historial({ user }: { user: User }) {
-  const { data: l, pedir } = usar<Hecho[]>("get_history", { userId: user.id });
+  const { data: l0, pedir } = usar<Hecho[]>("get_history", { userId: user.id });
   const { data: ej } = usar<Ejercicio[]>("get_exercises");
   const { data: rutas } = usar<Rutas>("get_route", { userId: user.id });
+  const estirado = useEstirado(user);
   const [tipo, setTipo] = useState<Tipo>("");
   const [cual, setCual] = useState("");
   const de = new Map((ej ?? []).map((e) => [e.id, e]));
-  const nombre = (k: string) => de.get(k)?.name ?? OTROS[k] ?? k;
+  const nombre = (k: string) => de.get(k)?.name ?? OTROS[k] ?? (k === ESTIRAR ? "Estiramientos" : k);
   const cardio = (k: string) => k in OTROS || !!de.get(k)?.cardio;
-  const visto = (l ?? []).filter((h) => (cual ? h.kind === cual : !tipo || cardio(h.kind) === (tipo === "cardio")));
+  const l = l0 && [...l0, ...estirado.l].sort((a, b) => b.ts - a.ts);
+  const vale = (h: Hecho) => !tipo || (h.kind === ESTIRAR ? tipo === "estirar" : tipo !== "estirar" && cardio(h.kind) === (tipo === "cardio"));
+  const visto = (l ?? []).filter((h) => (cual ? h.kind === cual : vale(h)));
   // Por semanas, de la más reciente a la más antigua; dentro, por días.
   const semanas: { desde: Date; dias: [string, Hecho[]][] }[] = [];
   for (const h of visto) {
@@ -180,13 +201,14 @@ export default function Historial({ user }: { user: User }) {
   const [vistas, mas] = useVerMas(semanas, 4);
   if (!l || !ej) return null;
   const e = de.get(cual);
-  const totales = (hs: Hecho[], dias?: number) => [
-    rato(suma(hs.map((h) => h.seconds))),
+  const totales = (todo: Hecho[], dias?: number, hs = todo.filter((h) => h.kind !== ESTIRAR), es = suma(todo.filter((h) => h.kind === ESTIRAR).map((h) => h.seconds))) => [
+    hs.length > 0 && rato(suma(hs.map((h) => h.seconds))),
+    es > 0 && `${rato(es)} estirando`,
     dias !== undefined && `${dias} ${dias === 1 ? "día" : "días"}`,
     km(hs) > 0 && `${num(km(hs))} km`,
     kcalDe(hs) > 0 && `${hs.some((h) => h.kcal && estimada(h)) ? "unas " : ""}${kcalDe(hs)} kcal`,
   ].filter(Boolean).join(" · ");
-  const opciones = [...new Set(l.filter((h) => !tipo || cardio(h.kind) === (tipo === "cardio")).map((h) => h.kind))].sort((a, b) => nombre(a).localeCompare(nombre(b)));
+  const opciones = [...new Set(l.filter((h) => h.kind !== ESTIRAR && vale(h)).map((h) => h.kind))].sort((a, b) => nombre(a).localeCompare(nombre(b)));
   return (
     <>
       <h1>Historial</h1>
@@ -194,7 +216,7 @@ export default function Historial({ user }: { user: User }) {
         <>
           <div className="filtros-historial">
             <div className="filtros">
-              {([["", "Todo"], ["cardio", "Cardio"], ["fuerza", "Fuerza"]] as const).map(([t, x]) => <button type="button" key={t} aria-pressed={!cual && tipo === t} onClick={() => (setTipo(t), setCual(""))}>{x}</button>)}
+              {([["", "Todo"], ["cardio", "Cardio"], ["fuerza", "Fuerza"], ...(estirado.l.length ? [["estirar", "Estirar"] as const] : [])] as const).map(([t, x]) => <button type="button" key={t} aria-pressed={!cual && tipo === t} onClick={() => (setTipo(t), setCual(""))}>{x}</button>)}
             </div>
             <Elegir etiqueta="Un ejercicio" placeholder="Un ejercicio" valor={cual} cambia={setCual} opciones={[{ valor: "", texto: "Todos" }, ...opciones.map((k) => ({ valor: k, texto: nombre(k) }))]} />
           </div>
@@ -211,7 +233,11 @@ export default function Historial({ user }: { user: User }) {
               {s.dias.map(([d, hs]) => (
                 <div key={d} className="dia-de-semana">
                   <h3>{d[0].toUpperCase() + d.slice(1)}{hs.length > 1 && <span className="soft"> · {totales(hs)}</span>}</h3>
-                  {hs.map((h) => <Fila key={h.id} user={user} h={h} de={de} nombre={nombre(h.kind)} cardio={cardio(h.kind)} ruta={rutas?.routes.find((r) => r.id === h.route)?.name} cambiado={pedir} />)}
+                  {hs.map((h) => h.kind === ESTIRAR ? (
+                    <FilaHecho key={h.id} nombre="Estiramientos" mas={`${reloj(h.ts)} · ${h.que!.join(", ")}`} cardio={false} estira>
+                      <span className="fila"><b className="cuanto-hecho">{rato(h.seconds)}</b><Borrar icono que="estos estiramientos" si={() => void invoke("delete_stretch", { userId: user.id, id: -h.id }).then(estirado.pedir)} /></span>
+                    </FilaHecho>
+                  ) : <Fila key={h.id} user={user} h={h} de={de} nombre={nombre(h.kind)} cardio={cardio(h.kind)} ruta={rutas?.routes.find((r) => r.id === h.route)?.name} cambiado={pedir} />)}
                 </div>
               ))}
             </section>

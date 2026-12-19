@@ -80,6 +80,8 @@ export const ICONOS: Record<string, ReactNode> = {
   no: <><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></>,
   // Una flecha a una bandeja: bajarlo.
   descargar: <path d="M12 4v11M7 10.5l5 5 5-5M4.5 19.5h15" />,
+  // Alguien que se inclina con un brazo por encima: estirar.
+  estirar: <><circle cx="15.5" cy="6" r="2" /><path d="M8 21v-6.5c0-3.500 1.500-5 4.500-6M8 14.500L6 21M11 10c-1-3 .5-6 4-7.500M10.500 12l3.500 2.500" /></>,
   // Una marca: guardar o dar por bueno.
   listo: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   // Un lápiz: cambiarlo.

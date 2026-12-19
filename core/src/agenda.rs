@@ -9,7 +9,7 @@ use chrono::{Datelike, Days, NaiveDate, NaiveDateTime};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{activity::{self, Activity}, db, guide, menu::{MEALS, monday}, plan, settings, train::{self, Item}, treadmill, trip, walk};
+use crate::{activity::{self, Activity}, db, guide, menu::{MEALS, monday}, plan, settings, stretch, train::{self, Item}, treadmill, trip, walk};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS day_log (
@@ -322,6 +322,7 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
         vec![strength]
     };
     let two = halves.len() == 2;
+    let sore = stretch::sore(db, user, today)?;
     let mut slots: Vec<Slot> = vec![];
     for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Tabla, primera parte", "Tabla, segunda parte"] } else { ["Tabla"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
         let items: Vec<Item> = tasks.iter().filter_map(|t| t.item.clone()).collect();
@@ -329,7 +330,7 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
         slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, km: None, km_done: 0.0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
     }
     for t in &walks {
-        let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref()).unwrap_or_else(|| default_how(today));
+        let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref()).unwrap_or_else(|| gentle_how(today, &sore));
         slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, km: t.km, km_done: t.km_done, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
     }
     let ate = eaten(db, user, today)?;
@@ -514,10 +515,17 @@ fn default_how(day: NaiveDate) -> &'static (&'static str, &'static str) {
     [&HOW[0], &HOW[2], &HOW[1]][day.num_days_from_ce().rem_euclid(3) as usize]
 }
 
+/// Con agujetas en las piernas no se propone correr: andar suave las lleva mejor.
+fn gentle_how(day: NaiveDate, sore: &stretch::Sore) -> &'static (&'static str, &'static str) {
+    let how = default_how(day);
+    if how.0 == "run" && sore.contains_key("piernas") { &HOW[0] } else { how }
+}
+
 /// La semana del plan, diciendo cómo se hace el cardio de cada día: lo elegido hoy, lo que propone la rotación o, si ya ha
 /// pasado, lo que más se hizo. Es la que se enseña: `plan::week` solo sabe de minutos y kilómetros, y diría siempre caminar.
 pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<plan::Week>> {
     let Some(mut w) = plan::week(db, user, today)? else { return Ok(None) };
+    let sore = stretch::sore(db, user, today)?;
     let chosen = sync(db, user, today)?.slots.get("cinta").and_then(|m| m.how.clone());
     let all = walk::all(db, user)?;
     for d in &mut w.days {
@@ -531,7 +539,7 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<plan:
         } else {
             None
         }
-        .unwrap_or_else(|| default_how(day));
+        .unwrap_or_else(|| if day == today { gentle_how(day, &sore) } else { default_how(day) });
         for t in d.tasks.iter_mut().filter(|t| t.item.is_none()) {
             (t.kind, t.name) = (how.0.into(), how.1.into());
         }

@@ -43,6 +43,7 @@ use kfitness_core::{
     settings,
     share::{self, Share},
     sitting::{self, Config, Seen, Tracker},
+    stretch,
     train::{self, Session},
     treadmill,
     trip,
@@ -476,7 +477,9 @@ fn get_progress(app: &App, user_id: i64, days: u64) -> Cmd<Value> {
     let today = kfitness_core::walk::today();
     let db = app.db.lock().unwrap();
     let all = walk::all(&db, user_id).map_err(err)?;
-    out(progress::stats(&db, &all, today, days.min(3650)).map_err(err)?)
+    let mut v = out(progress::stats(&db, &all, today, days.min(3650)).map_err(err)?)?;
+    v["stretch"] = out(stretch::stats(&db, user_id, today, days.min(3650)).map_err(err)?)?;
+    Ok(v)
 }
 
 /// Los puntos y los vales.
@@ -789,6 +792,25 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "reward_smash" => out(rewards::smash(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "reward_eat" => out(rewards::eat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?, now()).map_err(err)?),
         "seen_goals" => out(progress::mark_seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),
+        "get_stretches" => out(stretch::all()),
+        // Los que tocan: después de `done` (lo que se acaba de hacer) o, sin él, para hacerlos cuando sea.
+        "propose_stretches" => {
+            let done: Vec<String> = arg::<Option<Vec<String>>>(v, "done")?.unwrap_or_default();
+            let incline: f64 = arg::<Option<f64>>(v, "incline")?.unwrap_or(0.0);
+            let done: Vec<_> = done.into_iter().map(|k| (k, incline)).collect();
+            out(stretch::for_user(&app.db.lock().unwrap(), arg(v, "userId")?, &done, walk::today()).map_err(err)?)
+        }
+        "get_stretch_offer" => out(stretch::offer(&app.db.lock().unwrap(), arg(v, "userId")?, now()).map_err(err)?),
+        "refuse_stretch" => out(stretch::refuse(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "since")?).map_err(err)?),
+        "add_stretch" => {
+            let seconds: i64 = arg(v, "seconds")?;
+            let items: Vec<(String, i64)> = arg(v, "items")?;
+            out(stretch::add(&app.db.lock().unwrap(), arg(v, "userId")?, (now() - seconds).max(today().0), seconds, &items).map_err(err)?)
+        }
+        "get_stretch_history" => out(stretch::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
+        "delete_stretch" => out(stretch::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "get_soreness" => out(stretch::asks(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
+        "set_soreness" => out(stretch::set_sore(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<stretch::Sore>(v, "areas")?).map_err(err)?),
         "get_burned" => {
             let live = belt::live_kcal(app);
             out(agenda::burned(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local(), live).map_err(err)?)

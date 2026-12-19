@@ -56,6 +56,13 @@ export type Alarma = {
 };
 export type Ejercicio = { id: string; name: string; area: string; unit: "reps" | "seconds"; sets: number; amount: number; level: number; floor: boolean; cardio: boolean; gear: string | null; tips: string[] };
 export type Item = { exercise: string; sets: number; amount: number; rest: number };
+/** Un estiramiento. `area`: piernas, brazos, abdomen o espalda (con los glúteos). */
+export type Estira = { id: string; name: string; area: string; muscle: string; floor: boolean; /** Una vez con cada lado. */ sides: boolean; gear: string | null; tips: string[] };
+export type PasoEstira = { id: string; /** De cada lado. */ seconds: number; /** Hay agujetas en esa zona. */ soft: boolean };
+export type Estirado = { id: number; ts: number; seconds: number; items: [string, number][] };
+/** Lo que duele cada zona: 1, agujetas; 2, mucho. */
+export type Sore = Record<string, number>;
+export type Asks = { ask: boolean; today: Sore | null };
 export type SesionHecha = { id: number | null; name: string; items: Item[] };
 export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; cardio: boolean; done: boolean; walked: number; km: number | null; kmDone: number };
 /** El cardio de un día en su unidad: minutos o, los días que van por distancia, kilómetros. */
@@ -143,6 +150,8 @@ export const horaLogica = () => { const h = new Date().getHours(); return h < 5 
 export const ahoraMin = () => horaLogica() * 60 + new Date().getMinutes();
 export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {
+  /** Los estiramientos, aparte; `null` si nunca se ha estirado. `before` y lo demás: veces, días y segundos. */
+  stretch: { times: number; days: number; seconds: number; before: [number, number, number] | null; areas: [string, number][]; top: [string, number] | null } | null;
   totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;
   kinds: { kind: string; times: number; sets: number; amount: number; seconds: number; km: number }[];
   zones: { name: string; sets: number; ago: number | null }[];

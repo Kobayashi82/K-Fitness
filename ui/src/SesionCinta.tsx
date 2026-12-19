@@ -9,6 +9,7 @@ import { alSalir, type Dicho, esSitio, frasesLugar, pasea, porRuta, type Punto }
 import type { Vista } from "./Menu";
 import { BotonSes } from "./platos";
 import { Elegir } from "./Combo";
+import { irEstirar } from "./Estirar";
 import Ojo from "./Ojo";
 
 /** Metros de unos tramos, al ritmo previsto. */
@@ -275,7 +276,7 @@ function EnMarcha({ user, d, g, pedir, salir }: { user: User; d: Cinta; g: Guiad
     : d.walking === false && (w?.speed ?? 0) > 0 ? "No te veo andar: la sesión espera y no cuenta."
     : dicho || (g.moreSpeed || g.moreIncline ? "Seguimos con tu ajuste." : sig ? "" : "Último tramo.");
 
-  if (g.state === "done") return <Resumen g={g} msg={msg} seguir={() => void haz("reopen")} cerrar={() => void cerrar()} />;
+  if (g.state === "done") return <Resumen g={g} msg={msg} seguir={() => void haz("reopen")} cerrar={() => void cerrar()} estirar={() => void invoke("belt_do", { what: "close" }).then(() => irEstirar([g.title.startsWith("Correr") ? "run" : "walk"], media(g.parts) && Math.max(...g.parts.map((p) => p.incline))), (e) => setMsg(frase(String(e))))} />;
   const cifras: [string, string, string][] = [
     ["Velocidad", num(w?.speed ?? 0), "km/h"],
     ["Cuesta", num(w?.incline ?? 0, 0), "%"],
@@ -320,7 +321,7 @@ function aprende(g: Guiada) {
  * Al terminar: lo hecho y, si se cortó antes, «Seguir» donde se quedó. Al salir sin pulsar nada (otra página, se cierra
  * la ventana) se cierra igual: si no, saldría otra vez al volver a la cinta.
  */
-function Resumen({ g, msg, seguir, cerrar }: { g: Guiada; msg: string; seguir: () => void; cerrar: () => void }) {
+function Resumen({ g, msg, seguir, cerrar, estirar }: { g: Guiada; msg: string; seguir: () => void; cerrar: () => void; estirar: () => void }) {
   const ya = useRef(false);
   useEffect(() => () => {
     if (!ya.current) void invoke("belt_do", { what: "close" }).then(() => dispatchEvent(new Event("apuntado")), () => {});
@@ -333,6 +334,7 @@ function Resumen({ g, msg, seguir, cerrar }: { g: Guiada; msg: string; seguir: (
       {msg && <p className="error" role="alert">{msg}</p>}
       <div className="botones-ses resumen-ses">
         {!g.complete && <BotonSes ico="empezar" texto="Seguir" onClick={() => ((ya.current = true), seguir())} />}
+        {g.seconds >= 300 && <BotonSes ico="estirar" texto="Estirar" onClick={() => ((ya.current = true), estirar())} />}
         <BotonSes ico="listo" texto="Hecho" onClick={() => ((ya.current = true), cerrar())} />
       </div>
     </>

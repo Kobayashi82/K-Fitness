@@ -1,9 +1,11 @@
-import { andar, correr, cos, enCinta, type Opciones, pasoAndar, pasoCorrer, PIERNA, sen, tob, tobillo, velAndar, velCorrer } from "./andares";
+import { andar, correr, cos, enCinta, type Opciones, pasoAndar, pasoCorrer, sen, tob, tobillo, velAndar, velCorrer } from "./andares";
 import { espejo, MEDIDAS as L, type Modo, type Postura } from "./esqueleto";
-import { mezcla, RAD, suave, TAU, type V } from "./mates";
+import { mezcla, suave, TAU, type V } from "./mates";
 import type { Musculo } from "./musculos";
 import { ALTO_CINTA, inclinaPedal, MESA, PEDAL } from "./objetos";
 import { pistas } from "./pistas";
+import { BOCA_ARRIBA, EN_CABEZA, EN_PARED, ESTERILLA, M, PIE, PLANA, puente, RODILLA, tabla, tablaRodillas } from "./piezas";
+import { ESTIRAR } from "./estirar";
 
 export type { Opciones } from "./andares";
 export type Movimiento = {
@@ -35,6 +37,8 @@ export type Movimiento = {
   marcas?: ([string, V] | V)[];
   /** Metros que corre la banda en cada ciclo. */
   zancada?: (o: Opciones) => number;
+  /** Un estiramiento: entre qué momentos se aguanta la postura. Antes se entra en ella, y después se sale. */
+  aguanta?: [number, number];
   /** Cómo está si la cinta está parada. */
   parado?: Movimiento;
 };
@@ -44,38 +48,6 @@ export const postura = (m: Movimiento, t: number, o: Opciones): Postura => {
   const p = m.f(t - k, o);
   return m.cambia && k % 2 ? espejo(p) : p;
 };
-
-// ---------- Piezas con las que se montan ----------
-/** La esterilla levanta un poco todo lo que va en el suelo. */
-const M = 0.012;
-const ESTERILLA: Movimiento["objetos"] = [["esterilla"]];
-/** De la cadera a lo alto de la espalda, que es lo que no se despega del suelo. */
-const TRONCO = 0.54;
-const LOMO = 0.092;
-
-/** De pie, relajado. */
-const PIE: Postura = { x: 0, y: 0.954, z: 0, inc: 1, esp: 3, cab: 2, px: -0.02, py: 0, pz: 0.1, pg: 8, rod: 3, br: 3, ba: 7, bt: 14, co: 15, pr: 24, mun: 2, puno: 0.3, esf: 0.15 };
-/** Tumbado boca arriba, con la cabeza hacia la izquierda. */
-const BOCA_ARRIBA: Postura = { x: 0, y: LOMO + M, inc: -90, esp: 4, cab: -88, py: M, pz: 0.12, pg: 4, rod: 2, br: -6, ba: 16, co: 8, pr: 80, puno: 0.12, esf: 0.2 };
-/** Mano plana en el suelo, los dedos hacia delante. */
-const PLANA = { dedos: [1, 0.04, -0.12], palma: [0.03, -1, 0] };
-const EN_PARED = { dedos: [0.04, 1, -0.12], palma: [1, 0, 0] };
-const EN_CABEZA = { dedos: [-0.72, 0.1, -0.68], palma: [0.62, -0.1, -0.78] };
-
-/** El cuerpo recto y apoyado en las puntas de los pies, a `g` grados del suelo. */
-const tabla = (g: number, pie: number, alto = M): Postura => {
-  const pro = Math.max(-72, g - 90);
-  const t = tobillo(pro);
-  const [c, s] = [Math.cos(g * RAD), Math.sin(g * RAD)];
-  return { px: pie, py: alto, pro, x: pie + t[0] + PIERNA * 0.993 * c, y: alto + t[1] + PIERNA * 0.993 * s, inc: 90 - g };
-};
-/** Lo mismo, apoyado en las rodillas. */
-const RODILLA = 0.08;
-const tablaRodillas = (g: number, rodilla: number): Postura => ({
-  x: rodilla + L.muslo * Math.cos(g * RAD), y: RODILLA + M + L.muslo * Math.sin(g * RAD), inc: 90 - g, mu: g - 90, fl: 22 + g, tob: 34, dob: 0, ab: 0,
-});
-/** Boca arriba con la cadera a `g` grados, sin mover los hombros del suelo. */
-const puente = (g: number): Postura => ({ x: -TRONCO + TRONCO * Math.cos(g * RAD), y: LOMO + M + TRONCO * Math.sin(g * RAD), inc: -90 - g });
 
 // ---------- Sentado ----------
 const SILLA: Postura = { x: -0.14, y: 0.545, inc: -3, esp: 5, cab: 3, px: 0.27, py: 0, pz: 0.13, pg: 5, rod: 4, br: 18, ba: 6, bt: 10, co: 40, pr: 70, puno: 0.25, esf: 0 };
@@ -573,3 +545,5 @@ export const EX: Record<string, Movimiento> = {
 
 /** Subido a la cinta y sin andar. */
 EX.cinta.parado = EX.correr.parado = { ...EX.quieto, f: enCinta(EX.quieto.f) };
+
+Object.assign(EX, ESTIRAR);

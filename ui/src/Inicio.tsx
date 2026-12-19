@@ -8,6 +8,7 @@ import Ofertas from "./Ofertas";
 import { Avatar, cara } from "./Avatares";
 import Cinta from "./Cinta";
 import Figura from "./Figura";
+import { Agujetas, ProponEstirar } from "./Estirar";
 import { EnViaje } from "./Viaje";
 import { DatosPeso, DatosTension } from "./DatosSalud";
 import { verGente } from "./Gente";
@@ -81,6 +82,8 @@ export default function Inicio(p: Props) {
     <>
       <EnViaje cambiado={pedirA} />
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
+      <ProponEstirar user={user} />
+      <Agujetas user={user} cambiado={pedirA} />
       <ResumenSemana user={user} />
       <Animos user={user} ver={ver} />
       <Cinta user={user} abrir={p.caminar} />

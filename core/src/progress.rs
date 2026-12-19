@@ -7,7 +7,7 @@ use chrono::{Datelike, Days, Local, NaiveDate, TimeZone, Timelike};
 use rusqlite::Connection;
 use serde::Serialize;
 
-use crate::{activity::Activity, made, menu::monday, pressure, relief, settings, share, train, walk};
+use crate::{activity::Activity, made, menu::monday, pressure, relief, settings, share, stretch, train, walk};
 
 /// Días activos que hacen buena una semana. Así un día de descanso o de enfermo no rompe la racha.
 const WEEK_DAYS: usize = 3;
@@ -59,6 +59,7 @@ type Curve = Vec<(NaiveDate, f64)>;
 const WALK: &str = "Camino";
 const HABIT: &str = "Constancia";
 const STRENGTH: &str = "Ejercicios";
+const STRETCH: &str = "Estiramientos";
 const CHAIR: &str = "Silla";
 const HEALTH: &str = "Mediciones";
 const WEIGHT: &str = "Peso";
@@ -311,6 +312,18 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, STRENGTH, "abdominales", "abdominales", &of("crunch"), &[(500.0, "🔩")], |n| format!("{n} abdominales"));
     add(o, STRENGTH, "bici", "km", &sum(all.iter().filter(|a| a.kind == "bike").map(|a| (at(a), km(a)))), &[(10.0, "🚲"), (50.0, "🛞"), (100.0, "🚴"), (500.0, "🚵")], |n| format!("{n} km en bici"));
 
+    let soft = stretch::history(db, user)?;
+    let on = |d: &stretch::Done| walk::day(d.ts);
+    add(o, STRETCH, "estirar", "veces", &sum(soft.iter().map(|d| (on(d), 1.0))), &[(1.0, "🙆"), (10.0, "🎋"), (50.0, "🩰"), (100.0, "🐈")], |n| count(n, "Primera vez estirando", "Estirar {} veces"));
+    add(o, STRETCH, "estirar-minutos", "minutos", &sum(soft.iter().map(|d| (on(d), d.seconds as f64 / 60.0))), &[(60.0, "🪢"), (300.0, "🎐"), (1000.0, "🧘‍♂️")], |n| if n == 60.0 { "Una hora estirando, en total".into() } else { format!("{n} minutos estirando, en total") });
+    let mut tried = BTreeSet::new();
+    let book = stretch::all().len() as f64;
+    add(o, STRETCH, "estirar-distintos", "estiramientos", &sum(soft.iter().map(|d| (on(d), d.items.iter().filter(|i| tried.insert(i.0.clone())).count() as f64))), &[(7.0, "🪁"), (book, "🐙")], |n| if n == book { "Todos los estiramientos".into() } else { format!("{n} estiramientos distintos") });
+    // Los días que se ha estirado después de hacer algo, como toca.
+    let after: BTreeSet<NaiveDate> = soft.iter().filter(|d| all.iter().any(|a| at(a) == on(d) && a.ts <= d.ts)).map(on).collect();
+    add(o, STRETCH, "estirar-despues", "días", &sum(after.iter().map(|d| (*d, 1.0))), &[(5.0, "🧊"), (20.0, "🌾"), (60.0, "🎏")], |n| format!("{n} días estirando después del ejercicio"));
+    add(o, STRETCH, "estirar-seguidos", "días", &in_a_row(&soft.iter().map(on).collect()), &[(3.0, "🎗️"), (7.0, "🌊")], |n| format!("Estirar {n} días seguidos"));
+
     let sits = sits(db)?;
     // El día de hoy aún puede estropearse.
     let calm = chair_days(&sits).into_iter().filter(|(d, (t, l, _))| *d < today && *t >= SIT_DAY && *l <= LONG_SIT).map(|(d, _)| (d, 1.0));
@@ -420,6 +433,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     let birth = crate::db::users(db)?.into_iter().find(|u| u.id == user).and_then(|u| u.birth_date.parse::<NaiveDate>().ok());
     once(o, SECRET, "secreto-cumple", "🎂", "Feliz cumpleaños: ejercicio el día de tu cumpleaños", birth.and_then(|b| active.iter().copied().find(|d| (d.month(), d.day()) == (b.month(), b.day()))));
     once(o, SECRET, "secreto-finde", "🛋️", "Sin sofá: ejercicio el sábado y el domingo del mismo fin de semana", active.iter().copied().find(|d| wd(d) == chrono::Weekday::Sun && active.contains(&(*d - Days::new(1)))));
+    once(o, SECRET, "secreto-gato", "🐱", "Como un gato: estirar un día sin ejercicio", soft.iter().map(on).find(|d| *d < today && !active.contains(d)));
     let lifted = days(sets().map(|a| a.ts));
     once(o, SECRET, "secreto-completo", "🎛️", "Día completo: andar, hacer la tabla y pesarte el mismo día", per_day.keys().copied().find(|d| lifted.contains(d) && weigh_days.contains(d)));
     let mut week_km: BTreeMap<NaiveDate, f64> = BTreeMap::new();

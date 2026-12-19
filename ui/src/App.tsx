@@ -10,6 +10,7 @@ import Comer, { ComerDia } from "./Comer";
 import Compra, { EnCasaVista } from "./Compra";
 import Dia from "./Dia";
 import Entrenar from "./Entrenar";
+import Estirar from "./Estirar";
 import Gente from "./Gente";
 import Historial, { HechoHoy } from "./Historial";
 import Inicio from "./Inicio";
@@ -46,6 +47,11 @@ export default function App() {
     const alVolver = () => setVista(deLaRuta());
     addEventListener("popstate", alVolver);
     return () => removeEventListener("popstate", alVolver);
+  }, []);
+  useEffect(() => {
+    const abre = () => ver("estirar");
+    addEventListener("estirar", abre);
+    return () => removeEventListener("estirar", abre);
   }, []);
   const users = usar<User[]>("get_users");
   useEffect(() => {
@@ -112,6 +118,7 @@ export default function App() {
         {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("cinta")} asistente={() => setAsiste(true)} />}
         {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
         {vista === "cinta" && <SesionCinta key={user.id} user={user} ver={ver} />}
+        {vista === "estirar" && <Estirar key={`es${vez}`} user={user} salir={() => ver("hoy")} />}
         {vista === "entrenar" && <Entrenar key={user.id} {...entreno} primero={empieza} />}
         {vista === "ejercicios" && <Entrenar key={`e${user.id}`} {...entreno} catalogo />}
         {vista === "ruta" && <Ruta key={user.id} user={user} ver={ver} />}

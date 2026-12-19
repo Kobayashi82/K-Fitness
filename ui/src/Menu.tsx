@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type Vista = "hoy" | "dia" | "cinta" | "entrenar" | "hechohoy" | "ejercicios" | "ruta" | "gente" | "progreso" | "logros" | "tienda" | "historial" | "comer" | "manana" | "semana" | "compra" | "encasa" | "medirme" | "pesarme" | "tomarme" | "medircintura" | "peso" | "tension" | "cintura" | "informe" | "coach" | "ajustes";
+export type Vista = "hoy" | "dia" | "cinta" | "estirar" | "entrenar" | "hechohoy" | "ejercicios" | "ruta" | "gente" | "progreso" | "logros" | "tienda" | "historial" | "comer" | "manana" | "semana" | "compra" | "encasa" | "medirme" | "pesarme" | "tomarme" | "medircintura" | "peso" | "tension" | "cintura" | "informe" | "coach" | "ajustes";
 type Seccion = { nombre: string; icono: ReactNode; /** La primera es la que se abre. */ vistas: [Vista, string][] };
 
 /** Progreso: tres barras que crecen y una flecha que sube. */
@@ -15,7 +15,7 @@ const SECCIONES: Seccion[] = [
   { nombre: "Progreso", icono: SUBE, vistas: [["progreso", "Estadísticas"], ["logros", "Logros"], ["gente", "Juntos"], ["tienda", "Tienda"]] },
 ];
 /** Páginas sin pestaña propia: el resumen de la mañana sale solo. Los ajustes van en su icono. */
-const DENTRO: Partial<Record<Vista, Vista>> = { manana: "semana", dia: "hoy", cinta: "entrenar", pesarme: "medirme", tomarme: "medirme", medircintura: "medirme" };
+const DENTRO: Partial<Record<Vista, Vista>> = { manana: "semana", dia: "hoy", cinta: "entrenar", estirar: "entrenar", pesarme: "medirme", tomarme: "medirme", medircintura: "medirme" };
 const pestana = (v: Vista) => DENTRO[v] ?? v;
 const seccionDe = (v: Vista) => SECCIONES.find((s) => s.vistas.some(([x]) => x === pestana(v)));
 

@@ -171,6 +171,13 @@ export function coloca(p: Postura, m: Modo = {}, avisa?: (que: string, cuanto: n
     const gm = qq(inv(q[IDX.cadera]), q[k("muslo")]);
     pon(k("muslo0"), qq(q[k("muslo")], giro(f.muslo, -0.5 * torsion(gm, f.muslo))));
 
+  }
+  // Los brazos, después de las dos piernas, y el que se agarra del otro, el último.
+  const tira = typeof m.ancla === "object" && /^(ante|mano|brazo)I$/.test(m.ancla.D ?? "");
+  for (const l of tira ? (["I", "D"] as Lado[]) : LADOS) {
+    const f = FIJO[l];
+    const s = signo[l];
+    const k = (n: string) => IDX[n + l];
     // ---- Brazo. El hombro acompaña: sube y se adelanta según adónde va el brazo.
     const anc = typeof m.ancla === "string" ? m.ancla : m.ancla?.[l];
     const suelto = !(anc || m.puesta === true || (m.puesta && m.puesta[l]));

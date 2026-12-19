@@ -166,13 +166,14 @@ pub fn delete(db: &Connection, user_id: i64, id: i64) -> Result<()> {
 }
 
 /// Corrige lo andado: segundos y metros. Lo jugado, en la misma proporción. El día, la ruta y lo demás se quedan.
+/// En la cinta se sabe qué se corrió por la velocidad de cada momento: sigue siendo lo que era. Lo apuntado a mano, por la media.
 pub fn fix_walk(db: &Connection, user_id: i64, id: i64, seconds: i64, meters: f64) -> Result<()> {
     let kmh = meters / seconds as f64 * 3.6;
     if !(1..=12 * 3600).contains(&seconds) || !(meters > 0.0 && kmh <= 25.0) {
         return Err(anyhow!("esos kilómetros no cuadran con el tiempo"));
     }
     let n = db.execute(
-        "UPDATE activities SET seconds=?1, played=CASE WHEN meters>0 THEN played*?2/meters ELSE 0 END, meters=?2, kind=?3 WHERE id=?4 AND user_id=?5 AND kind IN ('walk', 'run')",
+        "UPDATE activities SET seconds=?1, played=CASE WHEN meters>0 THEN played*?2/meters ELSE 0 END, meters=?2, kind=CASE WHEN source='treadmill' THEN kind ELSE ?3 END WHERE id=?4 AND user_id=?5 AND kind IN ('walk', 'run')",
         params![seconds, meters, if kmh >= 7.0 { "run" } else { "walk" }, id, user_id],
     )?;
     if n == 0 { Err(anyhow!("ese paseo ya no está")) } else { Ok(()) }
@@ -209,6 +210,18 @@ mod tests {
 
     fn bike(ts: i64) -> Activity {
         Activity { kind: "bike".into(), ts, seconds: 600, meters: Some(4200.0), incline: None, resistance: Some(6), sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 }
+    }
+
+    #[test]
+    fn what_was_run_on_the_belt_stays_run() {
+        let c = crate::db::test_db();
+        let run = |source: &str| add(&c, 1, &Activity { kind: "run".into(), ts: 1000, seconds: 103, meters: Some(160.0), incline: None, resistance: None, sets: vec![], planned: false, source: source.into(), route: None, played: 0.0 }).unwrap();
+        let (belt, hand) = (run("treadmill"), run("manual"));
+        for id in [belt, hand] {
+            fix_walk(&c, 1, id, 120, 190.0).unwrap();
+        }
+        let kind = |id: i64| history(&c, 1).unwrap().into_iter().find(|s| s.id == id).unwrap().activity.kind;
+        assert_eq!((kind(belt).as_str(), kind(hand).as_str()), ("run", "walk"));
     }
 
     #[test]

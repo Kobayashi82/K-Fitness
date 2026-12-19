@@ -12,7 +12,7 @@ use chrono::{Datelike, Days, NaiveDate};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::{activity::Activity, menu::monday, settings, train::{self, Item}, walk};
+use crate::{activity::Activity, menu::monday, settings, stretch::{self, Sore}, train::{self, Item}, walk};
 
 /// De más fácil a más difícil. Cada peldaño dura 4 escalones; los ejercicios de un mismo peldaño se van alternando.
 type Ladder = [&'static [&'static str]; 3];
@@ -266,14 +266,52 @@ fn mark(tasks: &mut [Task], date: NaiveDate, all: &[Activity], pace: f64) {
     }
 }
 
+/// Las agujetas de cada día.
+type Soreness = BTreeMap<String, Sore>;
+
+/// Con agujetas en una zona, menos series y repeticiones. Si duele mucho, ese día no se trabaja: va otro ejercicio de una zona
+/// que esté bien o, si no hay, nada. `turn`: para que el que entra no sea el que ya estaba.
+fn soften(f: &Fitness, tasks: Vec<Task>, sore: &Sore, level: i64, turn: usize, easy: bool) -> Vec<Task> {
+    let area = |k: &str| area_of(k).or_else(|| INSTEAD.iter().find(|(_, e)| *e == k).map(|x| x.0)).or((k == "boxeo").then_some("brazos"));
+    let kinds: Vec<_> = tasks.iter().map(|t| t.kind.clone()).collect();
+    let (mut walks, mut items): (Vec<Task>, Vec<Item>) = (vec![], vec![]);
+    for t in tasks {
+        let Some(mut i) = t.item.clone() else {
+            walks.push(t);
+            continue;
+        };
+        match area(&t.kind).and_then(|a| sore.get(a)) {
+            None => items.push(i),
+            Some(1) => {
+                i.sets = i.sets.min(2);
+                i.amount = (i.amount * 2 / 3).max(1);
+                items.push(i);
+            }
+            Some(_) => {
+                let other = LADDERS.iter().filter(|(a, _)| !sore.contains_key(*a)).find_map(|(a, _)| {
+                    let step = f.steps.get(*a).copied().unwrap_or(0) + level;
+                    (1..=2).find_map(|n| item(a, step, turn + n, &f.avoid, easy).filter(|i| !kinds.contains(&i.exercise) && !items.iter().any(|x| x.exercise == i.exercise)))
+                });
+                items.extend(other);
+            }
+        }
+    }
+    walks.extend(train::order(items).into_iter().filter_map(exercise_task));
+    walks
+}
+
 /// `pace`: su ritmo de andar (km/h), para los días por distancia.
-fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all: &[Activity], pace: f64) -> Vec<Day> {
+#[allow(clippy::too_many_arguments)]
+fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all: &[Activity], pace: f64, sore: &Soreness) -> Vec<Day> {
     (0..7)
         .map(|d| {
             let date = start + Days::new(d as u64);
             let (title, mut tasks) = tasks(f, d, level, week, easy);
             for t in tasks.iter_mut().filter(|t| t.item.is_none() && t.minutes > 0 && by_km(date)) {
                 t.km = Some(km_for(t.minutes, pace));
+            }
+            if let Some(s) = sore.get(&date.to_string()).filter(|s| !s.is_empty()) {
+                tasks = soften(f, tasks, s, level, week as usize + d, easy);
             }
             mark(&mut tasks, date, all, pace);
             Day { date: date.to_string(), title, tasks }
@@ -283,13 +321,13 @@ fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all
 
 /// Semanas cumplidas (al menos el 60 %) antes de la número `n`. Las suaves no suben. La primera puede estar a medias: solo
 /// cuentan los días desde el asistente.
-fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], pace: f64) -> i64 {
+fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], pace: f64, sore: &Soreness) -> i64 {
     let mut level = 0;
     for k in 0..n {
         if k % 4 == 3 {
             continue;
         }
-        let days = week_of(f, first + Days::new(k as u64 * 7), level, k, false, all, pace);
+        let days = week_of(f, first + Days::new(k as u64 * 7), level, k, false, all, pace, sore);
         let counted = days.iter().filter(|d| d.date >= f.date).flat_map(|d| &d.tasks);
         let (yes, total) = counted.fold((0, 0), |(y, t), x| (y + x.done as i64, t + 1));
         if total >= 5 && yes * 10 >= total * 6 {
@@ -310,7 +348,8 @@ pub fn on(db: &Connection, user: i64, date: NaiveDate) -> Result<Option<Day>> {
     let all = walk::all(db, user)?;
     let n = (start - first).num_days() / 7;
     let pace = crate::guide::level(db, user).speed;
-    Ok(week_of(&f, start, level(&f, first, n, &all, pace), n, n % 4 == 3, &all, pace).into_iter().find(|d| d.date == date.to_string()))
+    let sore = stretch::soreness(db, user)?;
+    Ok(week_of(&f, start, level(&f, first, n, &all, pace, &sore), n, n % 4 == 3, &all, pace, &sore).into_iter().find(|d| d.date == date.to_string()))
 }
 
 /// La semana de hoy, o `None` si falta el asistente.
@@ -323,7 +362,8 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<Week>
     let n = (now - first).num_days() / 7;
     let easy = n % 4 == 3;
     let pace = crate::guide::level(db, user).speed;
-    let mut days = week_of(&f, now, level(&f, first, n, &all, pace), n, easy, &all, pace);
+    let sore = stretch::soreness(db, user)?;
+    let mut days = week_of(&f, now, level(&f, first, n, &all, pace, &sore), n, easy, &all, pace, &sore);
     // Lo anterior al asistente no estaba pendiente.
     for d in days.iter_mut().filter(|d| d.date < f.date) {
         d.tasks.retain(|t| t.done);
@@ -434,7 +474,7 @@ mod tests {
             for days in [2, 3] {
                 let f = fit(&Answers { minutes, days, ..answers() });
                 for lv in 0..80 {
-                    let w = week_of(&f, mon(), lv, lv, false, &[], 4.0);
+                    let w = week_of(&f, mon(), lv, lv, false, &[], 4.0, &Soreness::new());
                     assert_eq!(w.iter().filter(|d| d.tasks.len() > 1).count(), days);
                     assert!(w[6].tasks.is_empty());
                     for t in w.iter().flat_map(|d| &d.tasks) {
@@ -452,7 +492,7 @@ mod tests {
     #[test]
     fn there_is_variety() {
         let f = fit(&Answers { minutes: 45, chair: Some(16), plank: Some(25), ..answers() });
-        let seen: std::collections::BTreeSet<_> = (0..3).flat_map(|w| week_of(&f, mon(), w, w, false, &[], 4.0)).flat_map(|d| d.tasks).map(|t| t.kind).collect();
+        let seen: std::collections::BTreeSet<_> = (0..3).flat_map(|w| week_of(&f, mon(), w, w, false, &[], 4.0, &Soreness::new())).flat_map(|d| d.tasks).map(|t| t.kind).collect();
         assert!(seen.len() >= 11, "{seen:?}");
         for (_, l) in LADDERS {
             assert!(l.iter().flat_map(|r| r.iter()).all(|e| train::exercise(e).is_some()));
@@ -463,12 +503,12 @@ mod tests {
     #[test]
     fn only_a_done_week_moves_on() {
         let f = fit(&answers());
-        let w = week_of(&f, mon(), 0, 0, false, &[], 4.0);
+        let w = week_of(&f, mon(), 0, 0, false, &[], 4.0, &Soreness::new());
         let all: Vec<_> = w.iter().enumerate().flat_map(|(d, x)| x.tasks.iter().map(move |t| did(mon() + Days::new(d as u64), t))).collect();
-        assert!(week_of(&f, mon(), 0, 0, false, &all, 4.0).iter().flat_map(|d| &d.tasks).all(|t| t.done));
-        assert_eq!(level(&f, mon(), 1, &all, 4.0), 1);
-        assert_eq!(level(&f, mon(), 1, &all[..5], 4.0), 0);
-        assert_eq!(level(&f, mon(), 3, &all, 4.0), 1);
+        assert!(week_of(&f, mon(), 0, 0, false, &all, 4.0, &Soreness::new()).iter().flat_map(|d| &d.tasks).all(|t| t.done));
+        assert_eq!(level(&f, mon(), 1, &all, 4.0, &Soreness::new()), 1);
+        assert_eq!(level(&f, mon(), 1, &all[..5], 4.0, &Soreness::new()), 0);
+        assert_eq!(level(&f, mon(), 3, &all, 4.0, &Soreness::new()), 1);
     }
 
     #[test]
@@ -504,5 +544,21 @@ mod tests {
         let w = week(&c, 1, wed).unwrap().unwrap();
         assert!(w.days[0].tasks.is_empty() && w.days[1].tasks.is_empty() && !w.days[2].tasks.is_empty() && !w.retest);
         assert!(week(&c, 1, wed + Days::new(28)).unwrap().unwrap().retest);
+    }
+
+    #[test]
+    fn sore_days_are_gentler() {
+        let f = Fitness { date: "2020-01-01".into(), gentle: false, avoid: vec![], walking: 30, days: 3, minutes: 25, steps: stretch::AREAS.map(|a| (a.to_string(), 5)).into() };
+        let of = |sore: Sore| week_of(&f, mon(), 0, 0, false, &[], 4.0, &[(mon().to_string(), sore)].into()).remove(0).tasks;
+        let areas = |t: &[Task]| t.iter().filter(|t| t.item.is_some()).filter_map(|t| area_of(&t.kind)).collect::<Vec<_>>();
+        let plain = of(Sore::new());
+        let some = of([("piernas".to_string(), 1)].into());
+        let legs = |t: &[Task]| t.iter().find(|t| area_of(&t.kind) == Some("piernas")).and_then(|t| t.item.clone()).unwrap();
+        assert!(legs(&some).sets <= 2 && legs(&some).amount < legs(&plain).amount, "{:?} {:?}", legs(&some), legs(&plain));
+        assert_eq!(areas(&some).len(), areas(&plain).len());
+        let much = of([("piernas".to_string(), 2)].into());
+        assert!(!areas(&much).contains(&"piernas") && areas(&much).len() == areas(&plain).len(), "{:?}", areas(&much));
+        assert_eq!(much.iter().filter(|t| t.item.is_none()).count(), 1, "el paseo se queda");
+        assert!(areas(&of(stretch::AREAS.map(|a| (a.to_string(), 2)).into())).is_empty());
     }
 }

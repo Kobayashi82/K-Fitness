@@ -85,6 +85,7 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     db.execute_batch(crate::agenda::SCHEMA)?;
     db.execute_batch(crate::trip::SCHEMA)?;
     db.execute_batch(crate::rewards::SCHEMA)?;
+    db.execute_batch(crate::stretch::SCHEMA)?;
     // Columnas añadidas después: las bases de datos anteriores no las tienen.
     if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='route'")?.exists([])? {
         db.execute("ALTER TABLE activities ADD COLUMN route TEXT", [])?;
@@ -104,6 +105,8 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
              WHERE w.id = activities.id - 1 AND w.user_id = activities.user_id AND w.kind = 'walk' AND w.source = 'treadmill'
              AND activities.ts > w.ts AND activities.ts < w.ts + w.seconds)", [])?;
     }
+    // Al corregir lo corrido en un rato de cinta se pasaba a «caminar» si la media era baja (hasta el 2026-12-19).
+    db.execute("UPDATE activities SET kind='run' WHERE part_of IS NOT NULL AND kind='walk' AND source='treadmill'", [])?;
     for (table, column, def) in crate::menu::LATER {
         if !db.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name='{column}'"))?.exists([])? {
             db.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {def}"), [])?;
