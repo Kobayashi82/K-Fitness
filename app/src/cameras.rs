@@ -7,6 +7,7 @@
 use std::{
     collections::HashMap,
     io::{BufReader, Read, Write},
+    path::PathBuf,
     net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpStream, UdpSocket},
     sync::{Arc, Condvar, Mutex, OnceLock, atomic::{AtomicBool, Ordering::Relaxed}},
     time::{Duration, Instant},
@@ -62,6 +63,8 @@ struct Count {
     coach: Option<Coach>,
     /// Última vez que se preguntó por ella.
     asked: Option<Instant>,
+    /// Se guardan los puntos de cada imagen en este archivo, para afinar las reglas. La imagen, nunca.
+    record: Option<PathBuf>,
 }
 
 /// Sin usarlos este tiempo, los modelos dejan libre la gráfica.
@@ -544,7 +547,7 @@ pub fn walking(handle: &AppHandle, app: &App) -> Option<bool> {
 /// Lo que lleva la serie `key`: repeticiones (`n`), si se aguanta la postura (`hold`) y el último fallo. Hay que pedirlo a
 /// menudo: mantiene encendidas las cámaras. Sin `run`, solo mira cómo se está colocado. `state`: `none` sin cámara o con un
 /// ejercicio que no se sabe mirar, `opening`, `unseen` o `on`.
-pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool) -> Cmd<Value> {
+pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool, record: bool) -> Cmd<Value> {
     let mut l = at(handle, app, "ejercicio");
     if l.is_empty() || !coach::knows(exercise) {
         return Ok(json!({ "state": "none", "n": 0 }));
@@ -552,7 +555,7 @@ pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool
     // De lado se ve mejor cuánto se baja.
     l.sort_by_key(|(c, _)| c.view != "lateral");
     let (mut best, mut on) = (None, false);
-    for (_, live) in &l {
+    for (camera, live) in &l {
         let on_now = live.view.lock().unwrap().stage == Stage::On;
         let mut c = live.count.lock().unwrap();
         if c.key != key {
@@ -566,6 +569,7 @@ pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool
         }
         c.run = run;
         c.asked = Some(Instant::now());
+        c.record = record.then(|| app.dir.join("grabaciones").join(format!("{}-{}.jsonl", chrono::Local::now().format("%Y-%m-%d"), camera.id.chars().filter(char::is_ascii_alphanumeric).take(8).collect::<String>())));
         on |= on_now;
         if on_now && best.is_none() && let Some(x) = c.coach.as_ref().filter(|x| x.seen.is_some_and(|t| clock() - t < 2.0)) {
             best = Some(json!({ "state": "on", "n": x.n, "hold": x.hold, "ready": x.ready, "fault": x.fault, "faults": x.faults }));
@@ -743,9 +747,11 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         let idle = only && live.shown.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_secs(3));
         // Los ejercicios que se cuentan en 3D, y la silla cuando alguien la está viendo (los de siempre, ahí, no ven el cuerpo),
         // con los modelos de la gráfica; lo demás, y mientras cargan, con los de siempre.
-        let solid = only && !idle || {
+        let (solid, deep_count, record) = {
             let c = live.count.lock().unwrap();
-            coach::solid(&c.exercise) && c.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(3))
+            let asked = c.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
+            let (deep, record) = (asked && coach::solid(&c.exercise), c.record.clone().filter(|_| asked));
+            (only && !idle || deep || record.is_some(), deep, record)
         };
         let mut joints = None;
         let mut body3 = None;
@@ -770,7 +776,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         }
         let floor = live.floor.lock().unwrap().filter(|f| f.1.elapsed() < MOVED).map(|f| f.0).unwrap_or_default();
         // Sin haberle visto de pie no se sabe dónde está el suelo: mientras, los puntos de siempre.
-        let plain = if joints.is_some() && solid && floor.down().is_none() { finder.find(&img)? } else { None };
+        let plain = if record.is_some() || joints.is_some() && solid && (floor.down().is_none() || !deep_count) { finder.find(&img)? } else { None };
         let found = if let Some(p) = body3 { p } else if idle || empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
         turn += 1;
         let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
@@ -802,7 +808,15 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
             let mut c = live.count.lock().unwrap();
             let (run, now) = (c.run, clock());
             if let Some(x) = &mut c.coach {
-                if let Some(s) = &joints {
+                if let Some(s) = joints.as_ref().filter(|_| !deep_count) {
+                    // Grabando uno que aún no se mira en 3D: cuenta como siempre, y de paso aprende dónde está el suelo.
+                    x.floor = floor;
+                    x.floor.learn(&Legs::of(s));
+                    if x.floor != floor {
+                        *live.floor.lock().unwrap() = Some((x.floor, Instant::now()));
+                    }
+                    x.feed(now, plain.map(|p| p.map(|p| [p.x, p.y, p.seen])).as_ref(), wide, run);
+                } else if let Some(s) = &joints {
                     if x.floor.down().is_none() {
                         x.floor = floor;
                     }
@@ -814,6 +828,19 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
                 } else {
                     x.feed(now, body.as_ref(), wide, run);
                 }
+            }
+        }
+        if let Some(path) = record {
+            let c = live.count.lock().unwrap();
+            let line = json!({ "t": taken as f64 / 1e9, "exercise": c.exercise, "key": c.key, "run": c.run, "wide": wide, "solid": joints.map(|s| s.to_vec()), "image": plain.map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
+                "n": c.coach.as_ref().map(|x| x.n), "faults": c.coach.as_ref().map(|x| x.faults), "fault": c.coach.as_ref().map(|x| x.fault), "hold": c.coach.as_ref().map(|x| x.hold) });
+            drop(c);
+            let write = || -> std::io::Result<()> {
+                std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
+                writeln!(std::fs::OpenOptions::new().create(true).append(true).open(&path)?, "{line}")
+            };
+            if let Err(e) = write() {
+                eprintln!("grabar puntos: {e}");
             }
         }
         let mut v = live.view.lock().unwrap();

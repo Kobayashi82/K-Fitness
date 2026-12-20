@@ -40,14 +40,14 @@ function pitido(alto: boolean) {
   } catch { /* sin sonido se puede seguir */ }
 }
 
-type Props = { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void; alternar?: boolean; estirar: (done: string[]) => void };
+type Props = { user: User; items: Item[]; ejercicios: Map<string, Ejercicio>; atras: RefObject<() => boolean>; cerrar: () => void; alternar?: boolean; estirar: (done: string[]) => void; /** Guarda los puntos que ve la cámara, para afinarla: va por tiempo y no se apunta nada. */ grabar?: boolean };
 
 export default function Sesion(p: Props) {
   const { data, error } = usar<AjustesVoz>("get_voice");
   return data || error ? <Marchando {...p} voz={data ?? { voz: "", voces: [], nivel: 1, contar: false, volumen: 100 }} /> : null;
 }
 
-function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = true, estirar }: Props & { voz: AjustesVoz }) {
+function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = true, estirar, grabar = false }: Props & { voz: AjustesVoz }) {
   const turnos = useMemo(() => ordenar(items, (i) => ejercicios.get(items[i].exercise)!.floor, alternar), []);
   const m = useRef<Marcha>({ k: 0, fase: "pronto", t: 0 });
   const de = (k: number) => turnos[Math.min(k, turnos.length - 1)];
@@ -90,7 +90,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   const dePie = ["sentadilla", "sentarse", "zancada", "paso_atras"].includes(e.id);
   const dura = reps ? item.amount * ritmo(e.id) : item.amount;
   // La repetición cuenta al volver arriba, un poco antes de que acabe el movimiento.
-  const cuentaCam = () => m.current.fase === "haz" && cam.current.k === m.current.k && cam.current.porTiempo !== m.current.k;
+  const cuentaCam = () => !grabar && m.current.fase === "haz" && cam.current.k === m.current.k && cam.current.porTiempo !== m.current.k;
   const llevo = () => reps && cuentaCam() ? Math.min(item.amount, cam.current.n) : Math.min(item.amount, Math.floor(m.current.t / (reps ? ritmo(e.id) : 1) + (reps ? 0.12 : 0)));
 
   /** Lo que queda de esta serie, sin la cámara. */
@@ -151,7 +151,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
         const k = x.fase === "descanso" ? Math.min(x.k + 1, turnos.length - 1) : x.k;
         const clave = `${intento.current}-${k}`;
         const haz = x.fase === "haz";
-        const c = await invoke<Cuenta>("count_reps", { exercise: items[de(k).i].exercise, key: clave, run: haz }).catch(() => undefined);
+        const c = await invoke<Cuenta>("count_reps", { exercise: items[de(k).i].exercise, key: clave, run: haz, record: grabar }).catch(() => undefined);
         const y = cam.current;
         y.abriendo = c?.state === "opening";
         if (c?.state === "on" || c?.state === "unseen") {
@@ -220,6 +220,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
     return () => void w?.release();
   }, []);
 
+  if (fin && grabar) return <><h1>Grabado</h1><p className="baja">Gracias. Se han guardado los puntos del cuerpo, sin imágenes, y no se ha apuntado nada en tu historial.</p><div className="fila"><button className="go" onClick={cerrar}>Volver</button></div></>;
   if (fin) return <Resumen user={user} hechos={hechos.current} ejercicios={ejercicios} cerrar={cerrar} estirar={estirar} camara={cam.current.usada} />;
 
   const x = m.current;

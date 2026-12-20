@@ -32,6 +32,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   const { data: agenda, pedir: pedirAg } = usar<Agenda | null>("get_agenda", { userId: user.id }, 30000);
   const [edita, setEdita] = useState<SesionHecha>();
   const [corre, setCorre] = useState(primero);
+  const [grabar, setGrabar] = useState(false);
   // Atrás, en plena sesión, lleva al resumen: lo hecho no se pierde.
   const enSesion = useRef<() => boolean>(() => false);
   const f = useFiltros(ejercicios ?? [], "ejercicios");
@@ -45,7 +46,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   if (!ejercicios || !sesiones || !h || plan === undefined) return null;
   const de = new Map(ejercicios.map((e) => [e.id, e]));
 
-  if (corre) return <Sesion user={user} items={corre} ejercicios={de} atras={enSesion} cerrar={() => (setCorre(undefined), pedirH(), pedirPlan(), pedirAg())} estirar={irEstirar} />;
+  if (corre) return <Sesion user={user} items={corre} ejercicios={de} atras={enSesion} grabar={grabar} cerrar={() => (setCorre(undefined), setGrabar(false), pedirH(), pedirPlan(), pedirAg())} estirar={irEstirar} />;
   if (edita)
     return <Editor user={user} sesion={edita} ejercicios={ejercicios} de={de} cerrar={() => (setEdita(undefined), pedir())} empezar={(i) => (setEdita(undefined), pedir(), setCorre(i))} />;
 
@@ -91,6 +92,9 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
             </button>
           ))}
         </div>
+        {/* Una serie corta de cada uno, primero los de pie: los puntos sirven para que la cámara cuente mejor. */}
+        {!e && <div><p className="soft">Para que la cámara cuente mejor, graba una serie corta de cada uno. Son unos 15 minutos: no se guarda la imagen ni cuenta en tu historial.</p>
+          <div className="fila"><button className="go b" onClick={() => (setGrabar(true), setCorre(ejercicios.map((x) => ({ exercise: x.id, sets: 1, amount: x.unit === "reps" ? 5 : 12, rest: 15 }))))}>Grabar todos</button></div></div>}
         {e && <Ficha key={e.id} e={e} cerrar={() => abrir(undefined)} hacer={(i) => setCorre([i])} sesion={(i) => setEdita({ id: null, name: "", items: [i] })} />}
       </div>
       </>}

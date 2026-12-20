@@ -661,7 +661,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "save_camera" => out(cameras::save(app, arg(v, "id")?, arg(v, "name")?, arg(v, "place")?, arg(v, "view")?)?),
         "remove_camera" => out(cameras::remove(app, &arg::<String>(v, "id")?)?),
         "look_camera" => cameras::look(handle, app, &arg::<String>(v, "id")?, arg(v, "after")?, v["photo"] != false),
-        "count_reps" => cameras::count(handle, app, &arg::<String>(v, "exercise")?, &arg::<String>(v, "key")?, arg(v, "run")?),
+        "count_reps" => cameras::count(handle, app, &arg::<String>(v, "exercise")?, &arg::<String>(v, "key")?, arg(v, "run")?, v["record"] == true),
         "camera_app" => cameras::install(),
         "update_camera" => out(cameras::update(app, &arg::<String>(v, "id")?)?),
         "turn_camera" => out(cameras::turn(app, &arg::<String>(v, "id")?, &arg::<String>(v, "how")?)?),
