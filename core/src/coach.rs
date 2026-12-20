@@ -225,9 +225,11 @@ const LOW: f32 = 62.0;
 /// Sin las piernas en 3D este tiempo, se vuelve a contar con la imagen.
 const STALE: f64 = 1.0;
 
-/// ¿Se mira en 3D? Los demás, con los puntos de siempre, hasta probarlos con una persona.
+/// ¿Se mira en 3D? Los demás, con los puntos de siempre. Probado con una grabación de los 28 (2026-12-20): subir de puntillas se
+/// nota 2 cm; en el escalón, la encimera y la patada el cuerpo se ve mal; en la plancha alta, unos brazos rectos parecen doblados;
+/// en la pared y el boxeo no se gana nada.
 pub fn solid(exercise: &str) -> bool {
-    matches!(exercise, "sentadilla" | "zancada" | "flexion" | "flexion_rodillas" | "plancha" | "plancha_alta" | "plancha_rodillas")
+    knows(exercise) && !matches!(exercise, "talones" | "escalon" | "flexion_mesa" | "patada" | "plancha_alta" | "pared" | "boxeo")
 }
 
 /// En las zancadas, lo que se doblan las rodillas: con los pies ya separados, los muslos no vuelven a colgar rectos. Medido:
@@ -235,6 +237,12 @@ pub fn solid(exercise: &str) -> bool {
 const SPLIT: (f32, f32) = (42.0, 82.0);
 /// El codo en 3D no llega a verse recto: con el brazo estirado da unos 110-135 grados, y con el pecho abajo, 80 (medido).
 const ARM: (f32, f32) = (104.0, 90.0);
+/// Los límites están entre el muñeco que lo hace bien y el que lo hace a medias: una persona que empieza no siempre lo hace bien,
+/// y su grabación solo dice cuánto se equivoca el modelo. De rodillas: bien, 46; a medias, 115. En el banco: 81 y 120.
+const ARM_KNEES: (f32, f32) = (110.0, 94.0);
+const ARM_BENCH: (f32, f32) = (122.0, 100.0);
+/// La cadera al subir las piernas: bien, 91; a medias, 126.
+const LEGS_UP: (f32, f32) = (150.0, 115.0);
 
 pub struct Coach {
     kind: Kind,
@@ -243,6 +251,8 @@ pub struct Coach {
     pub floor: Floor,
     /// Lo que se mira ahora viene del 3D.
     solid: bool,
+    /// En las zancadas, lo que hay que doblar las rodillas.
+    bend: f32,
     pub n: u32,
     /// En los ejercicios por tiempo: ¿está en la postura, o moviéndose? Mientras no, el reloj se para.
     pub hold: bool,
@@ -294,7 +304,7 @@ impl Coach {
         // En una zancada se baja algo menos que en una sentadilla.
         let squats = Squats::to(if matches!(kind, Kind::Squat { split: true }) { 0.45 } else { 0.6 });
         Some(Self {
-            kind, legs: None, floor: Floor::default(), solid: false, least, squats, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, now: None, flat: None, size: None, mid: 0.0, swing: Default::default(), base: Default::default(), bad: None, told: None, good: None,
+            kind, legs: None, floor: Floor::default(), solid: false, bend: if exercise == "paso_atras" { SPLIT.1 + 8.0 } else { SPLIT.1 }, least, squats, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, now: None, flat: None, size: None, mid: 0.0, swing: Default::default(), base: Default::default(), bad: None, told: None, good: None,
             last_good: f64::MIN, deep: 0, marks: vec![], ended: None, hurry: 0, lead: 0, turned: None, turns: 0, reach: 0.0, far: [0.0; 2], hands: vec![], old: None,
         })
     }
@@ -442,7 +452,7 @@ impl Coach {
         let v = self.smooth(if split { legs.knees() } else { (l + r) / 2.0 });
         let (rest, goal) = if split {
             let off = self.base[1].off(v);
-            (SPLIT.0.max(v - off + 8.0).min(SPLIT.1 - 15.0), SPLIT.1)
+            (SPLIT.0.max(v - off + 8.0).min(self.bend - 15.0), self.bend)
         } else {
             (REST, LOW)
         };
@@ -454,7 +464,7 @@ impl Coach {
             let trunk = side(b, [SHOULDERS, HIPS], 1.0).map_or(0.2, |[s, h]| dist(s, h)).max(0.04);
             // Los talones no se miran: en 3D salen despegados sin saber aún si es verdad.
             let inside = !split && legs.knock(down).is_some_and(|k| k < 0.7);
-            self.watch(&[("tronco", legs.lean(down) > if split { 35.0 } else { 53.0 }), ("rodillas-dentro", inside), ("rodilla-pasa", split && knee_over(b, trunk, 1.0))]);
+            self.watch(&[("tronco", legs.lean(down) > if split { 35.0 } else { 53.0 }), ("rodillas-dentro", inside), ("rodilla-pasa", split && knee_over(b, trunk, 1.0, 0.16))]);
         }
         self.count(t, p, "baja", Some("sube-del-todo"));
     }
@@ -510,7 +520,7 @@ impl Coach {
                     let apart = |j: [usize; 2]| Some((at(b, j[0], wide)?.0 - at(b, j[1], wide)?.0).abs());
                     let knees_in = !split && front > 0.5 && matches!((apart(KNEES), apart(ANKLES)), (Some(k), Some(a)) if k < a * 0.8);
                     let heels = !split && front < 0.5 && matches!((lift, self.base[0].0), (Some(l), Some(o)) if l - o > 0.10);
-                    self.watch(&[("tronco", lean < if split { 60.0 } else { 37.0 }), ("rodillas-dentro", knees_in), ("talones-suelo", heels), ("rodilla-pasa", split && front < 0.5 && knee_over(b, trunk, wide))]);
+                    self.watch(&[("tronco", lean < if split { 60.0 } else { 37.0 }), ("rodillas-dentro", knees_in), ("talones-suelo", heels), ("rodilla-pasa", split && front < 0.5 && knee_over(b, trunk, wide, 0.07))]);
                 }
                 if self.squats.short > short {
                     self.say(t, "baja");
@@ -546,7 +556,13 @@ impl Coach {
                 self.seen = Some(t);
                 let (trunk_ok, short, back, straight) = ((x.trunk.0..=x.trunk.1).contains(&lean), x.short, x.back, x.straight);
                 let arm = self.solid && short == "pecho";
-                let (rest, goal) = if arm { ARM } else { (x.rest, x.goal) };
+                let (rest, goal) = match short {
+                    "pecho" if arm && straight == Some(true) => ARM_KNEES,
+                    "pecho" if arm => ARM,
+                    "baja" if self.solid => ARM_BENCH,
+                    "sube-piernas" if self.solid => LEGS_UP,
+                    _ => (x.rest, x.goal),
+                };
                 let mut bend = angle(a, j, c);
                 // Flexiones en el suelo: con la cámara girada, el codo que se dobla hacia ella parece recto. Lo que baja el hombro
                 // sobre la mano, comparado con el brazo estirado, se ve igual desde todas partes: 0,3 con el pecho abajo, 0,6 a medias.
@@ -575,13 +591,14 @@ impl Coach {
                 if p > 0.5 {
                     let knee = side(b, [HIPS, KNEES, ANKLES], wide).is_some_and(|[h, k, a]| angle(h, k, a) < 135.0);
                     match short {
-                        "sube-piernas" => self.watch(&[("rodillas-rectas", knee)]),
+                        "sube-piernas" if !self.solid => self.watch(&[("rodillas-rectas", knee)]),
+                        "sube-piernas" => self.watch(&[("rodillas-rectas", side(b, [HIPS, KNEES, ANKLES], wide).is_some_and(|[h, k, a]| angle(h, k, a) < 125.0))]),
                         // En el banco, tan abajo sufre el hombro.
-                        "baja" if now < 92.0 => self.watch(&[("no-tanto", now < 64.0)]),
+                        "baja" if now < 92.0 => self.watch(&[("no-tanto", now < if self.solid { 62.0 } else { 64.0 })]),
                         _ => {}
                     }
                 }
-                if arm {
+                if arm || self.solid && short == "baja" {
                     // Quien estira del todo puede quedarse tan corto que ni pase del reposo: se mira desde lo más que ha estirado.
                     let top = now + self.base[0].off(-now);
                     let high = top - 18.0;
@@ -594,6 +611,8 @@ impl Coach {
                     ((hip.0 - c.0).abs() / trunk > 0.58).then_some("banco")
                 } else {
                     let l = straight.and_then(|knees| line(b, knees, wide)).map(|l| self.straight(l));
+                    // De rodillas, en 3D, la recta sale siempre algo doblada: 149-157.
+                    let l = l.map(|(a, low)| (if self.solid && straight == Some(true) && !low { a + 9.0 } else { a }, low));
                     l.and_then(|(a, low)| hips(a, low)).or_else(|| (straight == Some(false) && lean < 45.0 && hanging(b, along, wide)).then_some("cabeza"))
                 };
                 self.wrong(t, wrong);
@@ -609,7 +628,7 @@ impl Coach {
                     return;
                 }
                 self.count(t, (now - 142.0) / 18.0, "sube-cadera", None);
-                self.wrong(t, (knee(&off) < 140.0).then_some("estira-pierna"));
+                self.wrong(t, (knee(&off) < if self.solid { 113.0 } else { 140.0 }).then_some("estira-pierna"));
             }
             Kind::Crunch => {
                 self.seen = Some(t);
@@ -723,9 +742,17 @@ impl Coach {
                 let (Some([w]), Some([a])) = (side(b, [WRISTS], wide), side(b, [ANKLES], wide)) else { return };
                 (self.seen, self.ready) = (Some(t), lean < 45.0);
                 // Lo que suben las manos y los pies desde que estaban en el suelo.
-                let (arms, legs) = (self.base[0].off((hip.1 - w.1) / trunk), self.base[1].off((hip.1 - a.1) / trunk));
+                let (arms, legs) = if self.solid { (0.0, 0.0) } else { (self.base[0].off((hip.1 - w.1) / trunk), self.base[1].off((hip.1 - a.1) / trunk)) };
                 if !run {
                     return;
+                }
+                if self.solid {
+                    // Tumbado, en 3D los brazos y los pies apenas se notan: lo que se ve bien es cuánto sube el pecho.
+                    let chest = self.base[0].off((hip.1 - shoulder.1) / trunk);
+                    // Va despacio, y los puntos tiemblan: se promedia más que en los demás.
+                    let chest = self.flat.map_or(chest, |o| o + (chest - o) * 0.25);
+                    self.flat = Some(chest);
+                    return self.count(t, (chest - 0.07) / 0.09, "sube-mas", None);
                 }
                 let p = [(arms - 0.10) / 0.28, (legs - 0.07) / 0.18];
                 self.far = [self.far[0].max(p[0]), self.far[1].max(p[1])];
@@ -786,6 +813,10 @@ impl Coach {
         for k in 0..2 {
             let Some([s, h, n, a]) = legs[k] else { continue };
             let p = match how {
+                // En 3D la pierna estirada no se ve recta del todo, y de pie un pie puede quedar algo por detrás del otro.
+                Limb::Bug if self.solid => ((-along(a, h) - 0.95) / 0.38).min((angle(h, n, a) - 90.0) / 52.0),
+                Limb::Dog if self.solid => ((angle(s, h, n) - 118.0) / 32.0).min((angle(h, n, a) - 80.0) / 32.0),
+                Limb::Back if self.solid => (self.base[k].off((h.0 - a.0) * ahead / trunk) - 0.1) / 0.45,
                 Limb::Bug => ((-along(a, h) - 1.02) / 0.3).min((angle(h, n, a) - 105.0) / 45.0),
                 // También con la rodilla: girado, la pierna que viene hacia la cámara parece larga aunque esté doblada.
                 Limb::Dog => ((-along(a, h) - 1.02) / 0.25).min((angle(h, n, a) - 80.0) / 70.0),
@@ -800,7 +831,7 @@ impl Coach {
                 let arm = matches!(how, Limb::Bug | Limb::Dog) && wrists.iter().all(Option::is_some);
                 self.watch(&[
                     ("contrario", arm && wrong && !right), ("sube-brazo", arm && !wrong && !right),
-                    ("tronco", how == Limb::Back && lean < 60.0), ("rodillas-rectas", how == Limb::Back && angle(h, n, a) < 138.0),
+                    ("tronco", how == Limb::Back && lean < 60.0), ("rodillas-rectas", how == Limb::Back && angle(h, n, a) < if self.solid { 120.0 } else { 138.0 }),
                 ]);
             }
             // A cuatro patas, lo alto que llega el pie se mira contra la línea de la espalda, no contra la cadera: con la cámara
@@ -857,11 +888,11 @@ impl Coach {
 }
 
 /// En una zancada, la rodilla de delante más allá de la punta del pie.
-fn knee_over(b: &Body, trunk: f32, wide: f32) -> bool {
+fn knee_over(b: &Body, trunk: f32, wide: f32, far: f32) -> bool {
     let Some([heel, toe]) = side(b, [HEELS, TOES], wide) else { return false };
     let ahead = (toe.0 - heel.0).signum();
     let legs = [0, 1].map(|k| one(b, [KNEES, ANKLES, TOES], k, wide));
-    legs.into_iter().flatten().max_by(|a, b| (a[1].0 * ahead).total_cmp(&(b[1].0 * ahead))).is_some_and(|[k, a, t]| dist(a, t) < trunk * 0.7 && (k.0 - t.0) * ahead / trunk > 0.07)
+    legs.into_iter().flatten().max_by(|a, b| (a[1].0 * ahead).total_cmp(&(b[1].0 * ahead))).is_some_and(|[k, a, t]| dist(a, t) < trunk * 0.7 && (k.0 - t.0) * ahead / trunk > far)
 }
 
 #[cfg(test)]

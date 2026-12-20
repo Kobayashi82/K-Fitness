@@ -71,10 +71,14 @@ const mete = (id: string, que: string, cam: Camara, x: Cambio, n?: number) => {
   // En 3D no hacen falta los puntos de la imagen, y con milímetros sobra.
   lineas.push(JSON.stringify(TRES_D ? { id, ancho: ANCHO, toma: toma.map(([t, on]) => [t, on, null]), solido: solido.map((b) => b.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3))), suelo: suelo(cam) } : { id, ancho: ANCHO, toma }));
 };
+// En 3D, solo los que se miran así; y dos avisos que ahí no se dan: los talones salen despegados sin saber si es verdad, y los pies
+// de quien está boca abajo apenas se notan.
+const FUERA_3D = /!matches!\(exercise, ([^)]+)\)/.exec(readFileSync(`${raiz}/core/src/coach.rs`, "utf8"))![1];
+const CALLA_3D = ["sentadilla talones-suelo", "superman a-la-vez"];
 for (const { id } of ejercicios) {
-  if (solo && id !== solo) continue;
+  if ((solo && id !== solo) || (TRES_D && FUERA_3D.includes(`"${id}"`))) continue;
   for (const cam of [...LADO, ...(DE_FRENTE_VALE.includes(id) ? FRENTE : [])]) mete(id, "bien", cam, {});
-  for (const [que, x, o] of MAL[id] ?? []) for (const cam of o?.frente ? FRENTE : LADO.filter((_, i) => i !== 4)) mete(id, que, cam, x, o?.n);
+  for (const [que, x, o] of MAL[id] ?? []) if (!TRES_D || !CALLA_3D.includes(`${id} ${que}`)) for (const cam of o?.frente ? FRENTE : LADO.filter((_, i) => i !== 4)) mete(id, que, cam, x, o?.n);
 }
 const r = spawnSync("cargo", ["run", "-q", "-p", "kfitness-core", "--example", "repeticiones", "--", "-"], { input: lineas.join("\n"), cwd: raiz, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "inherit"] });
 if (r.status) process.exit(r.status);

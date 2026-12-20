@@ -335,12 +335,13 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **La postura la calcula el PC,** en la CPU y dentro del ejecutable (carpeta `pose`, con `tract`): YOLOX tiny encuentra a
   la persona y MediaPipe Pose saca los 33 puntos. Unos 16 ms por imagen en un hilo siguiendo a alguien. Acierta también
   con gente tumbada. Así valen móviles flojos y viejos.
-- **Sentadillas, zancadas, flexiones y planchas, en 3D y en la gráfica** (2026-12-20, `pose/src/solid.rs`): RF-DETR medium encuentra a la persona e
+- **Casi todos los ejercicios, 21 de 28, en 3D y en la gráfica** (2026-12-20, `pose/src/solid.rs`): RF-DETR medium encuentra a la persona e
   InstantHMR medium saca el cuerpo en 3D, con DirectML. Unos 38 ms por imagen y 500 MB de VRAM, así que no pide turno a K-Lab. Se
   aprende dónde está el suelo de verle de pie (`Floor`), y con eso se mira el cuerpo siempre de perfil (`aside` en `moves.rs`):
   las reglas de siempre valen desde cualquier sitio. Las sentadillas van por los muslos y las zancadas por las rodillas
-  (`Coach::thighs`). `node ui/test/entrenador.ts 3d` los prueba con los muñecos: faltan talones, escalón, pared, paso atrás, boxeo
-  y el aviso de los talones en las sentadillas. Qué ejercicios van en 3D lo dice `coach::solid`. Se cargan al
+  (`Coach::thighs`). Siguen con MediaPipe talones, escalón, encimera, patada, plancha alta, pared y boxeo (`coach::solid` dice
+  por qué). El 3D no ve rectos del todo los codos ni las rodillas, así que tiene sus límites, puestos entre el muñeco que lo hace
+  bien y el que lo hace a medias (`node ui/test/entrenador.ts 3d`), no con lo que haga quien está empezando. Se cargan al
   empezar la serie y se sueltan al minuto sin usarlos; mientras cargan, o si fallan o la gráfica va lenta, sigue MediaPipe.
 - **Los archivos del 3D** no van en el repo ni en el ejecutable (los pesos de InstantHMR no permiten uso comercial). Van en `bin/modelos`:
   `instanthmr-medium-fit2.onnx` y `mhr-body.onnx` (Hugging Face, `momolesang/InstantHMR`), `rfdetr-medium.onnx` (el
@@ -372,8 +373,7 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **En la sesión** sale en pequeño lo que ve la cámara, con el esqueleto, y se puede ocultar.
 
 Falta:
-- Afinar cada ejercicio con grabaciones de verdad. Sentadillas y zancadas se han probado con una persona; plancha y
-  flexiones, un poco; el resto, con los muñecos. Los puntos se pasan con `cargo run -p kfitness-core --example repeticiones`,
+- Grabar otra vez el escalón y la encimera, que apenas se veían. Los 28 se grabaron con una persona el 2026-12-20. Los puntos se pasan con `cargo run -p kfitness-core --example repeticiones`,
   o con `solidas` los de 3D. Ejercicio → Ejercicios → «Grabar todos» guía una serie corta de cada uno, por tiempo y sin apuntar
   nada, y deja los puntos de los dos modelos en `grabaciones` de la carpeta de datos (una línea por imagen, sin la imagen).
 - Repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara. Si se anda en la cinta ya
