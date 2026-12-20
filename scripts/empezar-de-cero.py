@@ -17,7 +17,8 @@ from pathlib import Path
 
 TABLAS = ["activities", "day_log", "eaten", "injuries", "menu", "pressure", "rewards", "sessions", "sitting", "soreness", "stretches", "trips", "waist"]
 TEXTOS = ["agenda:%", "agenda-seen:%", "agenda-start:%", "belt-level:%", "burn-goal:%", "fitness:%", "goals-seen:%", "plan-start:%", "stretch-no:%",
-          "treadmill-done:%", "weekly-seen:%", "rewards-hidden:%", "buy-fix", "chat", "day_started", "guide", "guide-left", "sitting-now", "treadmill"]
+          "treadmill-done:%", "weekly-seen:%", "rewards-hidden:%", "buy-fix", "chat", "guide", "guide-left", "sitting-now", "treadmill"]
+# `day_started` se queda: sin ella, al reiniciar de noche daría los buenos días.
 NUMEROS = ["measure_notified", "paused_until", "snooze_until"]
 
 
