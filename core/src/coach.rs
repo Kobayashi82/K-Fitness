@@ -2,7 +2,7 @@
 //! los fallos. Los números salen de filmar a los muñecos desde varios sitios, haciéndolo bien y mal (ui/test/entrenador.ts);
 //! se terminan de afinar con gente de verdad, uno a uno.
 
-use crate::moves::{ANKLES, Body, HIPS, KNEES, Legs, SHOULDERS, Squats, at, dist};
+use crate::moves::{ANKLES, Body, Floor, HIPS, KNEES, Legs, SHOULDERS, Solid, Squats, aside, at, dist};
 
 const NOSE: [usize; 2] = [0, 0];
 const EARS: [usize; 2] = [7, 8];
@@ -225,16 +225,24 @@ const LOW: f32 = 62.0;
 /// Sin las piernas en 3D este tiempo, se vuelve a contar con la imagen.
 const STALE: f64 = 1.0;
 
-/// ¿Se cuenta con las piernas en 3D? Los demás, con los puntos de siempre: sus reglas se ajustaron a ellos.
+/// ¿Se mira en 3D? Los demás, con los puntos de siempre, hasta probarlos con una persona.
 pub fn solid(exercise: &str) -> bool {
-    matches!(exercise, "sentadilla" | "zancada")
+    matches!(exercise, "sentadilla" | "zancada" | "flexion" | "flexion_rodillas" | "plancha" | "plancha_alta" | "plancha_rodillas")
 }
+
+/// En las zancadas, lo que se doblan las rodillas: con los pies ya separados, los muslos no vuelven a colgar rectos. Medido:
+/// abajo, 85-118 grados; arriba, 15-40 si se juntan los pies y unos 50 si no, así que el reposo se aprende.
+const SPLIT: (f32, f32) = (42.0, 82.0);
+/// El codo en 3D no llega a verse recto: con el brazo estirado da unos 110-135 grados, y con el pecho abajo, 80 (medido).
+const ARM: (f32, f32) = (104.0, 90.0);
 
 pub struct Coach {
     kind: Kind,
     /// Las piernas en 3D y cuándo, y hacia dónde cae el suelo visto desde esa cámara.
     legs: Option<(f64, Legs)>,
-    down: Option<([f32; 3], u32)>,
+    pub floor: Floor,
+    /// Lo que se mira ahora viene del 3D.
+    solid: bool,
     pub n: u32,
     /// En los ejercicios por tiempo: ¿está en la postura, o moviéndose? Mientras no, el reloj se para.
     pub hold: bool,
@@ -286,7 +294,7 @@ impl Coach {
         // En una zancada se baja algo menos que en una sentadilla.
         let squats = Squats::to(if matches!(kind, Kind::Squat { split: true }) { 0.45 } else { 0.6 });
         Some(Self {
-            kind, legs: None, down: None, least, squats, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, now: None, flat: None, size: None, mid: 0.0, swing: Default::default(), base: Default::default(), bad: None, told: None, good: None,
+            kind, legs: None, floor: Floor::default(), solid: false, least, squats, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, now: None, flat: None, size: None, mid: 0.0, swing: Default::default(), base: Default::default(), bad: None, told: None, good: None,
             last_good: f64::MIN, deep: 0, marks: vec![], ended: None, hurry: 0, lead: 0, turned: None, turns: 0, reach: 0.0, far: [0.0; 2], hands: vec![], old: None,
         })
     }
@@ -395,38 +403,75 @@ impl Coach {
         (180.0 - v.abs(), v < 0.0)
     }
 
-    /// Las piernas en 3D de esta imagen, antes de `feed`.
-    pub fn legs(&mut self, t: f64, legs: Legs) {
+    /// Como `feed`, con el cuerpo en 3D. Da `false` si no puede: aún no sabe dónde está el suelo, porque no le ha visto de pie.
+    pub fn feed_solid(&mut self, t: f64, s: &Solid, run: bool) -> bool {
+        let legs = Legs::of(s);
+        // A mitad de una repetición, no: se iría detrás de las piernas.
+        if self.swing[0].since.is_none() {
+            self.floor.learn(&legs);
+        }
+        let Some(down) = self.floor.down() else { return false };
+        // En los que cada lado hace lo mismo.
+        let both = matches!(self.kind, Kind::Bend(_) | Kind::Plank { .. } | Kind::Wall | Kind::Crunch | Kind::Superman | Kind::Rise { .. });
+        let Some(b) = aside(s, down, both) else { return false };
+        self.change(true);
         self.legs = Some((t, legs));
+        if let Kind::Squat { split } = self.kind {
+            self.thighs(t, legs, &b, split, run);
+        } else {
+            self.see(t, Some(&b), 1.0, run);
+        }
+        true
+    }
+
+    /// De la imagen al 3D, o al revés: las medidas de uno no valen para el otro. Lo contado, sí.
+    fn change(&mut self, solid: bool) {
+        if self.solid != solid {
+            self.solid = solid;
+            (self.now, self.flat, self.size, self.base, self.bad, self.old) = (None, None, None, Default::default(), None, None);
+            self.rest();
+        }
     }
 
     /// Sentadillas y zancadas, por lo que se inclina el muslo: da igual desde dónde se vea.
-    fn thighs(&mut self, t: f64, legs: Legs, split: bool, run: bool) {
+    fn thighs(&mut self, t: f64, legs: Legs, b: &Body, split: bool, run: bool) {
         self.seen = Some(t);
-        // La cámara puede mirar desde arriba: el suelo se aprende de cómo está de pie, primero deprisa y luego despacio. A
-        // mitad de una repetición, no: se iría detrás de las piernas.
-        if self.swing[0].since.is_none() && let Some(d) = legs.down() {
-            let size = d.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
-            let (o, n) = self.down.get_or_insert(([0.0; 3], 0));
-            *n += 1;
-            (0..3).for_each(|k| o[k] += (d[k] / size - o[k]) * (1.0 / *n as f32).max(0.03));
-        }
-        let Some((down, _)) = self.down else { return };
+        let Some(down) = self.floor.down() else { return };
         self.ready = true;
         let [l, r] = legs.thighs(down);
-        let v = self.smooth(if split { l.max(r) } else { (l + r) / 2.0 });
+        let v = self.smooth(if split { legs.knees() } else { (l + r) / 2.0 });
+        let (rest, goal) = if split {
+            let off = self.base[1].off(v);
+            (SPLIT.0.max(v - off + 8.0).min(SPLIT.1 - 15.0), SPLIT.1)
+        } else {
+            (REST, LOW)
+        };
+        let p = (v - rest) / (goal - rest);
         if !run {
             return;
         }
-        let p = (v - REST) / (LOW - REST);
         if p > 0.6 {
-            self.watch(&[("tronco", legs.lean(down) > if split { 35.0 } else { 53.0 })]);
+            let trunk = side(b, [SHOULDERS, HIPS], 1.0).map_or(0.2, |[s, h]| dist(s, h)).max(0.04);
+            // Los talones no se miran: en 3D salen despegados sin saber aún si es verdad.
+            let inside = !split && legs.knock(down).is_some_and(|k| k < 0.7);
+            self.watch(&[("tronco", legs.lean(down) > if split { 35.0 } else { 53.0 }), ("rodillas-dentro", inside), ("rodilla-pasa", split && knee_over(b, trunk, 1.0))]);
         }
         self.count(t, p, "baja", Some("sube-del-todo"));
     }
 
     /// `t`, en segundos. Sin `run` solo mira, sin contar.
     pub fn feed(&mut self, t: f64, b: Option<&Body>, wide: f32, run: bool) {
+        if b.is_some() {
+            // Entre medias puede llegar alguna imagen sin 3D: no se mezclan.
+            if self.legs.is_some_and(|l| (0.0..STALE).contains(&(t - l.0))) {
+                return;
+            }
+            self.change(false);
+        }
+        self.see(t, b, wide, run);
+    }
+
+    fn see(&mut self, t: f64, b: Option<&Body>, wide: f32, run: bool) {
         // Sin verle, la postura no se mantiene.
         if self.seen.is_some_and(|s| t - s > LASTS) {
             (self.hold, self.good) = (false, None);
@@ -452,13 +497,6 @@ impl Coach {
         match &self.kind {
             Kind::Squat { split } => {
                 let split = *split;
-                if let Some((at, legs)) = self.legs.filter(|l| (0.0..STALE).contains(&(t - l.0))) {
-                    // Entre medias puede llegar alguna imagen sin ellas: no se mezclan.
-                    if at == t {
-                        self.thighs(t, legs, split, run);
-                    }
-                    return;
-                }
                 let (n, short, half) = (self.squats.n, self.squats.short, self.squats.half);
                 self.squats.feed(t, Some(b), wide, run);
                 (self.seen, self.ready) = (self.squats.seen, self.squats.ready());
@@ -507,11 +545,12 @@ impl Coach {
                 let Some([a, j, c]) = side(b, x.joints, wide) else { return };
                 self.seen = Some(t);
                 let (trunk_ok, short, back, straight) = ((x.trunk.0..=x.trunk.1).contains(&lean), x.short, x.back, x.straight);
-                let (rest, goal) = (x.rest, x.goal);
+                let arm = self.solid && short == "pecho";
+                let (rest, goal) = if arm { ARM } else { (x.rest, x.goal) };
                 let mut bend = angle(a, j, c);
                 // Flexiones en el suelo: con la cámara girada, el codo que se dobla hacia ella parece recto. Lo que baja el hombro
                 // sobre la mano, comparado con el brazo estirado, se ve igual desde todas partes: 0,3 con el pecho abajo, 0,6 a medias.
-                if short == "pecho" && x.trunk.0 < 0.0 {
+                if short == "pecho" && x.trunk.0 < 0.0 && !self.solid {
                     let h = c.1 - a.1;
                     if !trunk_ok && self.swing[0].since.is_none() {
                         self.base[0].0 = None;
@@ -540,6 +579,14 @@ impl Coach {
                         // En el banco, tan abajo sufre el hombro.
                         "baja" if now < 92.0 => self.watch(&[("no-tanto", now < 64.0)]),
                         _ => {}
+                    }
+                }
+                if arm {
+                    // Quien estira del todo puede quedarse tan corto que ni pase del reposo: se mira desde lo más que ha estirado.
+                    let top = now + self.base[0].off(-now);
+                    let high = top - 18.0;
+                    if self.swing[1].feed(t, (high - now) / (high - goal).max(10.0)) == Some(Rep::Short) && p <= 0.0 {
+                        self.say(t, short);
                     }
                 }
                 self.count(t, p, short, back);
@@ -991,15 +1038,21 @@ mod tests {
         assert_eq!(c.fault, "mueve");
     }
 
-    /// Las piernas con los muslos a `l` y `r` grados, vistas por una cámara inclinada `tilt` hacia abajo.
-    fn legs(l: f32, r: f32, trunk: f32, tilt: f32) -> Legs {
+    /// De pie, con los muslos a `l` y `r` grados y el tronco a `trunk`, en 3D, vistos por una cámara inclinada `tilt` hacia abajo.
+    fn legs(l: f32, r: f32, trunk: f32, tilt: f32) -> Solid {
         let turn = |[x, y, z]: [f32; 3]| {
             let (s, c) = tilt.to_radians().sin_cos();
             [x, y * c - z * s, y * s + z * c]
         };
-        let knee = |x: f32, a: f32| [x, 0.45 * a.to_radians().cos(), -0.45 * a.to_radians().sin()];
-        let (k, t) = ([knee(-0.1, l), knee(0.1, r)], trunk.to_radians());
-        Legs { hips: [[-0.1, 0.0, 0.0], [0.1, 0.0, 0.0]].map(turn), knees: k.map(turn), ankles: k.map(|k| turn([k[0], k[1] + 0.42, k[2]])), trunk: turn([0.0, -0.5 * t.cos(), -0.5 * t.sin()]) }
+        let (mut b, t) = ([[0.0; 3]; 33], trunk.to_radians());
+        for (k, x, a) in [(0, 0.1, l), (1, -0.1, r)] {
+            let knee = [x, 0.45 * a.to_radians().cos(), -0.45 * a.to_radians().sin()];
+            b[HIPS[k]] = turn([x, 0.0, 0.0]);
+            b[SHOULDERS[k]] = turn([x * 1.8, -0.5 * t.cos(), -0.5 * t.sin()]);
+            b[KNEES[k]] = turn(knee);
+            b[ANKLES[k]] = turn([x, knee[1] + 0.42, knee[2]]);
+        }
+        b
     }
 
     #[test]
@@ -1009,8 +1062,7 @@ mod tests {
             for i in 0..(14.0 * FPS) as usize {
                 let t = i as f32 / FPS as f32;
                 let w = if t < 2.0 { 0.0 } else { wave(t - 2.0, 3.0) };
-                c.legs(t as f64, legs(5.0 + (deep.0 - 5.0) * w, 5.0 + (deep.1 - 5.0) * w, trunk * w, tilt));
-                c.feed(t as f64, Some(&body(&[(SHOULDERS, (0.5, 0.25)), (HIPS, (0.5, 0.5))], i)), 1.33, t > 1.0);
+                assert!(c.feed_solid(t as f64, &legs(5.0 + (deep.0 - 5.0) * w, 5.0 + (deep.1 - 5.0) * w, trunk * w, tilt), t > 1.0));
             }
             (c.n, c.fault)
         };
@@ -1018,11 +1070,11 @@ mod tests {
             assert_eq!(go("sentadilla", (80.0, 78.0), 20.0, tilt), (4, ""), "completas, con la cámara a {tilt}");
             assert_eq!(go("sentadilla", (45.0, 45.0), 18.0, tilt), (0, "baja"), "a medias, con la cámara a {tilt}");
             assert_eq!(go("sentadilla", (80.0, 80.0), 70.0, tilt), (4, "tronco"));
-            assert_eq!(go("zancada", (20.0, 80.0), 10.0, tilt), (4, ""), "zancadas, con la cámara a {tilt}");
+            assert_eq!(go("zancada", (80.0, 100.0), 10.0, tilt), (4, ""), "zancadas, con la cámara a {tilt}");
         }
-        assert!(legs(15.0, 14.0, 60.0, 0.0).standing(), "echado sobre la mesa");
-        assert!(!legs(85.0, 90.0, 10.0, 0.0).standing(), "sentado");
-        assert!(FAULTS.contains(&"baja") && solid("sentadilla") && !solid("plancha"));
+        assert!(Legs::of(&legs(15.0, 14.0, 60.0, 0.0)).standing(), "echado sobre la mesa");
+        assert!(!Legs::of(&legs(85.0, 90.0, 10.0, 0.0)).standing(), "sentado");
+        assert!(FAULTS.contains(&"baja") && solid("sentadilla") && !solid("boxeo"));
     }
 
     #[test]

@@ -41,10 +41,9 @@ fn between(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 impl Legs {
-    /// De los 70 puntos de MHR: 5-6 hombros, 9-10 caderas, 11-12 rodillas y 13-14 tobillos.
-    pub fn from_joints(p: &[[f32; 3]]) -> Self {
-        let mid = |i: usize| [0, 1, 2].map(|k| (p[i][k] + p[i + 1][k]) / 2.0);
-        Self { hips: [p[9], p[10]], knees: [p[11], p[12]], ankles: [p[13], p[14]], trunk: minus(mid(5), mid(9)) }
+    pub fn of(s: &Solid) -> Self {
+        let mid = |j: [usize; 2]| [0, 1, 2].map(|k| (s[j[0]][k] + s[j[1]][k]) / 2.0);
+        Self { hips: HIPS.map(|i| s[i]), knees: KNEES.map(|i| s[i]), ankles: ANKLES.map(|i| s[i]), trunk: minus(mid(SHOULDERS), mid(HIPS)) }
     }
 
     /// Lo que se separa cada muslo de `down`, hacia donde cuelga: 0 de pie, 90 horizontal.
@@ -55,6 +54,21 @@ impl Legs {
     /// Lo que se inclina el tronco.
     pub fn lean(&self, down: [f32; 3]) -> f32 {
         180.0 - between(self.trunk, down)
+    }
+
+    /// Lo que se doblan las rodillas, de media: 0, rectas.
+    pub fn knees(&self) -> f32 {
+        [0, 1].map(|i| between(minus(self.knees[i], self.hips[i]), minus(self.ankles[i], self.knees[i]))).iter().sum::<f32>() / 2.0
+    }
+
+    /// Lo que se separan las rodillas, sobre lo que se separan los pies, de un lado a otro del cuerpo.
+    pub fn knock(&self, down: [f32; 3]) -> Option<f32> {
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let u = minus(self.hips[0], self.hips[1]);
+        let t = dot(u, down);
+        let u = [0, 1, 2].map(|k| u[k] - down[k] * t);
+        let feet = dot(minus(self.ankles[0], self.ankles[1]), u);
+        (feet > 0.15 * dot(u, u).sqrt()).then(|| dot(minus(self.knees[0], self.knees[1]), u) / feet)
     }
 
     /// De pie, con las dos piernas rectas: hacia dónde cuelgan, o sea, dónde está el suelo para esa cámara.
@@ -69,6 +83,75 @@ impl Legs {
         let [l, r] = self.thighs([0.0, 1.0, 0.0]);
         l < 50.0 && r < 50.0
     }
+}
+
+/// Los mismos 33 puntos, en 3D y en metros, con los ejes de la cámara: x a la derecha, y hacia abajo, z hacia el fondo.
+pub type Solid = [[f32; 3]; 33];
+
+/// Qué punto de los 70 de MHR es cada uno de los 33.
+const SAME: [usize; 33] = [0, 1, 1, 1, 2, 2, 2, 3, 4, 0, 0, 5, 6, 7, 8, 62, 41, 58, 37, 46, 25, 42, 21, 9, 10, 11, 12, 13, 14, 17, 20, 15, 18];
+
+pub fn solid(joints: &[[f32; 3]]) -> Solid {
+    SAME.map(|i| joints[i])
+}
+
+/// Hacia dónde cae el suelo, visto desde una cámara: puede mirar desde arriba. Se aprende de verle de pie.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Floor([f32; 3], u32);
+
+impl Floor {
+    /// Primero deprisa y luego despacio. Tumbado y recto se está igual que de pie: una vez sabido, solo se corrige un poco, y
+    /// la primera vez tiene que caer hacia abajo en la imagen, sin ir de lado.
+    pub fn learn(&mut self, legs: &Legs) {
+        let Some(d) = legs.down() else { return };
+        let size = d.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+        if match self.down() {
+            Some(o) => between(d, o) > 30.0,
+            None => d[1] < 0.35 * size || d[0].abs() > 0.35 * size,
+        } {
+            return;
+        }
+        self.1 = self.1.saturating_add(1);
+        (0..3).for_each(|k| self.0[k] += (d[k] / size - self.0[k]) * (1.0 / self.1 as f32).max(0.03));
+    }
+
+    /// Ya se sabe, sin tener que verle.
+    pub fn known(down: [f32; 3]) -> Self {
+        Self(down, if down == [0.0; 3] { 0 } else { 100 })
+    }
+
+    pub fn down(&self) -> Option<[f32; 3]> {
+        (self.1 > 0).then_some(self.0)
+    }
+}
+
+/// El cuerpo visto de perfil, esté como esté la cámara: lo que miran las reglas de siempre. Con el ancho de la imagen igual al
+/// alto (`wide`, 1). `both`: los dos lados hacen lo mismo, y con su media se quita parte del error.
+pub fn aside(s: &Solid, down: [f32; 3], both: bool) -> Option<Body> {
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let unit = |a: [f32; 3]| {
+        let l = dot(a, a).sqrt();
+        (l > 0.05).then(|| a.map(|v| v / l))
+    };
+    let down = unit(down)?;
+    // De un lado a otro del cuerpo, sin lo que tenga de arriba abajo; lo que queda cruzado es hacia delante.
+    let (a, b) = (minus(s[11], s[12]), minus(s[23], s[24]));
+    let across = [0, 1, 2].map(|k| a[k] + b[k]);
+    let tilt = dot(across, down);
+    let u = unit([0, 1, 2].map(|k| across[k] - down[k] * tilt))?;
+    let ahead = [u[1] * down[2] - u[2] * down[1], u[2] * down[0] - u[0] * down[2], u[0] * down[1] - u[1] * down[0]];
+    let mid = [0, 1, 2].map(|k| (s[23][k] + s[24][k]) / 2.0);
+    let mut out = s.map(|p| {
+        let p = minus(p, mid);
+        [0.5 + dot(p, ahead) / 3.0, 0.5 + dot(p, down) / 3.0, 0.95]
+    });
+    if both {
+        for i in [7, 11, 13, 15, 23, 25, 27, 29, 31] {
+            let m = [0, 1, 2].map(|k| (out[i][k] + out[i + 1][k]) / 2.0);
+            (out[i], out[i + 1]) = (m, m);
+        }
+    }
+    Some(out)
 }
 
 /// Hasta dónde hay que volver a subir, en troncos (de hombro a cadera).

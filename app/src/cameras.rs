@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, prelude::BASE64_STANDARD};
-use kfitness_core::{sitting, coach::{self, Coach}, moves::{Legs, Steps}, settings};
+use kfitness_core::{sitting, coach::{self, Coach}, moves::{self, Floor, Legs, Steps}, settings};
 use kfitness_pose::{Finder, Image, POINTS, People, Point, Smooth, Solids};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -177,7 +177,12 @@ struct Live {
     until: Mutex<Option<Instant>>,
     /// Última vez que alguien la miraba en una pantalla.
     shown: Mutex<Option<Instant>>,
+    /// Dónde está el suelo para ella, y cuándo se supo: pueden moverla de sitio.
+    floor: Mutex<Option<(Floor, Instant)>>,
 }
+
+/// Sin verle de pie este tiempo, hay que volver a aprender dónde está el suelo.
+const MOVED: Duration = Duration::from_secs(30 * 60);
 
 impl Live {
     fn wanted(&self) -> bool {
@@ -742,14 +747,14 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
             let c = live.count.lock().unwrap();
             coach::solid(&c.exercise) && c.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(3))
         };
-        let mut legs = None;
+        let mut joints = None;
         let mut body3 = None;
         if let Some(s) = solid.then(|| all.solid.get(true)).flatten() {
             let t = Instant::now();
             match s.find(&img) {
                 Ok(x) => {
                     slow = if t.elapsed() > SLOW { slow + 1 } else { 0 };
-                    legs = x.as_ref().map(|x| Legs::from_joints(&x.joints));
+                    joints = x.as_ref().map(|x| moves::solid(&x.joints));
                     body3 = Some(x.map(|x| x.points));
                     if slow >= 5 {
                         all.solid.fail("la gráfica va lenta");
@@ -763,6 +768,9 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
             // Los puntos de unos y otros no caen justo en el mismo sitio.
             (deep, smooth) = (body3.is_some(), Smooth::default());
         }
+        let floor = live.floor.lock().unwrap().filter(|f| f.1.elapsed() < MOVED).map(|f| f.0).unwrap_or_default();
+        // Sin haberle visto de pie no se sabe dónde está el suelo: mientras, los puntos de siempre.
+        let plain = if joints.is_some() && solid && floor.down().is_none() { finder.find(&img)? } else { None };
         let found = if let Some(p) = body3 { p } else if idle || empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
         turn += 1;
         let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
@@ -774,7 +782,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
             let place = p.person(&img)?;
             // De pie junto a la mesa no es estar sentado. Sin los modelos, o si fallan, cuenta como que sí.
             let up = place.is_some_and(|b| all.seated.get(false).is_some_and(|s| match s.pose(&img, b) {
-                Ok(x) => Legs::from_joints(&x.joints).standing(),
+                Ok(x) => Legs::of(&moves::solid(&x.joints)).standing(),
                 Err(e) => {
                     all.seated.fail(&format!("{e:#}"));
                     false
@@ -794,10 +802,18 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
             let mut c = live.count.lock().unwrap();
             let (run, now) = (c.run, clock());
             if let Some(x) = &mut c.coach {
-                if let Some(l) = legs {
-                    x.legs(now, l);
+                if let Some(s) = &joints {
+                    if x.floor.down().is_none() {
+                        x.floor = floor;
+                    }
+                    if !x.feed_solid(now, s, run) {
+                        x.feed(now, plain.map(|p| p.map(|p| [p.x, p.y, p.seen])).as_ref(), wide, run);
+                    } else if x.floor != floor {
+                        *live.floor.lock().unwrap() = Some((x.floor, Instant::now()));
+                    }
+                } else {
+                    x.feed(now, body.as_ref(), wide, run);
                 }
-                x.feed(now, body.as_ref(), wide, run);
             }
         }
         let mut v = live.view.lock().unwrap();

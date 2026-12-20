@@ -335,9 +335,12 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **La postura la calcula el PC,** en la CPU y dentro del ejecutable (carpeta `pose`, con `tract`): YOLOX tiny encuentra a
   la persona y MediaPipe Pose saca los 33 puntos. Unos 16 ms por imagen en un hilo siguiendo a alguien. Acierta también
   con gente tumbada. Así valen móviles flojos y viejos.
-- **Sentadillas y zancadas, en 3D y en la gráfica** (2026-12-20, `pose/src/solid.rs`): RF-DETR medium encuentra a la persona e
+- **Sentadillas, zancadas, flexiones y planchas, en 3D y en la gráfica** (2026-12-20, `pose/src/solid.rs`): RF-DETR medium encuentra a la persona e
   InstantHMR medium saca el cuerpo en 3D, con DirectML. Unos 38 ms por imagen y 500 MB de VRAM, así que no pide turno a K-Lab. Se
-  cuenta por lo que se inclina el muslo respecto a cómo está de pie (`Coach::thighs`): da igual desde dónde se vea. Se cargan al
+  aprende dónde está el suelo de verle de pie (`Floor`), y con eso se mira el cuerpo siempre de perfil (`aside` en `moves.rs`):
+  las reglas de siempre valen desde cualquier sitio. Las sentadillas van por los muslos y las zancadas por las rodillas
+  (`Coach::thighs`). `node ui/test/entrenador.ts 3d` los prueba con los muñecos: faltan talones, escalón, pared, paso atrás, boxeo
+  y el aviso de los talones en las sentadillas. Qué ejercicios van en 3D lo dice `coach::solid`. Se cargan al
   empezar la serie y se sueltan al minuto sin usarlos; mientras cargan, o si fallan o la gráfica va lenta, sigue MediaPipe.
 - **Los archivos del 3D** no van en el repo ni en el ejecutable (los pesos de InstantHMR no permiten uso comercial). Van en `bin/modelos`:
   `instanthmr-medium-fit2.onnx` y `mhr-body.onnx` (Hugging Face, `momolesang/InstantHMR`), `rfdetr-medium.onnx` (el

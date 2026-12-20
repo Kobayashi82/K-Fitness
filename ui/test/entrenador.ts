@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ANCHO, type Camara, type Cambio, filma, type Postura } from "./filma.ts";
+import { ANCHO, type Camara, type Cambio, filma, type Postura, type Solido, suelo } from "./filma.ts";
 
 const raiz = fileURLToPath(new URL("../..", import.meta.url));
 const ejercicios: { id: string; unit: string }[] = JSON.parse(readFileSync(`${raiz}/core/src/ejercicios.json`, "utf8"));
@@ -55,7 +55,9 @@ const MAL: Record<string, Mal[]> = {
 
 // Con «muchas» al final, desde más sitios: más girada y más alta, por los dos lados.
 if (process.argv.includes("muchas")) LADO.push({ giro: 35, alto: 2, lejos: 3 }, { giro: -35, alto: 2, lejos: 3 }, { giro: 155, alto: 1.7, lejos: 3 }, { giro: -155, alto: 1.7, lejos: 3 }, { giro: -15, alto: 1.5, lejos: 2.5 });
-const solo = process.argv[2];
+// Con «3d», como lo ven los modelos de la gráfica.
+const TRES_D = process.argv.includes("3d");
+const solo = process.argv.slice(2).find((a) => !["muchas", "3d", "corto"].includes(a));
 type Caso = { id: string; que: string; cam: Camara; veces: number; n?: number; ciclos: number };
 const casos: Caso[] = [];
 const lineas: string[] = [];
@@ -64,7 +66,10 @@ const mete = (id: string, que: string, cam: Camara, x: Cambio, n?: number) => {
   const reps = ejercicios.find((e) => e.id === id)!.unit === "reps";
   const ciclos = reps ? 5 : { pared: 3, boxeo: 6, marcha: 10, escalador: 10 }[id] ?? 3;
   casos.push({ id, que, cam, veces: ciclos, n, ciclos });
-  lineas.push(JSON.stringify({ id, ancho: ANCHO, toma: filma(id, ciclos, cam, x) }));
+  const solido: Solido = [];
+  const toma = filma(id, ciclos, cam, x, TRES_D ? solido : undefined);
+  // En 3D no hacen falta los puntos de la imagen, y con milímetros sobra.
+  lineas.push(JSON.stringify(TRES_D ? { id, ancho: ANCHO, toma: toma.map(([t, on]) => [t, on, null]), solido: solido.map((b) => b.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3))), suelo: suelo(cam) } : { id, ancho: ANCHO, toma }));
 };
 for (const { id } of ejercicios) {
   if (solo && id !== solo) continue;

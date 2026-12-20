@@ -9,6 +9,8 @@ const { mezcla } = await import("../src/figura/mates.ts");
 type V = number[];
 export type Postura = Record<string, number>;
 export type Toma = [number, boolean, number[][] | null][];
+/** Lo mismo en 3D, con los ejes de la cámara (x a la derecha, y hacia abajo, z hacia el fondo), como lo dan los modelos de la gráfica. */
+export type Solido = number[][][];
 
 /** De dónde mira: giro (0, de perfil; 90, de frente), alto y distancia en metros. */
 export type Camara = { giro: number; alto: number; lejos: number };
@@ -16,6 +18,12 @@ export const ANCHO = 4 / 3;
 
 let semilla = 7;
 const azar = () => ((semilla = (semilla * 16807) % 2147483647) / 2147483647) * 2 - 1;
+
+/** Hacia dónde cae el suelo, visto desde la cámara. */
+export const suelo = (c: Camara): V => {
+  const a = Math.atan2(c.alto - 0.55, c.lejos);
+  return [0, Math.cos(a), Math.sin(a)];
+};
 
 function ve(p: V, c: Camara): V {
   const g = (c.giro * Math.PI) / 180;
@@ -26,14 +34,15 @@ function ve(p: V, c: Camara): V {
   const hondo = dz * Math.cos(a) - dy * Math.sin(a);
   const sube = dy * Math.cos(a) + dz * Math.sin(a);
   const foco = 0.5 / Math.tan((54 / 2) * (Math.PI / 180));
-  return [0.5 + (foco * x) / hondo / ANCHO, 0.5 - (foco * sube) / hondo, hondo];
+  return [0.5 + (foco * x) / hondo / ANCHO, 0.5 - (foco * sube) / hondo, hondo, x, -sube];
 }
 
 /** Los puntos de una postura. El lado que queda detrás se ve peor. */
-function puntos(h: ReturnType<typeof coloca>, c: Camara): number[][] {
-  const b: number[][] = Array.from({ length: 33 }, () => [0.5, 0.5, 0.1]);
+function puntos(h: ReturnType<typeof coloca>, c: Camara, solido = false): number[][] {
+  const b: number[][] = Array.from({ length: 33 }, () => (solido ? [0, 0, 0] : [0.5, 0.5, 0.1]));
   const pon = (i: number, p: V, lado = 0) => {
-    const [x, y] = ve(p, c);
+    const [x, y, hondo, mx, my] = ve(p, c);
+    if (solido) return void (b[i] = [mx, my, hondo].map((v) => v + azar() * 0.015));
     const detras = lado && lado * Math.cos((c.giro * Math.PI) / 180) < -0.5;
     const ruido = detras ? 0.005 : 0.0028;
     b[i] = [x + azar() * ruido, y + azar() * ruido, detras ? 0.62 : 0.95];
@@ -59,7 +68,7 @@ function puntos(h: ReturnType<typeof coloca>, c: Camara): number[][] {
 export type Cambio = { corto?: number; prisa?: number; toca?: (p: Postura, t: number, base: Postura) => Postura; modo?: object };
 
 /** `veces` ciclos de un ejercicio a 15 imágenes por segundo, con segundo y medio quieto antes y uno después. */
-export function filma(id: string, veces: number, c: Camara, x: Cambio = {}): Toma {
+export function filma(id: string, veces: number, c: Camara, x: Cambio = {}, solido?: Solido): Toma {
   const m = EX[id];
   const s = (m.s as number) / (x.prisa ?? 1);
   const base = postura(m, 0, {});
@@ -67,7 +76,9 @@ export function filma(id: string, veces: number, c: Camara, x: Cambio = {}): Tom
     let p: Postura = { ...postura(m, t, {}) };
     if (x.corto !== undefined) for (const k in p) p[k] = mezcla(base[k] ?? p[k], p[k], x.corto);
     if (x.toca) p = x.toca(p, t, base);
-    return puntos(coloca(p, { ...m.modo, ...x.modo }), c);
+    const h = coloca(p, { ...m.modo, ...x.modo });
+    solido?.push(puntos(h, c, true));
+    return puntos(h, c);
   };
   const fuera: Toma = [];
   const [antes, despues] = [1.6, 1];
