@@ -738,6 +738,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn saying_it_hurts_only_changes_what_is_left() {
+        let db = test_db();
+        let a = Answers { caution: false, cleared: false, avoid: vec![], walking: 20, days: 3, minutes: 20, chair: Some(20), pushups: Some(10), pushup_kind: Some("flexion_mesa".into()), plank: Some(30) };
+        assess(&db, 1, &a, day(0)).unwrap();
+        let table = || get(&db, 1, at(0, 13, 0)).unwrap().unwrap().slots.into_iter().find(|s| s.id == "fuerza").unwrap();
+        let before = table();
+        let is_legs = |i: &Item| train::exercise(&i.exercise).unwrap().area == "Piernas";
+        let legs = before.items.iter().find(|i| is_legs(i)).unwrap().clone();
+        let ts = Local.from_local_datetime(&at(0, 12, 0)).unwrap().timestamp();
+        activity::add(&db, 1, &Activity { kind: legs.exercise.clone(), ts, seconds: 300, meters: None, incline: None, resistance: None, sets: vec![legs.amount; legs.sets as usize], planned: true, source: "manual".into(), route: None, played: 0.0 }).unwrap();
+        assert_eq!(table().left.len(), before.items.len() - 1);
+        // Las piernas, ya hechas, se quedan; no entra otro en su lugar. Los brazos, por hacer, van más suaves.
+        stretch::set_sore(&db, 1, day(0), &[("piernas".to_string(), 2), ("brazos".to_string(), 1)].into()).unwrap();
+        let after = table();
+        assert!(after.items.contains(&legs) && after.left.len() == before.items.len() - 1, "{after:?}");
+        let arms = |s: &Slot| s.left.iter().find(|i| train::exercise(&i.exercise).unwrap().area == "Brazos y pecho").unwrap().amount;
+        assert!(arms(&after) < arms(&before));
+        // Y si ya no tiene, vuelve a como estaba.
+        stretch::set_sore(&db, 1, day(0), &stretch::Sore::new()).unwrap();
+        assert_eq!(table().items, before.items);
+    }
+
+    #[test]
     fn hurt_days_do_not_break_the_streak() {
         let db = test_db();
         let a = Answers { caution: false, cleared: false, avoid: vec![], walking: 20, days: 3, minutes: 20, chair: Some(20), pushups: Some(10), pushup_kind: Some("flexion_mesa".into()), plank: Some(30) };

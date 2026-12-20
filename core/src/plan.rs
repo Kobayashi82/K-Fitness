@@ -280,7 +280,7 @@ fn soften(f: &Fitness, tasks: Vec<Task>, sore: &Sore, level: i64, turn: usize, e
             walks.push(t);
             continue;
         };
-        match area(&t.kind).and_then(|a| sore.get(a)) {
+        match area(&t.kind).and_then(|a| sore.get(a)).filter(|_| !t.done) {
             None => items.push(i),
             Some(1) => {
                 i.sets = i.sets.min(2);
@@ -368,19 +368,20 @@ fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all
             let date = start + Days::new(d as u64);
             let (mut title, mut tasks) = tasks(f, d, level, week, easy);
             let sore = body.sore.get(&date.to_string()).cloned().unwrap_or_default();
-            if !sore.is_empty() {
-                tasks = soften(f, tasks, &sore, level, week as usize + d, easy);
-            }
             let km = |tasks: &mut [Task]| {
                 for t in tasks.iter_mut().filter(|t| t.item.is_none() && t.minutes > 0 && by_km(date)) {
                     t.km = Some(km_for(t.minutes, pace));
                 }
             };
             km(&mut tasks);
+            // Se puede decir a mitad del día: lo ya hecho vale como estaba, y solo cambia lo que queda.
+            mark(&mut tasks, date, all, pace);
+            if !sore.is_empty() {
+                tasks = soften(f, tasks, &sore, level, week as usize + d, easy);
+                mark(&mut tasks, date, all, pace);
+            }
             let hurt = Hurt::on(&body.injuries, date);
             if !hurt.none() && !tasks.is_empty() {
-                // Lo ya hecho ese día vale como estaba.
-                mark(&mut tasks, date, all, pace);
                 tasks = adapt(f, tasks, &hurt, &sore);
                 km(&mut tasks);
                 title = match (tasks.iter().any(|t| t.item.is_none()), tasks.iter().any(|t| t.item.is_some())) {
