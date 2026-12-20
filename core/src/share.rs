@@ -338,10 +338,11 @@ pub struct Mine {
 
 pub fn mine(all: &[Activity], height_cm: f64, state: &State, today: NaiveDate) -> Mine {
     let monday = menu::monday(today);
-    let km = |from: NaiveDate, to: NaiveDate| all.iter().filter(|a| walk::is_walk(a) && (from..to).contains(&walk::day(a.ts))).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum::<f64>();
+    let within = |from: NaiveDate, to: NaiveDate| all.iter().filter(move |a| walk::is_walk(a) && (from..to).contains(&walk::day(a.ts)));
+    let km = |from: NaiveDate, to: NaiveDate| within(from, to).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum::<f64>();
     Mine {
-        week_steps: steps(km(monday, NaiveDate::MAX), height_cm),
-        last_week_steps: steps(km(monday - Days::new(7), monday), height_cm),
+        week_steps: steps(within(monday, NaiveDate::MAX), height_cm),
+        last_week_steps: steps(within(monday - Days::new(7), monday), height_cm),
         week_km: (km(monday, NaiveDate::MAX) * 100.0).round() / 100.0 + 0.0, // sin «-0»
         last_week_km: (km(monday - Days::new(7), monday) * 100.0).round() / 100.0 + 0.0,
         fam_km: state.since.parse().map_or(0.0, |d| (km(d, NaiveDate::MAX) * 100.0).round() / 100.0 + 0.0),
@@ -462,9 +463,20 @@ pub fn cheer(state: &mut State, to: &str) {
     state.sent.drain(..extra);
 }
 
-/// Pasos aproximados de un paseo, por la altura: no hay podómetro.
-pub fn steps(km: f64, height_cm: f64) -> i64 {
-    (km * 100_000.0 / (height_cm * 0.414)).round() as i64
+/// La zancada, sobre la altura: cuanto más deprisa, más larga. Medido en la cinta con la cámara (2026-12-20): andando, 0,365 a
+/// 4 km/h, 0,395 a 4,7 y 0,425 a 5,2; corriendo, 0,506 a 8. Corriendo más o menos deprisa no se ha medido: se supone que los pasos
+/// por minuto suben poco, unos 3 por cada km/h. Sin saber la velocidad, la de siempre.
+fn stride(a: &Activity) -> f64 {
+    let speed = if a.seconds > 0 { a.meters.unwrap_or(0.0) / a.seconds as f64 * 3.6 } else { 0.0 };
+    let (usual, at, range) = if a.kind == "run" { (0.5, 8.0, 0.4..=0.9) } else { (0.414, 5.0, 0.28..=0.47) };
+    // Un paseo apuntado a mano puede no tener bien el tiempo.
+    if (1.0..20.0).contains(&speed) { (usual + 0.05 * (speed - at)).clamp(*range.start(), *range.end()) } else { usual }
+}
+
+/// Pasos aproximados, por los kilómetros, la altura y la velocidad: no hay podómetro.
+pub fn steps<'a>(all: impl IntoIterator<Item = &'a Activity>, height_cm: f64) -> i64 {
+    let of = |a: &Activity| a.meters.unwrap_or(0.0) * 100.0 / (height_cm * stride(a));
+    all.into_iter().filter(|a| walk::is_walk(a)).map(of).sum::<f64>().round() as i64
 }
 
 pub fn common(kind: &str) -> &str {
@@ -534,7 +546,7 @@ pub fn weeks(all: &[Activity], height_cm: f64, today: NaiveDate) -> Vec<Week> {
     (0..12).map(|w| menu::monday(today) - Days::new(w * 7)).take_while(|from| *from >= first).map(|from| {
         let of: Vec<_> = all.iter().filter(|a| menu::monday(walk::day(a.ts)) == from).collect();
         let km: f64 = of.iter().filter(|a| walk::is_walk(a)).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum();
-        Week { from: from.to_string(), km: (km * 100.0).round() / 100.0, steps: steps(km, height_cm), minutes: of.iter().map(|a| a.seconds).sum::<i64>() / 60, sessions: of.len() as i64 }
+        Week { from: from.to_string(), km: (km * 100.0).round() / 100.0, steps: steps(of.iter().copied(), height_cm), minutes: of.iter().map(|a| a.seconds).sum::<i64>() / 60, sessions: of.len() as i64 }
     }).collect()
 }
 
@@ -546,14 +558,21 @@ pub struct Day {
     pub steps: i64,
     /// Todo lo apuntado ese día, como en las semanas.
     pub minutes: i64,
+    /// De todo eso, lo corrido. Si no se ha corrido, no va (lo pidió Weight Tracker, mensaje 76; el usuario dijo que sí).
+    #[serde(rename = "runKm", skip_serializing_if = "Option::is_none")]
+    pub run_km: Option<f64>,
+    #[serde(rename = "runSteps", skip_serializing_if = "Option::is_none")]
+    pub run_steps: Option<i64>,
 }
 
 /// Los `n` últimos días, el más antiguo primero, también los que no hay paseos.
 pub fn last_days(all: &[Activity], height_cm: f64, today: NaiveDate, n: u64) -> Vec<Day> {
     (0..n).rev().map(|d| today - Days::new(d)).map(|d| {
-        let km: f64 = all.iter().filter(|a| walk::is_walk(a) && walk::day(a.ts) == d).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum();
+        let of = |run: bool| all.iter().filter(move |a| walk::is_walk(a) && walk::day(a.ts) == d && (!run || a.kind == "run"));
+        let km = |run| (of(run).map(|a| a.meters.unwrap_or(0.0)).sum::<f64>() / 10.0).round() / 100.0;
+        let ran = Some(km(true)).filter(|v| *v > 0.0);
         let minutes = all.iter().filter(|a| walk::day(a.ts) == d).map(|a| a.seconds).sum::<i64>() / 60;
-        Day { date: d.to_string(), km: (km * 100.0).round() / 100.0, steps: steps(km, height_cm), minutes }
+        Day { date: d.to_string(), km: km(false), steps: steps(of(false), height_cm), minutes, run_km: ran, run_steps: ran.map(|_| steps(of(true), height_cm)) }
     }).collect()
 }
 
@@ -724,7 +743,6 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sh
     let all = walk::all(db, user)?;
     let today = crate::walk::today();
     let monday = menu::monday(today);
-    let walks = |from| all.iter().filter(move |a| walk::is_walk(a) && walk::day(a.ts) >= from).map(|a| a.meters.unwrap_or(0.0) / 1000.0).sum::<f64>();
     let round = |v: f64| (v * 100.0).round() / 100.0;
     let km = walk::progress(&all);
     let r = walk::current(db, user);
@@ -736,7 +754,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sh
         "route": { "id": r.id, "name": r.wt, "end": r.end, "km": round(km.get(r.id.as_str()).copied().unwrap_or(0.0)), "len": r.len(), "custom": r.custom, "stops": r.stops },
         "routes": km.iter().map(|(k, v)| (k.to_string(), json!(round(*v)))).collect::<Map<_, _>>(),
         "totalKm": round(km.values().sum()),
-        "todayDate": today.to_string(), "todaySteps": steps(walks(today), height_cm), "stepGoal": 0, "weekSteps": me.week_steps,
+        "todayDate": today.to_string(), "todaySteps": steps(all.iter().filter(|a| walk::day(a.ts) >= today), height_cm), "stepGoal": 0, "weekSteps": me.week_steps,
         "week": monday.to_string(), "lastWeek": (monday - Days::new(7)).to_string(), "lastWeekSteps": me.last_week_steps, "weekKm": me.week_km, "lastWeekKm": me.last_week_km, "famKm": me.fam_km, "famFrom": "lanjaron",
         "activeDays": active_days(&all, today).iter().map(|d| d.to_string()).collect::<Vec<_>>(),
         // Los últimos 14 días con paseos, el más antiguo primero (acordado con Weight Tracker, mensaje 48; el usuario dijo que sí el 2026-12-17).
@@ -1092,6 +1110,27 @@ mod tests {
     }
 
     #[test]
+    fn running_has_its_own_stride() {
+        let now = Local::now().timestamp();
+        let a = |kind: &str, m: f64| Activity { kind: kind.into(), ts: now, seconds: (m / if kind == "run" { 8.0 } else { 5.0 } * 3.6) as i64, meters: Some(m), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 };
+        let today = walk::today();
+        let d = last_days(&[a("walk", 1449.0), a("run", 1750.0), a("puente", 99.0)], 175.0, today, 2).pop().unwrap();
+        assert_eq!((d.km, d.run_km), (3.2, Some(1.75)));
+        // El tiempo va en segundos enteros: puede bailar un paso.
+        assert!((d.steps - 4000).abs() <= 2 && (d.run_steps.unwrap() - 2000).abs() <= 2, "2000 pasos andando y 2000 corriendo: {} {:?}", d.steps, d.run_steps);
+        let v = serde_json::to_value(&d).unwrap();
+        assert_eq!((v["runKm"].as_f64(), v["runSteps"].as_i64()), (Some(1.75), d.run_steps));
+        let d = last_days(&[a("walk", 1449.0)], 175.0, today, 1).pop().unwrap();
+        assert!(serde_json::to_value(&d).unwrap().get("runKm").is_none(), "sin correr, no va");
+        // Más deprisa, la zancada es más larga: menos pasos por kilómetro, y corriendo, casi los mismos por minuto.
+        let rate = |kind: &str, speed: f64| steps(&[Activity { seconds: 3600, ..a(kind, speed * 1000.0) }], 175.0) as f64 / 60.0;
+        assert!(rate("walk", 4.0) / 4.0 > rate("walk", 5.5) / 5.5 && rate("run", 8.0) / 8.0 > rate("run", 11.0) / 11.0);
+        assert!((145.0..165.0).contains(&rate("run", 8.0)) && (145.0..170.0).contains(&rate("run", 12.0)), "{} {}", rate("run", 8.0), rate("run", 12.0));
+        // Apuntado a mano y sin tiempo: la de siempre.
+        assert_eq!(steps(&[Activity { seconds: 0, ..a("walk", 2100.0) }], 175.0), 2899);
+    }
+
+    #[test]
     fn only_what_is_on_goes_out() {
         let c = db::test_db();
         let now = Local::now().timestamp();
@@ -1103,7 +1142,7 @@ mod tests {
         let v = card(&c, 1, 175.0, &s, &what, &me()).unwrap();
         assert!(v.get("share").is_none());
         assert_eq!((v["route"]["km"].as_f64(), v["totalKm"].as_f64()), (Some(2.1), Some(2.1)));
-        assert_eq!(v["todaySteps"], 2899);
+        assert_eq!(v["todaySteps"], 2885);
         what.exercise = true;
         what.stats = true;
         let v = card(&c, 1, 175.0, &s, &what, &me()).unwrap();
@@ -1343,7 +1382,7 @@ mod tests {
         let all = walk::all(&c, 1).unwrap();
         let mut st = me();
         assert!(st.join("una") && !st.join("una"));
-        assert_eq!(mine(&all, 175.0, &st, today), Mine { week_steps: 1380, last_week_steps: 2761, week_km: 1.0, last_week_km: 2.0, fam_km: 0.0 });
+        assert_eq!(mine(&all, 175.0, &st, today), Mine { week_steps: 2012, last_week_steps: 2829, week_km: 1.0, last_week_km: 2.0, fam_km: 0.0 });
         // Empieza a contar cuando aparece alguien, y no cambia después.
         receive(&json!({}), &mut st);
         assert_eq!(st.since, "");
@@ -1352,18 +1391,18 @@ mod tests {
         st.since = (monday - Days::new(1)).to_string();
         receive(&json!({ "a": { "app": APP, "id": "aaaaaaaaaaaa" } }), &mut st);
         let mut v = card(&c, 1, 175.0, &Share::default(), &Sharing::default(), &st).unwrap();
-        assert_eq!((v["famKm"].as_f64(), v["lastWeekSteps"].as_i64()), (Some(3.0), Some(2761)));
+        assert_eq!((v["famKm"].as_f64(), v["lastWeekSteps"].as_i64()), (Some(3.0), Some(2829)));
         let f = friend(&v).unwrap();
-        assert_eq!((f.week_steps, f.last_week_steps, f.fam_km, f.week_km, f.last_week_km), (Some(1380), Some(2761), 3.0, Some(1.0), Some(2.0)));
+        assert_eq!((f.week_steps, f.last_week_steps, f.fam_km, f.week_km, f.last_week_km), (Some(2012), Some(2829), 3.0, Some(1.0), Some(2.0)));
         // Una versión sin kilómetros: sus pasos a 0,75 m.
         let mut old = v.clone();
         old.as_object_mut().unwrap().remove("weekKm");
-        assert_eq!(friend(&old).unwrap().week_km, Some(1.035));
+        assert!((friend(&old).unwrap().week_km.unwrap() - 1.509).abs() < 1e-9);
         // Una tarjeta de la semana pasada, sin abrir desde entonces: su semana es la anterior.
         v["week"] = json!((monday - Days::new(7)).to_string());
         v["lastWeek"] = json!((monday - Days::new(14)).to_string());
         let f = friend(&v).unwrap();
-        assert_eq!((f.week_steps, f.last_week_steps), (None, Some(1380)));
+        assert_eq!((f.week_steps, f.last_week_steps), (None, Some(2012)));
         assert!(st.join("otra") && st.since.is_empty());
     }
 

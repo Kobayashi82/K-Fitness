@@ -225,11 +225,11 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
 
     // Los pasos salen de lo andado y la altura, como en «Caminar juntos».
     let height: f64 = db.query_row("SELECT height_cm FROM users WHERE id=?1", [user], |r| r.get(0)).unwrap_or(170.0);
-    let mut per_day: BTreeMap<NaiveDate, f64> = BTreeMap::new();
+    let mut per_day: BTreeMap<NaiveDate, Vec<&Activity>> = BTreeMap::new();
     for a in walks() {
-        *per_day.entry(at(a)).or_default() += km(a);
+        per_day.entry(at(a)).or_default().push(a);
     }
-    let steps: Vec<(NaiveDate, i64)> = per_day.iter().map(|(d, k)| (*d, share::steps(*k, height))).collect();
+    let steps: Vec<(NaiveDate, i64)> = per_day.iter().map(|(d, l)| (*d, share::steps(l.iter().copied(), height))).collect();
     let by_day = || steps.iter().map(|(d, n)| (*d, *n as f64));
     add(o, WALK, "pasos-dia", "pasos", &best(by_day()), &[(5000.0, "👣"), (10000.0, "🎽"), (15000.0, "🚀"), (20000.0, "🦸")], |n| format!("{} pasos en un día", big(n)));
     add(o, WALK, "pasos", "pasos", &sum(by_day()), &[(1e5, "🧭"), (5e5, "🛤️"), (1e6, "🌠")], |n| if n == 1e6 { "Un millón de pasos".into() } else { format!("{} pasos en total", big(n)) });
@@ -386,7 +386,7 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     add(o, HABIT, "sin-red", "semanas", &no_net, &[(4.0, "🎪"), (12.0, "🤹"), (26.0, "🧭")], |n| format!("Sin red: {n} semanas seguidas sin necesitar comodín"));
 
     add(o, WALK, "cinta-horas", "horas", &sum(walks().filter(|a| a.source == "treadmill").map(|a| (at(a), a.seconds as f64 / 3600.0))), &[(10.0, "📺"), (50.0, "🎬"), (100.0, "🎞️")], |n| format!("{n} horas en la cinta"));
-    add(o, WALK, "km-dia", "km", &best(per_day.iter().map(|(d, k)| (*d, *k))), &[(8.0, "🌄"), (12.0, "🛣️"), (20.0, "🏜️")], |n| format!("{n} km en un día"));
+    add(o, WALK, "km-dia", "km", &best(per_day.iter().map(|(d, l)| (*d, l.iter().map(|a| km(a)).sum()))), &[(8.0, "🌄"), (12.0, "🛣️"), (20.0, "🏜️")], |n| format!("{n} km en un día"));
     add(o, STRENGTH, "series", "series", &sum(sets().map(|a| (at(a), a.sets.len() as f64))), &[(100.0, "🧮"), (500.0, "🏗️"), (1000.0, "🏰")], |n| format!("{n} series"));
     let mut st = db.prepare("SELECT day FROM menu WHERE user_id=?1 AND done=1 ORDER BY day")?;
     let cooked: Vec<NaiveDate> = st.query_map([user], |r| r.get::<_, String>(0))?.filter_map(|d| d.ok()?.parse().ok()).collect();
