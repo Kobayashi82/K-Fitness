@@ -14,8 +14,8 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, prelude::BASE64_STANDARD};
-use kfitness_core::{sitting, coach::{self, Coach}, moves::Steps, settings};
-use kfitness_pose::{Finder, Image, POINTS, People, Point, Smooth};
+use kfitness_core::{sitting, coach::{self, Coach}, moves::{Legs, Steps}, settings};
+use kfitness_pose::{Finder, Image, POINTS, People, Point, Smooth, Solids};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -60,6 +60,72 @@ struct Count {
     exercise: String,
     run: bool,
     coach: Option<Coach>,
+    /// Última vez que se preguntó por ella.
+    asked: Option<Instant>,
+}
+
+/// Sin usarlos este tiempo, los modelos dejan libre la gráfica.
+const SPARE: Duration = Duration::from_secs(60);
+/// Si no se pueden usar (gráfica llena, sin los archivos), cuánto se espera para volver a probar.
+const RETRY: Duration = Duration::from_secs(120);
+/// Con más que esto por imagen, varias seguidas, la gráfica está ocupada con otra cosa.
+const SLOW: Duration = Duration::from_millis(250);
+
+/// Los modelos del cuerpo en 3D, cargados solo mientras hacen falta. Mientras no están, vale la postura de siempre.
+#[derive(Default)]
+enum Load {
+    #[default]
+    None,
+    Loading,
+    Ready(Arc<Solids>, Instant),
+    Failed(Instant),
+}
+
+#[derive(Default)]
+struct Deep(Arc<Mutex<Load>>);
+
+impl Deep {
+    /// Los da si están; si no, empieza a cargarlos y mientras tanto, nada.
+    fn get(&self, gpu: bool) -> Option<Arc<Solids>> {
+        let mut l = self.0.lock().unwrap();
+        match &mut *l {
+            Load::Ready(s, used) => {
+                *used = Instant::now();
+                return Some(s.clone());
+            }
+            Load::Loading => return None,
+            Load::Failed(t) if t.elapsed() < RETRY => return None,
+            _ => {}
+        }
+        *l = Load::Loading;
+        let slot = self.0.clone();
+        std::thread::spawn(move || {
+            let dir = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("modelos"))).unwrap_or_default();
+            // Si la biblioteca se cae al cargar, que no se quede esperando para siempre.
+            let got = std::panic::catch_unwind(|| Solids::new(&dir, gpu)).unwrap_or_else(|_| Err(anyhow!("no carga")));
+            *slot.lock().unwrap() = match got {
+                Ok(s) => Load::Ready(Arc::new(s), Instant::now()),
+                Err(e) => {
+                    eprintln!("cuerpo en 3D: {e:#}");
+                    Load::Failed(Instant::now())
+                }
+            };
+        });
+        None
+    }
+
+    fn fail(&self, why: &str) {
+        eprintln!("cuerpo en 3D: {why}");
+        *self.0.lock().unwrap() = Load::Failed(Instant::now());
+    }
+
+    /// Suelta los modelos si hace rato que nadie los usa.
+    fn tidy(&self) {
+        let mut l = self.0.lock().unwrap();
+        if matches!(&*l, Load::Ready(_, used) if used.elapsed() > SPARE) {
+            *l = Load::None;
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -127,6 +193,9 @@ pub struct Cameras {
     searching: AtomicBool,
     finder: OnceLock<Option<Finder>>,
     people: OnceLock<Option<People>>,
+    /// En la gráfica, para contar ejercicios; en la CPU, para saber si en la silla se está sentado o de pie.
+    solid: Deep,
+    seated: Deep,
     watch: Mutex<Watch>,
     /// La versión de la app de cada móvil, de la última vez que se supo de él.
     versions: Mutex<HashMap<String, i64>>,
@@ -233,6 +302,7 @@ pub fn watch_chair(handle: AppHandle) {
     loop {
         std::thread::sleep(Duration::from_millis(700));
         let app = handle.state::<App>();
+        app.cameras.solid.tidy();
         let Some(c) = app.cameras.list.lock().unwrap().iter().find(|c| c.covers("escritorio")).cloned() else {
             *app.cameras.watch.lock().unwrap() = Watch::default();
             continue;
@@ -490,6 +560,7 @@ pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool
             }
         }
         c.run = run;
+        c.asked = Some(Instant::now());
         on |= on_now;
         if on_now && best.is_none() && let Some(x) = c.coach.as_ref().filter(|x| x.seen.is_some_and(|t| clock() - t < 2.0)) {
             best = Some(json!({ "state": "on", "n": x.n, "hold": x.hold, "ready": x.ready, "fault": x.fault, "faults": x.faults }));
@@ -547,7 +618,7 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
                 let mut v = live.view.lock().unwrap();
                 if v.stage != Stage::Lost { v.stage = Stage::Opening }
             }
-            if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f, app.cameras.people().filter(|_| c.covers("escritorio")), c.place == "escritorio")) {
+            if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f, app.cameras.people().filter(|_| c.covers("escritorio")), &app.cameras, c.place == "escritorio")) {
                 eprintln!("cámara {}: {e:#}", c.name);
                 let mut v = live.view.lock().unwrap();
                 v.stage = Stage::Lost;
@@ -597,7 +668,7 @@ fn read_shot(r: &mut impl Read) -> Result<Shot> {
 }
 
 /// Conectada: acaba bien cuando ya nadie la quiere, y con error si se corta.
-fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<People>, only: bool) -> Result<()> {
+fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<People>, all: &Cameras, only: bool) -> Result<()> {
     let mut s = TcpStream::connect_timeout(&(addr, PORT).into(), Duration::from_secs(3))?;
     s.set_nodelay(true)?;
     // Encender la cámara del móvil tarda.
@@ -632,7 +703,7 @@ fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<Peopl
                 return;
             }
         });
-        let res = watch(live, &slot, &mut finder, people.as_ref(), only);
+        let res = watch(live, &slot, &mut finder, people.as_ref(), all, only);
         // Cerrar así le dice al móvil que hemos terminado, y despierta al que lee.
         let _ = s.shutdown(Shutdown::Both);
         res
@@ -642,10 +713,11 @@ fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<Peopl
 /// La última foto de una cámara (o su error), con el aviso de que hay otra.
 type Slot = (Mutex<(Option<Shot>, Option<anyhow::Error>)>, Condvar);
 
-fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>, only: bool) -> Result<()> {
+fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>, all: &Cameras, only: bool) -> Result<()> {
     let mut looked = None::<Instant>;
     let (mut smooth, mut steps) = (Smooth::default(), Steps::default());
     let (mut last, mut seen, mut from, mut turn) = (0, 0, Instant::now(), 0u32);
+    let (mut deep, mut slow) = (false, 0);
     while live.wanted() {
         let shot = {
             let x = slot.0.lock().unwrap();
@@ -664,7 +736,33 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         let empty = live.view.lock().unwrap().pose.is_none();
         // En la del escritorio el esqueleto solo se saca para enseñarlo.
         let idle = only && live.shown.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_secs(3));
-        let found = if idle || empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
+        // Los ejercicios que se cuentan en 3D, con los modelos de la gráfica; lo demás, y mientras cargan, con los de siempre.
+        let solid = {
+            let c = live.count.lock().unwrap();
+            coach::solid(&c.exercise) && c.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(3))
+        };
+        let mut legs = None;
+        let mut body3 = None;
+        if let Some(s) = solid.then(|| all.solid.get(true)).flatten() {
+            let t = Instant::now();
+            match s.find(&img) {
+                Ok(x) => {
+                    slow = if t.elapsed() > SLOW { slow + 1 } else { 0 };
+                    legs = x.as_ref().map(|x| Legs::from_joints(&x.joints));
+                    body3 = Some(x.map(|x| x.points));
+                    if slow >= 5 {
+                        all.solid.fail("la gráfica va lenta");
+                        slow = 0;
+                    }
+                }
+                Err(e) => all.solid.fail(&format!("{e:#}")),
+            }
+        }
+        if deep != body3.is_some() {
+            // Los puntos de unos y otros no caen justo en el mismo sitio.
+            (deep, smooth) = (body3.is_some(), Smooth::default());
+        }
+        let found = if let Some(p) = body3 { p } else if idle || empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
         turn += 1;
         let pose = smooth.apply(found, (taken - last) as f32 / 1e9);
         last = taken;
@@ -672,7 +770,16 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         // En la silla no se ve el cuerpo entero: ahí se mira solo si hay alguien, y con una vez por segundo basta.
         if let Some(p) = people.filter(|_| looked.is_none_or(|t| t.elapsed() >= Duration::from_secs(1))) {
             looked = Some(Instant::now());
-            let someone = p.anyone(&img)?;
+            let place = p.person(&img)?;
+            // De pie junto a la mesa no es estar sentado. Sin los modelos, o si fallan, cuenta como que sí.
+            let up = place.is_some_and(|b| all.seated.get(false).is_some_and(|s| match s.pose(&img, b) {
+                Ok(x) => Legs::from_joints(&x.joints).standing(),
+                Err(e) => {
+                    all.seated.fail(&format!("{e:#}"));
+                    false
+                }
+            }));
+            let someone = place.is_some() && !up;
             let mut v = live.view.lock().unwrap();
             v.chair = Some(someone);
             v.looks.push(someone);
@@ -684,9 +791,12 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         steps.feed(taken as f64 / 1e9, body.as_ref(), wide);
         {
             let mut c = live.count.lock().unwrap();
-            let run = c.run;
+            let (run, now) = (c.run, clock());
             if let Some(x) = &mut c.coach {
-                x.feed(clock(), body.as_ref(), wide, run);
+                if let Some(l) = legs {
+                    x.legs(now, l);
+                }
+                x.feed(now, body.as_ref(), wide, run);
             }
         }
         let mut v = live.view.lock().unwrap();

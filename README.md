@@ -75,7 +75,8 @@ un modelo local por Llama-Swap u Ollama, que se elige en Ajustes.
 Las rutas vienen de [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), con permiso de su autor. Trazado
 © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Caminos de Santiago: IGN y Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Alturas: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Mapas de satélite, topográfico y de calles: IGN, CC BY 4.0 [scne.es](https://www.scne.es) e [ign.es](https://www.ign.es). Terreno de Portugal: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, de COPERNICUS por la Unión Europea y la ESA. Lugares: GeoNames, CC BY 4.0. Mapas fuera de España: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), datos de OpenStreetMap, dibujados por el programa; satélite [EOxCloudless](https://cloudless.eox.at) de EOX, con datos modificados de Copernicus Sentinel 2025, CC BY-NC-SA 4.0; alturas de Copernicus DEM GLO-30. Para crear rutas: buscador [Nominatim](https://nominatim.org) y caminos a pie de [FOSSGIS](https://routing.openstreetmap.de), con datos de OpenStreetMap. Valores de los alimentos: USDA FoodData Central.
 La detección de personas es de [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) y la de postura, de
-[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). El cuerpo del muñeco parte de la malla de
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). Opcionales, para contar en 3D: [RF-DETR](https://github.com/roboflow/rf-detr)
+(Apache 2.0) e [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) (licencia SAM, sin uso comercial), que no se incluyen. El cuerpo del muñeco parte de la malla de
 [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0).
 
 ## Compilar

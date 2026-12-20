@@ -1,6 +1,6 @@
 [package]
 name = "kfitness-pose"
-description = "K-Fitness: puntos del cuerpo en una imagen, calculados en la CPU"
+description = "K-Fitness: puntos del cuerpo en una imagen"
 version.workspace = true
 edition.workspace = true
 
@@ -8,3 +8,5 @@ edition.workspace = true
 anyhow.workspace = true
 tract-onnx = "0.23"
 zune-jpeg = "0.5"
+# Los modelos en la gráfica (body3d.rs), con DirectML: `onnxruntime.dll` va en la carpeta `modelos`, junto al ejecutable.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "directml", "api-24"] }

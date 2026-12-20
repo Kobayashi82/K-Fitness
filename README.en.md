@@ -77,7 +77,8 @@ a local model through Llama-Swap or Ollama, chosen in the settings.
 Routes from [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), with its author's permission. Paths ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Caminos de Santiago: IGN and Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Heights: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Satellite, topographic and street maps: IGN, CC BY 4.0 [scne.es](https://www.scne.es) and [ign.es](https://www.ign.es). Terrain of Portugal: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Places: GeoNames, CC BY 4.0. Maps outside Spain: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), OpenStreetMap data, drawn by the program; satellite [EOxCloudless](https://cloudless.eox.at) by EOX, modified Copernicus Sentinel 2025 data, CC BY-NC-SA 4.0; heights from Copernicus DEM GLO-30. To create routes: [Nominatim](https://nominatim.org) search and walking paths by [FOSSGIS](https://routing.openstreetmap.de), with OpenStreetMap data. Food values: USDA FoodData Central.
 Person detection is by [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) and pose detection by
-[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). The figure's body is based on the
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). Optional, to count in 3D: [RF-DETR](https://github.com/roboflow/rf-detr)
+(Apache 2.0) and [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) (SAM License, non-commercial), not included. The figure's body is based on the
 [MakeHuman](https://github.com/makehumancommunity/makehuman) mesh (CC0).
 
 ## Building

@@ -19,6 +19,58 @@ pub(crate) fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
     (a.0 - b.0).hypot(a.1 - b.1)
 }
 
+/// Las piernas en 3D, en metros (x a la derecha de la imagen, y hacia abajo, z hacia el fondo): caderas, rodillas y tobillos.
+/// Solo las dan los modelos de la gráfica (`kfitness_pose::Solids`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Legs {
+    pub hips: [[f32; 3]; 2],
+    pub knees: [[f32; 3]; 2],
+    pub ankles: [[f32; 3]; 2],
+    /// De las caderas a los hombros.
+    pub trunk: [f32; 3],
+}
+
+fn minus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// Grados entre dos direcciones en 3D.
+fn between(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    (dot(a, b) / (dot(a, a) * dot(b, b)).sqrt().max(1e-6)).clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+impl Legs {
+    /// De los 70 puntos de MHR: 5-6 hombros, 9-10 caderas, 11-12 rodillas y 13-14 tobillos.
+    pub fn from_joints(p: &[[f32; 3]]) -> Self {
+        let mid = |i: usize| [0, 1, 2].map(|k| (p[i][k] + p[i + 1][k]) / 2.0);
+        Self { hips: [p[9], p[10]], knees: [p[11], p[12]], ankles: [p[13], p[14]], trunk: minus(mid(5), mid(9)) }
+    }
+
+    /// Lo que se separa cada muslo de `down`, hacia donde cuelga: 0 de pie, 90 horizontal.
+    pub fn thighs(&self, down: [f32; 3]) -> [f32; 2] {
+        [0, 1].map(|i| between(minus(self.knees[i], self.hips[i]), down))
+    }
+
+    /// Lo que se inclina el tronco.
+    pub fn lean(&self, down: [f32; 3]) -> f32 {
+        180.0 - between(self.trunk, down)
+    }
+
+    /// De pie, con las dos piernas rectas: hacia dónde cuelgan, o sea, dónde está el suelo para esa cámara.
+    pub fn down(&self) -> Option<[f32; 3]> {
+        let straight = |i: usize| 180.0 - between(minus(self.knees[i], self.hips[i]), minus(self.ankles[i], self.knees[i]));
+        let d = minus([0, 1, 2].map(|k| self.ankles[0][k] + self.ankles[1][k]), [0, 1, 2].map(|k| self.hips[0][k] + self.hips[1][k]));
+        (straight(0) > 150.0 && straight(1) > 150.0 && self.lean(d) < 25.0).then_some(d)
+    }
+
+    /// Sentado, los muslos van horizontales (medido en su silla: 80-116 grados; de pie, también echado sobre la mesa, 14-35).
+    pub fn standing(&self) -> bool {
+        let [l, r] = self.thighs([0.0, 1.0, 0.0]);
+        l < 50.0 && r < 50.0
+    }
+}
+
 /// Hasta dónde hay que volver a subir, en troncos (de hombro a cadera).
 const UP: f32 = 0.16;
 /// Lo que no llega a contar pero se ha intentado.

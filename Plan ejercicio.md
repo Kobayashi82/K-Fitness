@@ -335,13 +335,22 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **La postura la calcula el PC,** en la CPU y dentro del ejecutable (carpeta `pose`, con `tract`): YOLOX tiny encuentra a
   la persona y MediaPipe Pose saca los 33 puntos. Unos 16 ms por imagen en un hilo siguiendo a alguien. Acierta también
   con gente tumbada. Así valen móviles flojos y viejos.
+- **Sentadillas y zancadas, en 3D y en la gráfica** (2026-12-20, `pose/src/solid.rs`): RF-DETR medium encuentra a la persona e
+  InstantHMR medium saca el cuerpo en 3D, con DirectML. Unos 38 ms por imagen y 500 MB de VRAM, así que no pide turno a K-Lab. Se
+  cuenta por lo que se inclina el muslo respecto a cómo está de pie (`Coach::thighs`): da igual desde dónde se vea. Se cargan al
+  empezar la serie y se sueltan al minuto sin usarlos; mientras cargan, o si fallan o la gráfica va lenta, sigue MediaPipe.
+- **Los archivos del 3D** no van en el repo ni en el ejecutable (los pesos de InstantHMR no permiten uso comercial). Van en `bin/modelos`:
+  `instanthmr-medium-fit2.onnx` y `mhr-body.onnx` (Hugging Face, `momolesang/InstantHMR`), `rfdetr-medium.onnx` (el
+  `onnx/model.onnx` de `onnx-community/rfdetr_medium-ONNX`), y `onnxruntime.dll` y `DirectML.dll` (del paquete de Python
+  `onnxruntime-directml` 1.24.4). Sin ellos, todo funciona como antes.
 - **Varias cámaras:** Ajustes → Cámaras las busca por la red local. Cada una tiene nombre, sitio (ejercicio, cinta, los dos,
   escritorio, otro) y vista (lateral, frontal, otra), y se reconoce por un identificador suyo, no por la dirección. Se
   encienden solo las del sitio que hace falta (`app/src/cameras.rs`).
 - **La cinta solo cuenta si se anda:** tiempo, metros y calorías suman mientras se ven pasos (`Steps` en
   `core/src/moves.rs`), y la sesión guiada espera. Sin cámara, o si se pierde, cuenta lo que marca la cinta. No la para.
 - **La silla:** la cámara del escritorio se enciende al dejar de tocar el PC 4 segundos y mira una vez por segundo si hay
-  alguien, sin esqueleto (también a oscuras). Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde la
+  alguien (también a oscuras). Si lo hay, InstantHMR en la CPU dice si está sentado o de pie, por los muslos: de pie junto a la
+  mesa es como si la silla estuviera vacía. Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde la
   cama; viéndole ahí, sigue sentado aunque no toque nada (`Chair` en `core/src/sitting.rs`).
 - **Los ejercicios (los 28, `core/src/coach.rs`, desde el 2026-12-16):** cuenta las repeticiones bien hechas o para el
   reloj si se deja la postura (planchas, pared, rodillas arriba, escalador, boxeo), y dice los fallos en voz alta: unos 35
@@ -359,8 +368,9 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **En la sesión** sale en pequeño lo que ve la cámara, con el esqueleto, y se puede ocultar.
 
 Falta:
-- Afinar cada ejercicio con grabaciones de verdad. Solo las sentadillas se han probado con una persona; el resto, con
-  los muñecos. Se graban los puntos y se pasan con `cargo run -p kfitness-core --example repeticiones`.
+- Afinar cada ejercicio con grabaciones de verdad. Sentadillas y zancadas se han probado con una persona; plancha y
+  flexiones, un poco; el resto, con los muñecos. Los puntos se pasan con `cargo run -p kfitness-core --example repeticiones`,
+  o con `solidas` los de 3D.
 - Repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara. Si se anda en la cinta ya
   lo manda (`steps`, `docs/enlace.md`).
 

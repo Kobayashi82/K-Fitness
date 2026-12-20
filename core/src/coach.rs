@@ -2,7 +2,7 @@
 //! los fallos. Los números salen de filmar a los muñecos desde varios sitios, haciéndolo bien y mal (ui/test/entrenador.ts);
 //! se terminan de afinar con gente de verdad, uno a uno.
 
-use crate::moves::{ANKLES, Body, HIPS, KNEES, SHOULDERS, Squats, at, dist};
+use crate::moves::{ANKLES, Body, HIPS, KNEES, Legs, SHOULDERS, Squats, at, dist};
 
 const NOSE: [usize; 2] = [0, 0];
 const EARS: [usize; 2] = [7, 8];
@@ -218,8 +218,23 @@ impl Base {
     }
 }
 
+/// Lo que se separa el muslo de la vertical, en grados: de pie hasta aquí, y desde aquí es bajar del todo. Medido con él en
+/// 3D: de pie, 11 (casi siempre menos de 25); completas, 69-84; a medias, 32-56. En las zancadas, la pierna que más, 71-83.
+const REST: f32 = 26.0;
+const LOW: f32 = 62.0;
+/// Sin las piernas en 3D este tiempo, se vuelve a contar con la imagen.
+const STALE: f64 = 1.0;
+
+/// ¿Se cuenta con las piernas en 3D? Los demás, con los puntos de siempre: sus reglas se ajustaron a ellos.
+pub fn solid(exercise: &str) -> bool {
+    matches!(exercise, "sentadilla" | "zancada")
+}
+
 pub struct Coach {
     kind: Kind,
+    /// Las piernas en 3D y cuándo, y hacia dónde cae el suelo visto desde esa cámara.
+    legs: Option<(f64, Legs)>,
+    down: Option<([f32; 3], u32)>,
     pub n: u32,
     /// En los ejercicios por tiempo: ¿está en la postura, o moviéndose? Mientras no, el reloj se para.
     pub hold: bool,
@@ -271,7 +286,7 @@ impl Coach {
         // En una zancada se baja algo menos que en una sentadilla.
         let squats = Squats::to(if matches!(kind, Kind::Squat { split: true }) { 0.45 } else { 0.6 });
         Some(Self {
-            kind, least, squats, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, now: None, flat: None, size: None, mid: 0.0, swing: Default::default(), base: Default::default(), bad: None, told: None, good: None,
+            kind, legs: None, down: None, least, squats, n: 0, hold: false, ready: false, fault: "", faults: 0, seen: None, now: None, flat: None, size: None, mid: 0.0, swing: Default::default(), base: Default::default(), bad: None, told: None, good: None,
             last_good: f64::MIN, deep: 0, marks: vec![], ended: None, hurry: 0, lead: 0, turned: None, turns: 0, reach: 0.0, far: [0.0; 2], hands: vec![], old: None,
         })
     }
@@ -380,6 +395,36 @@ impl Coach {
         (180.0 - v.abs(), v < 0.0)
     }
 
+    /// Las piernas en 3D de esta imagen, antes de `feed`.
+    pub fn legs(&mut self, t: f64, legs: Legs) {
+        self.legs = Some((t, legs));
+    }
+
+    /// Sentadillas y zancadas, por lo que se inclina el muslo: da igual desde dónde se vea.
+    fn thighs(&mut self, t: f64, legs: Legs, split: bool, run: bool) {
+        self.seen = Some(t);
+        // La cámara puede mirar desde arriba: el suelo se aprende de cómo está de pie, primero deprisa y luego despacio. A
+        // mitad de una repetición, no: se iría detrás de las piernas.
+        if self.swing[0].since.is_none() && let Some(d) = legs.down() {
+            let size = d.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+            let (o, n) = self.down.get_or_insert(([0.0; 3], 0));
+            *n += 1;
+            (0..3).for_each(|k| o[k] += (d[k] / size - o[k]) * (1.0 / *n as f32).max(0.03));
+        }
+        let Some((down, _)) = self.down else { return };
+        self.ready = true;
+        let [l, r] = legs.thighs(down);
+        let v = self.smooth(if split { l.max(r) } else { (l + r) / 2.0 });
+        if !run {
+            return;
+        }
+        let p = (v - REST) / (LOW - REST);
+        if p > 0.6 {
+            self.watch(&[("tronco", legs.lean(down) > if split { 35.0 } else { 53.0 })]);
+        }
+        self.count(t, p, "baja", Some("sube-del-todo"));
+    }
+
     /// `t`, en segundos. Sin `run` solo mira, sin contar.
     pub fn feed(&mut self, t: f64, b: Option<&Body>, wide: f32, run: bool) {
         // Sin verle, la postura no se mantiene.
@@ -407,6 +452,13 @@ impl Coach {
         match &self.kind {
             Kind::Squat { split } => {
                 let split = *split;
+                if let Some((at, legs)) = self.legs.filter(|l| (0.0..STALE).contains(&(t - l.0))) {
+                    // Entre medias puede llegar alguna imagen sin ellas: no se mezclan.
+                    if at == t {
+                        self.thighs(t, legs, split, run);
+                    }
+                    return;
+                }
                 let (n, short, half) = (self.squats.n, self.squats.short, self.squats.half);
                 self.squats.feed(t, Some(b), wide, run);
                 (self.seen, self.ready) = (self.squats.seen, self.squats.ready());
@@ -937,6 +989,40 @@ mod tests {
         assert!(run(&mut c, 0.0, 8.0, |t, i| punch(t, i, 1.0)) > 6.0);
         assert!(run(&mut c, 8.0, 8.0, |t, i| punch(t, i, 0.0)) < 4.0);
         assert_eq!(c.fault, "mueve");
+    }
+
+    /// Las piernas con los muslos a `l` y `r` grados, vistas por una cámara inclinada `tilt` hacia abajo.
+    fn legs(l: f32, r: f32, trunk: f32, tilt: f32) -> Legs {
+        let turn = |[x, y, z]: [f32; 3]| {
+            let (s, c) = tilt.to_radians().sin_cos();
+            [x, y * c - z * s, y * s + z * c]
+        };
+        let knee = |x: f32, a: f32| [x, 0.45 * a.to_radians().cos(), -0.45 * a.to_radians().sin()];
+        let (k, t) = ([knee(-0.1, l), knee(0.1, r)], trunk.to_radians());
+        Legs { hips: [[-0.1, 0.0, 0.0], [0.1, 0.0, 0.0]].map(turn), knees: k.map(turn), ankles: k.map(|k| turn([k[0], k[1] + 0.42, k[2]])), trunk: turn([0.0, -0.5 * t.cos(), -0.5 * t.sin()]) }
+    }
+
+    #[test]
+    fn thighs_count_from_any_angle() {
+        let go = |exercise: &str, deep: (f32, f32), trunk: f32, tilt: f32| {
+            let mut c = Coach::new(exercise).unwrap();
+            for i in 0..(14.0 * FPS) as usize {
+                let t = i as f32 / FPS as f32;
+                let w = if t < 2.0 { 0.0 } else { wave(t - 2.0, 3.0) };
+                c.legs(t as f64, legs(5.0 + (deep.0 - 5.0) * w, 5.0 + (deep.1 - 5.0) * w, trunk * w, tilt));
+                c.feed(t as f64, Some(&body(&[(SHOULDERS, (0.5, 0.25)), (HIPS, (0.5, 0.5))], i)), 1.33, t > 1.0);
+            }
+            (c.n, c.fault)
+        };
+        for tilt in [0.0, 35.0] {
+            assert_eq!(go("sentadilla", (80.0, 78.0), 20.0, tilt), (4, ""), "completas, con la cámara a {tilt}");
+            assert_eq!(go("sentadilla", (45.0, 45.0), 18.0, tilt), (0, "baja"), "a medias, con la cámara a {tilt}");
+            assert_eq!(go("sentadilla", (80.0, 80.0), 70.0, tilt), (4, "tronco"));
+            assert_eq!(go("zancada", (20.0, 80.0), 10.0, tilt), (4, ""), "zancadas, con la cámara a {tilt}");
+        }
+        assert!(legs(15.0, 14.0, 60.0, 0.0).standing(), "echado sobre la mesa");
+        assert!(!legs(85.0, 90.0, 10.0, 0.0).standing(), "sentado");
+        assert!(FAULTS.contains(&"baja") && solid("sentadilla") && !solid("plancha"));
     }
 
     #[test]

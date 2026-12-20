@@ -47,8 +47,10 @@ impl People {
         Ok(best.map_or((0.0, [0.0; 4]), |(r, (x, y, s))| (r[4] * r[5], [(r[0] + x) * s * k, (r[1] + y) * s * k, r[2].exp() * s * k, r[3].exp() * s * k])))
     }
 
-    pub fn anyone(&self, img: &Image) -> Result<bool> {
-        Ok(self.find(img, TALL)?.0 >= SURE)
+    /// Su recuadro, si hay alguien.
+    pub fn person(&self, img: &Image) -> Result<Option<[f32; 4]>> {
+        let (sure, at) = self.find(img, TALL)?;
+        Ok((sure >= SURE).then_some(at))
     }
 }
 
@@ -59,6 +61,6 @@ mod tests {
     #[test]
     fn nobody_in_an_empty_image() {
         let p = People::new().unwrap();
-        assert!(!p.anyone(&Image { w: 64, h: 48, data: vec![90; 64 * 48 * 3] }).unwrap());
+        assert_eq!(p.person(&Image { w: 64, h: 48, data: vec![90; 64 * 48 * 3] }).unwrap(), None);
     }
 }

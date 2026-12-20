@@ -5,6 +5,7 @@
 
 mod people;
 mod smooth;
+mod solid;
 
 use anyhow::{Result, anyhow};
 use tract_onnx::prelude::*;
@@ -12,6 +13,7 @@ use zune_jpeg::{JpegDecoder, zune_core::{bytestream::ZCursor, colorspace::ColorS
 
 pub use people::People;
 pub use smooth::Smooth;
+pub use solid::{JOINTS, Solid, Solids};
 
 static MARKS: &[u8] = include_bytes!("../modelos/puntos.onnx");
 
