@@ -253,6 +253,12 @@ const ICONO: Record<string, ReactNode> = {
 };
 const PICOTEO = "picoteo";
 
+/** El nombre entero de una comida sale en un globo solo si en su tarjeta no cabe. */
+const cabe = ({ currentTarget: e }: { currentTarget: HTMLElement }) => {
+  const b = e.querySelector("b")!;
+  e.toggleAttribute("data-cortado", b.scrollHeight > b.clientHeight + 1);
+};
+
 /** La comida que toca, grande y con sus botones; las demás, en pequeño con cómo van; y las calorías del día. */
 function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu: Semana; comido: Comido[]; ver: (v: Vista) => void; cambiado: () => void }) {
   // La comida que se está cambiando por otra cosa, aquí mismo.
@@ -328,7 +334,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
           <svg viewBox="0 0 24 24" aria-hidden>{ICONO[toca.id]}</svg>
           <div>
             <small>{toca.nombre} · hasta las {toca.hasta === 24 ? "12 de la noche" : `${toca.hasta}:00`}{p.otra ? " · otra cosa" : ""}</small>
-            <button className="plato" onClick={() => receta(toca.id)} title={p.otra ? `En vez de ${toca.c!.name}` : "Ver la receta"}>{p.name}</button>
+            <button className="plato" onClick={() => receta(toca.id)}>{p.name}</button>
             {p.otra && <small>En vez de {toca.c!.name.toLowerCase()}</small>}
             <small>{[cifras(p), !p.otra && toca.c!.minutes ? `${toca.c!.minutes} min` : ""].filter(Boolean).join(" · ")}</small>
             <span className="fila acciones">
@@ -349,11 +355,11 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
       {fallo && <p className="error" role="alert">{fallo}</p>}
       <div className="otras">
         {hoy.filter((x) => x !== toca).map((x) => (
-          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} aria-label={`${x.nombre}: ${platoDe(x)}`}>
+          <button key={x.id} className={`otra e-${x.estado}`} onClick={() => (x.c ? receta(x.id) : ver("comer"))} onPointerEnter={cabe} onFocus={cabe} aria-label={`${x.nombre}: ${platoDe(x)}`}>
             <svg viewBox="0 0 24 24" aria-hidden>{ICONO[x.id]}</svg>
             <small>{x.nombre}</small>
             <b>{platoDe(x)}</b>
-            <span className="globo" aria-hidden><b>{x.nombre}</b>{platoDe(x)}</span>
+            <span className="globo" aria-hidden>{platoDe(x)}</span>
             <small>{que(x)}{(x.estado === "hecha" || x.estado === "queda") && x.kcal ? ` · ${x.kcal} kcal` : ""}</small>
           </button>
         ))}
