@@ -736,8 +736,9 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         let empty = live.view.lock().unwrap().pose.is_none();
         // En la del escritorio el esqueleto solo se saca para enseñarlo.
         let idle = only && live.shown.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_secs(3));
-        // Los ejercicios que se cuentan en 3D, con los modelos de la gráfica; lo demás, y mientras cargan, con los de siempre.
-        let solid = {
+        // Los ejercicios que se cuentan en 3D, y la silla cuando alguien la está viendo (los de siempre, ahí, no ven el cuerpo),
+        // con los modelos de la gráfica; lo demás, y mientras cargan, con los de siempre.
+        let solid = only && !idle || {
             let c = live.count.lock().unwrap();
             coach::solid(&c.exercise) && c.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(3))
         };

@@ -350,7 +350,7 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
   `core/src/moves.rs`), y la sesión guiada espera. Sin cámara, o si se pierde, cuenta lo que marca la cinta. No la para.
 - **La silla:** la cámara del escritorio se enciende al dejar de tocar el PC 4 segundos y mira una vez por segundo si hay
   alguien (también a oscuras). Si lo hay, InstantHMR en la CPU dice si está sentado o de pie, por los muslos: de pie junto a la
-  mesa es como si la silla estuviera vacía. Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde la
+  mesa es como si la silla estuviera vacía. Al abrir su imagen en Ajustes, el esqueleto sale de los modelos de la gráfica. Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde la
   cama; viéndole ahí, sigue sentado aunque no toque nada (`Chair` en `core/src/sitting.rs`).
 - **Los ejercicios (los 28, `core/src/coach.rs`, desde el 2026-12-16):** cuenta las repeticiones bien hechas o para el
   reloj si se deja la postura (planchas, pared, rodillas arriba, escalador, boxeo), y dice los fallos en voz alta: unos 35
