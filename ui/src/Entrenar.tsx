@@ -21,6 +21,9 @@ const nuevo = (e: Ejercicio): Item => ({ exercise: e.id, sets: e.sets, amount: e
 const minutos = (items: Item[], de: Map<string, Ejercicio>) =>
   Math.max(1, Math.round(items.reduce((t, i) => t + i.sets * (i.amount * (de.get(i.exercise)?.unit === "reps" ? 3.2 : 1) + i.rest), 0) / 60));
 
+/** «Grabar todos», para afinar lo que cuenta la cámara: escondido mientras no haga falta otra grabación. */
+const GRABAR: boolean = false;
+
 type Props = { user: User; primero?: Item[]; caminar: () => void; catalogo?: boolean; asistente: () => void; verEjercicios: () => void; verHistorial: () => void };
 
 /** «Entrenar» es lo que toca y lo mío; con `catalogo`, la página de todos los ejercicios. */
@@ -93,7 +96,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
           ))}
         </div>
         {/* Una serie corta de cada uno, primero los de pie: los puntos sirven para que la cámara cuente mejor. */}
-        {!e && <div><p className="soft">Para que la cámara cuente mejor, graba una serie corta de cada uno. Son unos 15 minutos: no se guarda la imagen ni cuenta en tu historial.</p>
+        {GRABAR && !e && <div><p className="soft">Para que la cámara cuente mejor, graba una serie corta de cada uno. Son unos 15 minutos: no se guarda la imagen ni cuenta en tu historial.</p>
           <div className="fila"><button className="go b" onClick={() => (setGrabar(true), setCorre(ejercicios.map((x) => ({ exercise: x.id, sets: 1, amount: x.unit === "reps" ? 5 : 12, rest: 15 }))))}>Grabar todos</button></div></div>}
         {e && <Ficha key={e.id} e={e} cerrar={() => abrir(undefined)} hacer={(i) => setCorre([i])} sesion={(i) => setEdita({ id: null, name: "", items: [i] })} />}
       </div>

@@ -374,7 +374,7 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 
 Falta:
 - Grabar otra vez el escalón y la encimera, que apenas se veían. Los 28 se grabaron con una persona el 2026-12-20. Los puntos se pasan con `cargo run -p kfitness-core --example repeticiones`,
-  o con `solidas` los de 3D. Ejercicio → Ejercicios → «Grabar todos» guía una serie corta de cada uno, por tiempo y sin apuntar
+  o con `solidas` los de 3D. «Grabar todos», en Ejercicio → Ejercicios (escondido: `GRABAR` en `Entrenar.tsx`), guía una serie corta de cada uno, por tiempo y sin apuntar
   nada, y deja los puntos de los dos modelos en `grabaciones` de la carpeta de datos (una línea por imagen, sin la imagen).
 - Repartir los puntos a BodyLink por el enlace, con el nombre, el sitio y la vista de cada cámara. Si se anda en la cinta ya
   lo manda (`steps`, `docs/enlace.md`).
