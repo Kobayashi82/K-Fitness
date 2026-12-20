@@ -261,6 +261,13 @@ export const hms = (s: number) => {
   const h = Math.floor(t / 3600);
   return `${h ? `${h}:` : ""}${dos(Math.floor(t / 60) % 60)}:${dos(t % 60)}`;
 };
+/** «1 min 56 s» o «1 h 2 min 10 s»: lo que dura algo, donde «01:56» parecería una hora. Sin cortar entre el número y su unidad. */
+export const enTiempo = (s: number) => {
+  const t = Math.round(Math.max(0, s)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60;
+  return [[h, "h"], [m, "min"], [t % 60, "s"]].filter(([n]) => n).map(([n, u]) => `${n}\u00a0${u}`).join(" ") || "0\u00a0s";
+};
+/** «13:56», de un momento en segundos. */
+export const horaDe = (ts: number) => new Date(ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 export const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 /** «Lunes», de «2027-03-01». */

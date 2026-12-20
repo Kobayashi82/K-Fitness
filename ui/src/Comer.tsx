@@ -3,7 +3,7 @@ import { useAtras } from "./atras";
 import { type Atajo, kcalAtajo, nutriAtajo } from "./Picoteo";
 import { avisaMonedas, DibujoPremio } from "./premio";
 import { Accion, AccionCompra, type Apunte, cifras, comer, enLista, Falta, NOMBRES, OtraCosa, plato } from "./platos";
-import { type Alimento, type Aprovecha, type Comida, cualComida, comidaPasada, type Comido, diaDe, type Monedero, type Nutri, falta, frase, haceDe, invoke, isoDia, num, type ProteinaDia, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
+import { type Alimento, type Aprovecha, type Comida, cualComida, comidaPasada, type Comido, diaDe, type Monedero, type Nutri, falta, frase, haceDe, horaDe, invoke, isoDia, num, type ProteinaDia, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
 import { useRecuerda } from "./recuerda";
 import { Ajustar } from "./Ajustar";
 import { Aprovechar, Opciones } from "./Aprovechar";
@@ -223,7 +223,6 @@ export default function Comer({ user, coach }: { user: User; coach: () => void }
 
 const HORAS: Record<string, [number, number]> = { desayuno: [5, 12], comida: [12, 17], merienda: [17, 20], cena: [20, 29] };
 const ahoraToca = () => Object.entries(HORAS).find(([, [a, b]]) => horaLogica() >= a && horaLogica() < b)?.[0] ?? "cena";
-const horaDe = (ts: number) => new Date(ts * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 
 /** Guarda lo apuntado en «Otra cosa»: en lugar de esa comida del menú (comido ya o por comer) o como algo más. */
 export function guardarOtra(user: User, a: Apunte, en?: Comida) {

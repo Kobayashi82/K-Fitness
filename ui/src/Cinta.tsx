@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type Cinta as Datos, frase, hms, invoke, num, type Paseo, type User, usar } from "./api";
+import { type Cinta as Datos, enTiempo, frase, hms, horaDe, invoke, num, type Paseo, type User, usar } from "./api";
 import Figura from "./Figura";
 
 const km = (m: number) => num(m / 1000, 2);
@@ -58,8 +58,8 @@ function Hecho({ p, user, listo }: { p: Paseo; user: User; listo: () => void }) 
   };
   return (
     <section className="bloque paseo">
-      <div><h2>Guardado: {`${km(p.meters)} km en ${hms(p.seconds)}`}</h2>
-        <p className="soft">{p.kcal} kcal{p.incline ? `, con una inclinación media del ${num(p.incline)} %` : ""}.</p></div>
+      <div><h2>Guardado: {`${km(p.meters)} km en ${enTiempo(p.seconds)}`}</h2>
+        <p className="soft">A las {horaDe(p.ts)} · {p.kcal} kcal{p.incline ? `, con una inclinación media del ${num(p.incline)} %` : ""}.</p></div>
       {v ? (
         <form className="fila" onSubmit={corrige}>
           <label>Kilómetros<input required inputMode="decimal" value={v.km} onChange={(e) => set({ ...v, km: e.target.value })} /></label>
