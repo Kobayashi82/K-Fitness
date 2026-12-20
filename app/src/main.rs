@@ -623,10 +623,17 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "backup_now" => out(backup::now_and_record(app).map_err(err)?),
         "get_ai" => out(ia::config()),
         "get_chat" => out(serde_json::json!({ "messages": chat::messages(&app.db.lock().unwrap()), "job": chat::JOBS.running() })),
-        "chat_ask" => out(chat::ask(handle, arg(v, "userId")?, arg(v, "text")?).map_err(err)?),
+        "chat_ask" => out(chat::ask(handle, arg(v, "userId")?, arg(v, "text")?, arg(v, "about")?).map_err(err)?),
         "chat_result" => out(chat::JOBS.get(arg(v, "id")?).ok_or("esa respuesta ya no está")?),
         "chat_clear" => out(chat::clear(&app.db.lock().unwrap()).map_err(err)?),
-        "chat_context" => out(chat::summary(&app.db.lock().unwrap(), arg(v, "userId")?).1),
+        // Lo que recibe el coach: el resumen o, con `about`, lo de esa comida.
+        "chat_context" => {
+            let (user, about, db): (i64, Option<chat::About>, _) = (arg(v, "userId")?, arg(v, "about")?, app.db.lock().unwrap());
+            out(match about {
+                Some(a) => chat::dish(&db, user, &a).map_err(err)?.1,
+                None => chat::summary(&db, user).1,
+            })
+        }
         "get_trend" => get_trend(app, arg(v, "userId")?),
         "get_weekly" => out(weekly::get(&app.db.lock().unwrap(), arg(v, "userId")?, false).map_err(err)?),
         "weekly_seen" => out(weekly::seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "monday")?).map_err(err)?),
@@ -747,6 +754,19 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "menu_set" => {
             let (user, day, meal, recipe): (i64, String, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "recipe")?);
             let res = menu::set_recipe(&app.db.lock().unwrap(), user, &day, &meal, &recipe);
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        // La receta de una comida con algo de más, de menos o en otra cantidad; con `always`, también las próximas veces.
+        "menu_adjust" => {
+            let (user, day, meal, tweak): (i64, String, String, menu::Tweak) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "tweak")?);
+            let res = menu::adjust(&app.db.lock().unwrap(), user, &day, &meal, tweak, arg(v, "always")?, kfitness_core::walk::today());
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        // La receta, otra vez como en el recetario.
+        "recipe_plain" => {
+            let res = menu::set_always(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "recipe")?, None, kfitness_core::walk::today());
             app.together.changed();
             out(res.map_err(err)?)
         }
@@ -899,6 +919,13 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let id = agenda::eat(&db, user, ts, &meal, &name, n, planned).map_err(err)?;
             agenda::set_detail(&db, user, id, arg::<Option<String>>(v, "detail")?.as_deref()).map_err(err)?;
             claim(&db, user, v, id, ts)?;
+            // Lo que no es del menú gasta lo de casa, salvo que sea comido fuera.
+            if !planned {
+                let day = walk::day(ts);
+                let (items, away): (Option<Vec<(String, f64)>>, Option<bool>) = (arg(v, "items")?, arg(v, "away")?);
+                menu::use_home(&db, user, id, &items.unwrap_or_default(), away.unwrap_or(false), 1.0).map_err(err)?;
+                menu::settle(&db, user, &day.to_string(), &meal).map_err(err)?;
+            }
             out(id)
         }
         // Otra cosa en lugar de la receta: ya comida (`minutesAgo`) o por comer (sin él).
@@ -925,6 +952,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 let id = agenda::eat(&tx, user, ts, &meal, &custom.name, n, false).map_err(err)?;
                 agenda::set_detail(&tx, user, id, custom.detail.as_deref()).map_err(err)?;
                 claim(&tx, user, v, id, ts)?;
+                menu::settle(&tx, user, &day, &meal).map_err(err)?;
             }
             tx.commit().map_err(err)?;
             drop(db);
@@ -952,12 +980,16 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let db = app.db.lock().unwrap();
             let tx = db.unchecked_transaction().map_err(err)?;
             if let (Some(day), Some(meal)) = (&day, &meal) {
-                menu::set_custom(&tx, user, day, meal, Some(food.clone())).map_err(err)?;
+                menu::fix_custom(&tx, user, day, meal, food.clone()).map_err(err)?;
             }
             if let Some(id) = id {
                 let n = agenda::Amounts { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber };
                 agenda::fix_eaten(&tx, user, id, &food.name, n).map_err(err)?;
                 agenda::set_detail(&tx, user, id, food.detail.as_deref()).map_err(err)?;
+                menu::use_home(&tx, user, id, &food.items, food.away, 1.0).map_err(err)?;
+            }
+            if let (Some(day), Some(meal)) = (&day, &meal) {
+                menu::settle(&tx, user, day, meal).map_err(err)?;
             }
             tx.commit().map_err(err)?;
             drop(db);

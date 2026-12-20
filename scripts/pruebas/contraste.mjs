@@ -114,6 +114,9 @@ await ir("comer");
 await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Algo fuera del menú"))?.click()`); await sleep(500); await pasa("comer · fuera del menú"); await combos("comer · fuera del menú");
 await ir("comer");
 await ev(`document.querySelector(".comida-dia .nombre")?.click()`); await sleep(600); await pasa("comer · receta");
+await ev(`[...document.querySelectorAll(".receta .accion")].find((b) => b.getAttribute("aria-label")?.startsWith("Ajustar"))?.click()`); await sleep(900);
+await ev(`document.querySelector(".ajustar .tabla-comida [aria-label=Quitar]")?.click()`); await sleep(300); await pasa("comer · ajustar");
+await ev(`[...document.querySelectorAll(".receta .accion")].find((b) => b.getAttribute("aria-label")?.startsWith("Preguntar al coach"))?.click()`); await sleep(900); await pasa("coach · sobre una comida");
 // Hoy: el panel de la comida, cambiando por otra cosa.
 await ir("hoy");
 await ev(`[...document.querySelectorAll(".accion")].find((b) => b.getAttribute("aria-label")?.startsWith("Comes algo distinto") || b.getAttribute("aria-label")?.startsWith("Otra cosa"))?.click()`); await sleep(500); await pasa("hoy · otra cosa"); await combos("hoy · otra cosa");

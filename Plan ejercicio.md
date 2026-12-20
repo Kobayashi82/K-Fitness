@@ -291,6 +291,14 @@ K-Fitness/
     se escribe o se elige, la IA o la tabla dicen lo que lleva, y se elige «Aún no» (solo la cambia: ni se compra ni se
     cocina la receta) o «Ya lo he comido» con la hora. Un botón vuelve a la receta y quita lo apuntado (`menu.custom`,
     órdenes `menu_other` y `menu_restore`). Las acciones de cada comida son iconos con su texto de ayuda.
+  - Hecho (2026-12-20): al comer «Otra cosa» (o algo fuera del menú) se descuentan de «En casa» los alimentos de la tabla
+    que lleva, salvo con «No gastar lo de casa» (comido fuera o de otro). Al quitarlo, corregirlo o volver a la receta,
+    vuelve justo lo descontado (`eaten.home`, `menu::use_home`). Las sobras no gastan otra vez. El picoteo no descuenta.
+  - Hecho (2026-12-20): «Ajustar» una receta (`core/src/menu/adjust.rs`, `ui/src/Ajustar.tsx`, orden `menu_adjust`):
+    añadir, quitar o cambiar cantidades, de la tabla o, si no está, con la IA. Cambia lo que lleva, la compra, la despensa,
+    las sobras y, si ya estaba comida, lo apuntado. Solo para esa comida (`menu.tweak`) o, con «Hacerla siempre así», para
+    todas las veces (`recipe_tweaks`; lo hecho o pasado no cambia). Las sobras de otra comida no se ajustan.
+  - Hecho (2026-12-20): con otra cosa puesta, la ficha enseña arriba lo que se come y deja plegada la receta del menú.
   - Hecho (2026-12-16): hidratos, grasa y fibra por 100 g de toda la tabla (`nutrientes` en `recetas.json`, USDA
     aproximado) además de kcal y proteína; la IA también los estima. Cada comida dice kcal, proteína y fibra; la receta,
     también hidratos y grasa. Lo comido guarda los cuatro (`eaten.carbs/fat/fiber`). Fibra de referencia: 25 g (EFSA).
@@ -540,6 +548,8 @@ el usuario, 2026-12-13).
 - **Hecho (2026-12-16): coach** (`app/src/chat.rs`, `ui/src/Coach.tsx`, icono de robot junto a Ajustes, sin preguntas
   hechas). Charla con el modelo del PC (Ajustes → IA: Llama-Swap u Ollama, modelo, turno de GPU Swap; Qwen4 por defecto) con un resumen de los datos ya calculado: perfil, peso, cintura, tensión, hoy,
   plan, ejercicio de 14 días, totales, silla, comida (hoy, 7 días, mañana), gustos, despensa y logros. Solo aconseja.
+  Desde una receta, «Preguntar al coach» (2026-12-20): con cada pregunta va esa comida entera (`chat::dish`: ingredientes,
+  pasos, lo que falta) y, si en su lugar va otra cosa, se le dice que es eso lo que se come.
 - **Hecho (2026-12-16): exportar e importar** (Ajustes → Tus datos, `app/src/backup.rs`). Exportar: la base de datos entera
   (`.db`), con el diálogo de Windows para elegir dónde (o descargada en la web, `/datos/exportar`). Importar: solo en la ventana del PC, eligiendo la copia con el diálogo de Windows; guarda
   antes `kfitness-antes-importar-<fecha>.db` y reinicia el programa.

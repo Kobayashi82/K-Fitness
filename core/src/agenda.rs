@@ -635,6 +635,9 @@ pub struct Eaten {
     pub fiber: Option<f64>,
     /// Lo que se escribió, si el nombre es otro.
     pub detail: Option<String>,
+    /// Los alimentos que lleva, si no es una receta, y si no salieron de casa.
+    pub items: Vec<(String, f64)>,
+    pub away: bool,
 }
 
 /// Lo que lleva algo comido. Lo que no se sabe, `None`.
@@ -701,16 +704,19 @@ pub fn set_detail(db: &Connection, user: i64, id: i64, detail: Option<&str>) -> 
 }
 
 pub fn eaten(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<Eaten>> {
-    let mut st = db.prepare("SELECT id, ts, meal, name, kcal, planned, protein, carbs, fat, fiber, detail FROM eaten WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id")?;
+    let mut st = db.prepare("SELECT id, ts, meal, name, kcal, planned, protein, carbs, fat, fiber, detail, home FROM eaten WHERE user_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts, id")?;
     // Margen de un día por cada lado; el día de verdad lo dice la hora local.
     let t = day.and_hms_opt(0, 0, 0).expect("hora válida").and_utc().timestamp();
     let rows = st.query_map(params![user, t - 86_400, t + 2 * 86_400], |r| {
-        Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)?, carbs: r.get(7)?, fat: r.get(8)?, fiber: r.get(9)?, detail: r.get(10)? })
+        let home = r.get::<_, Option<String>>(11)?.and_then(|h| serde_json::from_str::<crate::menu::Home>(&h).ok()).unwrap_or_default();
+        Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)?, carbs: r.get(7)?, fat: r.get(8)?, fiber: r.get(9)?, detail: r.get(10)?, items: home.items, away: home.away })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter(|e| walk::day(e.ts) == day).collect())
 }
 
+/// Quita algo apuntado; lo que gastó de casa, vuelve.
 pub fn uneat(db: &Connection, user: i64, id: i64) -> Result<()> {
+    crate::menu::give_back(db, user, id)?;
     db.execute("DELETE FROM eaten WHERE id=?1 AND user_id=?2", params![id, user])?;
     crate::rewards::uneaten(db, user, id)
 }

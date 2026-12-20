@@ -108,7 +108,7 @@ mod tests {
         let d = day(&c, 1, now, 90.0, 1800.0).unwrap();
         assert_eq!((d.eaten, d.unknown, d.fiber), (25.0, 1, 9.0));
         let before = d.pending;
-        let cena = menu::Custom { name: "Pizza".into(), kcal: Some(800), protein: Some(1.0), carbs: None, fat: None, fiber: None, detail: None };
+        let cena = menu::Custom { name: "Pizza".into(), kcal: Some(800), protein: Some(1.0), carbs: None, fat: None, fiber: None, detail: None, ..Default::default() };
         menu::set_custom(&c, 1, &now.date().to_string(), "cena", Some(cena)).unwrap();
         let d2 = day(&c, 1, now, 90.0, 1800.0).unwrap();
         assert!(d2.pending < before, "la cena la cuenta con lo que lleva la pizza");

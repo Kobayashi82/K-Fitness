@@ -17,7 +17,11 @@ export type ProteinaDia = {
 /** Lo que lleva algo: kcal y gramos. Lo que no se sabe, `null`. */
 export type Nutri = { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
 /** Otra cosa en lugar de la receta. */
-export type Otro = Nutri & { name: string; detail?: string };
+export type Otro = Nutri & { name: string; detail?: string } & DeCasa;
+/** Los alimentos que lleva (id y gramos), que se gastan de «En casa», o no si se come fuera (`away`). */
+export type DeCasa = { items?: [string, number][]; away?: boolean };
+/** Un ingrediente que no está en la tabla, con lo que tiene por 100 g. */
+export type Extra = { name: string; grams: number; kcal100: number; protein100: number; carbs100: number; fat100: number; fiber100: number };
 /** Hacia dónde va el peso (forecast.rs). */
 export type Tendencia = { goal: number | null; trend: { perWeek: number; inFour: number; now: number; stalled: boolean; fast: boolean; eta: string | null } | null };
 /** Una medida de la cintura, en cm. */
@@ -42,6 +46,13 @@ export type Comida = {
   nobuy: boolean;
   /** Raciones de sobra que no van a ninguna comida. */
   free: number;
+  /** Los ingredientes de una ración: `grams`, los que lleva (0, quitado); `base`, los de la receta (0, añadido). */
+  parts: { id: string; name: string; grams: number; base: number }[];
+  extra: Extra[];
+  /** De `needs`, los añadidos o con otra cantidad. */
+  changed: number[];
+  /** La receta se hace siempre con sus cambios. */
+  always: boolean;
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean; uses?: [string, string, string][]; packs: number; unit: number; fixed: boolean; skip: boolean; grams: boolean; manual: boolean };
@@ -138,7 +149,7 @@ export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker" | "away";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "reserve" | "broken" | "none"; streak: number };
 export type Agenda = { today: string; ill: boolean; /** De viaje: lo de hoy es opcional. */ away: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; /** Comodines comprados sin gastar. */ reserve: number; ill_left: number; yesterday: Ayer | null };
-export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null };
+export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null } & DeCasa;
 /** El día empieza a las 5:00, como en el PC (walk.rs): la madrugada es todavía el día anterior. */
 const INICIO_DIA = 5 * 3600000;
 /** La fecha del día al que pertenece un momento (en ms): sus horas no valen, solo el día. */

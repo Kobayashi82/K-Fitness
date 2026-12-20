@@ -34,6 +34,16 @@ pub struct Msg {
     pub role: String,
     pub text: String,
     pub ts: i64,
+    /// La comida por la que pregunta, si es por una.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+}
+
+/// Una comida del menú por la que se pregunta.
+#[derive(Debug, Deserialize)]
+pub struct About {
+    pub day: String,
+    pub meal: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -108,7 +118,7 @@ pub fn clear(db: &Connection) -> Result<()> {
 }
 
 /// Apunta la pregunta y empieza a contestar. Devuelve el número con el que preguntar por la respuesta.
-pub fn ask(handle: &AppHandle, user: i64, text: String) -> Result<u64> {
+pub fn ask(handle: &AppHandle, user: i64, text: String, about: Option<About>) -> Result<u64> {
     let text = text.trim().to_string();
     if text.is_empty() || text.chars().count() > 2000 {
         bail!("escribe la pregunta, en menos de 2000 letras");
@@ -123,18 +133,27 @@ pub fn ask(handle: &AppHandle, user: i64, text: String) -> Result<u64> {
         id
     };
     let app = handle.state::<App>();
-    let (history, data) = {
+    let start = || -> Result<_> {
         let db = app.db.lock().unwrap();
-        push(&db, Msg { role: "user".into(), text, ts: crate::now() })?;
-        (messages(&db), summary(&db, user))
+        let about = about.map(|a| dish(&db, user, &a)).transpose()?;
+        push(&db, Msg { role: "user".into(), text, ts: crate::now(), about: about.as_ref().map(|a| a.0.clone()) })?;
+        Ok((messages(&db), summary(&db, user), about.map(|a| a.1)))
+    };
+    let (history, data, dish) = match start() {
+        Ok(x) => x,
+        Err(e) => {
+            // Sin esto, el coach se quedaría «contestando» para siempre.
+            JOBS.update(id, |j| (j.state, j.step) = ("error", format!("{e:#}")));
+            return Err(e);
+        }
     };
     let handle = handle.clone();
     tauri::async_runtime::spawn(async move {
-        let res = answer(id, &history, &data).await;
+        let res = answer(id, &history, &data, dish.as_deref()).await;
         let app = handle.state::<App>();
         match res {
             Ok(t) => {
-                let saved = push(&app.db.lock().unwrap(), Msg { role: "assistant".into(), text: t.clone(), ts: crate::now() });
+                let saved = push(&app.db.lock().unwrap(), Msg { role: "assistant".into(), text: t.clone(), ts: crate::now(), about: None });
                 JOBS.update(id, |j| match saved {
                     Ok(()) => (j.state, j.text) = ("done", t),
                     Err(e) => (j.state, j.step) = ("error", format!("no se ha podido guardar la respuesta: {e:#}")),
@@ -162,7 +181,7 @@ Progreso e Historial; Ruta; Comida con Hoy, Mañana, Semana y Cesta; Salud con R
 - Respuestas cortas: de 2 a 5 frases, o una lista corta. Siempre en español de España, con coma en los decimales (67,9 kg).
 - Texto plano, con guiones para las listas: sin tablas, sin títulos y sin símbolos como ** o #.";
 
-async fn answer(id: u64, history: &[Msg], data: &(String, String)) -> Result<String> {
+async fn answer(id: u64, history: &[Msg], data: &(String, String), dish: Option<&str>) -> Result<String> {
     let step = |s: &str| JOBS.update(id, |j| j.step = s.into());
     let http = reqwest::Client::builder().timeout(Duration::from_secs(300)).build()?;
     step("Despertando el modelo del PC");
@@ -170,12 +189,12 @@ async fn answer(id: u64, history: &[Msg], data: &(String, String)) -> Result<Str
     step("Esperando turno de la gráfica");
     let turn = ia::Turn::ask(&http).await?;
     step("Pensando");
-    let res = stream(id, &http, history, data, &turn.cut).await;
+    let res = stream(id, &http, history, data, dish, &turn.cut).await;
     turn.release(&http).await;
     res
 }
 
-async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): &(String, String), cut: &std::sync::atomic::AtomicBool) -> Result<String> {
+async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): &(String, String), dish: Option<&str>, cut: &std::sync::atomic::AtomicBool) -> Result<String> {
     let from = history.len().saturating_sub(SEND);
     let mut msgs: Vec<Value> = vec![json!({ "role": "system", "content": format!("{}\n\nSus datos (de K-Fitness, ahora mismo):\n\n{data}", SYSTEM.replace("{NAME}", name)) })];
     let n = history[from..].len();
@@ -183,6 +202,9 @@ async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): 
         let mut text: String = m.text.chars().take(4000).collect();
         // Los modelos pequeños hacen más caso a lo que va en el último mensaje.
         if i + 1 == n && m.role == "user" {
+            if let Some(d) = dish {
+                text = format!("Pregunto por esta comida:\n{d}\n\nMi pregunta: {text}");
+            }
             text.push_str("\n\n(Contesta en español, corto y en texto plano.)");
         }
         msgs.push(json!({ "role": if m.role == "assistant" { "assistant" } else { "user" }, "content": text }));
@@ -220,6 +242,50 @@ async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): 
         bail!("el modelo no ha contestado nada; prueba otra vez");
     }
     Ok(text)
+}
+
+/// Una comida del menú, para preguntar por ella: cómo se llama y todo lo que se sabe. Si en su lugar va otra cosa, manda
+/// esa, y la receta queda de referencia.
+pub fn dish(db: &Connection, user: i64, a: &About) -> Result<(String, String)> {
+    let day: NaiveDate = a.day.parse()?;
+    let (kcal, _) = crate::day_target(db, user)?;
+    let m = menu::week(db, user, menu::monday(day), kcal)?.into_iter().find(|m| m.day == a.day && m.recipe.comida == a.meal).ok_or_else(|| anyhow!("esa comida no está en el menú"))?;
+    let eaten: Vec<_> = agenda::eaten(db, user, day)?.into_iter().filter(|e| e.meal == a.meal).collect();
+    let has = |k: Option<i64>, p: Option<f64>, c: Option<f64>, f: Option<f64>, fi: Option<f64>| {
+        let g = |x: Option<f64>, w: &str| x.map(|x| format!("{x:.0} g de {w}"));
+        let l: Vec<String> = [k.map(|k| format!("{k} kcal")), g(p, "proteína"), g(c, "hidratos"), g(f, "grasa"), g(fi, "fibra")].into_iter().flatten().collect();
+        if l.is_empty() { "no se sabe lo que lleva".to_string() } else { l.join(", ") }
+    };
+    // Lo puesto en lugar de la receta o, si se apuntó sin más, lo comido en su lugar.
+    let other: Vec<(String, Option<String>, String)> = match &m.custom {
+        Some(c) => vec![(c.name.clone(), c.detail.clone(), has(c.kcal, c.protein, c.carbs, c.fat, c.fiber))],
+        None if !eaten.is_empty() && !eaten.iter().any(|e| e.planned) => eaten.iter().map(|e| (e.name.clone(), e.detail.clone(), has(e.kcal, e.protein, e.carbs, e.fat, e.fiber))).collect(),
+        None => Vec::new(),
+    };
+    let state = if m.skipped { "se la salta" } else if !eaten.is_empty() { "ya la ha comido" } else if m.done { "ya está hecha" } else { "aún no la ha comido" };
+    let mut s = format!("Es {} del {} ({state}).\n", if a.meal == "desayuno" { "el desayuno".into() } else { format!("la {}", a.meal) }, date(day));
+    let name = if other.is_empty() { m.recipe.nombre.clone() } else { other.iter().map(|o| o.0.as_str()).collect::<Vec<_>>().join(", ") };
+    for (n, detail, what) in &other {
+        s += &format!("LO QUE COME ES: {n}{} ({what}). La pregunta es sobre esto.\n", detail.as_ref().map_or(String::new(), |d| format!(", es decir: {d}")));
+    }
+    if other.is_empty() {
+        s += &format!("Receta: {}.\n", m.recipe.nombre);
+    } else {
+        s += &format!("NO va a hacer la receta que tenía en el menú, que era esta (solo de referencia): {}.\n", m.recipe.nombre);
+    }
+    s += &format!("Una ración: {}. Se tarda {} minutos.\n", has(Some(m.kcal), Some(m.protein as f64), Some(m.carbs as f64), Some(m.fat as f64), Some(m.fiber as f64)), m.recipe.minutos);
+    if other.is_empty() && let Some(of) = m.leftover_of.as_deref().and_then(|k| k.split_once('|')) {
+        s += &format!("Son sobras de la {} del {}: ya está cocinada.\n", of.1, of.0);
+    }
+    s += &format!("Ingredientes{}: {}.\n", if m.portions > 1 { format!(" para {} raciones", m.portions) } else { String::new() }, m.needs.join(", "));
+    if !m.changed.is_empty() || m.parts.iter().any(|p| p.grams == 0.0) {
+        s += "La ha ajustado a su gusto: los ingredientes ya son los suyos, pero los pasos son los de la receta original.\n";
+    }
+    s += &format!("Pasos: {}", m.recipe.pasos.iter().enumerate().map(|(i, p)| format!("{}. {p}", i + 1)).collect::<Vec<_>>().join(" "));
+    if other.is_empty() && let Some(l) = menu::missing(db, Local::now().naive_local())?.get(&(a.day.clone(), a.meal.clone(), user)) {
+        s += &if l.is_empty() { "\nLo tiene todo en casa.".to_string() } else { format!("\nLe falta en casa: {}.", l.join(", ").to_lowercase()) };
+    }
+    Ok((name, s))
 }
 
 /// Sin lo que se le escapa de markdown.

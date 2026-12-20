@@ -360,12 +360,13 @@ pub fn options(db: &Connection, user: i64, day: &str, meal: &str, now: NaiveDate
     let d = dislikes(db, user)?;
     let rest = rest_of(db, user, day, meal)?;
     let near = (date - today).num_days() <= 2;
+    let always = adjust::always(db, user)?;
     let mut all: Vec<(f64, Choice)> = BOOK
         .recipes
         .iter()
         .filter(|r| fits(&r.comida, meal) && r.id != current && !d.hits(r))
         .map(|r| {
-            let c = choice(r, &home, &soon);
+            let c = choice(&made(&r.id, always.get(&r.id).map(String::as_str)).unwrap_or_else(|| r.clone()), &home, &soon);
             (rater.cost(r, date, meal, &rest) + if r.comida == meal { 0.0 } else { 6.0 } + if near { 3.0 * c.missing.len() as f64 } else { 0.0 }, c)
         })
         .collect();
@@ -389,10 +390,10 @@ pub struct Soon {
 fn expiring(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Vec<Soon>> {
     let today = walk::day_of(now);
     let eaten = crate::agenda::eaten(db, user, today)?;
-    let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE NOT done AND NOT skipped AND custom IS NULL AND leftover_of IS NULL AND day>=?1 AND day<=?2")?;
-    let mut plans = st.query_map(params![today.to_string(), (today + Days::new(2)).to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    plans.retain(|(d, m, _)| !passed(d, m, now) && !(*d == today.to_string() && eaten.iter().any(|e| e.meal == *m)));
-    plans.sort_by_key(|(d, m, _)| (d.clone(), slot(m)));
+    let mut st = db.prepare(&format!("SELECT day, meal, recipe, {TWEAK} FROM menu m WHERE NOT done AND NOT skipped AND custom IS NULL AND leftover_of IS NULL AND day>=?1 AND day<=?2"))?;
+    let mut plans = st.query_map(params![today.to_string(), (today + Days::new(2)).to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    plans.retain(|(d, m, ..)| !passed(d, m, now) && !(*d == today.to_string() && eaten.iter().any(|e| e.meal == *m)));
+    plans.sort_by_key(|(d, m, ..)| (d.clone(), slot(m)));
     let mut out = Vec::new();
     for s in stock(db, today)? {
         let (Some(item), Some(left)) = (s.key.strip_prefix("i:"), s.left) else { continue };
@@ -400,7 +401,7 @@ fn expiring(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Vec<Soon>>
             continue;
         }
         let until = (today + Days::new(left.max(1) as u64)).to_string();
-        let by = plans.iter().find(|(d, _, id)| *d <= until && recipe(id).is_some_and(|r| r.con.contains_key(item))).map(|(d, m, _)| (d.clone(), m.clone()));
+        let by = plans.iter().find(|(d, _, id, t)| *d <= until && made(id, t.as_deref()).is_some_and(|r| r.con.contains_key(item))).map(|(d, m, ..)| (d.clone(), m.clone()));
         out.push(Soon { item: item.into(), name: s.name, left, by });
     }
     Ok(out)
@@ -421,6 +422,7 @@ pub fn use_up(db: &Connection, user: i64, now: NaiveDateTime, kcal: f64) -> Resu
     let rater = Rater::load(db, user, kcal, today, today, None)?.ignore_plans(today);
     let d = dislikes(db, user)?;
     let home = rater.home.clone();
+    let always = adjust::always(db, user)?;
     // Lo que ya gasta una comida puesta cuenta menos que lo que no tiene quien lo gaste.
     let worth = |c: &Choice| soon.iter().filter(|s| c.uses.contains(&s.item)).map(|s| if s.by.is_some() { 0 } else { 1 }).sum::<usize>();
     let mut ideas: Vec<(usize, f64, Choice)> = BOOK
@@ -428,7 +430,7 @@ pub fn use_up(db: &Connection, user: i64, now: NaiveDateTime, kcal: f64) -> Resu
         .iter()
         .filter(|r| r.comida != "desayuno" && !d.hits(r))
         .filter_map(|r| {
-            let c = choice(r, &home, &soon);
+            let c = choice(&made(&r.id, always.get(&r.id).map(String::as_str))?, &home, &soon);
             let cost = rater.cost(r, today, &r.comida, &[]) + 3.0 * c.missing.len() as f64;
             (!c.uses.is_empty() && cost < NO / 2.0).then(|| (worth(&c), cost, c))
         })

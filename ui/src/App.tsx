@@ -128,9 +128,9 @@ export default function App() {
         {vista === "ejercicios" && <Entrenar key={`e${user.id}`} {...entreno} catalogo />}
         {vista === "ruta" && <Ruta key={user.id} user={user} ver={ver} />}
         {vista === "gente" && <Gente key={user.id} user={user} ver={ver} ajustes={() => ver("ajustes", undefined, "compartir")} />}
-        {vista === "comer" && <ComerDia key={`h${user.id}`} user={user} cual={0} />}
-        {vista === "manana" && <ComerDia key={`m${user.id}`} user={user} cual={1} />}
-        {vista === "semana" && <Comer key={user.id} user={user} />}
+        {vista === "comer" && <ComerDia key={`h${user.id}`} user={user} cual={0} coach={() => ver("coach")} />}
+        {vista === "manana" && <ComerDia key={`m${user.id}`} user={user} cual={1} coach={() => ver("coach")} />}
+        {vista === "semana" && <Comer key={user.id} user={user} coach={() => ver("coach")} />}
         {vista === "compra" && <Compra user={user} menu={() => ver("semana")} />}
         {vista === "encasa" && <EnCasaVista />}
         {(vista === "medirme" || vista === "tension" || vista === "peso" || vista === "cintura") && <Medirme key={vista + user.id + vez} user={user} solo={vista === "medirme" ? undefined : vista} />}

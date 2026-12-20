@@ -13,7 +13,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::walk;
 use serde::{Deserialize, Serialize};
 
+mod adjust;
 mod rate;
+pub use adjust::{Extra, Tweak, adjust, set_always, settle, use_home};
+pub(crate) use adjust::{Home, give_back};
+use adjust::{TWEAK, dish, made};
 pub use rate::{Choice, Soon, UseUp, options, remake, use_up, vary};
 
 pub(crate) const SCHEMA: &str = "
@@ -39,10 +43,20 @@ pub(crate) const SCHEMA: &str = "
         kind TEXT NOT NULL,
         id TEXT NOT NULL,
         PRIMARY KEY (user_id, kind, id)
+    );
+    CREATE TABLE IF NOT EXISTS recipe_tweaks (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        recipe TEXT NOT NULL,
+        tweak TEXT NOT NULL,
+        PRIMARY KEY (user_id, recipe)
     );";
 
 /// Columnas añadidas después: (tabla, columna, definición).
-pub(crate) const LATER: [(&str, &str, &str); 15] = [
+pub(crate) const LATER: [(&str, &str, &str); 17] = [
+    // Cambios en la receta de esa comida (JSON de `Tweak`).
+    ("menu", "tweak", "TEXT"),
+    // Lo de casa que lleva lo comido fuera de las recetas (JSON de `Home`).
+    ("eaten", "home", "TEXT"),
     // El plato lo ha elegido él: no se cambia solo.
     ("menu", "picked", "INTEGER NOT NULL DEFAULT 0"),
     // Raciones de sobra que ya no quedan, sin haber ido a otra comida del menú.
@@ -101,6 +115,9 @@ pub struct Recipe {
     pub con: BTreeMap<String, f64>,
     #[serde(rename(serialize = "steps"))]
     pub pasos: Vec<String>,
+    /// Lo añadido que no está en la tabla.
+    #[serde(default, skip_serializing)]
+    pub extra: Vec<Extra>,
 }
 
 pub struct Ingredient {
@@ -143,7 +160,8 @@ pub fn recipe(id: &str) -> Option<&'static Recipe> {
 
 /// (kcal, gramos de proteína) de una ración.
 pub fn nutrition(r: &Recipe) -> (f64, f64) {
-    r.con.iter().fold((0.0, 0.0), |(k, p), (id, g)| {
+    let extra = r.extra.iter().fold((0.0, 0.0), |(k, p), e| (k + e.kcal100 * e.grams / 100.0, p + e.protein100 * e.grams / 100.0));
+    r.con.iter().fold(extra, |(k, p), (id, g)| {
         let i = &BOOK.ingredients[id];
         (k + i.kcal * g / 100.0, p + i.protein * g / 100.0)
     })
@@ -151,10 +169,9 @@ pub fn nutrition(r: &Recipe) -> (f64, f64) {
 
 /// Hidratos, grasa y fibra (gramos) de una ración.
 pub fn more(r: &Recipe) -> [f64; 3] {
-    r.con.iter().fold([0.0; 3], |a, (id, g)| {
-        let m = BOOK.ingredients[id].more;
-        [a[0] + m[0] * g / 100.0, a[1] + m[1] * g / 100.0, a[2] + m[2] * g / 100.0]
-    })
+    let add = |a: [f64; 3], m: [f64; 3], g: f64| [a[0] + m[0] * g / 100.0, a[1] + m[1] * g / 100.0, a[2] + m[2] * g / 100.0];
+    let extra = r.extra.iter().fold([0.0; 3], |a, e| add(a, [e.carbs100, e.fat100, e.fiber100], e.grams));
+    r.con.iter().fold(extra, |a, (id, g)| add(a, BOOK.ingredients[id].more, *g))
 }
 
 /// Fibra al día: la ingesta adecuada para adultos de la EFSA (y de la AESAN).
@@ -213,10 +230,10 @@ pub fn dislike(db: &Connection, user: i64, kind: &str, id: &str, on: bool, today
     }
     db.execute("INSERT OR IGNORE INTO dislikes (user_id, kind, id) VALUES (?1, ?2, ?3)", params![user, kind, id])?;
     let d = dislikes(db, user)?;
-    let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE user_id=?1 AND day>=?2 AND NOT done AND custom IS NULL")?;
-    let rows: Vec<(String, String, String)> = st.query_map(params![user, today.to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
-    for (day, meal, id) in rows {
-        if recipe(&id).is_some_and(|r| d.hits(r)) {
+    let mut st = db.prepare(&format!("SELECT day, meal, recipe, {TWEAK} FROM menu m WHERE user_id=?1 AND day>=?2 AND NOT done AND custom IS NULL"))?;
+    let rows: Vec<(String, String, String, Option<String>)> = st.query_map(params![user, today.to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
+    for (day, meal, id, tweak) in rows {
+        if made(&id, tweak.as_deref()).is_some_and(|r| d.hits(&r)) {
             swap(db, user, &day, &meal)?;
         }
     }
@@ -264,6 +281,23 @@ pub struct Meal {
     pub nobuy: bool,
     /// Raciones de sobra sin sitio todavía.
     pub free: i64,
+    /// Ingredientes de una ración: los de la receta y los añadidos, con lo que hay ahora de cada uno.
+    pub parts: Vec<Part>,
+    /// Añadidos que no están en la tabla.
+    pub extra: Vec<Extra>,
+    /// De `needs`, los añadidos o con otra cantidad.
+    pub changed: Vec<usize>,
+    /// La receta se hace siempre ajustada.
+    pub always: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Part {
+    pub id: String,
+    pub name: String,
+    /// Gramos que lleva (0, quitado) y los de la receta (0, añadido).
+    pub grams: f64,
+    pub base: f64,
 }
 
 /// Raciones de más de una comida (`m`) que no tienen sitio: las cocinadas, menos la suya, las que van a otra comida y las
@@ -271,7 +305,7 @@ pub struct Meal {
 const FREE: &str = "(m.portions - 1 - m.gone - (SELECT COUNT(*) FROM menu x WHERE x.user_id=m.user_id AND x.leftover_of=m.day||'|'||m.meal AND NOT x.skipped AND (m.custom IS NOT NULL OR x.custom IS NULL)))";
 
 /// Lo que se come en lugar de la receta: escrito, con lo que diga el cálculo o la tabla.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Custom {
     pub name: String,
     pub kcal: Option<i64>,
@@ -282,6 +316,12 @@ pub struct Custom {
     /// Lo que se escribió (lo que lee la IA), si el nombre es otro.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Los alimentos de la tabla que lleva, con sus gramos: se gastan de la despensa al comerlo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<(String, f64)>,
+    /// Comido fuera o de otro: no gasta nada de casa.
+    #[serde(default)]
+    pub away: bool,
 }
 
 impl Custom {
@@ -293,13 +333,15 @@ impl Custom {
             return Err(anyhow!("revisa lo que vas a comer"));
         }
         let detail = self.detail.map(|d| d.trim().chars().take(300).collect::<String>()).filter(|d| !d.is_empty() && *d != name);
-        Ok(Custom { name, kcal: self.kcal, protein: grams(self.protein), carbs: grams(self.carbs), fat: grams(self.fat), fiber: grams(self.fiber), detail })
+        let items = self.items.into_iter().filter(|(i, g)| BOOK.ingredients.contains_key(i) && *g > 0.0 && *g <= 5000.0).take(40).collect();
+        Ok(Custom { name, kcal: self.kcal, protein: grams(self.protein), carbs: grams(self.carbs), fat: grams(self.fat), fiber: grams(self.fiber), detail, items, away: self.away })
     }
 }
 
 fn grams(id: &str, g: f64) -> String {
     let i = &BOOK.ingredients[id];
     match &i.pack {
+        None if i.aisle == "Otros" => format!("{g} g de {}", i.name.to_lowercase()),
         None => i.name.clone(),
         // Lo que se cuenta por piezas.
         Some((unit, one, many)) if ["huevo", "yogur", "lata", "tortilla", "bola"].contains(&one.as_str()) => {
@@ -339,22 +381,32 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
     for (d, m) in gone {
         swap(db, user, &d, &m)?;
     }
-    let mut st = db.prepare(&format!("SELECT day, meal, recipe, chosen, done, portions, leftover_of, skipped, custom, nobuy, {FREE} FROM menu m WHERE user_id=?1 AND day>=?2 AND day<?3"))?;
+    let mut st = db.prepare(&format!("SELECT day, meal, recipe, chosen, done, portions, leftover_of, skipped, custom, nobuy, {FREE}, {TWEAK} FROM menu m WHERE user_id=?1 AND day>=?2 AND day<?3"))?;
     let rows = st.query_map(params![user, from, to], |r| {
-        Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get::<_, Option<String>>(8)?, (r.get::<_, bool>(9)?, r.get::<_, i64>(10)?)))
+        Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get::<_, Option<String>>(8)?, (r.get::<_, bool>(9)?, r.get::<_, i64>(10)?, r.get::<_, Option<String>>(11)?)))
     })?;
+    let always = adjust::always(db, user)?;
     let mut out = Vec::new();
     for row in rows {
-        let (day, meal, id, chosen, done, portions, leftover_of, skipped, custom, (nobuy, free)) = row?;
+        let (day, meal, id, chosen, done, portions, leftover_of, skipped, custom, (nobuy, free, tweak)) = row?;
         // Una receta retirada del recetario no rompe el historial: simplemente no sale.
-        if let Some(r) = recipe(&id) {
-            let (k, p) = nutrition(r);
-            let [c, f, fi] = more(r);
+        if let (Some(r), Some(base)) = (made(&id, tweak.as_deref()), recipe(&id)) {
+            let (k, p) = nutrition(&r);
+            let [c, f, fi] = more(&r);
+            let at = |r: &Recipe, i: &str| r.con.get(i).copied().unwrap_or(0.0);
+            let ids: std::collections::BTreeSet<&String> = base.con.keys().chain(r.con.keys()).collect();
+            let parts = ids.into_iter().map(|i| Part { id: i.clone(), name: BOOK.ingredients[i].name.clone(), grams: at(&r, i), base: at(base, i) }).collect();
+            let changed = r.con.iter().enumerate().filter(|(_, (i, g))| at(base, i) != **g).map(|(n, _)| n).chain(r.con.len()..r.con.len() + r.extra.len()).collect();
+            let needs = r.con.iter().map(|(i, g)| grams(i, *g * portions as f64)).chain(r.extra.iter().map(|e| format!("{:.0} g de {}", e.grams * portions as f64, e.name.to_lowercase()))).collect();
             let items = r.con.keys().filter(|i| BOOK.ingredients[*i].pack.is_some()).map(|i| (i.clone(), BOOK.ingredients[i].name.clone())).collect();
             out.push(Meal {
                 day,
                 // Una cena puede ir a mediodía, y al revés: manda dónde está puesta.
-                recipe: Recipe { comida: meal, ..r.clone() },
+                extra: r.extra.clone(),
+                always: always.contains_key(&r.id),
+                parts,
+                changed,
+                recipe: Recipe { comida: meal, ..r },
                 kcal: k.round() as i64,
                 protein: p.round() as i64,
                 carbs: c.round() as i64,
@@ -362,7 +414,7 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
                 fiber: fi.round() as i64,
                 chosen,
                 done,
-                needs: r.con.iter().map(|(i, g)| grams(i, *g * portions as f64)).collect(),
+                needs,
                 portions,
                 leftover_of,
                 skipped,
@@ -427,8 +479,8 @@ pub fn swap(db: &Connection, user: i64, day: &str, meal: &str) -> Result<()> {
 
 /// Pone una receta concreta en una comida. Si eran sobras, dejan de serlo; si se hacía el doble, las sobras la siguen.
 fn put(db: &Connection, user: i64, day: &str, meal: &str, id: &str) -> Result<()> {
-    db.execute("UPDATE menu SET recipe=?4, leftover_of=NULL, custom=NULL, picked=0 WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, id])?;
-    db.execute("UPDATE menu SET recipe=?3 WHERE user_id=?1 AND leftover_of=?2", params![user, format!("{day}|{meal}"), id])?;
+    db.execute("UPDATE menu SET recipe=?4, tweak=NULL, leftover_of=NULL, custom=NULL, picked=0 WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, id])?;
+    db.execute("UPDATE menu SET recipe=?3, tweak=NULL WHERE user_id=?1 AND leftover_of=?2", params![user, format!("{day}|{meal}"), id])?;
     Ok(())
 }
 
@@ -453,16 +505,16 @@ pub fn exchange(db: &Connection, user: i64, day: &str) -> Result<()> {
         return Err(anyhow!("la cena son las sobras de la comida"));
     }
     let get = |meal: &str| {
-        db.query_row("SELECT recipe, chosen, nobuy, custom, portions, leftover_of, picked FROM menu WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, i64>(4)?, r.get::<_, Option<String>>(5)?, r.get::<_, bool>(6)?))
+        db.query_row("SELECT recipe, chosen, nobuy, custom, portions, leftover_of, picked, tweak FROM menu WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, i64>(4)?, r.get::<_, Option<String>>(5)?, r.get::<_, bool>(6)?, r.get::<_, Option<String>>(7)?))
         })
     };
     let (a, b) = (get("comida")?, get("cena")?);
     let tx = db.unchecked_transaction()?;
     for (meal, x) in [("cena", a), ("comida", b)] {
         tx.execute(
-            "UPDATE menu SET recipe=?4, chosen=?5, nobuy=?6, custom=?7, portions=?8, leftover_of=?9, picked=?10 WHERE user_id=?1 AND day=?2 AND meal=?3",
-            params![user, day, meal, x.0, x.1, x.2, x.3, x.4, x.5, x.6],
+            "UPDATE menu SET recipe=?4, chosen=?5, nobuy=?6, custom=?7, portions=?8, leftover_of=?9, picked=?10, tweak=?11 WHERE user_id=?1 AND day=?2 AND meal=?3",
+            params![user, day, meal, x.0, x.1, x.2, x.3, x.4, x.5, x.6, x.7],
         )?;
     }
     // Las sobras que salgan de ellas, y los vales guardados, siguen al plato.
@@ -515,6 +567,19 @@ pub fn set_custom(db: &Connection, user: i64, day: &str, meal: &str, custom: Opt
     Ok(())
 }
 
+/// Corrige la otra cosa ya puesta en una comida, y la de sus sobras.
+pub fn fix_custom(db: &Connection, user: i64, day: &str, meal: &str, custom: Custom) -> Result<()> {
+    if custom_of(db, user, day, meal)?.is_none() {
+        return set_custom(db, user, day, meal, Some(custom));
+    }
+    let json = serde_json::to_string(&custom.clean()?)?;
+    db.execute(
+        "UPDATE menu SET custom=?4 WHERE user_id=?1 AND ((day=?2 AND meal=?3) OR (leftover_of=?2||'|'||?3 AND custom IS NOT NULL))",
+        params![user, day, meal, json],
+    )?;
+    Ok(())
+}
+
 fn custom_of(db: &Connection, user: i64, day: &str, meal: &str) -> Result<Option<String>> {
     Ok(db.query_row("SELECT custom FROM menu WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal], |r| r.get(0)).optional()?.flatten())
 }
@@ -559,6 +624,7 @@ fn place(db: &Connection, user: i64, key: &str, day: &str, meal: &str) -> Result
     let (from_day, from_meal) = key.split_once('|').ok_or_else(|| anyhow!("no se sabe de qué son las sobras"))?;
     let (id, _, _, from_of) = full_row(db, user, from_day, from_meal)?;
     let custom = custom_of(db, user, from_day, from_meal)?;
+    let tweak: Option<String> = db.query_row("SELECT tweak FROM menu WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, from_day, from_meal], |r| r.get(0))?;
     let (_, done, portions, of) = full_row(db, user, day, meal)?;
     let at = |m: &str| MEALS.iter().position(|x| *x == m);
     let days = day.parse::<NaiveDate>()?.signed_duration_since(from_day.parse::<NaiveDate>()?).num_days();
@@ -573,8 +639,8 @@ fn place(db: &Connection, user: i64, key: &str, day: &str, meal: &str) -> Result
         return Err(anyhow!("no quedan raciones de sobra"));
     }
     db.execute(
-        "UPDATE menu SET recipe=CASE WHEN ?4 IS NULL THEN ?5 ELSE recipe END, custom=?4, leftover_of=?6, chosen=0, picked=0, skipped=0, nobuy=0 WHERE user_id=?1 AND day=?2 AND meal=?3",
-        params![user, day, meal, custom, id, key],
+        "UPDATE menu SET recipe=CASE WHEN ?4 IS NULL THEN ?5 ELSE recipe END, tweak=CASE WHEN ?4 IS NULL THEN ?7 ELSE tweak END, custom=?4, leftover_of=?6, chosen=0, picked=0, skipped=0, nobuy=0 WHERE user_id=?1 AND day=?2 AND meal=?3",
+        params![user, day, meal, custom, id, key, tweak],
     )?;
     Ok(())
 }
@@ -593,15 +659,16 @@ pub fn use_leftover(db: &Connection, user: i64, key: &str, day: &str, meal: &str
 
 /// Una ración de más de esa comida, sin decir aún para cuándo, o una menos. Si ya estaba hecha, se ha gastado el doble.
 pub fn spare(db: &Connection, user: i64, day: &str, meal: &str, on: bool) -> Result<()> {
-    let (id, done, portions, of) = full_row(db, user, day, meal)?;
+    let (_, done, portions, of) = full_row(db, user, day, meal)?;
     if !main_meal(meal) || of.is_some() || (on && portions >= 4) || (!on && free(db, user, day, meal)? < 1) {
         return Err(anyhow!("eso no se puede guardar como sobras"));
     }
     let tx = db.unchecked_transaction()?;
     tx.execute("UPDATE menu SET portions=portions+?4 WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, if on { 1 } else { -1 }])?;
-    if let Some(r) = recipe(&id).filter(|_| done) {
-        spend(&tx, r, if on { 1.0 } else { -1.0 })?;
+    if let Some(r) = dish(&tx, user, day, meal)?.filter(|_| done) {
+        spend(&tx, &r, if on { 1.0 } else { -1.0 })?;
     }
+    settle(&tx, user, day, meal)?;
     tx.commit()?;
     Ok(())
 }
@@ -639,22 +706,22 @@ pub struct Leftover {
 fn leftover_list(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Vec<Leftover>> {
     let today = walk::day_of(now);
     let eaten = crate::agenda::eaten(db, user, today)?;
-    let mut st = db.prepare(&format!("SELECT day, meal, recipe, custom, done, {FREE} FROM menu m WHERE user_id=?1 AND day>=?2 AND day<=?3 AND portions>1 AND NOT skipped ORDER BY day, meal='cena'"))?;
+    let mut st = db.prepare(&format!("SELECT day, meal, recipe, custom, done, {FREE}, {TWEAK} FROM menu m WHERE user_id=?1 AND day>=?2 AND day<=?3 AND portions>1 AND NOT skipped ORDER BY day, meal='cena'"))?;
     let rows = st.query_map(params![user, (today - Days::new(KEEPS as u64)).to_string(), today.to_string()], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, bool>(4)?, r.get::<_, i64>(5)?))
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, bool>(4)?, r.get::<_, i64>(5)?, r.get::<_, Option<String>>(6)?))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (day, meal, id, custom, done, portions) = row?;
+        let (day, meal, id, custom, done, portions, tweak) = row?;
         if portions < 1 || !(done || passed(&day, &meal, now) || eaten.iter().any(|e| e.meal == meal && day == today.to_string())) {
             continue;
         }
         let (name, kcal, protein) = match custom.and_then(|c| serde_json::from_str::<Custom>(&c).ok()) {
             Some(c) => (c.name, c.kcal, c.protein.map(|p| p.round() as i64)),
             None => {
-                let Some(r) = recipe(&id) else { continue };
-                let (k, p) = nutrition(r);
-                (r.nombre.clone(), Some(k.round() as i64), Some(p.round() as i64))
+                let Some(r) = made(&id, tweak.as_deref()) else { continue };
+                let (k, p) = nutrition(&r);
+                (r.nombre, Some(k.round() as i64), Some(p.round() as i64))
             }
         };
         let left = KEEPS - today.signed_duration_since(day.parse::<NaiveDate>()?).num_days();
@@ -665,7 +732,7 @@ fn leftover_list(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Vec<L
 
 /// Marca una comida como hecha, y descuenta lo gastado; o la desmarca, y lo devuelve.
 pub fn cook(db: &Connection, user: i64, day: &str, meal: &str, done: bool) -> Result<()> {
-    let (id, was, portions, of) = full_row(db, user, day, meal)?;
+    let (_, was, portions, of) = full_row(db, user, day, meal)?;
     if was == done {
         return Ok(());
     }
@@ -675,18 +742,18 @@ pub fn cook(db: &Connection, user: i64, day: &str, meal: &str, done: bool) -> Re
     let tx = db.unchecked_transaction()?;
     tx.execute("UPDATE menu SET done=?4 WHERE user_id=?1 AND day=?2 AND meal=?3", params![user, day, meal, done])?;
     // Las sobras ya se descontaron al cocinar.
-    if let Some(r) = recipe(&id).filter(|_| of.is_none()) {
-        spend(&tx, r, if done { portions as f64 } else { -portions as f64 })?;
+    if let Some(r) = dish(&tx, user, day, meal)?.filter(|_| of.is_none()) {
+        spend(&tx, &r, if done { portions as f64 } else { -portions as f64 })?;
     }
     tx.commit()?;
     Ok(())
 }
 
 /// Comidas marcadas o hechas de un día: (cuál, receta).
-pub fn chosen(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<(String, &'static Recipe)>> {
-    let mut st = db.prepare("SELECT meal, recipe FROM menu WHERE user_id=?1 AND day=?2 AND (chosen OR done) AND custom IS NULL")?;
-    let rows = st.query_map(params![user, day.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-    let mut out: Vec<_> = rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter_map(|(m, id)| Some((m, recipe(&id)?))).collect();
+pub fn chosen(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<(String, Recipe)>> {
+    let mut st = db.prepare(&format!("SELECT meal, recipe, {TWEAK} FROM menu m WHERE user_id=?1 AND day=?2 AND (chosen OR done) AND custom IS NULL"))?;
+    let rows = st.query_map(params![user, day.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))?;
+    let mut out: Vec<_> = rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter_map(|(m, id, t)| Some((m, made(&id, t.as_deref())?))).collect();
     out.sort_by_key(|(m, _)| MEALS.iter().position(|x| x == m));
     Ok(out.into_iter().map(|(m, r)| (["breakfast", "lunch", "snack", "dinner"][MEALS.iter().position(|x| *x == m).unwrap_or(1)].into(), r)).collect())
 }
@@ -857,18 +924,18 @@ pub type Missing = BTreeMap<(String, String, i64), Vec<String>>;
 fn share_out(db: &Connection, now: NaiveDateTime, stop: Option<(&str, &str, i64)>) -> Result<(Missing, BTreeMap<String, f64>)> {
     let mut have: BTreeMap<String, f64> =
         db.prepare("SELECT item, grams FROM pantry")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-    let mut rows: Vec<(String, String, i64, String, bool, f64)> = db
-        .prepare("SELECT day, meal, user_id, recipe, chosen, portions FROM menu WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?
-        .query_map([walk::day_of(now).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+    let mut rows: Vec<(String, String, i64, String, bool, f64, Option<String>)> = db
+        .prepare(&format!("SELECT day, meal, user_id, recipe, chosen, portions, {TWEAK} FROM menu m WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1"))?
+        .query_map([walk::day_of(now).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?
         .collect::<rusqlite::Result<_>>()?;
     rows.retain(|(d, m, ..)| !passed(d, m, now));
-    rows.sort_by_key(|(d, m, u, _, chosen, _)| (!*chosen, d.clone(), MEALS.iter().position(|x| x == m), *u));
+    rows.sort_by_key(|(d, m, u, _, chosen, ..)| (!*chosen, d.clone(), MEALS.iter().position(|x| x == m), *u));
     let mut out = BTreeMap::new();
-    for (day, meal, user, id, _, portions) in rows {
+    for (day, meal, user, id, _, portions, tweak) in rows {
         if stop == Some((&day, &meal, user)) {
             break;
         }
-        let Some(r) = recipe(&id) else { continue };
+        let Some(r) = made(&id, tweak.as_deref()) else { continue };
         let mut lacks = Vec::new();
         for (item, g) in &r.con {
             let i = &BOOK.ingredients[item];
@@ -904,13 +971,13 @@ pub fn passed(day: &str, meal: &str, now: NaiveDateTime) -> bool {
 /// Las comidas marcadas y aún sin hacer que no han pasado, de todos los perfiles.
 pub fn basket(db: &Connection, now: NaiveDateTime) -> Result<Vec<InBasket>> {
     let today = walk::day_of(now);
-    let mut st = db.prepare("SELECT day, meal, recipe FROM menu WHERE chosen AND NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
-    let rows = st.query_map([today.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+    let mut st = db.prepare(&format!("SELECT day, meal, recipe, {TWEAK} FROM menu m WHERE chosen AND NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1"))?;
+    let rows = st.query_map([today.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?)))?;
     let mut out: Vec<InBasket> = rows
         .collect::<rusqlite::Result<Vec<_>>>()?
         .into_iter()
-        .filter(|(day, meal, _)| !passed(day, meal, now))
-        .filter_map(|(day, meal, id)| Some(InBasket { day, meal, name: recipe(&id)?.nombre.clone() }))
+        .filter(|(day, meal, ..)| !passed(day, meal, now))
+        .filter_map(|(day, meal, id, t)| Some(InBasket { day, meal, name: made(&id, t.as_deref())?.nombre }))
         .collect();
     out.sort_by_key(|b| (b.day.clone(), MEALS.iter().position(|x| *x == b.meal)));
     Ok(out)
@@ -1011,19 +1078,19 @@ fn hand_line(l: &mut Line, m: &Manual) {
 
 /// Lo que piden las comidas por hacer desde `now` que deja pasar `pick(día, comida, en la cesta)`.
 fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) -> bool) -> Result<Vec<Line>> {
-    let mut need: BTreeMap<&str, f64> = BTreeMap::new();
-    let mut uses: BTreeMap<&str, Vec<(String, String, String)>> = BTreeMap::new();
-    let mut st = db.prepare("SELECT day, meal, recipe, portions, chosen FROM menu WHERE NOT done AND NOT skipped AND NOT nobuy AND leftover_of IS NULL AND custom IS NULL AND day>=?1")?;
-    let rows: Vec<(String, String, String, f64, bool)> =
-        st.query_map([walk::day_of(now).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
-    for (day, meal, id, portions, chosen) in rows {
+    let mut need: BTreeMap<String, f64> = BTreeMap::new();
+    let mut uses: BTreeMap<String, Vec<(String, String, String)>> = BTreeMap::new();
+    let mut st = db.prepare(&format!("SELECT day, meal, recipe, portions, chosen, {TWEAK} FROM menu m WHERE NOT done AND NOT skipped AND NOT nobuy AND leftover_of IS NULL AND custom IS NULL AND day>=?1"))?;
+    let rows: Vec<(String, String, String, f64, bool, Option<String>)> =
+        st.query_map([walk::day_of(now).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?;
+    for (day, meal, id, portions, chosen, tweak) in rows {
         if passed(&day, &meal, now) || !pick(&day, &meal, chosen) {
             continue;
         }
-        if let Some(r) = recipe(&id) {
+        if let Some(r) = made(&id, tweak.as_deref()) {
             for (i, g) in &r.con {
-                *need.entry(i).or_default() += g * portions;
-                uses.entry(i).or_default().push((day.clone(), meal.clone(), r.nombre.clone()));
+                *need.entry(i.clone()).or_default() += g * portions;
+                uses.entry(i.clone()).or_default().push((day.clone(), meal.clone(), r.nombre.clone()));
             }
         }
     }
@@ -1032,6 +1099,7 @@ fn lines(db: &Connection, now: NaiveDateTime, pick: impl Fn(&str, &str, bool) ->
     let mut out: Vec<Line> = need
         .into_iter()
         .map(|(id, g)| {
+            let id = id.as_str();
             let i = &BOOK.ingredients[id];
             let Some((unit, one, many)) = &i.pack else {
                 // Los básicos se dan por tenidos hasta que se diga que se han acabado.
@@ -1357,7 +1425,7 @@ mod tests {
         week(&c, u, mon(), 1900.0).unwrap();
         choose(&c, u, &day, "comida", true).unwrap();
         assert!(!basket(&c, at9(mon())).unwrap().is_empty());
-        let other = Custom { name: " Pizza ".into(), kcal: Some(800), protein: Some(30.04), carbs: None, fat: None, fiber: None, detail: None };
+        let other = Custom { name: " Pizza ".into(), kcal: Some(800), protein: Some(30.04), carbs: None, fat: None, fiber: None, detail: None, ..Default::default() };
         set_custom(&c, u, &day, "comida", Some(other)).unwrap();
         let m = week(&c, u, mon(), 1900.0).unwrap().into_iter().find(|m| m.day == day && m.recipe.comida == "comida").unwrap();
         let got = m.custom.unwrap();
@@ -1366,9 +1434,9 @@ mod tests {
         assert!(cook(&c, u, &day, "comida", true).is_err());
         set_custom(&c, u, &day, "comida", None).unwrap();
         assert_eq!(basket(&c, at9(mon())).unwrap().len(), 1, "al volver a la receta, vuelve a la cesta");
-        let bad = Custom { name: "  ".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None, detail: None };
+        let bad = Custom { name: "  ".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None, detail: None, ..Default::default() };
         assert!(set_custom(&c, u, &day, "comida", Some(bad)).is_err());
-        set_custom(&c, u, &day, "cena", Some(Custom { name: "Sopa".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None, detail: None })).unwrap();
+        set_custom(&c, u, &day, "cena", Some(Custom { name: "Sopa".into(), kcal: None, protein: None, carbs: None, fat: None, fiber: None, detail: None, ..Default::default() })).unwrap();
         swap(&c, u, &day, "cena").unwrap();
         assert!(week(&c, u, mon(), 1900.0).unwrap().iter().all(|m| m.custom.is_none()), "cambiar la receta quita lo otro");
     }
@@ -1567,7 +1635,7 @@ mod tests {
         assert!(spare(&c, u, &d(0), "merienda", true).is_err());
         // De otra cosa que no es del recetario, también.
         let before = get(&d(3), "comida").recipe.id;
-        set_custom(&c, u, &d(2), "comida", Some(Custom { name: "Cocido".into(), kcal: Some(600), protein: Some(30.0), carbs: None, fat: None, fiber: None, detail: None })).unwrap();
+        set_custom(&c, u, &d(2), "comida", Some(Custom { name: "Cocido".into(), kcal: Some(600), protein: Some(30.0), carbs: None, fat: None, fiber: None, detail: None, ..Default::default() })).unwrap();
         spare(&c, u, &d(2), "comida", true).unwrap();
         let key = format!("{}|comida", d(2));
         assert_eq!(list(2, 18)[0].name, "Cocido");

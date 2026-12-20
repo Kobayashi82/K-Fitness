@@ -539,3 +539,14 @@
 & .dia-plan,& .dia-plan[aria-pressed=true]:not(.es-hoy){box-shadow:none}& .dia-plan.es-hoy{box-shadow:inset 0 0 0 2px var(--cardio)}& .dia-plan[aria-pressed=true]{outline:2px solid var(--paint);outline-offset:2px}}
 /* Un bloque justo debajo de una gráfica, separado como los demás. */
 :root[data-tema]{& .grafica+.bloque{margin-top:10px}}
+/* Ajustar una receta, y lo ajustado en ella. */
+:root[data-tema]{& .ajustar{display:flex;flex-direction:column;gap:12px;margin:10px 0;padding:14px;border-radius:15px;background:var(--alza)}& .ajustar p{margin:0}& .ajustar h2{margin:0}& .ajustar .anadir{display:flex;gap:10px;align-items:center}& .ajustar .anadir .combo.buscar{flex:1;min-width:0}& .ajustar .anadir .combo.buscar input{width:100%}& .ajustar .quitados{display:flex;flex-wrap:wrap;gap:8px;align-items:center}& .ajustar .fila{gap:10px 18px;align-items:center;flex-wrap:wrap}& .ajustar .marca{margin:0}& .ajustar .tabla-comida .cambiado td:first-child{font-weight:800}& .ajustar :is(input:not([type=checkbox])){background:var(--bloque)}
+& .receta li.ajustado{font-weight:800}& .receta li.quitado{color:var(--soft);text-decoration:line-through}& .la-del-menu{margin:14px 0}& .la-del-menu summary{cursor:pointer;color:var(--soft)}& .la-del-menu[open] summary{margin-bottom:8px}
+& .marca span small{display:block}& .no-gastar{margin:0}& .en-panel .no-gastar small{color:color-mix(in srgb,var(--tinta) 72%,transparent)}
+& .msg.yo small{display:block;margin-bottom:4px;font-size:13.5px;font-weight:600}& .sobre-comida{display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;margin:12px 0 8px;padding:6px 8px 6px 16px;border-radius:14px;background:var(--bloque)}}
+:root[data-tema]{& .receta .ajustar .tabla-comida :is(th,td):nth-child(n+5):not(:last-child){display:none}}
+:root[data-tema]{& .ajustar{min-width:0}& .ajustar .fila .enlace{margin:0;align-self:center}& .ajustar .fila .go{margin:0}& .ajustar .quitados .go.b{box-shadow:inset 0 0 0 2px var(--soft);padding:8px 16px}}
+@media(max-width:640px){:root[data-tema]{& .ajustar{padding:12px 10px}& .ajustar .tabla-comida :is(th,td){padding-left:4px;padding-right:4px}& .ajustar .tabla-comida input.mini{width:54px}}}
+:root[data-tema]{& .otra-cosa.en-panel .marca input[type=checkbox]{background:none;border:2px solid var(--tinta)}& .otra-cosa.en-panel .marca input[type=checkbox]:checked{background:var(--tinta)}& .otra-cosa.en-panel .marca input[type=checkbox]:checked:after{border-color:var(--b-comida)}}
+/* Ventana mediana: Peso y Tensión, a medias y en columna. */
+@media(min-width:641px) and (max-width:980px){:root[data-tema]{& .mosaico.abajo-hoy{grid-template-columns:1fr 1fr}& .mosaico.abajo-hoy :is(.b-peso,.b-tension){grid-column:auto;display:flex;flex-direction:column;align-items:flex-start;text-align:left}}}
