@@ -242,14 +242,27 @@ K-Fitness/
   - Lo básico (aceite, sal, especias) se marca como que siempre hay.
   - Se marca desde Hoy, Mañana y Semana; lo que ya ha pasado se ve rayado y sale de la cesta. La cesta se filtra por comida
     y por día.
-  - Recetario de 104 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
+  - Qué plato va en cada comida lo decide `core/src/menu/rate.rs`: cada uno tiene un coste y se pone el más barato. Cuenta lo
+    que completa la proteína y la fibra del día, lo que hay en casa (más si caduca), que no lleve lo mismo que el de al
+    lado y lo que hace que no se come. Si en los desayunos apunta café, los desayunos son con café.
+  - Un plato no se repite en una semana, tampoco al pasar de una a otra ni entre comida y cena. Cuenta lo comido de verdad:
+    si lo apuntado a mano nombra un plato del recetario, ese plato también. Lo que quede por comer y lo repita se cambia
+    solo (`menu::vary`), salvo lo elegido a mano, lo de la cesta y las sobras.
+  - «Cambiar por otra» enseña una lista para elegir, con lo que lleva cada una y lo que faltaría comprar.
+  - «Proponer otros platos» (Semana) rehace los días desde mañana sin tocar lo que ha elegido él (`menu::remake`).
+  - Recetario de 114 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
     desayunos ligeros con el café. La carne, como mucho una vez por semana.
   - «No me gusta» por plato o por ingrediente (desde la receta y en Ajustes, Comida): no vuelve a salir y se cambia donde ya
     estaba.
-  - «Hacer el doble»: se cocinan dos raciones y la otra queda como sobras en una comida o cena de los dos días siguientes,
-    sin comprar ni cocinar.
+  - «Hacer el doble»: se cocinan dos raciones y la otra queda como sobras en una comida o cena de los tres días siguientes,
+    sin comprar ni cocinar, o sin sitio todavía («Ya lo decidiré»).
+  - «Ha sobrado»: en una comida o cena ya hecha (también si fue otra cosa), una ración queda para otro día.
+  - Las raciones sin sitio salen en Comida → Hoy, «Sobras», hasta tres días: se elige para qué comida o «Ya no queda». Si en
+    esa comida al final va otra cosa, la ración vuelve a «Sobras» (`menu.portions`, `menu.gone`, `menu.leftover_of`).
   - «En casa»: lo comprado se apunta con la fecha y una caducidad según el producto; lo demás, a mano. Lo que caduca en dos
-    días sale en Comida, Hoy («Gasta antes»), con recetas que lo usan: se elige una y para qué comida de las que quedan.
+    días sale en Comida, Hoy («Caduca pronto»), en una línea, y debajo tres platos que gastan lo más posible a la vez: se
+    elige uno y para qué comida. Lo que ya gasta una comida puesta lleva una marca. Lo caducado hace más de tres días solo
+    se ve en «En casa».
   - La comida y la cena de un día se cambian una por otra (`menu::exchange`); los platos de una valen para la otra.
   - Cada comida por hacer dice si está todo en casa o qué falta. Lo que hay se reparte por orden: primero las comidas de la
     cesta, por fecha; después las demás con lo que sobre (si hay para la comida y no para la cena, a la cena le falta).
@@ -438,7 +451,7 @@ comparar.
 
 ### 15. Despertador con el PC (hecho)
 
-- La Raspberry (`rpi/despertador.py`) solo enciende el PC, 4 y 2 minutos antes. Aprende la hora de K-Fitness mientras el
+- La Raspberry (`rpi/despertador.py`) solo enciende el PC, 2 minutos antes (y otra vez a falta de 1). Aprende la hora de K-Fitness mientras el
   PC está encendido.
 - El día empieza a las 5:00 en todo el programa (plan, racha, comida, pasos, tensión, coach; `walk::day_of`, y `logica`
   en la interfaz): lo de la madrugada cuenta para el día anterior.

@@ -40,6 +40,8 @@ export type Comida = {
   custom: Otro | null;
   /** No se compra para ella aunque entre en los días de la lista. */
   nobuy: boolean;
+  /** Raciones de sobra que no van a ninguna comida. */
+  free: number;
 };
 export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean; uses?: [string, string, string][]; packs: number; unit: number; fixed: boolean; skip: boolean; grams: boolean; manual: boolean };
@@ -243,8 +245,12 @@ export const rato = (s: number) => {
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
-/** «00:42:10»: horas, minutos y segundos. */
-export const hms = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map((n) => String(Math.floor(Math.max(0, n))).padStart(2, "0")).join(":");
+/** «42:10», y con las horas solo cuando hay alguna: «1:02:10». */
+export const hms = (s: number) => {
+  const t = Math.floor(Math.max(0, s)), dos = (n: number) => String(n).padStart(2, "0");
+  const h = Math.floor(t / 3600);
+  return `${h ? `${h}:` : ""}${dos(Math.floor(t / 60) % 60)}:${dos(t % 60)}`;
+};
 export const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 /** «Lunes», de «2027-03-01». */
@@ -272,7 +278,13 @@ export const comidaPasada = (day: string, meal: string, today: string) => day < 
 export type EnCesta = { day: string; meal: string; name: string };
 export type Envase = [number, string, string];
 export type EnCasa = { key: string; name: string; amount: string; grams: number | null; pack: Envase | null; bought: string | null; expires: string | null; left: number | null; in_grams: boolean };
-export type Pronto = { item: string; name: string; left: number; recipes: [string, string, string][] };
+/** Algo que caduca pronto; `by`: la comida puesta que ya lo gasta. */
+export type Pronto = { item: string; name: string; left: number; by: [string, string] | null };
+/** Un plato del recetario que se puede poner; `uses`, lo que gasta de lo que caduca (ids). */
+export type Opcion = { id: string; name: string; meal: string; minutes: number; kcal: number; protein: number; fiber: number; missing: string[]; uses: string[] };
+/** Raciones que sobraron de una comida (`key`: «día|comida») y no tienen sitio. */
+export type Sobra = { key: string; name: string; kcal: number | null; protein: number | null; portions: number; left: number };
+export type Aprovecha = { leftovers: Sobra[]; soon: Pronto[]; ideas: Opcion[] };
 export type Alimento = { id: string; name: string; aisle: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; pack: Envase | null };
 /** Una pieza de algo que se come por piezas: «huevo», «huevos» y lo que pesa una. */
 export type Pieza = { one: string; many: string; grams: number };
@@ -282,6 +294,12 @@ export type Calculo = { state: "working"; step: string } | { state: "done"; item
 export type NoGusta = { recipes: [string, string][]; ingredients: [string, string][] };
 /** AAAA-MM-DD de una fecha local. */
 export const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** «la cena de hoy», «la comida de mañana», «la comida del jueves». */
+export function cualComida(day: string, meal: string, today: string) {
+  const dia = (n: number) => isoDia(new Date(new Date(`${today}T12:00`).getTime() + n * 86400000));
+  const cuando = day === today ? "de hoy" : day === dia(1) ? "de mañana" : day === dia(-1) ? "de ayer" : `del ${diaDe(day).toLowerCase()}`;
+  return `${meal === "desayuno" ? "el" : "la"} ${meal} ${cuando}`;
+}
 /** «caduca hoy», «caduca mañana», «caducó hace 2 días»… */
 export const caduca = (left: number) => left < -1 ? `caducó hace ${-left} días` : left === -1 ? "caducó ayer" : left === 0 ? "caduca hoy" : left === 1 ? "caduca mañana" : `caduca en ${left} días`;
 /** «Lo tienes todo en casa» o «Falta: huevos y espinacas». */

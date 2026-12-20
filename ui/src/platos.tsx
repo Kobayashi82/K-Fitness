@@ -53,6 +53,8 @@ export const ICONOS: Record<string, ReactNode> = {
   intercambiar: <path d="M8 20V4.5M4 8.5l4-4 4 4M16 4v15.5M12 15.5l4 4 4-4" />,
   // «x2»: hacer el doble.
   doble: <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor" stroke="none">x2</text>,
+  // Una fiambrera: ha sobrado, para otro día.
+  sobras: <path d="M3.5 8.500h17M5 8.500V6.500a1.500 1.500 0 0 1 1.500-1.500h11A1.500 1.500 0 0 1 19 6.500v2M5 8.500l1 9A2 2 0 0 0 8 19.500h8a2 2 0 0 0 2-2l1-9M10 12.500h4" />,
   // Pulgar hacia abajo: no me gusta.
   nogusta: <path d="M7 4h9.500a2 2 0 0 1 2 1.700l1 6.500a2 2 0 0 1-2 2.300H13l.800 3.700a1.700 1.700 0 0 1-3 1.300L7 13.500zM7 4H4v9.500h3" />,
   // Una cruz: cerrar o quitar.

@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type Cinta as Datos, frase, hms, invoke, num, type Paseo, reloj, type User, usar } from "./api";
+import { type Cinta as Datos, frase, hms, invoke, num, type Paseo, type User, usar } from "./api";
 import Figura from "./Figura";
 
 const km = (m: number) => num(m / 1000, 2);
@@ -28,7 +28,7 @@ export default function Cinta({ user, cambia, anda, abrir }: { user: User; cambi
     <div className="cintas">
       {g && abrir && (
         <section className="bloque paseo">
-          <div><small className="soft">{g.state === "paused" || g.state === "parked" ? "Sesión de cinta a medias" : "Sesión de cinta"}</small><h2>{g.title}</h2><p className="soft">{g.state === "cooling" ? "Hecha. Un rato suave y paramos." : g.state === "waiting" ? "Súbete a la cinta y pulsa su botón de arrancar." : g.state === "paused" || g.state === "parked" ? `En pausa, con ${km(g.meters)} km en ${reloj(g.seconds)} y ${num(g.kcal, 0)} kcal. ${g.state === "paused" ? "Arranca la cinta para seguir." : ""}` : `Llevas ${km(g.meters)} km en ${reloj(g.seconds)}.`}</p></div>
+          <div><small className="soft">{g.state === "paused" || g.state === "parked" ? "Sesión de cinta a medias" : "Sesión de cinta"}</small><h2>{g.title}</h2><p className="soft">{g.state === "cooling" ? "Hecha. Un rato suave y paramos." : g.state === "waiting" ? "Súbete a la cinta y pulsa su botón de arrancar." : g.state === "paused" || g.state === "parked" ? `En pausa, con ${km(g.meters)} km en ${hms(g.seconds)} y ${num(g.kcal, 0)} kcal. ${g.state === "paused" ? "Arranca la cinta para seguir." : ""}` : `Llevas ${km(g.meters)} km en ${hms(g.seconds)}.`}</p></div>
           <div className="fila"><button className="go" onClick={abrir}>Ver la sesión</button></div>
         </section>
       )}
@@ -58,7 +58,7 @@ function Hecho({ p, user, listo }: { p: Paseo; user: User; listo: () => void }) 
   };
   return (
     <section className="bloque paseo">
-      <div><h2>Guardado: {`${km(p.meters)} km en ${reloj(p.seconds)}`}</h2>
+      <div><h2>Guardado: {`${km(p.meters)} km en ${hms(p.seconds)}`}</h2>
         <p className="soft">{p.kcal} kcal{p.incline ? `, con una inclinación media del ${num(p.incline)} %` : ""}.</p></div>
       {v ? (
         <form className="fila" onSubmit={corrige}>

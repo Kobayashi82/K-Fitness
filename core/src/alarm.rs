@@ -109,7 +109,7 @@ pub struct Pc {
 
 /// Usarlo hace menos de esto es estar delante, en segundos.
 const ACTIVE: i64 = 10 * 60;
-/// Encendido sin tocar nada en estos minutos antes de la hora, suena ya. La Raspberry lo enciende 4 minutos antes.
+/// Encendido sin tocar nada en estos minutos antes de la hora, suena ya. La Raspberry lo enciende 2 minutos antes.
 const EARLY: i64 = 10;
 /// Usado en estos minutos antes de la hora, el despertador ya no suena.
 const BEFORE: i64 = 30;

@@ -19,8 +19,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 PORT = 7110
-# Antes de la hora, en minutos: para que le dé tiempo a arrancar, y otra vez por si el primer aviso se perdió.
-LEADS = (4, 2)
+# Antes de la hora, en minutos: para que le dé tiempo a arrancar, y otra vez por si el primer aviso se perdió. Con 4
+# arrancaba demasiado pronto y, como suena en cuanto arranca, despertaba antes de la hora.
+LEADS = (2, 1)
 
 
 def env(key, default=""):
@@ -136,11 +137,11 @@ def status():
 
 def test():
     a = {"enabled": True, "minute": 600, "days": [True] * 7, "skip": None}
-    t = datetime(2027, 3, 1, 9, 56)  # lunes
-    assert due(a, t) and due(a, t + timedelta(minutes=2)) and not due(a, t + timedelta(minutes=1))
+    t = datetime(2027, 3, 1, 9, 58)  # lunes
+    assert due(a, t) and due(a, t + timedelta(minutes=1)) and not due(a, t - timedelta(minutes=2)) and not due(a, t + timedelta(minutes=2))
     assert not due({**a, "enabled": False}, t) and not due({**a, "skip": "2027-03-01"}, t)
     assert not due({**a, "days": [False] + [True] * 6}, t) and due({**a, "skip": "2027-03-02"}, t)
-    assert due({**a, "minute": 1}, datetime(2027, 3, 1, 23, 57)), "pasada la medianoche"
+    assert due({**a, "minute": 1}, datetime(2027, 3, 1, 23, 59)), "pasada la medianoche"
     assert clean({"enabled": True, "minute": 9999, "days": [True] * 7}) is None and clean({}) is None and clean(None) is None
     trip = clean({**a, "away": {"from": "2027-03-01", "until": None, "ended": None}})
     assert due(trip, t) and not due(trip, t + timedelta(days=1)) and not due(trip, t + timedelta(days=90)), "de viaje"

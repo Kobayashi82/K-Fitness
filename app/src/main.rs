@@ -325,6 +325,8 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
     let db = app.db.lock().unwrap();
     let today = kfitness_core::walk::today();
     let monday = menu::monday(today) + Days::new(offset as u64 * 7);
+    // Lo que repita un plato comido hace poco se cambia antes de enseñarlo.
+    menu::vary(&db, user_id, Local::now().naive_local()).map_err(err)?;
     let (kcal, protein) = day_target(&db, user_id).map_err(err)?;
     let mut meals = menu::week(&db, user_id, monday, kcal).map_err(err)?;
     let missing = menu::missing(&db, Local::now().naive_local()).map_err(err)?;
@@ -710,6 +712,37 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(res.map_err(err)?)
         }
+        // Una ración de más, para otro día: antes de hacerla («el doble») o después («ha sobrado»).
+        "menu_spare" => {
+            let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
+            out(menu::spare(&app.db.lock().unwrap(), user, &day, &meal, arg(v, "on")?).map_err(err)?)
+        }
+        // Sobras (`key`: «día|comida» de la que son): a una comida, o ya no quedan.
+        "leftover_use" => {
+            let (user, key, day, meal): (i64, String, String, String) = (arg(v, "userId")?, arg(v, "key")?, arg(v, "day")?, arg(v, "meal")?);
+            let res = menu::use_leftover(&app.db.lock().unwrap(), user, &key, &day, &meal);
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        "leftover_drop" => out(menu::drop_leftover(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "key")?).map_err(err)?),
+        // Platos por los que cambiar una comida.
+        "get_options" => {
+            let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
+            let db = app.db.lock().unwrap();
+            let (kcal, _) = day_target(&db, user).map_err(err)?;
+            out(menu::options(&db, user, &day, &meal, Local::now().naive_local(), kcal).map_err(err)?)
+        }
+        // Propone otra vez lo que queda de la semana, sin tocar lo elegido.
+        "menu_remake" => {
+            let (user, offset): (i64, u64) = (arg(v, "userId")?, arg(v, "offset")?);
+            let db = app.db.lock().unwrap();
+            let (kcal, _) = day_target(&db, user).map_err(err)?;
+            let monday = menu::monday(kfitness_core::walk::today()) + Days::new(offset.min(3) * 7);
+            let res = menu::remake(&db, user, monday, Local::now().naive_local(), kcal, now() as u64);
+            drop(db);
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
         "menu_set" => {
             let (user, day, meal, recipe): (i64, String, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "recipe")?);
             let res = menu::set_recipe(&app.db.lock().unwrap(), user, &day, &meal, &recipe);
@@ -747,7 +780,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(())
         }
         "drop_stock" => out(menu::drop_stock(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
-        "get_use_soon" => out(menu::use_soon(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today(), 2).map_err(err)?),
+        "get_use_soon" => {
+            let (db, user) = (app.db.lock().unwrap(), arg(v, "userId")?);
+            let (kcal, _) = day_target(&db, user).map_err(err)?;
+            out(menu::use_up(&db, user, Local::now().naive_local(), kcal).map_err(err)?)
+        }
         "food_guess" => out(ia::GUESSES.start(handle.clone(), arg(v, "text")?)?),
         "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
