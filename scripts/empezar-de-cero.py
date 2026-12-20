@@ -12,7 +12,7 @@ import json
 import sqlite3
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 TABLAS = ["activities", "day_log", "eaten", "injuries", "menu", "pressure", "rewards", "sessions", "sitting", "soreness", "stretches", "trips", "waist"]
@@ -43,9 +43,15 @@ def main():
             c.execute("DELETE FROM texts WHERE key LIKE ?", [k])
         for k in NUMEROS:
             c.execute("DELETE FROM settings WHERE key=?", [k])
-        # Lo compartido: sigue siendo el mismo y con la misma gente, pero sus logros y ánimos empiezan de nuevo.
+        # Lo compartido: los mismos grupos y la misma gente, pero los duelos, los caminos, los logros y los ánimos empiezan hoy.
+        # En cada camino se queda el trazado, y lo andado por los dos hasta ahora deja de contar.
+        hoy = str((datetime.now() - timedelta(hours=5)).date())
         for k, v in c.execute("SELECT key, value FROM texts WHERE key LIKE 'share-state:%'").fetchall():
-            c.execute("UPDATE texts SET value=? WHERE key=?", [json.dumps({**json.loads(v), "sent": [], "cheers": 0, "sent_total": 0, "duels": {}, "top": {}, "won": {}}, ensure_ascii=False), k])
+            s = json.loads(v)
+            for r in s.get("roads", {}).values():
+                r.update(base_mine=0.0, base_theirs=r.get("last_theirs", 0.0), met=None, met_mine=0.0, met_theirs=0.0, back=None)
+            s.update(sent=[], cheers=0, sent_total=0, duels={}, top={}, won={}, met=None, since=hoy)
+            c.execute("UPDATE texts SET value=? WHERE key=?", [json.dumps(s, ensure_ascii=False), k])
     c.execute("VACUUM")
     c.close()
     print("hecho")

@@ -1463,9 +1463,12 @@ fn main() {
             app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), routes: Default::default(), link: Default::default(), duck: Default::default(), voices: Default::default() });
 
             // KFITNESS_PORT: una copia de pruebas con la de verdad abierta. Solo la web: ni icono, ni avisos, ni báscula, ni cinta.
+            // Tampoco se conecta con los demás, salvo con KFITNESS_GRUPO: mandaría su tarjeta en lugar de la de verdad.
             if std::env::var_os("KFITNESS_PORT").is_some() {
                 tauri::async_runtime::spawn(web::serve(app.handle().clone()));
-                tauri::async_runtime::spawn(together::run(app.handle().clone()));
+                if std::env::var_os("KFITNESS_GRUPO").is_some() {
+                    tauri::async_runtime::spawn(together::run(app.handle().clone()));
+                }
                 tauri::async_runtime::spawn(roads::run(app.handle().clone()));
                 tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
                 return Ok(());

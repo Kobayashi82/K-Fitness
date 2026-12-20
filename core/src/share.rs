@@ -261,7 +261,13 @@ pub fn record(state: &mut State, me: &Mine, routes: &BTreeMap<&str, f64>, active
     state.reach("team", routes.values().sum::<f64>() + friends.iter().map(|f| f.total_km).sum::<f64>(), today);
     // En kilómetros: los pasos los cuenta cada programa a su manera (acordado con Weight Tracker, 2026-12-16).
     if let Some(best) = friends.iter().filter_map(|f| f.last_week_km).max_by(f64::total_cmp) {
-        state.duels.insert((menu::monday(today) - Days::new(7)).to_string(), me.last_week_km > best);
+        // Solo semanas enteras desde que se empezó: lo de antes no era un duelo.
+        let week = menu::monday(today) - Days::new(7);
+        if state.since.parse::<NaiveDate>().is_ok_and(|s| week < s) {
+            state.duels.remove(&week.to_string());
+        } else {
+            state.duels.insert(week.to_string(), me.last_week_km > best);
+        }
         state.reach("duel", state.duels.values().filter(|w| **w).count() as f64, today);
     }
     let (south, north): (Vec<_>, Vec<_>) = friends.iter().partition(|f| f.from_lanjaron);
@@ -338,7 +344,7 @@ pub fn mine(all: &[Activity], height_cm: f64, state: &State, today: NaiveDate) -
         last_week_steps: steps(km(monday - Days::new(7), monday), height_cm),
         week_km: (km(monday, NaiveDate::MAX) * 100.0).round() / 100.0 + 0.0, // sin «-0»
         last_week_km: (km(monday - Days::new(7), monday) * 100.0).round() / 100.0 + 0.0,
-        fam_km: state.since.parse().map_or(0.0, |d| (km(d, NaiveDate::MAX) * 100.0).round() / 100.0),
+        fam_km: state.since.parse().map_or(0.0, |d| (km(d, NaiveDate::MAX) * 100.0).round() / 100.0 + 0.0),
     }
 }
 
