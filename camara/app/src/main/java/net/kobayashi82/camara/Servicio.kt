@@ -24,9 +24,12 @@ import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -200,13 +203,33 @@ class Servicio : LifecycleService() {
         analisis = a
         val usos = listOfNotNull(a, p.pantalla?.let { s -> Preview.Builder().setResolutionSelector(tamano).build().apply { surfaceProvider = s } })
         try {
-            c.bindToLifecycle(this, if (p.delantera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, *usos.toTypedArray())
-                .cameraInfo.cameraState.observe(this) { e -> e.error?.let { Log.w(TAG, "cámara: ${e.type}, error ${it.code}") } }
+            val camara = c.bindToLifecycle(this, if (p.delantera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, *usos.toTypedArray())
+            mano.postDelayed({ enfoca(camara, p, 5) }, 1500)
+            camara.cameraInfo.cameraState.observe(this) { e -> e.error?.let { Log.w(TAG, "cámara: ${e.type}, error ${it.code}") } }
             avisa("Cámara en marcha")
         } catch (e: Exception) {
             Log.e(TAG, "cámara", e)
             avisa("No se pudo abrir la cámara")
         }
+    }
+
+    /**
+     * Enfoca al centro y se queda ahí: el móvil está fijo. Sola, la cámara de algunos se queda desenfocada al abrirse y ya no lo
+     * corrige (Cubot KingKong Mini). Si no lo consigue, vuelve a como estaba y lo intenta otra vez.
+     */
+    private fun enfoca(camara: Camera, p: Puesto, quedan: Int) {
+        if (puesto !== p || quedan == 0) return
+        val accion = FocusMeteringAction.Builder(SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f), FocusMeteringAction.FLAG_AF).disableAutoCancel().build()
+        if (!camara.cameraInfo.isFocusMeteringSupported(accion)) return
+        val futuro = camara.cameraControl.startFocusAndMetering(accion)
+        futuro.addListener({
+            val bien = try { futuro.get().isFocusSuccessful } catch (e: Exception) { false }
+            Log.i(TAG, "enfoque: ${if (bien) "hecho" else "no ha podido"}")
+            if (!bien && puesto === p) {
+                camara.cameraControl.cancelFocusAndMetering()
+                mano.postDelayed({ enfoca(camara, p, quedan - 1) }, 3000)
+            }
+        }, { r -> mano.post(r) })
     }
 
     private fun cierra() {

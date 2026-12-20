@@ -350,7 +350,8 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
   escritorio, otro) y vista (lateral, frontal, otra), y se reconoce por un identificador suyo, no por la dirección. Se
   encienden solo las del sitio que hace falta (`app/src/cameras.rs`).
 - **La cinta solo cuenta si se anda:** tiempo, metros y calorías suman mientras se ven pasos (`Steps` en
-  `core/src/moves.rs`), y la sesión guiada espera. Sin cámara, o si se pierde, cuenta lo que marca la cinta. No la para.
+  `core/src/moves.rs`), y la sesión guiada espera. Quieto en los laterales, el pie de detrás tiembla en la imagen como si
+  anduviera: solo valen los pasos si también va y viene el que mejor se ve. Tarda unos 4 segundos en saber que se ha parado. Sin cámara, o si se pierde, cuenta lo que marca la cinta. No la para.
 - **La silla:** la cámara del escritorio se enciende al dejar de tocar el PC 4 segundos y mira una vez por segundo si hay
   alguien (también a oscuras). Si lo hay, InstantHMR en la CPU dice si está sentado o de pie, por los muslos: de pie junto a la
   mesa es como si la silla estuviera vacía. Al abrir su imagen en Ajustes, el esqueleto sale de los modelos de la gráfica. Con la silla vacía 2 minutos, se ha levantado, aunque se toque el PC desde la
@@ -389,6 +390,7 @@ App de Android en `camara/` (Kotlin, CameraX), porque una página web no puede d
 - **Instalar:** Ajustes → Cámaras → «Instalar en un móvil» da un código QR, y K-Fitness da a cada aparato la suya. Ofrece
   actualizar solo cuando hace falta (`ENOUGH` en `cameras.rs`), porque hay que aceptarlo en el móvil. En un Xiaomi hay que
   activar el inicio automático; `camara/aligerar.ps1` lo deja solo para hacer de cámara.
+- **El enfoque:** al abrirse la cámara enfoca al centro y se queda fija (desde la 0.8): sola, la del Cubot a veces se queda borrosa.
 - **Al reiniciar el móvil,** vuelve sola hasta Android 10; desde el 11 hay que abrirla una vez.
 - **Sacar versión:** subir `versionCode`, `gradlew assembleRelease` en `camara/` y `npm run tauri build`, que deja las dos
   junto al ejecutable. Van firmadas con la clave de pruebas de este PC: con otra habría que desinstalar y volver a instalar.

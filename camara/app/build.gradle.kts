@@ -12,8 +12,8 @@ android {
     defaultConfig {
         applicationId = "net.kobayashi82.camara"
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
     }
     // La completa sabe calcular la postura; la ligera, para aparatos viejos o de 32 bits, solo manda la imagen.
     flavorDimensions += "tipo"

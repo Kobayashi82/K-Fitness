@@ -279,6 +279,12 @@ const CENTER: f64 = 2.0;
 /// laterales de la cinta, quieto, los pies se mueven menos de esto.
 const SWING: [f32; 2] = [0.10, 0.05];
 
+/// Lo que tiene que ir y venir el pie que mejor se ve, respecto a la cadera, en troncos. Quieto en los laterales, el de detrás
+/// tiembla como si diera pasos, pero el otro no pasa de 0,12 (medido); andando, va y viene más de 0,5.
+const MOVES: f32 = 0.16;
+/// Dos cambios de pierna más seguidos que esto, en segundos, son un tropiezo del detector: ni corriendo se va tan deprisa.
+const TWITCH: f64 = 0.15;
+
 /// Andar o correr: las piernas se cruzan una y otra vez. No mira lo que marca la cinta, que se mueve igual sin nadie.
 #[derive(Debug, Default)]
 pub struct Steps {
@@ -289,6 +295,8 @@ pub struct Steps {
     turns: [Vec<f64>; 2],
     /// Lo que se han separado estos últimos segundos, para saber dónde está el medio.
     seen: [std::collections::VecDeque<(f64, f32)>; 2],
+    /// Dónde ha estado cada pie respecto a la cadera, y cuánto se veía.
+    feet: std::collections::VecDeque<(f64, [(f32, f32, f32); 2])>,
 }
 
 impl Steps {
@@ -309,6 +317,12 @@ impl Steps {
         let foot = |i: usize| (b[i][2] > FEET_SEEN).then_some((b[i][0] * wide, b[i][1]));
         let pair = |j: [usize; 2]| Some((foot(j[0])?, foot(j[1])?));
         let Some((l, r)) = pair(ANKLES).or_else(|| pair(KNEES)) else { return };
+        let both = if foot(ANKLES[0]).is_some() && foot(ANKLES[1]).is_some() { ANKLES } else { KNEES };
+        self.feet.push_back((t, [(l, both[0]), (r, both[1])].map(|(p, i)| ((p.0 - hip.0) / trunk, (p.1 - hip.1) / trunk, b[i][2]))));
+        while self.feet.front().is_some_and(|x| t - x.0 > CENTER) {
+            self.feet.pop_front();
+        }
+        let still = !self.strides();
         // De lado se separan a lo ancho; de frente, una sube mientras la otra apoya.
         for (i, d) in [(l.0 - r.0) / trunk, (r.1 - l.1) / trunk].into_iter().enumerate() {
             let seen = &mut self.seen[i];
@@ -321,8 +335,12 @@ impl Steps {
             let d = d - all[all.len() / 2];
             let lead = if d > SWING[i] { 1 } else if d < -SWING[i] { -1 } else { continue };
             if lead != self.lead[i] {
-                if self.lead[i] != 0 {
-                    self.turns[i].push(t);
+                if self.lead[i] != 0 && !still {
+                    if self.turns[i].last().is_some_and(|x| t - x < TWITCH) {
+                        self.turns[i].pop();
+                    } else {
+                        self.turns[i].push(t);
+                    }
                 }
                 self.lead[i] = lead;
             }
@@ -330,6 +348,18 @@ impl Steps {
         for v in &mut self.turns {
             v.retain(|x| t - x < STEP_MAX * STEPS as f64);
         }
+    }
+
+    /// ¿Va y viene el pie que mejor se ve? Sin contar lo más raro de cada lado, que puede ser un tropiezo del detector.
+    fn strides(&self) -> bool {
+        let sure = |k: usize| self.feet.iter().map(|f| f.1[k].2).sum::<f32>();
+        let k = if sure(0) >= sure(1) { 0 } else { 1 };
+        let range = |v: fn(&(f32, f32, f32)) -> f32| {
+            let mut l: Vec<f32> = self.feet.iter().map(|f| v(&f.1[k])).collect();
+            l.sort_by(f32::total_cmp);
+            l[(l.len() - 1) * 9 / 10] - l[l.len() / 10]
+        };
+        self.feet.len() >= 5 && range(|p| p.0).max(range(|p| p.1)) > MOVES
     }
 
     /// `None`: todavía no lo sabe.
@@ -448,6 +478,19 @@ mod tests {
             assert_eq!(walk(&mut Steps::default(), 0.0, 6.0, 0.35, front), Some(true), "corriendo");
             assert_eq!(walk(&mut Steps::default(), 0.0, 12.0, 1.2, front), Some(true), "muy despacio");
         }
+    }
+
+    #[test]
+    fn a_trembling_far_foot_is_not_walking() {
+        // En los laterales, con la cinta en marcha: el pie que se ve, quieto; el de detrás, medio tapado, baila.
+        let mut s = Steps::default();
+        for i in 0..(10.0 * FPS) as usize {
+            let mut b = body(0.0, 0.25, 0.0, noise(i) * 0.5);
+            b[ANKLES[1]][0] += 0.09 * (i as f32 / FPS as f32 / 0.6 * TAU).sin();
+            b[ANKLES[1]][2] = 0.5;
+            s.feed(i as f64 / FPS, Some(&b), 1.33);
+        }
+        assert_eq!(s.walking(), Some(false));
     }
 
     #[test]
