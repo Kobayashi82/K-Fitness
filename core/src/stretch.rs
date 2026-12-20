@@ -237,31 +237,6 @@ pub fn set_sore(db: &Connection, user: i64, day: NaiveDate, areas: &Sore) -> Res
     Ok(())
 }
 
-/// ¿Cansa como para dejar agujetas? La tabla, correr, la bici y los paseos largos o con cuesta.
-fn hard(a: &Activity) -> bool {
-    match a.kind.as_str() {
-        "walk" => a.seconds >= 45 * 60 || (a.seconds >= 20 * 60 && a.incline.unwrap_or(0.0) >= 4.0),
-        "run" => a.seconds >= 5 * 60,
-        "bike" => a.seconds >= 20 * 60,
-        _ => !a.sets.is_empty(),
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Asks {
-    /// Hay que preguntarlo: ayer o anteayer hubo un esfuerzo y hoy no se ha contestado.
-    pub ask: bool,
-    /// Lo contestado hoy; `None`, nada aún.
-    pub today: Option<Sore>,
-}
-
-pub fn asks(db: &Connection, user: i64, today: NaiveDate) -> Result<Asks> {
-    let said = soreness(db, user)?.remove(&today.to_string());
-    let from = today - Days::new(2);
-    let ask = said.is_none() && walk::all(db, user)?.iter().any(|a| (from..today).contains(&walk::day(a.ts)) && hard(a));
-    Ok(Asks { ask, today: said })
-}
-
 // ---------- Estadísticas ----------
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -381,16 +356,13 @@ mod tests {
     }
 
     #[test]
-    fn it_asks_the_day_after() {
+    fn soreness_is_for_one_day() {
         let db = test_db();
-        let t = 1_797_200_000;
-        let today = walk::day(t);
-        activity::add(&db, 1, &act("walk", t - 86_400, 900, vec![])).unwrap();
-        assert!(!asks(&db, 1, today).unwrap().ask, "un paseo corto no deja agujetas");
-        activity::add(&db, 1, &act("sentadilla", t - 86_400, 400, vec![10, 10])).unwrap();
-        assert!(asks(&db, 1, today).unwrap().ask);
+        let today = walk::day(1_797_200_000);
+        set_sore(&db, 1, today, &[("piernas".to_string(), 1)].into()).unwrap();
+        assert_eq!((sore(&db, 1, today).unwrap().len(), sore(&db, 1, today + Days::new(1)).unwrap().len()), (1, 0));
         set_sore(&db, 1, today, &Sore::new()).unwrap();
-        assert_eq!(asks(&db, 1, today).unwrap(), Asks { ask: false, today: Some(Sore::new()) });
+        assert!(sore(&db, 1, today).unwrap().is_empty());
         assert!(set_sore(&db, 1, today, &[("orejas".to_string(), 1)].into()).is_err());
     }
 }

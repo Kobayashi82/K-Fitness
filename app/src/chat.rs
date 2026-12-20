@@ -476,9 +476,10 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
             Some(x) if x.times > 0 => format!("En 14 días ha estirado {} veces, {} en total.", x.times, minutes(x.seconds)),
             _ => "No ha estirado en los últimos 14 días (es opcional).".into(),
         };
-        if let Some(a) = stretch::asks(db, user, today)?.today {
+        let a = stretch::sore(db, user, today)?;
+        if !a.is_empty() {
             let l: Vec<_> = a.iter().map(|(z, n)| format!("{z} ({})", if *n > 1 { "duele mucho" } else { "agujetas" })).collect();
-            s += &if l.is_empty() { " Hoy dice que no tiene agujetas.".into() } else { format!(" Hoy le duele: {}.", l.join(", ")) };
+            s += &format!(" Hoy le duele: {}.", l.join(", "));
         }
         Ok(s)
     });

@@ -79,7 +79,7 @@ K-Fitness/
   - Si duele mucho varios días o dura más de 10, aconseja consultarlo.
 - El asistente sale solo al abrir el programa si aún no hay plan. `scripts/empezar-de-cero.py` deja el programa como recién
   estrenado (perfil y ajustes se quedan; antes hace una copia).
-- **Hecho: agujetas** (2026-12-19). Uno o dos días después de un esfuerzo, Hoy pregunta si hay agujetas y dónde. Con agujetas, menos
+- **Hecho: agujetas** (2026-12-19). Se dicen con su icono en la racha de Hoy, y valen para ese día (al principio lo preguntaba; lo quitó él el 2026-12-20). Con agujetas, menos
   series y repeticiones en esa zona (`plan::soften`), estiramientos de 20 segundos y, si son las piernas, no se propone correr. Si duele
   mucho, esa zona ni se trabaja ni se estira ese día: entra otra. Estirar apenas quita las agujetas, y el programa no dice lo contrario.
 - Orden de una sesión (`train::order`, el mismo en `ui/src/orden.ts`): primero los de pie y luego los de suelo, y sin dos

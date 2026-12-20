@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Asks, enVentana, type Estira, frase, invoke, type PasoEstira, reloj, type Sore, type User, usar } from "./api";
+import { enVentana, type Estira, frase, invoke, type PasoEstira, reloj, type Sore, type User, usar } from "./api";
 import { useRecuerda } from "./recuerda";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
@@ -251,30 +251,32 @@ export function ProponEstirar({ user }: { user: User }) {
 
 const DUELE = ["", "Agujetas", "Duele mucho"];
 
-/** Al día siguiente de un esfuerzo: si hay agujetas y dónde. Lo contestado ajusta la tabla y los estiramientos de hoy. */
-export function Agujetas({ user, cambiado }: { user: User; cambiado: () => void }) {
-  const { data: d, pedir } = usar<Asks>("get_soreness", { userId: user.id }, 60000);
+/** Las agujetas de hoy: se dicen con su icono en la racha (`abierto`), y ajustan la tabla y los estiramientos de ese día. */
+export function Agujetas({ user, abierto, cerrar, cambiado }: { user: User; abierto: boolean; cerrar: () => void; cambiado: () => void }) {
+  const { data: hoy, pedir } = usar<Sore>("get_soreness", { userId: user.id }, 60000);
   const [v, setV] = useState<Sore>();
   const [msg, setMsg] = useState("");
-  if (!d) return null;
-  const tiene = Object.entries(d.today ?? {});
-  const manda = (areas: Sore) => invoke("set_soreness", { userId: user.id, areas }).then(() => (setV(undefined), setMsg(""), pedir(), cambiado()), (e) => setMsg(frase(String(e))));
-  if (!v && !d.ask) {
+  if (!hoy) return null;
+  const tiene = Object.entries(hoy);
+  const deja = () => (setV(undefined), setMsg(""), cerrar());
+  const manda = (areas: Sore) => invoke("set_soreness", { userId: user.id, areas }).then(() => (deja(), pedir(), cambiado()), (e) => setMsg(frase(String(e))));
+  if (!abierto) {
     if (!tiene.length) return null;
     const fuerte = tiene.some(([, n]) => n > 1);
     return (
       <section className="bloque en-viaje agujetas">
         <div><h2>Hoy, con cuidado</h2>
           <p className="soft">{tiene.map(([a, n]) => `${ZONAS[a]}: ${DUELE[n].toLowerCase()}`).join(" · ")}. {fuerte ? "Lo que duele mucho hoy no se trabaja ni se estira. Si no se va en unos días, consúltalo." : "La tabla va más suave en esa zona. Moverse un poco ayuda."}</p></div>
-        <div className="viaje-datos"><button className="go b" onClick={() => setV(d.today!)}>Cambiar</button></div>
+        <div className="viaje-datos"><button className="go b" onClick={() => void manda({})}>Ya no tengo</button></div>
       </section>
     );
   }
-  const de = v ?? {};
+  const de = v ?? hoy;
   return (
-    <section className="bloque en-viaje agujetas">
-      <div><h2>¿Tienes agujetas?</h2>
-        <p className="soft">Toca dónde. Otro toque, si duele mucho o es una articulación.</p>
+    <section className="bloque en-viaje agujetas lesion">
+      <Accion ico="cerrar" className="cerrar-receta" titulo="Cerrar" sinAyuda onClick={deja} />
+      <div><h2>¿Dónde tienes agujetas?</h2>
+        <p className="soft">Otro toque, si duele mucho. Vale para hoy.</p>
         {msg && <p className="error" role="alert">{msg}</p>}</div>
       <div className="zonas-agujetas">
         {Object.entries(ZONAS).map(([a, n]) => (
@@ -283,7 +285,7 @@ export function Agujetas({ user, cambiado }: { user: User; cambiado: () => void 
             setV(ya === 2 ? otras : { ...otras, [a]: ya + 1 });
           }}>{n}{de[a] ? <small>{DUELE[de[a]]}</small> : null}</button>
         ))}
-        <button className="go" onClick={() => void manda(de)}>{Object.keys(de).length ? "Guardar" : "No, nada"}</button>
+        <button className="go" disabled={!v} onClick={() => void manda(de)}>Guardar</button>
       </div>
     </section>
   );

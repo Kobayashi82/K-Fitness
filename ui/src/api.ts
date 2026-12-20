@@ -64,7 +64,6 @@ export type PasoEstira = { id: string; /** De cada lado. */ seconds: number; /**
 export type Estirado = { id: number; ts: number; seconds: number; items: [string, number][] };
 /** Lo que duele cada zona: 1, agujetas; 2, mucho. */
 export type Sore = Record<string, number>;
-export type Asks = { ask: boolean; today: Sore | null };
 export type SesionHecha = { id: number | null; name: string; items: Item[] };
 export type Tarea = { kind: string; name: string; minutes: number; item: Item | null; reps: boolean; cardio: boolean; done: boolean; walked: number; km: number | null; kmDone: number };
 /** El cardio de un día en su unidad: minutos o, los días que van por distancia, kilómetros. */

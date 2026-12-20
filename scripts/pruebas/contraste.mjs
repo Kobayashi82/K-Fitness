@@ -141,7 +141,7 @@ await ev(`document.querySelectorAll(".estirar-fichas button")[1]?.click()`); awa
 await ev(`document.querySelectorAll(".estirar-fichas button")[1]?.click()`); await boton("Empezar"); await sleep(1000); await pasa("estirar · sesión");
 await boton("Pausa"); await sleep(300); await pasa("estirar · pausa");
 await boton("Terminar"); await sleep(500); await pasa("estirar · fin");
-await ir("hoy"); await ev(`document.querySelectorAll(".zonas-agujetas button")[0]?.click()`); await sleep(200);
+await ir("hoy"); await ev(`document.querySelector('.iconos-racha [aria-label^="Tengo agujetas"]')?.click()`); await sleep(300); await ev(`document.querySelectorAll(".zonas-agujetas button")[0]?.click()`); await sleep(200);
 await ev(`(() => { const b = document.querySelectorAll(".zonas-agujetas button")[1]; b?.click(); })()`); await sleep(200); await ev(`document.querySelectorAll(".zonas-agujetas button")[1]?.click()`); await sleep(300); await pasa("hoy · agujetas");
 }
 

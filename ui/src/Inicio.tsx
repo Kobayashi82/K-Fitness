@@ -67,8 +67,8 @@ export default function Inicio(p: Props) {
   const { data: menu, pedir: pedirM } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
   const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: hoyIso() }, 60000);
   const { data: lesiones } = usar<Lesiones>("get_injuries", { userId: user.id }, 60000);
-  // «Me he hecho daño», abierto para decir qué.
-  const [dano, setDano] = useState(false);
+  // «Me he hecho daño» o «Tengo agujetas», abierto para decir qué.
+  const [dice, setDice] = useState<"dano" | "agujetas">();
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
   // Todo en minutos completos y a partir del mismo dato: así cambian a la vez y «47 min» + «Aviso en 3 min» suman el límite.
@@ -77,7 +77,7 @@ export default function Inicio(p: Props) {
   // Minutos hasta el siguiente aviso, contados igual que el número grande: 47 min + «Aviso en 3 min» = 50.
   const siguiente = h.nextIn === null ? null : Math.max(1, Math.floor((h.seated + h.nextIn) / 60) - ahoraMins);
   const largo = (h.longest > h.seated ? Math.floor(h.longest / 60) : ahoraMins) * 60;
-  const herido = () => (setDano(true), scrollTo({ top: 0, behavior: "smooth" }));
+  const di = (que: "dano" | "agujetas") => (setDice(dice === que ? undefined : que), scrollTo({ top: 0, behavior: "smooth" }));
   const proximo = plan?.days.find((d) => d.date > plan.today && d.tasks.length);
   const haz = (what: string, id = "") => invoke("agenda_do", { userId: user.id, what, id }).then(pedirA);
   const ratos = a?.slots ?? [];
@@ -86,8 +86,8 @@ export default function Inicio(p: Props) {
       <EnViaje cambiado={pedirA} />
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
       <ProponEstirar user={user} />
-      {plan && <Lesion user={user} abierto={dano} cerrar={() => setDano(false)} cambiado={() => (pedirA(), pedirPlan())} />}
-      <Agujetas user={user} cambiado={pedirA} />
+      {plan && <Lesion user={user} abierto={dice === "dano"} cerrar={() => setDice(undefined)} cambiado={() => (pedirA(), pedirPlan())} />}
+      {plan && <Agujetas user={user} abierto={dice === "agujetas"} cerrar={() => setDice(undefined)} cambiado={() => (pedirA(), pedirPlan())} />}
       <ResumenSemana user={user} />
       <Animos user={user} ver={ver} />
       <Cinta user={user} abrir={p.caminar} />
@@ -123,7 +123,11 @@ export default function Inicio(p: Props) {
             })}</span>
             {quemado && <Quemadas q={quemado} />}
             <span className="iconos-racha">
-              <button className="malestar con-ayuda" aria-label="Me he hecho daño. Adapta el plan hasta que estés bien" onClick={(e) => (e.stopPropagation(), herido())}>
+              <button className="malestar con-ayuda" aria-label="Tengo agujetas. Hoy, más suave donde las tengas" onClick={(e) => (e.stopPropagation(), di("agujetas"))}>
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M13.5 3L6 13.5h5L10 21l7.500-10.500h-5z" /></svg>
+                <Ayuda titulo="Tengo agujetas" texto="Hoy, más suave donde las tengas" donde="abajo-dcha" />
+              </button>
+              <button className="malestar con-ayuda" aria-label="Me he hecho daño. Adapta el plan hasta que estés bien" onClick={(e) => (e.stopPropagation(), di("dano"))}>
                 <svg viewBox="0 0 24 24" aria-hidden><g transform="rotate(-45 12 12)"><rect x="2.5" y="8" width="19" height="8" rx="4" /><path d="M8.5 8v8M15.500 8v8M11 11v.01M13 11v.01M11 13.200v.01M13 13.200v.01" /></g></svg>
                 <Ayuda titulo="Me he hecho daño" texto="Adapta el plan hasta que estés bien" donde="abajo-dcha" />
               </button>

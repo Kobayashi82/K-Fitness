@@ -847,7 +847,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "get_stretch_history" => out(stretch::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
         "delete_stretch" => out(stretch::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
-        "get_soreness" => out(stretch::asks(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
+        "get_soreness" => out(stretch::sore(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
         "set_soreness" => out(stretch::set_sore(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<stretch::Sore>(v, "areas")?).map_err(err)?),
         "get_injuries" => out(injury::view(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
         "set_injury" => out(injury::set(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<String>(v, "part")?, arg(v, "pain")?).map_err(err)?),
