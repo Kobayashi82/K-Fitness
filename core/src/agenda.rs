@@ -9,7 +9,7 @@ use chrono::{Datelike, Days, NaiveDate, NaiveDateTime};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{activity::{self, Activity}, db, guide, menu::{MEALS, monday}, plan, settings, stretch, train::{self, Item}, treadmill, trip, walk};
+use crate::{activity::{self, Activity}, db, guide, injury::{self, Hurt}, menu::{MEALS, monday}, plan, settings, stretch, train::{self, Item}, treadmill, trip, walk};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS day_log (
@@ -323,6 +323,7 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     };
     let two = halves.len() == 2;
     let sore = stretch::sore(db, user, today)?;
+    let hurt = injury::hurt(db, user, today)?;
     let mut slots: Vec<Slot> = vec![];
     for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Tabla, primera parte", "Tabla, segunda parte"] } else { ["Tabla"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
         let items: Vec<Item> = tasks.iter().filter_map(|t| t.item.clone()).collect();
@@ -330,7 +331,7 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
         slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, km: None, km_done: 0.0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
     }
     for t in &walks {
-        let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref()).unwrap_or_else(|| gentle_how(today, &sore));
+        let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref() && hurt.cardio().0.contains(&h.0)).unwrap_or_else(|| gentle_how(today, &sore, &hurt));
         slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, km: t.km, km_done: t.km_done, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
     }
     let ate = eaten(db, user, today)?;
@@ -515,10 +516,12 @@ fn default_how(day: NaiveDate) -> &'static (&'static str, &'static str) {
     [&HOW[0], &HOW[2], &HOW[1]][day.num_days_from_ce().rem_euclid(3) as usize]
 }
 
-/// Con agujetas en las piernas no se propone correr: andar suave las lleva mejor.
-fn gentle_how(day: NaiveDate, sore: &stretch::Sore) -> &'static (&'static str, &'static str) {
+/// Con agujetas en las piernas no se propone correr: andar suave las lleva mejor. Con una lesión, lo que no la cargue.
+fn gentle_how(day: NaiveDate, sore: &stretch::Sore, hurt: &Hurt) -> &'static (&'static str, &'static str) {
     let how = default_how(day);
-    if how.0 == "run" && sore.contains_key("piernas") { &HOW[0] } else { how }
+    let how = if how.0 == "run" && sore.contains_key("piernas") { &HOW[0] } else { how };
+    let ways = hurt.cardio().0;
+    if ways.contains(&how.0) { how } else { ways.first().and_then(|w| HOW.iter().find(|h| h.0 == *w)).unwrap_or(how) }
 }
 
 /// La semana del plan, diciendo cómo se hace el cardio de cada día: lo elegido hoy, lo que propone la rotación o, si ya ha
@@ -526,7 +529,9 @@ fn gentle_how(day: NaiveDate, sore: &stretch::Sore) -> &'static (&'static str, &
 pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<plan::Week>> {
     let Some(mut w) = plan::week(db, user, today)? else { return Ok(None) };
     let sore = stretch::sore(db, user, today)?;
-    let chosen = sync(db, user, today)?.slots.get("cinta").and_then(|m| m.how.clone());
+    let injuries = injury::all(db, user)?;
+    let hurt = Hurt::on(&injuries, today);
+    let chosen = sync(db, user, today)?.slots.get("cinta").and_then(|m| m.how.clone()).filter(|h| hurt.cardio().0.contains(&h.as_str()));
     let all = walk::all(db, user)?;
     for d in &mut w.days {
         let day: NaiveDate = d.date.parse()?;
@@ -539,7 +544,7 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<plan:
         } else {
             None
         }
-        .unwrap_or_else(|| if day == today { gentle_how(day, &sore) } else { default_how(day) });
+        .unwrap_or_else(|| if day == today { gentle_how(day, &sore, &hurt) } else { gentle_how(day, &stretch::Sore::new(), &Hurt::on(&injuries, day)) });
         for t in d.tasks.iter_mut().filter(|t| t.item.is_none()) {
             (t.kind, t.name) = (how.0.into(), how.1.into());
         }
@@ -559,6 +564,9 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<plan:
 pub fn set_how(db: &Connection, user: i64, now: NaiveDateTime, how: &str) -> Result<()> {
     if !HOW.iter().any(|h| h.0 == how) {
         return Err(anyhow!("no se conoce esa forma de hacer el cardio"));
+    }
+    if !injury::hurt(db, user, walk::day_of(now))?.cardio().0.contains(&how) {
+        return Err(anyhow!("con lo que te has hecho, eso hoy no conviene"));
     }
     // Se guarda siempre, también «caminar»: el día puede proponer otra cosa.
     change(db, user, now, "cinta", |x| x.how = Some(how.to_string()))
@@ -728,6 +736,39 @@ mod tests {
     use chrono::{Local, TimeZone};
 
     use super::*;
+
+    #[test]
+    fn hurt_days_do_not_break_the_streak() {
+        let db = test_db();
+        let a = Answers { caution: false, cleared: false, avoid: vec![], walking: 20, days: 3, minutes: 20, chair: Some(20), pushups: Some(10), pushup_kind: Some("flexion_mesa".into()), plank: Some(30) };
+        assess(&db, 1, &a, day(0)).unwrap();
+        get(&db, 1, at(0, 9, 0)).unwrap();
+        // Martes: solo cardio. Con el tobillo muy mal, nada; y al cerrarlo, descanso.
+        injury::set(&db, 1, day(1), "pie", 2).unwrap();
+        let g = get(&db, 1, at(1, 9, 0)).unwrap().unwrap();
+        assert!(g.slots.is_empty() && g.week[1].1 == State::Rest);
+        // Miércoles: queda la tabla, sin nada que cargue el pie, y sigue contando.
+        let g = get(&db, 1, at(2, 9, 0)).unwrap().unwrap();
+        assert_eq!(g.week[1].1, State::Rest);
+        assert!(g.slots.iter().all(|s| s.id != "cinta") && !g.slots.is_empty());
+        let h = injury::hurt(&db, 1, day(2)).unwrap();
+        assert!(g.slots.iter().flat_map(|s| &s.items).all(|i| h.level(&i.exercise) == 0));
+        assert!(get(&db, 1, at(3, 9, 0)).unwrap().unwrap().week[2].1 != State::Rest, "lo que sí podía hacer cuenta");
+        // Mejora: bici y más corto. Y lo que no conviene no se puede elegir.
+        injury::set(&db, 1, day(3), "pie", 1).unwrap();
+        let g = get(&db, 1, at(3, 9, 0)).unwrap().unwrap();
+        assert!(g.slots.iter().any(|s| s.how == "bike"));
+        assert!(set_how(&db, 1, at(3, 9, 0), "run").is_err() && set_how(&db, 1, at(3, 9, 0), "bike").is_ok());
+        let w = week(&db, 1, day(3)).unwrap().unwrap();
+        assert!(w.days[4..].iter().flat_map(|d| &d.tasks).filter(|t| t.item.is_none()).all(|t| t.kind == "bike"));
+        // Hacerse daño después de haberlo hecho todo no quita el día.
+        let ts = |h| Local.from_local_datetime(&at(3, h, 0)).unwrap().timestamp();
+        injury::stop(&db, 1, day(3), "pie").unwrap();
+        activity::add(&db, 1, &Activity { kind: "walk".into(), ts: ts(8), seconds: 5400, meters: Some(7000.0), incline: None, resistance: None, sets: vec![], planned: true, source: "manual".into(), route: None, played: 0.0 }).unwrap();
+        assert_eq!(get(&db, 1, at(3, 12, 0)).unwrap().unwrap().week[3].1, State::Done);
+        injury::set(&db, 1, day(3), "rodilla", 2).unwrap();
+        assert_eq!(get(&db, 1, at(3, 12, 0)).unwrap().unwrap().week[3].1, State::Done);
+    }
     use crate::{activity::{self, Activity}, db::test_db, plan::{Answers, assess}};
 
     /// Lunes.

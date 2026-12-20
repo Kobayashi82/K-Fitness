@@ -1,0 +1,54 @@
+"""Deja K-Fitness como recién estrenado: sin historial, menú, plan, racha, puntos ni logros. Al abrirlo sale el asistente.
+
+Se quedan el perfil, los ajustes, el despertador, las cámaras, la voz, las rutas hechas a mano, lo que no gusta, los botones
+de picoteo y con quién se comparte. Antes hace una copia al lado de la base. Con el programa abierto no hace nada.
+
+    python scripts/empezar-de-cero.py <kfitness.db> [--pesadas] [--en-casa]
+
+--pesadas: conserva las pesadas.  --en-casa: conserva la despensa y lo apuntado a mano en la cesta.
+"""
+
+import json
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+TABLAS = ["activities", "day_log", "eaten", "injuries", "menu", "pressure", "rewards", "sessions", "sitting", "soreness", "stretches", "trips", "waist"]
+TEXTOS = ["agenda:%", "agenda-seen:%", "agenda-start:%", "belt-level:%", "burn-goal:%", "fitness:%", "goals-seen:%", "plan-start:%", "stretch-no:%",
+          "treadmill-done:%", "weekly-seen:%", "rewards-hidden:%", "buy-fix", "chat", "day_started", "guide", "guide-left", "sitting-now", "treadmill"]
+NUMEROS = ["measure_notified", "paused_until", "snooze_until"]
+
+
+def main():
+    db = Path(sys.argv[1])
+    pesadas, en_casa = "--pesadas" in sys.argv, "--en-casa" in sys.argv
+    if not db.is_file():
+        sys.exit(f"no existe {db}")
+    if "--prueba" not in sys.argv and "K-Fitness.exe" in subprocess.run(["tasklist"], capture_output=True, text=True, errors="replace").stdout:
+        sys.exit("K-Fitness está abierto: ciérralo antes")
+    copia = db.with_name(f"kfitness-antes-de-cero-{datetime.now():%Y-%m-%d-%H%M%S}.db")
+    c = sqlite3.connect(db)
+    with sqlite3.connect(copia) as otra:
+        c.backup(otra)
+    otra.close()
+    print("copia:", copia)
+    hay = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    with c:
+        for t in TABLAS + ([] if pesadas else ["measurements"]) + ([] if en_casa else ["pantry", "pantry_extra"]):
+            if t in hay:
+                print(f"{t}: {c.execute(f'DELETE FROM {t}').rowcount}")
+        for k in TEXTOS + ([] if en_casa else ["buy-manual"]):
+            c.execute("DELETE FROM texts WHERE key LIKE ?", [k])
+        for k in NUMEROS:
+            c.execute("DELETE FROM settings WHERE key=?", [k])
+        # Lo compartido: sigue siendo el mismo y con la misma gente, pero sus logros y ánimos empiezan de nuevo.
+        for k, v in c.execute("SELECT key, value FROM texts WHERE key LIKE 'share-state:%'").fetchall():
+            c.execute("UPDATE texts SET value=? WHERE key=?", [json.dumps({**json.loads(v), "sent": [], "cheers": 0, "sent_total": 0, "duels": {}, "top": {}, "won": {}}, ensure_ascii=False), k])
+    c.execute("VACUUM")
+    c.close()
+    print("hecho")
+
+
+main()

@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { guardarOtra, LineaNutri } from "./Comer";
 import { Accion, type Apunte, Ayuda, cifras, comer, OtraCosa, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
-import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso, cuanto, llevado, llevas, parteCardio, quedaCardio } from "./api";
+import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, type Lesiones, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso, cuanto, llevado, llevas, parteCardio, quedaCardio } from "./api";
 import HayQueComprar from "./HayQueComprar";
 import Ofertas from "./Ofertas";
 import { Avatar, cara } from "./Avatares";
@@ -13,6 +13,7 @@ import { EnViaje } from "./Viaje";
 import { DatosPeso, DatosTension } from "./DatosSalud";
 import { verGente } from "./Gente";
 import type { Vista } from "./Menu";
+import { Lesion } from "./Lesion";
 import { estadoDe, MARCA, Primero, TITULO } from "./Plan";
 
 type Props = { user: User; ver: (v: Vista) => void; entrenar: (i: Item[]) => void; caminar: () => void; asistente: () => void };
@@ -56,7 +57,7 @@ function racha(a: Agenda) {
 /** Primero lo que se hace: cada rato de ejercicio y el tiempo sentado. Después, la comida y la semana; lo de medirse, abajo. */
 export default function Inicio(p: Props) {
   const { user, ver } = p;
-  const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id }, 30000);
+  const { data: plan, pedir: pedirPlan } = usar<Plan | null>("get_plan", { userId: user.id }, 30000);
   const { data: a, pedir: pedirA } = usar<Agenda | null>("get_agenda", { userId: user.id }, 30000);
   const { data: h, pedir } = usar<Hoy>("get_today", undefined, 1000);
   const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 30000);
@@ -65,6 +66,9 @@ export default function Inicio(p: Props) {
   const { data: c } = usar<Cintura>("get_waist", { userId: user.id }, 60000);
   const { data: menu, pedir: pedirM } = usar<Semana>("get_menu", { userId: user.id, offset: 0 }, 60000);
   const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: hoyIso() }, 60000);
+  const { data: lesiones } = usar<Lesiones>("get_injuries", { userId: user.id }, 60000);
+  // «Me he hecho daño», abierto para decir qué.
+  const [dano, setDano] = useState(false);
   if (!h || !t || !pesos || !menu || plan === undefined || a === undefined) return null;
   const parte = h.limit ? Math.min(1, h.seated / h.limit) : 0;
   // Todo en minutos completos y a partir del mismo dato: así cambian a la vez y «47 min» + «Aviso en 3 min» suman el límite.
@@ -73,6 +77,7 @@ export default function Inicio(p: Props) {
   // Minutos hasta el siguiente aviso, contados igual que el número grande: 47 min + «Aviso en 3 min» = 50.
   const siguiente = h.nextIn === null ? null : Math.max(1, Math.floor((h.seated + h.nextIn) / 60) - ahoraMins);
   const largo = (h.longest > h.seated ? Math.floor(h.longest / 60) : ahoraMins) * 60;
+  const herido = () => (setDano(true), scrollTo({ top: 0, behavior: "smooth" }));
   const proximo = plan?.days.find((d) => d.date > plan.today && d.tasks.length);
   const haz = (what: string, id = "") => invoke("agenda_do", { userId: user.id, what, id }).then(pedirA);
   const ratos = a?.slots ?? [];
@@ -81,6 +86,7 @@ export default function Inicio(p: Props) {
       <EnViaje cambiado={pedirA} />
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
       <ProponEstirar user={user} />
+      {plan && <Lesion user={user} abierto={dano} cerrar={() => setDano(false)} cambiado={() => (pedirA(), pedirPlan())} />}
       <Agujetas user={user} cambiado={pedirA} />
       <ResumenSemana user={user} />
       <Animos user={user} ver={ver} />
@@ -89,7 +95,7 @@ export default function Inicio(p: Props) {
       <div className="mosaico hoy">
         {ratos.map((r) => <Tarjeta key={r.id} r={r} ill={!!a?.ill} away={!!a?.away} empezar={() => (void haz("go", r.id), r.how === "bike" ? (sessionStorage.setItem("abrir-actividad", "bici"), ver("entrenar")) : r.id === "cinta" ? p.caminar() : p.entrenar(r.left))} haz={(w) => haz(w, r.id)} />)}
         {plan && ratos.length === 0 && (
-          <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} Si te apetece, un paseo.</small><Figura id="andar" /></div>
+          <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} {lesiones?.now.length ? "Deja que se recupere." : "Si te apetece, un paseo."}</small><Figura id="andar" /></div>
         )}
         <button className="b-silla" onClick={() => void invoke(h.promised ? "cancel_stand" : "answer_alert", h.promised ? {} : { stand: true }).then(pedir)} disabled={!h.present} style={{ "--p": `${parte * 100}%` } as CSSProperties}>
           <small>{h.out !== null ? "Fuera de la silla" : h.present ? "Sentado" : "Sentado hoy"}</small>
@@ -117,6 +123,10 @@ export default function Inicio(p: Props) {
             })}</span>
             {quemado && <Quemadas q={quemado} />}
             <span className="iconos-racha">
+              <button className="malestar con-ayuda" aria-label="Me he hecho daño. Adapta el plan hasta que estés bien" onClick={(e) => (e.stopPropagation(), herido())}>
+                <svg viewBox="0 0 24 24" aria-hidden><g transform="rotate(-45 12 12)"><rect x="2.5" y="8" width="19" height="8" rx="4" /><path d="M8.5 8v8M15.500 8v8M11 11v.01M13 11v.01M11 13.200v.01M13 13.200v.01" /></g></svg>
+                <Ayuda titulo="Me he hecho daño" texto="Adapta el plan hasta que estés bien" donde="abajo-dcha" />
+              </button>
               {!a.away && (a.ill || ratos.some((r) => !r.done)) && (
                 <button className="malestar con-ayuda" aria-pressed={a.ill} aria-label={MALESTAR(a).join(". ")} onClick={(e) => (e.stopPropagation(), void haz(a.ill ? "well" : "ill"))}>
                   <svg viewBox="0 0 24 24" aria-hidden><path d="M10 14.3V5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0zM12 17.5v-6.5" /></svg>

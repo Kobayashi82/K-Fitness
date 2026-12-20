@@ -70,6 +70,15 @@ K-Fitness/
   una sesión; van con lo que se ha trabajado y con las molestias del asistente, primero los de pie. «Ahora no» los quita hasta el
   siguiente ejercicio. El catálogo está en Ejercicio → Ejercicios → Estiramientos. Tienen su parte en el historial, las estadísticas,
   los logros y el coach, y dan un punto por minuto (diez al día como mucho).
+- **Hecho: «Me he hecho daño»** (2026-12-20; `core/src/injury.rs`). En Hoy, la tirita de la racha: ampolla, pie, pierna, rodilla, mano,
+  hombro o espalda, y si molesta o duele mucho. Dura hasta «Ya estoy bien», y cada 3 días (2 si duele mucho) pregunta cómo va.
+  - Cada ejercicio dice si la carga (fuera: entra otro que no, mejor de la misma zona) o la toca (más suave, o fuera si duele
+    mucho). El cardio pasa a la forma que no la cargue (con una ampolla, la bici), más corto o, si no hay ninguna, se quita.
+  - Lo que se quita del plan ni rompe la racha ni quita puntos; lo que queda sigue contando, y lo hecho antes de hacerse daño vale.
+  - Al curarse, 3 días más suaves y sin correr (7 si ha durado una semana o más). También cuenta en los estiramientos y en el coach.
+  - Si duele mucho varios días o dura más de 10, aconseja consultarlo.
+- El asistente sale solo al abrir el programa si aún no hay plan. `scripts/empezar-de-cero.py` deja el programa como recién
+  estrenado (perfil y ajustes se quedan; antes hace una copia).
 - **Hecho: agujetas** (2026-12-19). Uno o dos días después de un esfuerzo, Hoy pregunta si hay agujetas y dónde. Con agujetas, menos
   series y repeticiones en esa zona (`plan::soften`), estiramientos de 20 segundos y, si son las piernas, no se propone correr. Si duele
   mucho, esa zona ni se trabaja ni se estira ese día: entra otra. Estirar apenas quita las agujetas, y el programa no dice lo contrario.

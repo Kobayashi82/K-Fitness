@@ -74,6 +74,11 @@ export default function App() {
     // Con una sesión de cinta en marcha, la ventana se abre por ella.
     if (yo !== undefined) void invoke<Cinta>("get_treadmill", { userId: yo }).then((c) => c.guide && !["paused", "parked", "done"].includes(c.guide.state) && ver("cinta"), () => {});
   }, [yo]);
+  // Sin plan todavía (recién estrenado), el asistente sale solo. Si se deja para otro momento, no insiste hasta la próxima vez.
+  useEffect(() => {
+    if (yo === undefined || sessionStorage.getItem("asistente-luego")) return;
+    void invoke<object | null>("get_plan", { userId: yo }).then((p) => p === null && deLaRuta() === "hoy" && setAsiste(true), () => {});
+  }, [yo]);
   const [nuevos, setNuevos] = useState<Logro[]>([]);
   useEffect(() => {
     if (yo === undefined) return;
@@ -114,7 +119,7 @@ export default function App() {
       {!asiste && <Pestanas vista={vista} ver={ver} />}
       <main>
         <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"), setRecien(nuevos.map((l) => l.id)))} cerrar={vistos} />
-        {asiste ? <Asistente user={user} cerrar={() => setAsiste(false)} /> : <>
+        {asiste ? <Asistente user={user} cerrar={() => (sessionStorage.setItem("asistente-luego", "1"), setAsiste(false))} /> : <>
         {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("cinta")} asistente={() => setAsiste(true)} />}
         {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
         {vista === "cinta" && <SesionCinta key={user.id} user={user} ver={ver} />}

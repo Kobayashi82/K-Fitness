@@ -6,6 +6,7 @@ pub mod coach;
 pub mod forecast;
 pub mod db;
 pub mod guide;
+pub mod injury;
 pub mod made;
 pub mod menu;
 pub mod moves;

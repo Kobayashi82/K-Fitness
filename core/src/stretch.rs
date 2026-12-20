@@ -197,8 +197,16 @@ pub fn refuse(db: &Connection, user: i64, since: i64) -> Result<()> {
 
 /// Los propuestos, con sus molestias y sus agujetas de hoy.
 pub fn for_user(db: &Connection, user: i64, done: &[(String, f64)], today: NaiveDate) -> Result<Vec<Step>> {
-    let avoid = plan::fitness(db, user).map(|f| f.avoid).unwrap_or_default();
-    Ok(propose(done, &avoid, &sore(db, user, today)?))
+    let mut avoid = plan::fitness(db, user).map(|f| f.avoid).unwrap_or_default();
+    let mut sore = sore(db, user, today)?;
+    // Lo que tenga lesionado manda sobre las agujetas.
+    let (more, hurt) = crate::injury::hurt(db, user, today)?.stretching();
+    avoid.extend(more);
+    for (a, n) in hurt {
+        let s = sore.entry(a).or_default();
+        *s = (*s).max(n);
+    }
+    Ok(propose(done, &avoid, &sore))
 }
 
 // ---------- Agujetas ----------

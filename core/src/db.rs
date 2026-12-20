@@ -81,6 +81,7 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
     db.execute_batch(crate::waist::SCHEMA)?;
     db.execute_batch(crate::settings::SCHEMA)?;
     db.execute_batch(crate::menu::SCHEMA)?;
+    db.execute_batch(crate::injury::SCHEMA)?;
     db.execute_batch(crate::train::SCHEMA)?;
     db.execute_batch(crate::agenda::SCHEMA)?;
     db.execute_batch(crate::trip::SCHEMA)?;

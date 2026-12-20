@@ -281,6 +281,10 @@ export type EnCasa = { key: string; name: string; amount: string; grams: number 
 /** Algo que caduca pronto; `by`: la comida puesta que ya lo gasta. */
 export type Pronto = { item: string; name: string; left: number; by: [string, string] | null };
 /** Un plato del recetario que se puede poner; `uses`, lo que gasta de lo que caduca (ids). */
+export type Lesiones = {
+  now: { part: string; name: string; /** 1, molesta; 2, duele mucho. */ pain: number; since: string; /** Toca preguntar cómo va. */ ask: boolean; /** Conviene consultarlo. */ doctor: boolean }[];
+  /** Curadas hace poco. */ back: string[]; parts: [string, string][];
+};
 export type Opcion = { id: string; name: string; meal: string; minutes: number; kcal: number; protein: number; fiber: number; missing: string[]; uses: string[] };
 /** Raciones que sobraron de una comida (`key`: «día|comida») y no tienen sitio. */
 export type Sobra = { key: string; name: string; kcal: number | null; protein: number | null; portions: number; left: number };

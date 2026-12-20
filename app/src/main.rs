@@ -35,6 +35,7 @@ use kfitness_core::{
     alarm::{self, Alarm},
     db::{self, MeasurementView, User, UserInput},
     forecast,
+    injury,
     menu::{self, Line, Meal},
     plan,
     pressure::{self, Level, Reading},
@@ -848,6 +849,9 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "delete_stretch" => out(stretch::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "get_soreness" => out(stretch::asks(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
         "set_soreness" => out(stretch::set_sore(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<stretch::Sore>(v, "areas")?).map_err(err)?),
+        "get_injuries" => out(injury::view(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
+        "set_injury" => out(injury::set(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<String>(v, "part")?, arg(v, "pain")?).map_err(err)?),
+        "stop_injury" => out(injury::stop(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<String>(v, "part")?).map_err(err)?),
         "get_burned" => {
             let live = belt::live_kcal(app);
             out(agenda::burned(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local(), live).map_err(err)?)

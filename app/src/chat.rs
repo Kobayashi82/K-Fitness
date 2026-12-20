@@ -464,6 +464,13 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
         Ok(if s.is_empty() { "Nada apuntado.".into() } else { s.trim_start().to_string() })
     });
 
+    part("Lesiones", &|| {
+        let v = kfitness_core::injury::view(db, user, today)?;
+        let mut l: Vec<String> = v.now.iter().map(|i| format!("{}: {} desde el {}{}", i.name, if i.pain == 2 { "duele mucho" } else { "molesta" }, i.since, if i.doctor { "; conviene que lo consulte con un médico" } else { "" })).collect();
+        l.extend(v.back.iter().map(|b| format!("{b}: recién curado, unos días más suaves")));
+        Ok(if l.is_empty() { String::new() } else { format!("El plan ya está adaptado a esto; no propongas nada que lo cargue.\n- {}", l.join("\n- ")) })
+    });
+
     part("Estiramientos y agujetas", &|| {
         let mut s = match stretch::stats(db, user, today, 14)? {
             Some(x) if x.times > 0 => format!("En 14 días ha estirado {} veces, {} en total.", x.times, minutes(x.seconds)),
