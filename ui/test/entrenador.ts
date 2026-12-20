@@ -71,7 +71,7 @@ const mete = (id: string, que: string, cam: Camara, x: Cambio, n?: number) => {
   // En 3D no hacen falta los puntos de la imagen, y con milímetros sobra.
   lineas.push(JSON.stringify(TRES_D ? { id, ancho: ANCHO, toma: toma.map(([t, on]) => [t, on, null]), solido: solido.map((b) => b.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3))), suelo: suelo(cam) } : { id, ancho: ANCHO, toma }));
 };
-// En 3D, solo los que se miran así; y dos avisos que ahí no se dan: los talones salen despegados sin saber si es verdad, y los pies
+// En 3D, solo los que se miran así; y dos avisos que ahí no se dan: los talones salen despegados aunque no lo estén, y los pies
 // de quien está boca abajo apenas se notan.
 const FUERA_3D = /!matches!\(exercise, ([^)]+)\)/.exec(readFileSync(`${raiz}/core/src/coach.rs`, "utf8"))![1];
 const CALLA_3D = ["sentadilla talones-suelo", "superman a-la-vez"];

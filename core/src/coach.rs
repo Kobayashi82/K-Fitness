@@ -462,7 +462,7 @@ impl Coach {
         }
         if p > 0.6 {
             let trunk = side(b, [SHOULDERS, HIPS], 1.0).map_or(0.2, |[s, h]| dist(s, h)).max(0.04);
-            // Los talones no se miran: en 3D salen despegados sin saber aún si es verdad.
+            // Los talones no se miran: en 3D salen despegados 7-12 cm aunque estén en el suelo.
             let inside = !split && legs.knock(down).is_some_and(|k| k < 0.7);
             self.watch(&[("tronco", legs.lean(down) > if split { 35.0 } else { 53.0 }), ("rodillas-dentro", inside), ("rodilla-pasa", split && knee_over(b, trunk, 1.0, 0.16))]);
         }
