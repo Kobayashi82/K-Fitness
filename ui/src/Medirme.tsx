@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type Bascula, type Cintura, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
+import { FilaCorregible } from "./Corregir";
 import Grafica from "./Grafica";
 import PaginaPeso from "./PaginaPeso";
 import Figura from "./Figura";
@@ -128,8 +129,9 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
   }
 
   if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar(conPeso())} recarga={pedirPesos} />;
-  if (solo === "cintura") return <PaginaCintura c={c} medir={() => empezar([CINTURA])} borrar={(id) => invoke("delete_waist", { userId: user.id, id }).then(pedirCintura)} />;
-  if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(v) => Promise.all(v.readings.map((r) => invoke("delete_pressure", { userId: user.id, ts: r.ts }))).then(pedir)} />;
+  if (solo === "cintura") return <PaginaCintura c={c} medir={() => empezar([CINTURA])} borrar={(id) => invoke("delete_waist", { userId: user.id, id }).then(pedirCintura)} corregir={(id, cm) => invoke("fix_waist", { userId: user.id, id, cm }).then(pedirCintura)} />;
+  if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(v) => Promise.all(v.readings.map((r) => invoke("delete_pressure", { userId: user.id, ts: r.ts }))).then(pedir)}
+    corregir={async (l) => { for (const r of l) await invoke("fix_pressure", { userId: user.id, ...r }); pedir(); }} />;
   return (
     <>
       <h1>Resumen</h1>
@@ -144,7 +146,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
 
 const NIVEL = { normal: "En casa se considera normal.", borderline: "Un poco por encima de lo ideal.", high: "" };
 
-function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; borrar: (v: VezTension) => void }) {
+function PaginaTension({ t, tomar, borrar, corregir }: { t: Tension; tomar: () => void; borrar: (v: VezTension) => void; corregir: (l: { ts: number; systolic: number; diastolic: number; pulse: number | null }[]) => Promise<unknown> }) {
   const [tomas, mas] = useVerMas([...t.sessions].reverse());
   // Las tomas seguidas salen como una, con su media.
   const serie = (nombre: string, color: string, v: "systolic" | "diastolic") => ({ nombre, color, puntos: t.sessions.map((r) => ({ ts: r.ts, v: r[v] })) });
@@ -162,13 +164,22 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
             limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]}
             ayuda={{ titulo: "La raya de cada color es su límite", texto: "En casa, desde 135 la alta o 85 la baja ya se considera alta. La zona sombreada es la de la alta." }} />
           <h2 className="sep">Todas las tomas</h2>
-          <div className="bloque">{tomas.map((r) => (
-            <p key={r.ts} className="linea con-borrar">
-              <span>{fechaHora(r.ts)}{r.readings.length > 1 && <small className="soft vez">Media de {r.readings.length}: {r.readings.map((x) => `${x.systolic}/${x.diastolic}`).join(", ")}</small>}</span>
-              <b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span>
-              <Borrar icono que={r.readings.length > 1 ? `las ${r.readings.length} tomas de ${fechaHora(r.ts)}` : `la toma de ${fechaHora(r.ts)}`} si={() => borrar(r)} />
-            </p>
-          ))}</div>{mas}
+          <div className="bloque">{tomas.map((r) => {
+            const varias = r.readings.length > 1;
+            const cual = (i: number) => (varias ? ` (${i + 1}.ª)` : "");
+            return (
+              <FilaCorregible key={r.ts} que={varias ? `las tomas de ${fechaHora(r.ts)}` : `la toma de ${fechaHora(r.ts)}`}
+                campos={r.readings.flatMap((x, i) => { const grupo = varias ? `${i + 1}.ª` : undefined; return [{ etiqueta: `Alta${cual(i)}`, unidad: "/", valor: x.systolic, grupo }, { etiqueta: `Baja${cual(i)}`, unidad: "", valor: x.diastolic, grupo }, { etiqueta: `Pulso${cual(i)}`, unidad: "lpm", valor: x.pulse, vacio: true, grupo }]; })}
+                guardar={(v) => corregir(r.readings.map((x, i) => ({ ts: x.ts, systolic: v[i * 3]!, diastolic: v[i * 3 + 1]!, pulse: v[i * 3 + 2] })))}
+                fila={(lapiz) => (
+                  <p className="linea con-borrar">
+                    <span>{fechaHora(r.ts)}{varias && <small className="soft vez">Media de {r.readings.length}: {r.readings.map((x) => `${x.systolic}/${x.diastolic}`).join(", ")}</small>}</span>
+                    <b>{r.systolic}/{r.diastolic}</b><span className="soft">{r.pulse ? `${r.pulse} lpm` : ""}</span>
+                    <span className="iconos-de-fila">{lapiz}<Borrar icono que={varias ? `las ${r.readings.length} tomas de ${fechaHora(r.ts)}` : `la toma de ${fechaHora(r.ts)}`} si={() => borrar(r)} /></span>
+                  </p>
+                )} />
+            );
+          })}</div>{mas}
         </>
       )}
     </>
@@ -177,7 +188,7 @@ function PaginaTension({ t, tomar, borrar }: { t: Tension; tomar: () => void; bo
 
 const NIVEL_CINTURA = { normal: "Menos de la mitad de tu altura: lo recomendado.", borderline: "Más de la mitad de tu altura: conviene bajarla.", high: "Bastante más de la mitad de tu altura: coméntalo con tu médico." };
 
-function PaginaCintura({ c, medir, borrar }: { c: Cintura; medir: () => void; borrar: (id: number) => void }) {
+function PaginaCintura({ c, medir, borrar, corregir }: { c: Cintura; medir: () => void; borrar: (id: number) => void; corregir: (id: number, cm: number) => Promise<unknown> }) {
   const [medidas, mas] = useVerMas([...c.list].reverse());
   const u = c.list.at(-1);
   const primera = c.list[0];
@@ -200,10 +211,13 @@ function PaginaCintura({ c, medir, borrar }: { c: Cintura; medir: () => void; bo
             limites={[{ v: Math.round(c.height / 2), texto: String(Math.round(c.height / 2)), color: "var(--comida)" }]} />
           <h2 className="sep">Todas las medidas</h2>
           <div className="bloque">{medidas.map((x) => (
-            <p key={x.id} className="linea con-borrar">
-              <span>{fechaHora(x.ts)}</span><b>{num(x.cm)} cm</b><span className="soft">{num(x.cm / c.height, 2)}</span>
-              <Borrar icono que={`la medida de ${fechaHora(x.ts)}`} si={() => borrar(x.id)} />
-            </p>
+            <FilaCorregible key={x.id} que={`la medida de ${fechaHora(x.ts)}`} campos={[{ etiqueta: "Centímetros", unidad: "cm", valor: x.cm }]} guardar={([cm]) => corregir(x.id, cm!)}
+              fila={(lapiz) => (
+                <p className="linea con-borrar">
+                  <span>{fechaHora(x.ts)}</span><b>{num(x.cm)} cm</b><span className="soft">{num(x.cm / c.height, 2)}</span>
+                  <span className="iconos-de-fila">{lapiz}<Borrar icono que={`la medida de ${fechaHora(x.ts)}`} si={() => borrar(x.id)} /></span>
+                </p>
+              )} />
           ))}</div>{mas}
         </>
       )}

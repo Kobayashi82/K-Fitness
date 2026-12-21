@@ -142,8 +142,8 @@ export default function Inicio(p: Props) {
             </span>
           </div>
         )}
-        <BloquePeso user={user} pesos={pesos} c={c} ver={() => ver("pesarme")} />
-        <BloqueTension t={t} ver={() => ver("tomarme")} />
+        <BloquePeso user={user} pesos={pesos} c={c} ver={() => ver("peso")} />
+        <BloqueTension t={t} ver={() => ver("tension")} />
         <BloqueComida user={user} menu={menu} comido={comido ?? []} ver={ver} cambiado={() => (pedirM(), pedirC())} />
       </div>
     </>

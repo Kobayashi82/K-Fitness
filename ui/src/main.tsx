@@ -21,7 +21,7 @@ soloNumeros();
 // El menú del botón derecho es el del navegador (recargar, imprimir…): en el programa no pinta nada.
 if (enVentana) addEventListener("contextmenu", (e) => e.preventDefault());
 
-const aviso = location.hash.match(/^#aviso-([0-5])$/);
+const aviso = location.hash.match(/^#aviso-([0-6])$/);
 const informe = location.hash.match(/^#informe-pdf=(.*)$/);
 createRoot(document.getElementById("root")!).render(aviso ? <Aviso nivel={+aviso[1]} /> : informe ? <InformePdf pedido={informe[1]} /> : location.hash === "#despertador" ? <Sonando /> : <App />);
 if (!enVentana) navigator.serviceWorker?.register("/sw.js").catch(() => {});

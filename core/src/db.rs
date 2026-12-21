@@ -258,7 +258,8 @@ fn gone(db: &Connection) -> Vec<(i64, f64, i32)> {
     settings::text(db, GONE).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-pub fn delete_measurement(db: &Connection, id: i64) -> Result<()> {
+/// Apunta como ida la pesada tal como llegó, para que la báscula no la vuelva a traer al devolver las guardadas.
+fn forget(db: &Connection, id: i64) -> Result<()> {
     let row = db.query_row("SELECT ts, weight, r50 FROM measurements WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
     if let Some(row) = row {
         let mut l = gone(db);
@@ -266,7 +267,22 @@ pub fn delete_measurement(db: &Connection, id: i64) -> Result<()> {
         let from = l.len().saturating_sub(30);
         settings::set_text(db, GONE, &serde_json::to_string(&l[from..])?)?;
     }
+    Ok(())
+}
+
+pub fn delete_measurement(db: &Connection, id: i64) -> Result<()> {
+    forget(db, id)?;
     db.execute("DELETE FROM measurements WHERE id=?1", [id])?;
+    Ok(())
+}
+
+/// Corregir el peso de una pesada. La grasa y lo demás salen otra vez del peso nuevo con la misma impedancia.
+pub fn fix_measurement(db: &Connection, id: i64, weight: f64) -> Result<()> {
+    if !(20.0..=300.0).contains(&weight) {
+        return Err(anyhow::anyhow!("ese peso no parece correcto: va en kilos"));
+    }
+    forget(db, id)?;
+    db.execute("UPDATE measurements SET weight=?2 WHERE id=?1", params![id, (weight * 100.0).round() / 100.0])?;
     Ok(())
 }
 
@@ -390,6 +406,12 @@ mod tests {
         assert!(add_measurement(&db, now + 20, 63.4, 551, 508, "stored").unwrap().is_none());
         delete_measurement(&db, a.id).unwrap();
         assert!(add_measurement(&db, now + 20, 63.4, 551, 508, "stored").unwrap().is_none(), "borrada, no vuelve sola");
+        // Corregida, tampoco vuelve la de antes; la grasa sale del peso nuevo.
+        let b = add_measurement(&db, now + 600, 70.0, 551, 508, "live").unwrap().unwrap();
+        fix_measurement(&db, b.id, 64.0).unwrap();
+        assert!(add_measurement(&db, now + 620, 70.0, 551, 508, "stored").unwrap().is_none());
+        assert!(fix_measurement(&db, b.id, 6.4).is_err());
+        delete_measurement(&db, b.id).unwrap();
         add_measurement(&db, now, 63.4, 551, 508, "live").unwrap().unwrap();
         let m = measurements(&db).unwrap();
         assert_eq!(m.len(), 1);

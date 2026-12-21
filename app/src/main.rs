@@ -7,6 +7,7 @@ mod cameras;
 mod chat;
 mod duck;
 mod link;
+mod logro;
 mod maps;
 mod newroute;
 mod ia;
@@ -610,6 +611,22 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(())
         }
+        "fix_waist" => {
+            waist::fix(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?, arg(v, "cm")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
+        "fix_pressure" => {
+            let r = pressure::Reading { ts: arg(v, "ts")?, systolic: arg(v, "systolic")?, diastolic: arg(v, "diastolic")?, pulse: arg(v, "pulse")? };
+            pressure::fix(&app.db.lock().unwrap(), arg(v, "userId")?, &r).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
+        "fix_weight" => {
+            db::fix_measurement(&app.db.lock().unwrap(), arg(v, "id")?, arg(v, "weight")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
         "delete_waist" => {
             waist::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
             app.together.changed();
@@ -1097,6 +1114,14 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(())
         }
         // El aviso se va solo: sigue en Hoy.
+        "goal_alert" => {
+            let db = app.db.lock().unwrap();
+            out(active_user(&db).map_err(err)?.map(|u| logro::alert(&db, u.id)).unwrap_or_default())
+        }
+        "goal_alert_close" => {
+            logro::close(handle, arg::<bool>(v, "open")?);
+            out(())
+        }
         "cheer_hide" => {
             close_cheer_window(handle);
             out(())
@@ -1562,6 +1587,7 @@ fn main() {
             tauri::async_runtime::spawn(link::serve(app.handle().clone()));
             tauri::async_runtime::spawn(roads::run(app.handle().clone()));
             tauri::async_runtime::spawn(together::run(app.handle().clone()));
+            tauri::async_runtime::spawn(logro::run(app.handle().clone()));
             tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
             tauri::async_runtime::spawn(voice::record_missing(app.handle().clone()));
             tauri::async_runtime::spawn(scale::watch(tx));

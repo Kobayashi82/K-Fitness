@@ -54,6 +54,15 @@ pub fn all(db: &Connection, user_id: i64) -> Result<Vec<Waist>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Corregir una medida mal apuntada: el mismo día y hora, otros centímetros.
+pub fn fix(db: &Connection, user_id: i64, id: i64, cm: f64) -> Result<()> {
+    if !(40.0..=200.0).contains(&cm) {
+        return Err(anyhow!("esa cintura no parece correcta: van en centímetros"));
+    }
+    db.execute("UPDATE waist SET cm=?3 WHERE user_id=?1 AND id=?2", params![user_id, id, (cm * 10.0).round() / 10.0])?;
+    Ok(())
+}
+
 pub fn delete(db: &Connection, user_id: i64, id: i64) -> Result<()> {
     db.execute("DELETE FROM waist WHERE user_id=?1 AND id=?2", params![user_id, id])?;
     Ok(())

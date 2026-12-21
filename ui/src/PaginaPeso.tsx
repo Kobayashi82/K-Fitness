@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { diaCorto, fechaCorta, fechaHora, invoke, num, porDia, type Peso, type Tendencia, type User, usar } from "./api";
 import Borrar from "./Borrar";
+import { FilaCorregible } from "./Corregir";
 import { tendencia } from "./Dia";
 import Grafica from "./Grafica";
 import { Info } from "./platos";
@@ -73,11 +74,14 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
 
       <h2 className="sep">Todas las pesadas</h2>
       <div className="bloque">{lista.map((x) => (
-        <p key={x.id} className="linea con-borrar">
-          <button className="enlace dentro" aria-current={x.id === p.id} onClick={() => (setCual(x.id), scrollTo({ top: 0, behavior: "smooth" }))}>{fechaHora(x.timestamp)}</button>
-          <b>{num(x.weight, 2)} kg</b><span className="soft">{con(x) ? `${num(x.composition!.fat)} % de grasa` : ""}</span>
-          <Borrar icono que={`la pesada del ${fechaCorta(x.timestamp)}`} si={() => invoke("delete_weight", { id: x.id }).then(recarga)} />
-        </p>
+        <FilaCorregible key={x.id} que={`la pesada del ${fechaCorta(x.timestamp)}`} campos={[{ etiqueta: "Kilos", unidad: "kg", valor: x.weight }]} guardar={([kg]) => invoke("fix_weight", { id: x.id, weight: kg }).then(recarga)}
+          fila={(lapiz) => (
+            <p className="linea con-borrar">
+              <button className="enlace dentro" aria-current={x.id === p.id} onClick={() => (setCual(x.id), scrollTo({ top: 0, behavior: "smooth" }))}>{fechaHora(x.timestamp)}</button>
+              <b>{num(x.weight, 2)} kg</b><span className="soft">{con(x) ? `${num(x.composition!.fat)} % de grasa` : ""}</span>
+              <span className="iconos-de-fila">{lapiz}<Borrar icono que={`la pesada del ${fechaCorta(x.timestamp)}`} si={() => invoke("delete_weight", { id: x.id }).then(recarga)} /></span>
+            </p>
+          )} />
       ))}</div>{mas}
     </>
   );

@@ -38,14 +38,14 @@ function useOcultar(segundos: number, cerrar = () => void invoke("open_measure",
   }, [segundos]);
 }
 
-/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio; 5, alguien me anima. */
+/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio; 5, alguien me anima; 6, logro conseguido. */
 /** La X de arriba a la derecha. */
 const Cerrar = ({ titulo, onClick }: { titulo: string; onClick: () => void }) => (
   <button className="cerrar-aviso" aria-label={titulo} title={titulo} onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button>
 );
 
 export default function Aviso({ nivel }: { nivel: number }) {
-  return nivel === 5 ? <AvisoAnimo /> : <AvisoNivel nivel={nivel} />;
+  return nivel === 6 ? <AvisoLogro /> : nivel === 5 ? <AvisoAnimo /> : <AvisoNivel nivel={nivel} />;
 }
 
 function AvisoNivel({ nivel }: { nivel: number }) {
@@ -68,6 +68,31 @@ function AvisoSilla({ nivel }: { nivel: number }) {
         <div className="fila">
           <button className="go" onClick={() => fin(true)}>{medir ? "Vamos" : "Me levanto"}</button>
           <button className="go b" onClick={() => fin(false)}>{medir ? "Ahora no" : "En 10 minutos"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type Conseguido = { id: string; icon: string; title: string; desc: string };
+
+/** Logro conseguido, con sus campanitas (suenan desde el programa). Se va solo; en la ventana sigue su aviso. */
+function AvisoLogro() {
+  const cerrar = (open: boolean) => void invoke("goal_alert_close", { open });
+  useOcultar(15, () => cerrar(false));
+  const { data: l } = usar<Conseguido[]>("goal_alert");
+  if (!l?.length) return null;
+  const uno = l.length === 1 ? l[0] : null;
+  return (
+    <div className="aviso n6">
+      <Cerrar titulo="Cerrar" onClick={() => cerrar(false)} />
+      <span className="icono-logro" aria-hidden>{uno ? uno.icon : "🏅"}</span>
+      <div>
+        <h1>{uno ? "¡Logro conseguido!" : `¡${l.length} logros conseguidos!`}</h1>
+        <p><b>{uno ? uno.title : l.slice(0, 3).map((x) => `${x.icon} ${x.title}`).join(" · ")}{l.length > 3 && ` y ${l.length - 3} más`}</b></p>
+        {uno?.desc && <p className="soft">{uno.desc}</p>}
+        <div className="fila">
+          <button className="go" onClick={() => cerrar(true)}>Ver</button>
         </div>
       </div>
     </div>

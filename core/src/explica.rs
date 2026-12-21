@@ -30,6 +30,34 @@ const PASOS: &str = "Los pasos salen de lo andado, tu altura y la velocidad.";
 /// La explicación de un logro de K-Fitness. Vacía si no se conoce (no debería pasar: lo comprueba una prueba).
 pub fn explain(id: &str, target: f64) -> String {
     let t = n(target);
+    // Los primeros de cada serie, en singular.
+    if target == 1.0 {
+        let one = match series(id) {
+            "km" => Some("Andar tu primer kilómetro, sumando paseos."),
+            "correr" => Some("Correr tu primer kilómetro, sumando lo que corres."),
+            "paradas" => Some("Llegar a la primera parada (un pueblo o un sitio) de una ruta del mapa."),
+            "dias" => Some("Tu primer día con algún ejercicio apuntado."),
+            "oms" => Some("Una semana con 150 minutos de ejercicio o más, lo mínimo que recomienda la OMS."),
+            "plan-dias" => Some("Hacer un día todo lo que el plan tenía para ese día."),
+            "semanas-perfectas" => Some("Una semana, ya acabada, sin fallar ningún día del plan ni gastar comodín."),
+            "ejercicios" => Some("Terminar tu primer ejercicio de la tabla, con todas sus series."),
+            "entero" => Some("Una semana trabajando las cuatro zonas: piernas, glúteos y espalda, brazos y pecho, y abdomen."),
+            "record" => Some("Superar por primera vez tu mejor serie de un ejercicio: más repeticiones o más segundos que nunca."),
+            "estirar" => Some("Terminar tu primera sesión de estiramientos."),
+            "silla" => Some("Un día con 2 horas o más sentado al PC en el que ningún rato seguido pasa de una hora. Cuenta al acabar el día."),
+            "pesadas" => Some("Pesarte por primera vez en la báscula."),
+            "comida" => Some("Apuntar por primera vez algo de lo que comes."),
+            "recetas" => Some("Marcar como cocinada tu primera receta del menú."),
+            "vales" => Some("Disfrutar tu primer premio de la tienda, comprado con tus puntos."),
+            "cheer" => Some("Mandar tu primer ánimo a alguien de tu gente."),
+            "duel" => Some("Ganar un duelo semanal: andar más kilómetros que nadie del grupo, de lunes a domingo."),
+            "road-met" => Some("Juntarte con alguien en el camino entre vuestras casas: cada uno sale de la suya y os encontráis por el medio."),
+            _ => None,
+        };
+        if let Some(one) = one {
+            return one.into();
+        }
+    }
     let s = match series(id) {
         "km" => format!("Andar {t} km en total, sumando todos tus paseos, en la cinta y fuera. Lo que corres también cuenta."),
         "paseo" => format!("Un solo paseo de {t} km o más, de una vez."),
@@ -123,5 +151,6 @@ mod tests {
         assert_eq!((n(10000.0), n(1e6), n(21.1), n(500.0)), ("10.000".into(), "1.000.000".into(), "21,1".into(), "500".into()));
         assert_eq!((series("pasos-dia-5000"), series("paseo-21.1"), series("cuesta"), series("ruta-c-e3f7589cca")), ("pasos-dia", "paseo", "cuesta", "ruta-c-e3f7589cca"));
         assert!(explain("imc-25", 1.0).contains("de 25"));
+        assert_eq!(explain("pesadas-1", 1.0), "Pesarte por primera vez en la báscula.");
     }
 }

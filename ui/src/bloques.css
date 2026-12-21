@@ -550,3 +550,5 @@
 :root[data-tema]{& .otra-cosa.en-panel .marca input[type=checkbox]{background:none;border:2px solid var(--tinta)}& .otra-cosa.en-panel .marca input[type=checkbox]:checked{background:var(--tinta)}& .otra-cosa.en-panel .marca input[type=checkbox]:checked:after{border-color:var(--b-comida)}}
 /* Ventana mediana: Peso y Tensión, a medias y en columna. */
 @media(min-width:641px) and (max-width:980px){:root[data-tema]{& .mosaico.abajo-hoy{grid-template-columns:1fr 1fr}& .mosaico.abajo-hoy :is(.b-peso,.b-tension){grid-column:auto;display:flex;flex-direction:column;align-items:flex-start;text-align:left}}}
+/* Corregir una medida (Corregir.tsx): casillas que se vean, y que quepan en el móvil. */
+:root[data-tema]{& .linea.corrigiendo .paso-compra input{width:64px;height:38px;padding:2px 4px;border:1.5px solid color-mix(in srgb,var(--paint) 35%,transparent);border-radius:9px;background:var(--floor);color:var(--paint);font-size:17px}& .linea.corrigiendo .paso-compra input:focus{border-color:var(--cardio);outline:0}& .linea.corrigiendo .editar-compra{min-width:0;max-width:100%;padding:4px 0}& .linea.corrigiendo .grupo-corregir{flex-wrap:nowrap;gap:4px}}

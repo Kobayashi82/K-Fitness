@@ -47,13 +47,25 @@ pub enum Level {
 pub const INITIAL_DAYS: i64 = 7;
 pub const READINGS_EACH_TIME: usize = 2;
 
-pub fn add(db: &Connection, user_id: i64, r: &Reading) -> Result<()> {
+fn check(r: &Reading) -> Result<()> {
     if !(60..=280).contains(&r.systolic) || !(30..=180).contains(&r.diastolic) || r.diastolic >= r.systolic {
         return Err(anyhow!("esa tensión no parece correcta: revisa la alta y la baja"));
     }
     if r.pulse.is_some_and(|p| !(25..=240).contains(&p)) {
         return Err(anyhow!("ese pulso no parece correcto"));
     }
+    Ok(())
+}
+
+/// Corregir una toma mal apuntada: la de esa hora (`r.ts`), con otros valores.
+pub fn fix(db: &Connection, user_id: i64, r: &Reading) -> Result<()> {
+    check(r)?;
+    db.execute("UPDATE pressure SET systolic=?3, diastolic=?4, pulse=?5 WHERE user_id=?1 AND ts=?2", params![user_id, r.ts, r.systolic, r.diastolic, r.pulse])?;
+    Ok(())
+}
+
+pub fn add(db: &Connection, user_id: i64, r: &Reading) -> Result<()> {
+    check(r)?;
     db.execute(
         "INSERT INTO pressure (user_id, ts, systolic, diastolic, pulse) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![user_id, r.ts, r.systolic, r.diastolic, r.pulse],
