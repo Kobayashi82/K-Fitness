@@ -239,11 +239,12 @@ K-Fitness/
 - Se corrigen cada semana con la tendencia real del peso, en vez de fiarse de las calorías que dan las máquinas.
 - Preferencias del usuario, que mandan en el menú:
   - Base de legumbres, verduras y fruta.
-  - No suele tener carne ni pescado, ni cocinarlos. Puede comprar pollo y congelarlo, pero solo de vez en cuando.
-  - Huevos y lácteos, sí: le gustan mucho. Atún, también. Tofu, no.
+  - Carne y pescado, de vez en cuando (2026-12-21): pollo, pavo, ternera, lomo, pinchitos, merluza, bacalao, gambas,
+    caballa, sardinas. No: salmón, mejillones, sepia, calamar, carne picada, pollo asado, chuletas ni cortes caros.
+  - Huevos y lácteos, sí: le gustan mucho. Atún, también, pero sin pasarse (mercurio). Requesón y tofu, no.
   - Recetas sencillas.
-- La proteína sale sobre todo de las legumbres, de los huevos, los lácteos y el atún, completadas con
-  cereales. El pollo congelado es un apoyo, no la base.
+- La proteína sale sobre todo de las legumbres, de los huevos y los lácteos, completadas con cereales. La carne y el
+  pescado son un apoyo, no la base.
 - Si se come poco de origen animal, vigilar la vitamina B12.
 - Recetas según lo que quede del día y lo que haya en casa.
 - **Menú de la semana y compra** (hecho; desde el PC y el móvil):
@@ -262,8 +263,9 @@ K-Fitness/
     solo (`menu::vary`), salvo lo elegido a mano, lo de la cesta y las sobras.
   - «Cambiar por otra» enseña una lista para elegir, con lo que lleva cada una y lo que faltaría comprar.
   - «Proponer otros platos» (Semana) rehace los días desde mañana sin tocar lo que ha elegido él (`menu::remake`).
-  - Recetario de 147 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
-    desayunos ligeros con el café (150 ml de leche entera, lo mismo que cuenta la IA). La carne, como mucho una vez por semana.
+  - Recetario de 165 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
+    desayunos ligeros con el café (150 ml de leche entera, lo mismo que cuenta la IA). Carne o pescado (atún incluido), como
+    mucho un plato al día y unos cuatro o cinco por semana; atún, tres o cuatro; y que vaya cambiando de uno a otro.
   - Comida → Recetas (2026-12-21): todas las recetas, con buscador por nombre o alimento, filtros (para qué comida, con lo
     de casa, lo que caduca, rápidas, mucha proteína, ligeras, sin carne ni pescado, las suyas, las que no le gustan) y orden.
     Cada una se abre y se pone en una comida que quede de los próximos 7 días («Ponerla en el menú», `menu_set`).
