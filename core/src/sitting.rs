@@ -71,6 +71,8 @@ const LEAVE: i64 = 120;
 const SURE: i64 = 20;
 /// Con la silla vacía este tiempo, se ha levantado. Con cámara no hay que esperar tanto como sin tocar nada.
 pub const OUT: i64 = 120;
+/// Un rato más corto no es estar sentado (y no cuenta como levantarse): suele ser la cámara, que se ha confundido.
+const SHORT: i64 = 60;
 
 pub struct Tracker {
     pub config: Config,
@@ -246,7 +248,7 @@ impl Tracker {
         self.promised = None;
         self.stayed = false;
         let start = self.start.take()?;
-        (at > start).then_some(Event::Ended { start, end: at })
+        (at - start >= SHORT).then_some(Event::Ended { start, end: at })
     }
 }
 
@@ -290,6 +292,17 @@ mod tests {
         let mut t = Tracker::new(Config::default());
         let ev = run(&mut t, 0, 120 * MIN, typing);
         assert_eq!(ev, vec![(50, Event::Alert(1)), (60, Event::Alert(2)), (70, Event::Alert(3))]);
+    }
+
+    #[test]
+    fn a_few_seconds_is_not_a_stretch() {
+        let mut t = Tracker::new(Config::default());
+        // La cámara le ve un momento con la silla vacía: ni rato sentado ni una vez más que se levanta.
+        assert_eq!(t.tick(0, Seen { idle: 3000, camera: true, chair: Chair::Taken, ..Seen::default() }), None);
+        assert!(t.present());
+        let ev = run(&mut t, 10, 300, |s| Seen { idle: 3000 + s, camera: true, chair: Chair::Empty(s), ..Seen::default() });
+        assert_eq!(ev, vec![]);
+        assert!(!t.present());
     }
 
     #[test]

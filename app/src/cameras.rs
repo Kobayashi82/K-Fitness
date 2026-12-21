@@ -231,6 +231,8 @@ impl Cameras {
 
 /// Miradas seguidas sin ver a nadie para dar la silla por vacía: a una por segundo, reacciona enseguida.
 const LOOKS: u32 = 4;
+/// Y con la silla vacía, miradas seguidas viéndole para darla por ocupada: una sola puede ser una sombra o una luz.
+const SEEN: u32 = 3;
 /// Sin tocar el PC estos segundos, puede estar levantándose: se enciende la cámara de la silla y se queda mirando.
 const RESTLESS: i64 = 4;
 /// Tocándolo sin parar, basta con mirar cada tanto: puede ser desde la cama.
@@ -247,6 +249,7 @@ struct Watch {
     taken: Option<i64>,
     heard: Option<i64>,
     misses: u32,
+    hits: u32,
     /// Desde cuándo está vacía.
     empty: Option<i64>,
 }
@@ -255,9 +258,14 @@ impl Watch {
     fn saw(&mut self, now: i64, someone: bool) {
         self.heard = Some(now);
         if someone {
-            (self.taken, self.empty, self.misses) = (Some(now), None, 0);
+            self.misses = 0;
+            self.hits += 1;
+            if self.empty.is_none() || self.hits >= SEEN {
+                (self.taken, self.empty) = (Some(now), None);
+            }
             return;
         }
+        self.hits = 0;
         self.misses += 1;
         if self.misses >= LOOKS {
             // Se fue en algún momento desde la última vez que se le vio.
@@ -893,7 +901,11 @@ mod tests {
         assert!(w.wants(1200, 200) && !w.wants(2000, 1000) && w.wants(2000, 1), "espera a que vuelva, pero no toda la noche");
         assert_eq!(w.says(9000), Empty(8000));
         w.saw(9000, true);
-        assert_eq!(w.says(9001), Taken);
-        assert_eq!(w.says(9001 + SILENT), Unknown, "si la cámara se calla, no se inventa nada");
+        w.saw(9001, false);
+        w.saw(9002, true);
+        assert_eq!(w.says(9002), Empty(8002), "verle una vez suelta es una sombra o una luz");
+        (9003..9005).for_each(|t| w.saw(t, true));
+        assert_eq!(w.says(9005), Taken, "tres seguidas, sí");
+        assert_eq!(w.says(9005 + SILENT), Unknown, "si la cámara se calla, no se inventa nada");
     }
 }
