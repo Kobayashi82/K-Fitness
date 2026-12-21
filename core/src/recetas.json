@@ -266,7 +266,9 @@
     ["cerveza", "Cerveza", 43, 0.5],
     ["vino", "Vino", 85, 0.1],
     ["refresco", "Refresco con azúcar", 42, 0],
-    ["leche_desnatada", "Leche desnatada", 35, 3.4]
+    ["leche_desnatada", "Leche desnatada", 35, 3.4],
+    ["pipas_cascara", "Pipas con cáscara", 315, 11.2],
+    ["pistachos_cascara", "Pistachos con cáscara", 298, 10.6]
   ],
   "nutrientes": {
     "garbanzos": [27.4, 2.6, 7.6],
@@ -382,6 +384,8 @@
     "habas": [11.7, 0.6, 4.2],
     "skyr": [4, 0.2, 0],
     "uvas": [18.1, 0.2, 0.9],
-    "caqui": [18.6, 0.2, 3.6]
+    "caqui": [18.6, 0.2, 3.6],
+    "pipas_cascara": [10.8, 27.8, 4.6],
+    "pistachos_cascara": [14.4, 24, 5.6]
   }
 }
