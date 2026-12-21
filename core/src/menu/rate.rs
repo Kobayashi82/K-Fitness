@@ -115,7 +115,7 @@ fn animal(r: &Recipe) -> bool {
 
 /// De qué es el plato, para no poner garbanzos dos días seguidos, ni huevos a mediodía y por la noche.
 fn base(r: &Recipe) -> Option<&'static str> {
-    ["pollo", "hamburguesa_pollo", "pavo", "filete_pavo", "ternera", "lomo_cerdo", "pinchitos", "merluza", "bacalao", "sardinas", "caballa", "gambas_peladas", "garbanzos", "lentejas", "alubias", "alubias_rojas", "habas", "pasta", "arroz", "atun", "huevo"].into_iter().find(|i| r.con.contains_key(*i))
+    ["pollo", "hamburguesa_pollo", "pavo", "filete_pavo", "ternera", "lomo_cerdo", "pinchitos", "merluza", "sardinas", "caballa", "gambas_peladas", "garbanzos", "lentejas", "alubias", "alubias_rojas", "habas", "pasta", "arroz", "atun", "huevo"].into_iter().find(|i| r.con.contains_key(*i))
 }
 
 pub(super) struct Rater {
@@ -248,7 +248,7 @@ impl Rater {
                     c -= 10.0;
                 }
                 // Pescado que cocinar: de vez en cuando.
-                if r.con.contains_key("merluza") || r.con.contains_key("bacalao") {
+                if r.con.contains_key("merluza") {
                     c += 8.0;
                 }
                 if r.ocasional && self.seen.iter().any(|s| gap(s) < 7 && recipe(s.id).is_some_and(|o| o.ocasional)) {

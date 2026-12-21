@@ -783,7 +783,7 @@ pub fn chosen(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<(String,
 /// Lo de la tabla que es carne, pescado, huevo o lácteo. Lo que no está aquí es vegetal: un alimento nuevo de origen animal
 /// tiene que entrar en su lista, o un plato con él saldría como vegano.
 pub(crate) const MEAT: [&str; 12] = ["pollo", "pavo", "filete_pavo", "ternera", "lomo_cerdo", "pinchitos", "hamburguesa_pollo", "jamon_serrano", "chorizo", "salchichas", "lomo", "hamburguesa"];
-pub(crate) const FISH: [&str; 8] = ["atun", "merluza", "bacalao", "sardinas", "salmon", "gambas", "caballa", "gambas_peladas"];
+pub(crate) const FISH: [&str; 7] = ["atun", "merluza", "sardinas", "salmon", "gambas", "caballa", "gambas_peladas"];
 const EGG: [&str; 6] = ["huevo", "tortilla_patata", "mayonesa", "flan", "natillas", "magdalena"];
 const DAIRY: [&str; 17] = [
     "leche", "leche_entera", "leche_desnatada", "yogur", "yogur_griego", "skyr", "requeson", "mozzarella", "feta", "queso", "queso_curado",
