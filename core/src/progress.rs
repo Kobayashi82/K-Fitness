@@ -59,10 +59,10 @@ pub struct Achievement {
 /// Un valor que solo sube, con el día de cada subida.
 type Curve = Vec<(NaiveDate, f64)>;
 
-const WALK: &str = "Camino";
+pub(crate) const WALK: &str = "Camino";
 const HABIT: &str = "Constancia";
-const STRENGTH: &str = "Ejercicios";
-const STRETCH: &str = "Estiramientos";
+pub(crate) const STRENGTH: &str = "Ejercicios";
+pub(crate) const STRETCH: &str = "Estiramientos";
 const CHAIR: &str = "Silla";
 const HEALTH: &str = "Mediciones";
 const WEIGHT: &str = "Peso";

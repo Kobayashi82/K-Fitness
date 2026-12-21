@@ -15,7 +15,7 @@ use chrono::{Datelike, Days, NaiveDate};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{activity::Activity, agenda::{self, Amounts, State}, menu::monday, plan, progress::Goal, train, walk};
+use crate::{activity::Activity, agenda::{self, Amounts, State}, menu::monday, plan, progress::{self, Goal}, train, walk};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS rewards (
@@ -268,6 +268,9 @@ pub struct Move {
     pub day: String,
     pub what: String,
     pub points: i64,
+    /// Cuándo se ganó o se gastó, para ordenarlos. Lo que se suma por días (ejercicio, estirar) va al acabar lo último.
+    #[serde(skip)]
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -306,31 +309,54 @@ fn name_of(id: &str) -> String {
 /// Los puntos, de dónde salen y los vales. `all`, las actividades; `goals`, los logros.
 pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], today: NaiveDate) -> Result<Wallet> {
     let mut moves = vec![];
-    let mut by_day: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+    // Por día: los puntos y cuándo acabó lo último.
+    let mut by_day: BTreeMap<NaiveDate, (i64, i64)> = BTreeMap::new();
+    // Cuándo acabó lo último del día, sea ejercicio o estirar: los logros y el día cumplido llegan con eso.
+    let mut last: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+    // Lo mismo por tipo, para los logros: los de caminar llegan al acabar de andar, y los de la tabla, con la tabla.
+    let mut last_of: BTreeMap<(NaiveDate, &str), i64> = BTreeMap::new();
     for a in all {
-        *by_day.entry(walk::day(a.ts)).or_default() += session(a);
+        let (d, end) = (walk::day(a.ts), a.ts + a.seconds);
+        let l = last_of.entry((d, if walk::is_walk(a) { progress::WALK } else { progress::STRENGTH })).or_default();
+        *l = (*l).max(end);
+        let e = by_day.entry(d).or_default();
+        e.0 += session(a);
+        e.1 = e.1.max(end);
+        let l = last.entry(d).or_default();
+        *l = (*l).max(end);
     }
     // Estirar da un punto por minuto, hasta diez al día: es un extra, no sustituye al ejercicio.
-    let mut soft: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+    let mut soft: BTreeMap<NaiveDate, (i64, i64)> = BTreeMap::new();
     for s in crate::stretch::history(db, user)? {
-        *soft.entry(walk::day(s.ts)).or_default() += s.seconds;
+        let (d, end) = (walk::day(s.ts), s.ts + s.seconds);
+        let l = last_of.entry((d, progress::STRETCH)).or_default();
+        *l = (*l).max(end);
+        let e = soft.entry(d).or_default();
+        e.0 += s.seconds;
+        e.1 = e.1.max(end);
+        let l = last.entry(d).or_default();
+        *l = (*l).max(end);
     }
-    moves.extend(soft.into_iter().map(|(d, s)| Move { day: d.to_string(), what: "Estirar".into(), points: ((s + 30) / 60).min(10) }).filter(|m| m.points > 0));
-    moves.extend(by_day.into_iter().filter(|(_, p)| *p > 0).map(|(d, p)| Move { day: d.to_string(), what: "Ejercicio".into(), points: p }));
+    // Sin nada hecho ese día, al acabarlo.
+    let late = |d: &NaiveDate| last.get(d).copied().unwrap_or_else(|| d.and_hms_opt(23, 59, 59).and_then(|t| t.and_local_timezone(chrono::Local).earliest()).map_or(0, |t| t.timestamp()));
+    moves.extend(soft.iter().map(|(d, (s, at))| Move { day: d.to_string(), what: "Estirar".into(), points: ((s + 30) / 60).min(10), at: *at }).filter(|m| m.points > 0));
+    moves.extend(by_day.iter().filter(|(_, (p, _))| *p > 0).map(|(d, (p, at))| Move { day: d.to_string(), what: "Ejercicio".into(), points: *p, at: *at }));
     let (days, paid) = agenda::closed(db, user, today)?;
     for (d, s) in &days {
         match s {
-            State::Done => moves.push(Move { day: d.to_string(), what: "Día cumplido".into(), points: DAY_BONUS }),
-            State::Missed if !paid.contains(d) => moves.push(Move { day: d.to_string(), what: "Día sin hacer".into(), points: -2 * planned(db, user, *d)? }),
+            State::Done => moves.push(Move { day: d.to_string(), what: "Día cumplido".into(), points: DAY_BONUS, at: late(d) + 2 }),
+            State::Missed if !paid.contains(d) => moves.push(Move { day: d.to_string(), what: "Día sin hacer".into(), points: -2 * planned(db, user, *d)?, at: late(d) }),
             _ => {}
         }
     }
     if !days.iter().any(|(d, _)| *d == today) && plan::on(db, user, today)?.is_some_and(|p| !p.tasks.is_empty() && p.tasks.iter().all(|t| t.done)) {
-        moves.push(Move { day: today.to_string(), what: "Día cumplido".into(), points: DAY_BONUS });
+        moves.push(Move { day: today.to_string(), what: "Día cumplido".into(), points: DAY_BONUS, at: late(&today) + 2 });
     }
     for g in goals {
         if let Some(d) = &g.date {
-            moves.push(Move { day: d.clone(), what: format!("Logro: {}", g.title), points: worth(g) });
+            // Solo se sabe el día: llega con lo último que se hizo.
+            let at = d.parse::<NaiveDate>().map_or(0, |d| last_of.get(&(d, g.group)).copied().unwrap_or_else(|| late(&d)) + 1);
+            moves.push(Move { day: d.clone(), what: format!("Logro: {}", g.title), points: worth(g), at });
         }
     }
     let mut held = vec![];
@@ -338,7 +364,7 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
         let day = walk::day(ts).to_string();
         // `gift`: puntos dados a mano para probar (precio negativo).
         let what = match state.as_str() { "broken" => format!("Vale roto: {}", name_of(&it)), "gift" => "Puntos de prueba".into(), "joker" => "Comodín".into(), _ => format!("Premio: {}", name_of(&it)) };
-        moves.push(Move { day: day.clone(), what, points: -price });
+        moves.push(Move { day: day.clone(), what, points: -price, at: ts });
         if state == "held"
             && let Some(i) = item(&it)
         {
@@ -346,8 +372,8 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
         }
     }
     let points = moves.iter().map(|m| m.points).sum();
-    // Por día, lo último primero; dentro del día, como se ha ido sumando.
-    moves.sort_by(|a, b| b.day.cmp(&a.day));
+    // Lo último primero, en el orden en que se ganó o se gastó.
+    moves.sort_by(|a, b| (&b.day, b.at).cmp(&(&a.day, a.at)));
     Ok(Wallet { points, moves, held, max_held: MAX_HELD })
 }
 
