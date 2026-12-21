@@ -365,7 +365,8 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **Varias cámaras:** Ajustes → Cámaras las busca por la red local. Cada una tiene nombre, sitio (ejercicio, cinta, los dos,
   escritorio, otro) y vista (lateral, frontal, otra), y se reconoce por un identificador suyo, no por la dirección. Se
   encienden solo las del sitio que hace falta (`app/src/cameras.rs`).
-- **La cinta solo cuenta si se anda:** tiempo, metros y calorías suman mientras se ven pasos (`Steps` en
+- **La cinta solo cuenta si se anda** (con Ajustes → Cinta → «Contar con la cámara», apagado desde el 2026-12-21: con poca
+  luz se dejó 15 minutos; sin él cuenta lo que marca la cinta y su cámara no se enciende): tiempo, metros y calorías suman mientras se ven pasos (`Steps` en
   `core/src/moves.rs`), y la sesión guiada espera. Quieto en los laterales, el pie de detrás tiembla en la imagen como si
   anduviera: solo valen los pasos si también va y viene el que mejor se ve. Tarda unos 4 segundos en saber que se ha parado. Sin cámara, o si se pierde, cuenta lo que marca la cinta. No la para.
 - **La silla:** la cámara del escritorio se enciende al dejar de tocar el PC 4 segundos y mira una vez por segundo si hay

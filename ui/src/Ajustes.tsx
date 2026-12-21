@@ -67,6 +67,10 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
           <button className="go b" role="switch" aria-checked={cinta.on} aria-label="Leer la cinta de andar" onClick={() => invoke("set_treadmill", { on: !cinta.on }).then(leerCinta)}>{cinta.on ? "Activado" : "Desactivado"}</button>
         </div>}
         {ej && <div>
+          <div><h2>Contar con la cámara</h2><p className="soft">{ej.camera ? "Solo cuenta lo que la cámara te ve andar. Con poca luz puede dejarse ratos." : "Cuenta lo que marca la cinta. La cámara de la cinta no se usa."}</p></div>
+          <button className="go b" role="switch" aria-checked={ej.camera} aria-label="Contar con la cámara en la cinta" onClick={() => invoke("set_belt_camera", { on: !ej.camera }).then(leerEj)}>{ej.camera ? "Activado" : "Desactivado"}</button>
+        </div>}
+        {ej && <div>
           <div><h2>Cuestas de la ruta en la cinta</h2><p className="soft">La inclinación sigue el terreno por donde vas. Sin esto, las cuestas las pone la app.</p></div>
           <button className="go b" role="switch" aria-checked={ej.ground} aria-label="Cuestas de la ruta en la cinta" onClick={() => invoke("set_belt_ground", { on: !ej.ground }).then(leerEj)}>{ej.ground ? "Activado" : "Desactivado"}</button>
         </div>}

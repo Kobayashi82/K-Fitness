@@ -72,7 +72,8 @@ Las sesiones de K-Fitness siguen sin arrancar nunca la cinta: ahí la arranca qu
 
 ## Lo que ve la cámara
 
-Con la cinta en marcha, si hay una cámara puesta para la cinta (Ajustes → Cámaras), con cada dato de la cinta:
+Con la cinta en marcha, si hay una cámara puesta para la cinta (Ajustes → Cámaras) y está activado «Contar con la cámara»
+(Ajustes → Cinta), con cada dato de la cinta:
 
 ```json
 {"type":"steps","t":1734300000500,"walking":true}

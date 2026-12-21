@@ -130,7 +130,7 @@ export type Totales = { times: number; seconds: number; days: number; km: number
 export type EnCinta = { start: number; seconds: number; meters: number; /** De esos, los andados jugando. */ played: number; speed: number; incline: number; pulse: number; kcal: number };
 export type Paseo = { id: number; ts: number; seconds: number; meters: number; incline: number; kcal: number };
 /** Ajustes de la cinta y de los ejercicios. */
-export type AjustesEj = { fullscreen: boolean; route: boolean; ground: boolean; played: boolean; /** Lo de la cinta avanza la ruta elegida («Ninguna» al prepararla: no). */ onRoute: boolean; caps: { speed: number; incline: number; route: number; run: number } };
+export type AjustesEj = { fullscreen: boolean; route: boolean; ground: boolean; played: boolean; /** Lo de la cinta avanza la ruta elegida («Ninguna» al prepararla: no). */ onRoute: boolean; /** La cámara de la cinta decide qué cuenta (si no, lo que marca la cinta). */ camera: boolean; caps: { speed: number; incline: number; route: number; run: number } };
 export type Tramo = { name: string; speed: number; incline: number; seconds: number };
 export type Objetivo = { km: boolean; amount: number; run?: boolean };
 /** Una sesión que lleva la app. `left`, segundos para el siguiente tramo; `more…`, lo cambiado con los botones. */

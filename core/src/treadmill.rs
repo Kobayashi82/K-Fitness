@@ -1,6 +1,6 @@
 //! De lo que va marcando la cinta, los paseos: cuándo empieza cada uno, cuándo acaba y qué se guarda.
 //!
-//! La cinta no sabe si hay alguien encima. Si una cámara la está viendo, cuenta solo lo que se anda de verdad; si no, se
+//! La cinta no sabe si hay alguien encima. Si una cámara la está viendo (y el ajuste `belt_camera` lo pide), cuenta solo lo que se anda de verdad; si no, se
 //! da por hecho que sí, y al terminar se puede decir que no.
 
 use anyhow::{Result, anyhow};

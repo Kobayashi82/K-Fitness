@@ -330,9 +330,11 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         // Sin ninguna pesada, uno corriente: mejor que nada.
         active_user(&db).ok().flatten().and_then(|u| db::last_weight(&db, u.id).ok().flatten()).unwrap_or(70.0)
     };
-    // Si una cámara ve la cinta, manda ella: la banda se mueve igual sin nadie encima.
+    // Si una cámara ve la cinta y el ajuste lo pide, manda ella: la banda se mueve igual sin nadie encima. Apagado (lo normal
+    // desde 2026-12-21: con poca luz dejó sin contar 15 minutos), cuenta lo que marca la cinta.
     let moving = matches!(&ev, Some(Event::Data(d)) if matches!(d.phase, device::Phase::Running | device::Phase::Stopping));
-    let seen_walking = moving.then(|| cameras::walking(handle, app)).flatten();
+    let camera = settings::number(&app.db.lock().unwrap(), "belt_camera") == Some(1);
+    let seen_walking = (moving && camera).then(|| cameras::walking(handle, app)).flatten();
     let mut s = app.belt.state.lock().unwrap();
     s.walking = seen_walking;
     let had = s.recorder.walk.is_some();
