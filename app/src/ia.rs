@@ -4,6 +4,7 @@
 //! gramos. Las calorías salen de la tabla del recetario cuando el alimento está en ella; si no, de lo que diga el modelo.
 //! Si GPU Swap no está en marcha, se sigue sin turno; si Llama-Swap no contesta, se arranca.
 //! Servidor (Llama-Swap u Ollama), modelo y turno de GPU Swap se eligen en Ajustes → IA (`Config`).
+//! También escribe una receta a partir de lo que se cuenta de ella (`DRAFTS`), con los mismos alimentos y valores.
 
 use std::{
     collections::HashMap,
@@ -502,27 +503,39 @@ fn prompt() -> String {
     )
 }
 
+/// Los campos de un alimento en la respuesta del modelo.
+fn bite_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string" }, "food": { "type": "string" }, "grams": { "type": "number" },
+            "kcal100": { "type": "number" }, "protein100": { "type": "number" },
+            "carbs100": { "type": "number" }, "fat100": { "type": "number" }, "fiber100": { "type": "number" },
+            "unit": { "type": "string" }, "units": { "type": "string" }, "unitGrams": { "type": "number" },
+            "reward": { "type": "string" }
+        },
+        "required": ["name", "food", "grams", "kcal100", "protein100", "carbs100", "fat100", "fiber100", "unit", "units", "unitGrams", "reward"]
+    })
+}
+
 async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Result<(Vec<Bite>, String)> {
     let schema = json!({
         "type": "object",
-        "properties": { "items": { "type": "array", "items": {
-            "type": "object",
-            "properties": {
-                "name": { "type": "string" }, "food": { "type": "string" }, "grams": { "type": "number" },
-                "kcal100": { "type": "number" }, "protein100": { "type": "number" },
-                "carbs100": { "type": "number" }, "fat100": { "type": "number" }, "fiber100": { "type": "number" },
-                "unit": { "type": "string" }, "units": { "type": "string" }, "unitGrams": { "type": "number" },
-                "reward": { "type": "string" }
-            },
-            "required": ["name", "food", "grams", "kcal100", "protein100", "carbs100", "fat100", "fiber100", "unit", "units", "unitGrams", "reward"]
-        } }, "title": { "type": "string" } },
+        "properties": { "items": { "type": "array", "items": bite_schema() }, "title": { "type": "string" } },
         "required": ["items", "title"]
     });
+    let a: Answer = ask_json(http, &prompt(), text, "comida", schema, 2000, cut).await?;
+    let title: String = a.title.trim().chars().take(60).collect();
+    Ok((fix(a, text), title))
+}
+
+/// Pregunta al modelo y lee su respuesta, que tiene que seguir `schema`. Hasta tres intentos.
+async fn ask_json<T: serde::de::DeserializeOwned>(http: &reqwest::Client, system: &str, text: &str, name: &str, schema: Value, max_tokens: u32, cut: &AtomicBool) -> Result<T> {
     let body = json!({
         "model": config().model,
-        "messages": [{ "role": "system", "content": prompt() }, { "role": "user", "content": text }],
-        "response_format": { "type": "json_schema", "json_schema": { "name": "comida", "schema": schema } },
-        "max_tokens": 2000,
+        "messages": [{ "role": "system", "content": system }, { "role": "user", "content": text }],
+        "response_format": { "type": "json_schema", "json_schema": { "name": name, "schema": schema } },
+        "max_tokens": max_tokens,
         // Sin azar: el mismo texto, el mismo resultado.
         "temperature": 0.0,
         "seed": 1,
@@ -545,15 +558,138 @@ async fn ask_model(http: &reqwest::Client, text: &str, cut: &AtomicBool) -> Resu
         }
         let v: Value = r.json().await?;
         let content = v["choices"][0]["message"]["content"].as_str().unwrap_or_default();
-        match serde_json::from_str::<Answer>(content) {
-            Ok(a) => {
-                let title: String = a.title.trim().chars().take(60).collect();
-                return Ok((fix(a, text), title));
-            }
+        match serde_json::from_str::<T>(content) {
+            Ok(a) => return Ok(a),
             Err(e) => last = anyhow!("la respuesta del modelo no se entiende: {e}"),
         }
     }
     Err(last)
+}
+
+/// Una receta escrita por el modelo, para que él la repase antes de guardarla.
+#[derive(Debug, Clone, Serialize)]
+pub struct Draft {
+    pub name: String,
+    pub meal: String,
+    pub minutes: u32,
+    pub items: Vec<Bite>,
+    pub steps: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Drafting {
+    Working { step: String },
+    Done { recipe: Draft },
+    Error { error: String },
+}
+
+pub static DRAFTS: std::sync::LazyLock<Drafts> = std::sync::LazyLock::new(Drafts::default);
+
+#[derive(Default)]
+pub struct Drafts {
+    next: AtomicU64,
+    jobs: Mutex<HashMap<u64, Drafting>>,
+}
+
+impl Drafts {
+    fn set(&self, id: u64, d: Drafting) {
+        self.jobs.lock().unwrap().insert(id, d);
+    }
+
+    pub fn get(&self, id: u64) -> Option<Drafting> {
+        self.jobs.lock().unwrap().get(&id).cloned()
+    }
+
+    /// Empieza a escribirla y devuelve el número con el que preguntar después.
+    pub fn start(&'static self, text: String) -> Result<u64, String> {
+        let text = text.trim().to_string();
+        if text.is_empty() || text.chars().count() > 600 {
+            return Err("cuenta el plato en pocas líneas".into());
+        }
+        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        {
+            let mut jobs = self.jobs.lock().unwrap();
+            jobs.retain(|k, _| *k + 20 > id);
+            jobs.insert(id, Drafting::Working { step: "Preparando".into() });
+        }
+        tauri::async_runtime::spawn(async move {
+            let res = draft(&text, &|s: &str| self.set(id, Drafting::Working { step: s.into() })).await;
+            self.set(id, match res {
+                Ok(recipe) => Drafting::Done { recipe },
+                Err(e) => Drafting::Error { error: format!("{e:#}") },
+            });
+        });
+        Ok(id)
+    }
+}
+
+#[derive(Deserialize)]
+struct RawDraft {
+    name: String,
+    meal: String,
+    minutes: f64,
+    items: Vec<RawBite>,
+    steps: Vec<String>,
+}
+
+fn recipe_prompt() -> String {
+    let list: Vec<String> = menu::foods().into_iter().map(|f| format!("{}: {} ({} kcal)", f.id, f.name, f.kcal)).collect();
+    format!(
+        "Eres cocinero y nutricionista. Te cuentan, en español de España, un plato casero. Escribe su receta para UNA ración.\n\
+         - name: el nombre del plato, como lo diría alguien en España, con mayúscula al principio y en menos de 50 letras.\n\
+         - meal: \"desayuno\", \"comida\", \"merienda\" o \"cena\". Si dice para cuándo es, eso; si no, lo normal para \
+         ese plato (un plato principal, \"comida\").\n\
+         - minutes: los minutos que se tarda en hacerlo, contando el fuego o el horno.\n\
+         - items: lo que lleva una ración, también el aceite y lo que se añade al cocinar, con los gramos en limpio (sin \
+         cáscara, hueso ni piel). Para cada uno:\n\
+         \x20\x20- name: el alimento en minúscula y en pocas palabras.\n\
+         \x20\x20- food: el identificador de la lista de abajo si es ese mismo alimento; si no está o no es igual, \"\".\n\
+         \x20\x20- grams: los gramos. Si da la cantidad (2 huevos, media lata), conviértela; si no, la de una ración normal \
+         para un adulto en España.\n\
+         \x20\x20- kcal100, protein100, carbs100, fat100 y fiber100: kilocalorías y gramos de proteína, hidratos (con la \
+         fibra), grasa y fibra por 100 g.\n\
+         \x20\x20- unit, units y unitGrams: si se cuenta por piezas (huevos, yogures, latas, frutas), una pieza en singular \
+         y en plural y los gramos de una; si no, \"\", \"\" y 0.\n\
+         \x20\x20- reward: \"\".\n\
+         - steps: de 2 a 7 pasos cortos, en tuteo y en imperativo, con tiempos y fuego cuando hagan falta (\"Cuece el huevo \
+         10 minutos.\", \"Mézclalo todo y sírvelo.\").\n\
+         La leche, siempre entera (food \"leche_entera\"), salvo que diga otra. Si dice cantidades o ingredientes, respétalos. \
+         No añadas nada que cambie el plato; la sal y las especias, solo si hacen falta.\n\n\
+         Lista (por 100 g):\n{}",
+        list.join("\n")
+    )
+}
+
+async fn draft(text: &str, step: &(dyn Fn(&str) + Sync)) -> Result<Draft> {
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(300)).build()?;
+    step("Despertando el modelo del PC");
+    ensure_llama(&http).await?;
+    step("Esperando turno de la gráfica");
+    let turn = Turn::ask(&http).await?;
+    step("Escribiendo la receta");
+    let schema = json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string" }, "meal": { "type": "string", "enum": menu::MEALS }, "minutes": { "type": "number" },
+            "items": { "type": "array", "items": bite_schema() }, "steps": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["name", "meal", "minutes", "items", "steps"]
+    });
+    let res: Result<RawDraft> = ask_json(&http, &recipe_prompt(), text, "receta", schema, 3000, &turn.cut).await;
+    turn.release(&http).await;
+    let r = res?;
+    let items = fix(Answer { items: r.items, title: String::new() }, text).into_iter().map(|b| Bite { reward: None, ..b }).collect::<Vec<_>>();
+    if items.is_empty() {
+        bail!("no se ha entendido el plato");
+    }
+    Ok(Draft {
+        name: r.name.trim().chars().take(80).collect(),
+        meal: if menu::MEALS.contains(&r.meal.as_str()) { r.meal } else { "comida".into() },
+        minutes: if r.minutes.is_finite() { r.minutes.round().clamp(1.0, 600.0) as u32 } else { 20 },
+        items,
+        steps: r.steps.into_iter().map(|p| p.trim().chars().take(600).collect::<String>()).filter(|p| !p.is_empty()).take(12).collect(),
+    })
 }
 
 /// Lo de la tabla manda sobre lo que diga el modelo, y nada de cantidades absurdas.

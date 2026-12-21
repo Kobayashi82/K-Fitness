@@ -823,6 +823,28 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let (kcal, _) = day_target(&db, user).map_err(err)?;
             out(menu::use_up(&db, user, Local::now().naive_local(), kcal).map_err(err)?)
         }
+        // La lista de recetas (Comida → Recetas) y las suyas.
+        "get_recipes" => {
+            let user: i64 = arg(v, "userId")?;
+            let db = app.db.lock().unwrap();
+            let (kcal, _) = day_target(&db, user).map_err(err)?;
+            out(menu::catalog(&db, user, Local::now().naive_local(), kcal).map_err(err)?)
+        }
+        "get_my_recipe" => out(menu::get_mine(&app.db.lock().unwrap(), &arg::<String>(v, "id")?).map_err(err)?),
+        "save_recipe" => {
+            let (id, recipe): (Option<String>, menu::Mine) = (arg(v, "id")?, arg(v, "recipe")?);
+            let res = menu::save_mine(&app.db.lock().unwrap(), id.as_deref(), recipe);
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        "drop_recipe" => {
+            let res = menu::drop_mine(&app.db.lock().unwrap(), &arg::<String>(v, "id")?, kfitness_core::walk::today());
+            app.together.changed();
+            out(res.map_err(err)?)
+        }
+        // La IA escribe una receta a partir de lo que se cuenta de ella.
+        "recipe_draft" => out(ia::DRAFTS.start(arg(v, "text")?)?),
+        "recipe_draft_result" => out(ia::DRAFTS.get(arg(v, "id")?).ok_or("esa receta ya no está")?),
         "food_guess" => out(ia::GUESSES.start(handle.clone(), arg(v, "text")?)?),
         "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),

@@ -14,11 +14,14 @@ use crate::walk;
 use serde::{Deserialize, Serialize};
 
 mod adjust;
+mod mine;
 mod rate;
 pub use adjust::{Extra, Tweak, adjust, set_always, settle, use_home};
+pub use mine::{Mine, drop_mine, get_mine, save_mine};
+pub(crate) use mine::load as load_mine;
 pub(crate) use adjust::{Home, give_back};
 use adjust::{TWEAK, dish, made};
-pub use rate::{Choice, Soon, UseUp, options, remake, use_up, vary};
+pub use rate::{Card, Choice, Soon, UseUp, catalog, options, remake, use_up, vary};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS menu (
@@ -49,6 +52,11 @@ pub(crate) const SCHEMA: &str = "
         recipe TEXT NOT NULL,
         tweak TEXT NOT NULL,
         PRIMARY KEY (user_id, recipe)
+    );
+    CREATE TABLE IF NOT EXISTS my_recipes (
+        id TEXT PRIMARY KEY,
+        recipe TEXT NOT NULL,
+        gone INTEGER NOT NULL DEFAULT 0
     );";
 
 /// Columnas añadidas después: (tabla, columna, definición).
@@ -118,6 +126,9 @@ pub struct Recipe {
     /// Lo añadido que no está en la tabla.
     #[serde(default, skip_serializing)]
     pub extra: Vec<Extra>,
+    /// La ha añadido él (`menu/mine.rs`).
+    #[serde(default)]
+    pub mine: bool,
 }
 
 pub struct Ingredient {
@@ -154,8 +165,14 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
 
 pub const MEALS: [&str; 4] = ["desayuno", "comida", "merienda", "cena"];
 
+/// Del recetario o de las suyas, también las que ha borrado: lo ya comido o puesto sigue teniendo su receta.
 pub fn recipe(id: &str) -> Option<&'static Recipe> {
-    BOOK.recipes.iter().find(|r| r.id == id)
+    BOOK.recipes.iter().find(|r| r.id == id).or_else(|| mine::find(id))
+}
+
+/// Las que se pueden proponer y elegir: las del recetario y las suyas que no ha borrado.
+pub(crate) fn all() -> Vec<&'static Recipe> {
+    BOOK.recipes.iter().chain(mine::listed()).collect()
 }
 
 /// (kcal, gramos de proteína) de una ración.
@@ -242,12 +259,12 @@ pub fn dislike(db: &Connection, user: i64, kind: &str, id: &str, on: bool, today
 
 /// Las recetas de una comida que puede tomar alguien. Si no le gusta ninguna, todas.
 fn pool_for(meal: &str, d: &Dislikes) -> Vec<&'static Recipe> {
-    let ok: Vec<_> = BOOK.recipes.iter().filter(|r| r.comida == meal && !d.hits(r)).collect();
+    let ok: Vec<_> = all().into_iter().filter(|r| r.comida == meal && !d.hits(r)).collect();
     if ok.is_empty() { pool(meal) } else { ok }
 }
 
 fn pool(meal: &str) -> Vec<&'static Recipe> {
-    BOOK.recipes.iter().filter(|r| r.comida == meal).collect()
+    all().into_iter().filter(|r| r.comida == meal).collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -355,6 +372,11 @@ fn grams(id: &str, g: f64) -> String {
     }
 }
 
+/// «120 g de patata», de cada cosa que lleva, para `portions` raciones.
+fn needs(r: &Recipe, portions: f64) -> Vec<String> {
+    r.con.iter().map(|(i, g)| grams(i, *g * portions)).chain(r.extra.iter().map(|e| format!("{:.0} g de {}", e.grams * portions, e.name.to_lowercase()))).collect()
+}
+
 /// Comidas de la semana; la primera vez que se pide, la crea.
 pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<Vec<Meal>> {
     let end = monday + Days::new(7);
@@ -397,7 +419,7 @@ pub fn week(db: &Connection, user: i64, monday: NaiveDate, kcal: f64) -> Result<
             let ids: std::collections::BTreeSet<&String> = base.con.keys().chain(r.con.keys()).collect();
             let parts = ids.into_iter().map(|i| Part { id: i.clone(), name: BOOK.ingredients[i].name.clone(), grams: at(&r, i), base: at(base, i) }).collect();
             let changed = r.con.iter().enumerate().filter(|(_, (i, g))| at(base, i) != **g).map(|(n, _)| n).chain(r.con.len()..r.con.len() + r.extra.len()).collect();
-            let needs = r.con.iter().map(|(i, g)| grams(i, *g * portions as f64)).chain(r.extra.iter().map(|e| format!("{:.0} g de {}", e.grams * portions as f64, e.name.to_lowercase()))).collect();
+            let needs = needs(&r, portions as f64);
             let items = r.con.keys().filter(|i| BOOK.ingredients[*i].pack.is_some()).map(|i| (i.clone(), BOOK.ingredients[i].name.clone())).collect();
             out.push(Meal {
                 day,

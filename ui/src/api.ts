@@ -308,6 +308,12 @@ export type Lesiones = {
   /** Curadas hace poco. */ back: string[]; parts: [string, string][];
 };
 export type Opcion = { id: string; name: string; meal: string; minutes: number; kcal: number; protein: number; fiber: number; missing: string[]; uses: string[] };
+/** Una receta de Comida → Recetas: del recetario o suya (`mine`), con lo que lleva, cómo se hace y dónde está puesta (`next`: día y comida). */
+export type Receta = Opcion & { carbs: number; fat: number; mine: boolean; disliked: boolean; tags: string[]; foods: string[]; needs: string[]; steps: string[]; next: [string, string] | null };
+/** Una receta suya, para una ración, tal como se guarda: gramos de lo de la tabla (`con`) y lo que no está en ella (`extra`). */
+export type MiReceta = { name: string; meal: string; minutes: number; con: Record<string, number>; extra: Extra[]; steps: string[] };
+/** Lo que escribe la IA a partir de lo que se cuenta de un plato. */
+export type Borrador = { state: "working"; step: string } | { state: "done"; recipe: { name: string; meal: string; minutes: number; items: Bocado[]; steps: string[] } } | { state: "error"; error: string };
 /** Raciones que sobraron de una comida (`key`: «día|comida») y no tienen sitio. */
 export type Sobra = { key: string; name: string; kcal: number | null; protein: number | null; portions: number; left: number };
 export type Aprovecha = { leftovers: Sobra[]; soon: Pronto[]; ideas: Opcion[] };

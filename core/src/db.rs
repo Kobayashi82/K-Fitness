@@ -117,6 +117,7 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
             db.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {def}"), [])?;
         }
     }
+    crate::menu::load_mine(&db)?;
     Ok(db)
 }
 

@@ -23,12 +23,10 @@ fn fold(s: &str) -> String {
     flat.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-static NAMES: LazyLock<Vec<(String, &'static str)>> = LazyLock::new(|| BOOK.recipes.iter().map(|r| (fold(&r.nombre), r.id.as_str())).collect());
-
-/// Los platos del recetario que se nombran en algo escrito a mano.
+/// Los platos del recetario (y los suyos) que se nombran en algo escrito a mano.
 fn named(text: &str) -> impl Iterator<Item = &'static str> {
     let text = fold(text);
-    NAMES.iter().filter(move |(n, _)| text.contains(n.as_str())).map(|(_, id)| *id)
+    all().into_iter().filter(move |r| text.contains(fold(&r.nombre).as_str())).map(|r| r.id.as_str())
 }
 
 /// Un plato comido o puesto en el menú.
@@ -399,9 +397,8 @@ pub fn options(db: &Connection, user: i64, day: &str, meal: &str, now: NaiveDate
     let rest = rest_of(db, user, day, meal)?;
     let near = (date - today).num_days() <= 2;
     let always = adjust::always(db, user)?;
-    let mut all: Vec<(f64, Choice)> = BOOK
-        .recipes
-        .iter()
+    let mut all: Vec<(f64, Choice)> = super::all()
+        .into_iter()
         .filter(|r| fits(&r.comida, meal) && r.id != current && !d.hits(r))
         .map(|r| {
             let c = choice(&made(&r.id, always.get(&r.id).map(String::as_str)).unwrap_or_else(|| r.clone()), &home, &soon);
@@ -463,9 +460,8 @@ pub fn use_up(db: &Connection, user: i64, now: NaiveDateTime, kcal: f64) -> Resu
     let always = adjust::always(db, user)?;
     // Lo que ya gasta una comida puesta cuenta menos que lo que no tiene quien lo gaste.
     let worth = |c: &Choice| soon.iter().filter(|s| c.uses.contains(&s.item)).map(|s| if s.by.is_some() { 0 } else { 1 }).sum::<usize>();
-    let mut ideas: Vec<(usize, f64, Choice)> = BOOK
-        .recipes
-        .iter()
+    let mut ideas: Vec<(usize, f64, Choice)> = all()
+        .into_iter()
         .filter(|r| r.comida != "desayuno" && !d.hits(r))
         .filter_map(|r| {
             let c = choice(&made(&r.id, always.get(&r.id).map(String::as_str))?, &home, &soon);
@@ -475,6 +471,60 @@ pub fn use_up(db: &Connection, user: i64, now: NaiveDateTime, kcal: f64) -> Resu
         .collect();
     ideas.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1)));
     Ok(UseUp { leftovers: leftover_list(db, user, now)?, soon, ideas: ideas.into_iter().map(|i| i.2).collect() })
+}
+
+/// Una receta de la lista de recetas: lo de `Choice` y lo que hace falta para buscarla, filtrarla y verla entera.
+#[derive(Debug, Serialize)]
+pub struct Card {
+    #[serde(flatten)]
+    pub choice: Choice,
+    pub carbs: i64,
+    pub fat: i64,
+    /// La ha añadido él.
+    pub mine: bool,
+    /// No le gusta el plato o algo de lo que lleva.
+    pub disliked: bool,
+    pub tags: Vec<&'static str>,
+    /// Los nombres de lo que lleva, para buscar por alimento.
+    pub foods: Vec<String>,
+    /// «120 g de patata», para una ración.
+    pub needs: Vec<String>,
+    pub steps: Vec<String>,
+    /// La próxima comida en la que está puesta, si lo está: (día, comida).
+    pub next: Option<(String, String)>,
+}
+
+/// Todas las recetas que se pueden elegir, con lo que falta en casa, lo que gastan de lo que caduca y dónde están puestas.
+pub fn catalog(db: &Connection, user: i64, now: NaiveDateTime, kcal: f64) -> Result<Vec<Card>> {
+    let today = walk::day_of(now);
+    let soon = expiring(db, user, now)?;
+    let home = Rater::load(db, user, kcal, today, today, None)?.ignore_plans(today).home;
+    let d = dislikes(db, user)?;
+    let always = adjust::always(db, user)?;
+    let eaten = crate::agenda::eaten(db, user, today)?;
+    let mut st = db.prepare("SELECT recipe, day, meal FROM menu WHERE user_id=?1 AND day>=?2 AND NOT done AND NOT skipped AND custom IS NULL")?;
+    let mut planned = st.query_map(params![user, today.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    planned.retain(|(_, d, m)| !passed(d, m, now) && !(*d == today.to_string() && eaten.iter().any(|e| e.meal == *m)));
+    planned.sort_by_key(|(_, d, m)| (d.clone(), slot(m)));
+    Ok(all()
+        .into_iter()
+        .map(|base| {
+            let r = made(&base.id, always.get(&base.id).map(String::as_str)).unwrap_or_else(|| base.clone());
+            let [carbs, fat, _] = more(&r);
+            Card {
+                choice: choice(&r, &home, &soon),
+                carbs: carbs.round() as i64,
+                fat: fat.round() as i64,
+                mine: base.mine,
+                disliked: d.hits(base),
+                tags: tags(&r),
+                foods: r.con.keys().map(|i| BOOK.ingredients[i].name.clone()).chain(r.extra.iter().map(|e| e.name.clone())).collect(),
+                needs: needs(&r, 1.0),
+                steps: r.pasos.clone(),
+                next: planned.iter().find(|p| p.0 == base.id).map(|p| (p.1.clone(), p.2.clone())),
+            }
+        })
+        .collect())
 }
 
 #[cfg(test)]

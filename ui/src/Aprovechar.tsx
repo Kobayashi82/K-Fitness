@@ -32,7 +32,8 @@ export function Opciones({ user, c, pon }: { user: User; c: Comida; pon: (recipe
   );
 }
 
-function ParaCual({ l, today, pon }: { l: Comida[]; today: string; pon: (m: Comida) => void }) {
+/** «¿Para qué comida?»: las comidas en las que puede ir, cada una con lo que había. */
+export function ParaCual({ l, today, pon }: { l: Comida[]; today: string; pon: (m: Comida) => void }) {
   return (
     <div className="opciones-receta para-cual">
       <p className="soft">{l.length ? "¿Para qué comida?" : "No queda ninguna comida libre a tiempo."}</p>

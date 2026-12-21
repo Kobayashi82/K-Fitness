@@ -264,6 +264,13 @@ K-Fitness/
   - «Proponer otros platos» (Semana) rehace los días desde mañana sin tocar lo que ha elegido él (`menu::remake`).
   - Recetario de 147 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
     desayunos ligeros con el café (150 ml de leche entera, lo mismo que cuenta la IA). La carne, como mucho una vez por semana.
+  - Comida → Recetas (2026-12-21): todas las recetas, con buscador por nombre o alimento, filtros (para qué comida, con lo
+    de casa, lo que caduca, rápidas, mucha proteína, ligeras, sin carne ni pescado, las suyas, las que no le gustan) y orden.
+    Cada una se abre y se pone en una comida que quede de los próximos 7 días («Ponerla en el menú», `menu_set`).
+  - Sus recetas («Añadir receta»): a mano o contándola y la IA la rellena (`recipe_draft`, mismo modelo y tabla que «Otra
+    cosa»); lo que no está en la tabla va como `extra` con sus valores por 100 g. Se guardan en `my_recipes`
+    (`core/src/menu/mine.rs`) y entran en el menú como las demás. Al borrarla se retira: lo comido la conserva y lo que
+    queda por comer con ella pasa a otro plato.
   - Los valores son los de lo que se compra aquí: el yogur griego es el cremoso (unos 10 g de grasa y 3,6 de proteína), la
     mozzarella de bola es la fresca y la leche de las recetas, entera. Para la proteína sin cocinar, el skyr.
   - La fruta y la verdura de temporada (fresas, caquis, uvas, mandarinas, espárragos trigueros) salen menos fuera de ella
@@ -442,7 +449,7 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
 - **Enlace con BodyLink (preparado, 2026-12-15):** K-Fitness guarda la única conexión con la cinta y reparte sus datos
   a otros programas del PC por `127.0.0.1:7111` (líneas de JSON). Aceptan velocidad e inclinación con la cinta en marcha,
   arrancarla (solo quien está encima, con el mando; las sesiones de K-Fitness, nunca) y parar. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y los puntos de las cámaras por el mismo enlace.
-- **Menú:** Hoy; Ejercicio (Mi plan, Hoy, Ejercicios, Historial); Comida (Hoy, Semana, Cesta, En casa); Salud (Resumen, Peso,
+- **Menú:** Hoy; Ejercicio (Mi plan, Hoy, Ejercicios, Historial); Comida (Hoy, Semana, Recetas, Cesta, En casa); Salud (Resumen, Peso,
   Tensión, Cintura, Informe); Ruta (Mapa); Progreso (Estadísticas, Logros, Juntos, Tienda), y el coach y los ajustes en sus iconos. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el
   tiempo sentado (se llena según pasa y al pulsarlo apunta que te levantas), el peso, la próxima comida, la tensión y la
