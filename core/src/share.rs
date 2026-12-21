@@ -303,7 +303,7 @@ pub fn together(db: &Connection, user: i64) -> Vec<progress::Goal> {
     TOGETHER.iter().map(|(id, what, target, icon, title, unit)| {
         let date = s.won.get(*id).cloned();
         let now = if date.is_some() { *target } else { s.top.get(*what).copied().unwrap_or(0.0).min(*target) };
-        progress::Goal { id: (*id).into(), group: progress::TOGETHER, title: (*title).into(), icon, now, target: *target, unit, date }
+        progress::Goal { id: (*id).into(), group: progress::TOGETHER, title: (*title).into(), icon, now, target: *target, unit, date, desc: crate::explica::explain(id, *target) }
     }).collect()
 }
 
@@ -624,6 +624,8 @@ pub struct Theirs {
     pub now: f64,
     pub target: f64,
     pub unit: String,
+    /// Qué hay que hacer: el mío si es el mismo; si no, lo que manda su programa (`desc`).
+    pub desc: String,
 }
 
 /// Grupo de los suyos que no tienen otro igual en K-Fitness.
@@ -670,7 +672,12 @@ fn compare(theirs: &Value, progress: &Value, goals: &[progress::Goal]) -> Vec<Th
                 .or_else(|| goal.filter(|g| (g.target - target).abs() < 0.01).map(|g| g.unit.to_string())).unwrap_or_default();
             (now, target, unit)
         };
-        out.push(Theirs { id, group, title, icon, theirs: if got { day_of(&a["date"]) } else { None }, mine, now, target, unit });
+        let desc = match goal {
+            Some(g) if g.is_secret() && mine.is_none() => "Un logro secreto que tú aún no tienes.".into(),
+            Some(g) if !g.desc.is_empty() => g.desc.clone(),
+            _ => text(&a["desc"], 300),
+        };
+        out.push(Theirs { id, group, title, icon, theirs: if got { day_of(&a["date"]) } else { None }, mine, now, target, unit, desc });
     }
     let place = |t: &Theirs| goals.iter().position(|g| g.group == t.group).unwrap_or(usize::MAX);
     out.sort_by_key(|t| place(t));
@@ -718,7 +725,7 @@ fn next_goals(goals: &[progress::Goal]) -> Vec<Value> {
     let mut list: Vec<&progress::Goal> = next.into_values().collect();
     list.sort_by(|a, b| (b.now / b.target).total_cmp(&(a.now / a.target)));
     list.iter().take(200).map(|g| {
-        let mut x = json!({ "id": card_ids(&g.id)[0], "kf": g.id, "title": g.title, "icon": g.icon, "value": (g.now * 100.0).round() / 100.0, "goal": g.target });
+        let mut x = json!({ "id": card_ids(&g.id)[0], "kf": g.id, "title": g.title, "icon": g.icon, "value": (g.now * 100.0).round() / 100.0, "goal": g.target, "desc": g.desc });
         if !g.unit.is_empty() {
             x["unit"] = json!(g.unit);
         }
@@ -848,7 +855,7 @@ pub fn card(db: &Connection, user: i64, height_cm: f64, share: &Share, what: &Sh
         extra.insert("stats".into(), json!({ "weeks": weeks }));
     }
     if what.achievements {
-        extra.insert("achievements".into(), got.iter().rev().flat_map(|a| card_ids(&a.id).into_iter().map(move |id| json!({ "id": id, "kf": a.id, "title": a.title, "icon": a.icon, "date": a.date }))).take(200).collect());
+        extra.insert("achievements".into(), got.iter().rev().flat_map(|a| card_ids(&a.id).into_iter().map(move |id| json!({ "id": id, "kf": a.id, "title": a.title, "icon": a.icon, "date": a.date, "desc": a.desc }))).take(200).collect());
         extra.insert("goalsProgress".into(), next_goals(&goals).into());
     }
     // Los 90 últimos días, sin cifrar: así lo decidieron los dos.

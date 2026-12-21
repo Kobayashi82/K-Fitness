@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { type Amigo, type Animado, type Caminos, type EstadoGrupo, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
+import { type Amigo, type Animado, type Caminos, type EstadoGrupo, coincide, diaCorto, frase, hace, invoke, num, type User, usar } from "./api";
 import { useRecuerda } from "./recuerda";
 import { Avatar, lugar, Cara, cara } from "./Avatares";
 import { useAtras } from "./atras";
 import { NuestroCamino } from "./Caminos";
-import { Accion } from "./platos";
+import { Accion, Ayuda } from "./platos";
+import { BuscaLogros } from "./Progreso";
 import { Elegir } from "./Combo";
 import Grafica from "./Grafica";
 import type { Vista } from "./Menu";
@@ -14,7 +15,7 @@ type Sem = { km: number; steps: number; minutes: number; sessions: number };
 /** Un día: lo mío siempre; lo suyo, si lo ha mandado (solo manda los 14 últimos y aquí se van guardando). */
 type Dia = { date: string; mine: { km: number; steps: number; minutes: number }; theirs: { km: number; steps: number; minutes: number | null } | null };
 /** Un logro suyo: conseguido (`theirs`, su día) o por conseguir (`now` de `target`). `mine`: si también es mío, mi día. */
-type Suyo = { id: string; group: string; title: string; icon: string; theirs: string | null; mine: string | null; now: number; target: number; unit: string };
+type Suyo = { id: string; group: string; title: string; icon: string; theirs: string | null; mine: string | null; now: number; target: number; unit: string; /** Qué hay que hacer; vacío si su programa no lo manda. */ desc: string };
 type Copia = { exercise: string; sets: number; amount: number; rest: number };
 type Todo = {
   weeks: { from: string; mine: Sem | null; theirs: Sem | null; days: Dia[] }[]; stats: boolean;
@@ -225,19 +226,22 @@ const FILTROS: [string, (m: Suyo) => boolean, Orden[]][] = [
 function Logros({ t, a }: { t: Todo; a: Amigo }) {
   const [filtro, setFiltro] = useRecuerda("gente-logros-filtro", 0, (i) => i in FILTROS);
   const [orden, setOrden] = useRecuerda<Orden | "">("gente-logros-orden", "");
-  const l = t.goals.list;
-  const van = l.filter((m) => m.theirs).length;
-  const juntos = l.filter((m) => m.theirs && m.mine).length;
-  const ultimo = l.filter((m) => m.theirs).sort((x, y) => y.theirs!.localeCompare(x.theirs!))[0];
+  const [busca, setBusca] = useState("");
+  const todos = t.goals.list;
+  const l = busca.trim() ? todos.filter((m) => coincide(busca, m.title, m.desc, m.group)) : todos;
+  const van = todos.filter((m) => m.theirs).length;
+  const juntos = todos.filter((m) => m.theirs && m.mine).length;
+  const ultimo = todos.filter((m) => m.theirs).sort((x, y) => y.theirs!.localeCompare(x.theirs!))[0];
   const valor = (m: Suyo, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
   const avance = (m: Suyo) => (m.theirs ? -1 : m.now / m.target);
   const [, vale, ordenes] = FILTROS[filtro];
   const como = orden && ordenes.includes(orden) ? orden : ordenes[0];
   const lista = l.filter(vale);
   const enFila = [...lista].sort(como === "fecha" ? (x, y) => (y.theirs ?? "").localeCompare(x.theirs ?? "") || avance(y) - avance(x) : (x, y) => avance(y) - avance(x) || (y.theirs ?? "").localeCompare(x.theirs ?? ""));
-  const cerca = l.filter((m) => !m.theirs && m.now > 0).sort((x, y) => y.now / y.target - x.now / x.target).slice(0, 3);
+  const cerca = busca.trim() ? [] : l.filter((m) => !m.theirs && m.now > 0).sort((x, y) => y.now / y.target - x.now / x.target).slice(0, 3);
   const ficha = (m: Suyo) => (
-    <div key={m.id} className={m.theirs ? "si" : ""}>
+    <div key={m.id} className={`con-ayuda ${m.theirs ? "si" : ""}`} tabIndex={0} aria-description={m.desc || undefined}>
+      {m.desc && <Ayuda titulo={m.title} texto={m.desc} />}
       <span className="icono" aria-hidden>{m.icon}</span>
       <div><b>{m.title}</b>
         {m.theirs
@@ -257,9 +261,11 @@ function Logros({ t, a }: { t: Todo; a: Amigo }) {
         <div className="filtros">{FILTROS.map(([n, f], i) => <button key={n} aria-pressed={i === filtro} onClick={() => setFiltro(i)}>{n} ({l.filter(f).length})</button>)}</div>
         <Elegir etiqueta="Orden de los logros" valor={como} opciones={ordenes.map((o) => ({ valor: o, texto: ORDENES[o] }))} cambia={(o) => setOrden(o as Orden)} />
       </div>
-      {como !== "temas" && (enFila.length ? <div className="logros">{enFila.map(ficha)}</div> : <p className="soft">{filtro === 1 ? `${a.name} aún no tiene ninguno.` : filtro === 2 ? `${a.name} no manda los que le faltan.` : filtro === 3 ? "Aún no tenéis ninguno los dos." : "Ninguno por ahora."}</p>)}
+      <BuscaLogros que={busca} cambia={setBusca} />
+      {busca.trim() && !lista.length && <p className="soft">Ningún logro con «{busca.trim()}».</p>}
+      {!(busca.trim() && !lista.length) && como !== "temas" && (enFila.length ? <div className="logros">{enFila.map(ficha)}</div> : <p className="soft">{filtro === 1 ? `${a.name} aún no tiene ninguno.` : filtro === 2 ? `${a.name} no manda los que le faltan.` : filtro === 3 ? "Aún no tenéis ninguno los dos." : "Ninguno por ahora."}</p>)}
       {como === "temas" && filtro === 0 && cerca.length > 0 && <><h2 className="sep">Los que tiene más cerca</h2><div className="logros">{cerca.map(ficha)}</div></>}
-      {como === "temas" && !lista.length && <p className="soft">{filtro === 2 ? `${a.name} no manda los que le faltan.` : filtro === 3 ? "Aún no tenéis ninguno los dos." : `${a.name} aún no tiene ninguno.`}</p>}
+      {como === "temas" && !lista.length && !busca.trim() && <p className="soft">{filtro === 2 ? `${a.name} no manda los que le faltan.` : filtro === 3 ? "Aún no tenéis ninguno los dos." : `${a.name} aún no tiene ninguno.`}</p>}
       {como === "temas" && [...new Set(lista.map((m) => m.group))].map((g) => {
         const suyos = l.filter((m) => m.group === g);
         return <section key={g}><h2 className="sep">{g} <span className="soft">{suyos.filter((m) => m.theirs).length} conseguidos</span></h2><div className="logros">{suyos.filter(vale).map(ficha)}</div></section>;

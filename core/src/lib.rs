@@ -3,6 +3,7 @@ pub mod agenda;
 pub mod alarm;
 pub mod body;
 pub mod coach;
+pub mod explica;
 pub mod forecast;
 pub mod db;
 pub mod guide;

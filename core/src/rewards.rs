@@ -779,7 +779,7 @@ mod tests {
 
     #[test]
     fn harder_goals_are_worth_more() {
-        let g = |id: &str, target: f64| Goal { id: id.into(), group: "x", title: String::new(), icon: "", now: 0.0, target, unit: "", date: None };
+        let g = |id: &str, target: f64| Goal { id: id.into(), group: "x", title: String::new(), icon: "", now: 0.0, target, unit: "", date: None, desc: String::new() };
         assert!(worth(&g("km-1", 1.0)) < worth(&g("km-100", 100.0)));
         assert!(worth(&g("secreto-redondo", 1.0)) < worth(&g("secreto-maraton", 1.0)), "un secreto no vale por ser secreto");
         assert_eq!(worth(&g("imc-25", 1.0)), 600);

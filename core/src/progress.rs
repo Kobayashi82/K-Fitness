@@ -32,6 +32,8 @@ pub struct Goal {
     pub unit: &'static str,
     /// Cuándo se consiguió.
     pub date: Option<String>,
+    /// Qué hay que hacer, en una frase (`explica.rs`).
+    pub desc: String,
 }
 
 impl Goal {
@@ -41,7 +43,7 @@ impl Goal {
 
     /// Un secreto sin conseguir no dice de qué va.
     pub fn veiled(self) -> Self {
-        if self.is_secret() && self.date.is_none() { Goal { title: "Secreto".into(), icon: "❓", now: 0.0, ..self } } else { self }
+        if self.is_secret() && self.date.is_none() { Goal { title: "Secreto".into(), icon: "❓", now: 0.0, desc: "Un logro secreto: no se ve qué es hasta que lo consigues.".into(), ..self } } else { self }
     }
 }
 
@@ -51,6 +53,7 @@ pub struct Achievement {
     pub title: String,
     pub icon: &'static str,
     pub date: String,
+    pub desc: String,
 }
 
 /// Un valor que solo sube, con el día de cada subida.
@@ -71,7 +74,7 @@ const ALL: &str = "Todos";
 
 /// Se consigue o no, sin medias tintas.
 fn once(out: &mut Vec<Goal>, group: &'static str, id: &str, icon: &'static str, title: &str, day: Option<NaiveDate>) {
-    out.push(Goal { id: id.into(), group, title: title.into(), icon, now: if day.is_some() { 1.0 } else { 0.0 }, target: 1.0, unit: "", date: day.map(|d| d.to_string()) });
+    out.push(Goal { desc: String::new(), id: id.into(), group, title: title.into(), icon, now: if day.is_some() { 1.0 } else { 0.0 }, target: 1.0, unit: "", date: day.map(|d| d.to_string()) });
 }
 
 /// Días seguidos, el máximo hasta cada uno.
@@ -102,7 +105,7 @@ fn add(out: &mut Vec<Goal>, group: &'static str, key: &str, unit: &'static str, 
     for (target, icon) in tiers {
         let date = curve.iter().find(|(_, v)| v >= target).map(|(d, _)| d.to_string());
         let now = curve.last().map_or(0.0, |(_, v)| v.min(*target));
-        out.push(Goal { id: format!("{key}-{target}"), group, title: title(*target), icon, now, target: *target, unit, date });
+        out.push(Goal { desc: String::new(), id: format!("{key}-{target}"), group, title: title(*target), icon, now, target: *target, unit, date });
     }
 }
 
@@ -461,6 +464,9 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     once(o, SECRET, "secreto-metro", "📏", "Al metro: un paseo de 5,00 km exactos", walks().find(|a| (5000.0..5010.0).contains(&a.meters.unwrap_or(0.0))).map(at));
     once(o, SECRET, "secreto-mezcla", "🎨", "Triatlón casero: andar, correr y bici en el mismo día", per_day.keys().copied().find(|d| [&["run"][..], &["bike"]].iter().all(|k| all.iter().any(|a| at(a) == *d && k.contains(&a.kind.as_str())))));
     out.push(crown(&out));
+    for g in &mut out {
+        g.desc = crate::explica::explain(&g.id, g.target);
+    }
     Ok(out)
 }
 
@@ -517,12 +523,12 @@ fn crown(goals: &[Goal]) -> Goal {
     let goals: Vec<_> = goals.iter().filter(|g| g.group != made::GROUP).collect();
     let got: Vec<_> = goals.iter().filter_map(|g| g.date.clone()).collect();
     let date = if got.len() == goals.len() { got.iter().max().cloned() } else { None };
-    Goal { id: "todos".into(), group: ALL, title: "Todos los logros".into(), icon: "👑", now: got.len() as f64, target: goals.len() as f64, unit: "logros", date }
+    Goal { desc: String::new(), id: "todos".into(), group: ALL, title: "Todos los logros".into(), icon: "👑", now: got.len() as f64, target: goals.len() as f64, unit: "logros", date }
 }
 
 /// Los conseguidos, por orden de fecha.
 pub fn earned(goals: &[Goal]) -> Vec<Achievement> {
-    let mut l: Vec<_> = goals.iter().filter_map(|g| Some(Achievement { id: g.id.clone(), title: g.title.clone(), icon: g.icon, date: g.date.clone()? })).collect();
+    let mut l: Vec<_> = goals.iter().filter_map(|g| Some(Achievement { id: g.id.clone(), title: g.title.clone(), icon: g.icon, date: g.date.clone()?, desc: g.desc.clone() })).collect();
     l.sort_by(|a, b| a.date.cmp(&b.date));
     l
 }
@@ -840,6 +846,9 @@ mod tests {
         }
         db.execute("INSERT INTO rewards (user_id, item, price, ts, week, state, shop) VALUES (1, 'comodin', 500, ?1, 'x', 'joker', 0)", [ts(6)]).unwrap();
         let g = goals(&db, 1, &[], NaiveDate::from_ymd_opt(2026, 3, 10).unwrap()).unwrap();
+        // Todos dicen qué hay que hacer.
+        let sin: Vec<_> = g.iter().filter(|x| x.desc.is_empty()).map(|x| x.id.as_str()).collect();
+        assert!(sin.is_empty(), "sin explicación: {sin:?}");
         let got = |id: &str| get(&g, id).date.clone();
         assert_eq!(got("vales-1"), Some("2026-03-02".into()));
         assert_eq!(get(&g, "vales-10").now, 3.0, "los rotos no cuentan");
@@ -866,7 +875,7 @@ mod tests {
 
     #[test]
     fn the_crown_needs_all_the_others() {
-        let g = |date: Option<&str>| Goal { id: "x".into(), group: WALK, title: String::new(), icon: "", now: 0.0, target: 1.0, unit: "", date: date.map(String::from) };
+        let g = |date: Option<&str>| Goal { desc: String::new(), id: "x".into(), group: WALK, title: String::new(), icon: "", now: 0.0, target: 1.0, unit: "", date: date.map(String::from) };
         let c = crown(&[g(Some("2027-02-01")), g(None)]);
         assert_eq!((c.now, c.target, c.date), (1.0, 2.0, None));
         assert_eq!(crown(&[g(Some("2027-02-01")), g(Some("2026-12-01"))]).date.as_deref(), Some("2027-02-01"));

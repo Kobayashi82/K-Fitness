@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ZONAS } from "./Estirar";
-import { Accion } from "./platos";
+import { Accion, Ayuda } from "./platos";
 import { Elegir } from "./Combo";
-import { diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
+import { coincide, diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
 import { useRecuerda } from "./recuerda";
 
 const PERIODOS = [[7, "Semana", "la semana anterior"], [30, "Mes", "el mes anterior"], [365, "Año", "el año anterior"], [0, "Todo", ""]] as const;
@@ -279,16 +279,18 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
   const [aviso, setAviso] = useState(recien.length > 0);
   const filtro = aviso ? 1 : suyo;
   const setFiltro = (i: number) => (setAviso(false), setSuyo(i));
+  const [busca, setBusca] = useState("");
   const { data: todos, error } = usar<Meta[]>("get_goals", { userId: user.id });
   if (error) return <p className="error">{error}</p>;
   if (!todos) return null;
   // El de tenerlos todos va en el resumen, no en la lista.
   const corona = todos.find((m) => m.id === "todos");
-  const l = todos.filter((m) => m !== corona);
+  const todosMenos = todos.filter((m) => m !== corona);
+  const l = busca.trim() ? todosMenos.filter((m) => coincide(busca, m.title, m.desc, m.group)) : todosMenos;
   // Los de las rutas propias son aparte: no cuentan para la corona.
-  const todosLos = l.filter((m) => m.group !== "Rutas propias");
+  const todosLos = todosMenos.filter((m) => m.group !== "Rutas propias");
   const van = todosLos.filter((m) => m.date).length;
-  const ultimo = l.filter((m) => m.date).sort((a, b) => +recien.includes(b.id) - +recien.includes(a.id) || b.date!.localeCompare(a.date!))[0];
+  const ultimo = todosMenos.filter((m) => m.date).sort((a, b) => +recien.includes(b.id) - +recien.includes(a.id) || b.date!.localeCompare(a.date!))[0];
   const valor = (m: Meta, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
   const avance = (m: Meta) => (m.date ? -1 : m.now / m.target);
   const [, vale, ordenes] = FILTROS[filtro];
@@ -296,9 +298,10 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
   const lista = l.filter(vale);
   const nuevo = (m: Meta) => +recien.includes(m.id);
   const enFila = [...lista].sort(como === "fecha" ? (a, b) => nuevo(b) - nuevo(a) || (b.date ?? "").localeCompare(a.date ?? "") || avance(b) - avance(a) : (a, b) => avance(b) - avance(a) || (b.date ?? "").localeCompare(a.date ?? ""));
-  const cerca = l.filter((m) => !m.date && m.now > 0).sort((a, b) => b.now / b.target - a.now / a.target).slice(0, 3);
+  const cerca = busca.trim() ? [] : l.filter((m) => !m.date && m.now > 0).sort((a, b) => b.now / b.target - a.now / a.target).slice(0, 3);
   const ficha = (m: Meta) => (
-    <div key={m.id} className={m.date ? "si" : ""}>
+    <div key={m.id} className={`con-ayuda ${m.date ? "si" : ""}`} tabIndex={0} aria-description={m.desc || undefined}>
+      {m.desc && <Ayuda titulo={m.title} texto={m.desc} />}
       <span className="icono" aria-hidden>{m.icon}</span>
       <div><b>{m.title}</b>
         {m.date ? <span className="soft">{recien.includes(m.id) && <strong className="recien">Nuevo</strong>}{diaCorto(m.date)}</span> : m.group === "Secretos" ? <span className="soft">Sabrás cuál es cuando lo consigas</span> : !m.unit ? <span className="soft">Aún no</span> : <><span className="soft">{valor(m, m.now)} de {valor(m, m.target)} {m.unit}</span><span className="avanza"><i style={{ width: `${(m.now / m.target) * 100}%` }} /></span></>}
@@ -316,14 +319,23 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
         <div className="filtros">{FILTROS.map(([n, f], i) => <button key={n} aria-pressed={i === filtro} onClick={() => setFiltro(i)}>{n} ({l.filter(f).length})</button>)}</div>
         <Elegir etiqueta="Orden de los logros" valor={como} opciones={ordenes.map((o) => ({ valor: o, texto: ORDENES[o] }))} cambia={(o) => (aviso && setFiltro(1), setOrden(o as Orden))} />
       </div>
-      {como !== "temas" && (enFila.length ? <div className="logros">{enFila.map(ficha)}</div> : <p className="soft">{filtro === 1 ? "Aún no tienes ninguno. El primero está a un kilómetro o a un ejercicio." : "No queda ninguno: los tienes todos."}</p>)}
+      <BuscaLogros que={busca} cambia={setBusca} />
+      {busca.trim() && !lista.length && <p className="soft">Ningún logro con «{busca.trim()}».</p>}
+      {como !== "temas" && (enFila.length ? <div className="logros">{enFila.map(ficha)}</div> : !busca.trim() && <p className="soft">{filtro === 1 ? "Aún no tienes ninguno. El primero está a un kilómetro o a un ejercicio." : "No queda ninguno: los tienes todos."}</p>)}
       {como === "temas" && filtro === 0 && cerca.length > 0 && <><h2 className="sep">Los que tienes más cerca</h2><div className="logros">{cerca.map(ficha)}</div></>}
       {como === "temas" && [...new Set(lista.map((m) => m.group))].map((g) => {
         const suyos = l.filter((m) => m.group === g);
-        return <section key={g}><h2 className="sep">{g} <span className="soft">{suyos.filter((m) => m.date).length} de {suyos.length}</span></h2><div className="logros">{suyos.filter(vale).map(ficha)}</div></section>;
+        const delTema = todosMenos.filter((m) => m.group === g);
+        return <section key={g}><h2 className="sep">{g} <span className="soft">{delTema.filter((m) => m.date).length} de {delTema.length}</span></h2><div className="logros">{suyos.filter(vale).map(ficha)}</div></section>;
       })}
     </>
   );
+}
+
+/** Buscar entre los logros: por el nombre, lo que hay que hacer o el tema. */
+export function BuscaLogros({ que, cambia }: { que: string; cambia: (q: string) => void }) {
+  return <input type="search" className="buscador" placeholder="Busca: pasos, cinta, báscula…" aria-label="Buscar un logro" enterKeyHint="search" value={que}
+    onChange={(e) => cambia(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), e.currentTarget.blur())} />;
 }
 
 /** Aviso de los logros nuevos. Se queda hasta que se cierra, en el PC o en el móvil. */
