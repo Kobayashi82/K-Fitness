@@ -296,7 +296,8 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
   }, err);
   const otra = (c: Comida, a: Apunte) => guardarOtra(user, a, c).then(() => {
     setCambia(undefined);
-    setHecho(a.hace !== null ? { texto: `Apuntado: ${a.name}, en vez de ${c.name.toLowerCase()}.`, deshacer: () => volver(c.meal) } : undefined);
+    // Sin aviso: la tarjeta ya dice «✓ Otra cosa», y se deshace desde la receta.
+    setHecho(undefined);
     listo();
   });
   const receta = (meal: string) => (sessionStorage.setItem("abrir-comida", meal), ver("comer"));
