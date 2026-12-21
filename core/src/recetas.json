@@ -75,7 +75,16 @@
     ["habas", "Habitas congeladas", "Congelados", 72, 5.6, 400, "bolsa", "bolsas"],
     ["skyr", "Skyr natural", "Huevos y lácteos", 63, 11, 150, "tarrina", "tarrinas"],
     ["uvas", "Uvas", "Fruta", 69, 0.7, 500, "bandeja", "bandejas"],
-    ["caqui", "Caquis", "Fruta", 70, 0.6, 200, "caqui", "caquis"]
+    ["caqui", "Caquis", "Fruta", 70, 0.6, 200, "caqui", "caquis"],
+    ["pavo", "Pechuga de pavo en lonchas", "Carne", 100, 19, 150, "paquete", "paquetes"],
+    ["hamburguesa_pollo", "Hamburguesas de pollo", "Carne", 150, 17, 220, "bandeja", "bandejas"],
+    ["caballa", "Caballa en aceite", "Legumbres y conservas", 210, 21, 85, "lata", "latas"],
+    ["bacalao", "Lomos de bacalao congelados", "Congelados", 82, 18, 400, "bolsa", "bolsas"],
+    ["ternera", "Filetes de ternera", "Carne", 131, 21, 300, "bandeja", "bandejas"],
+    ["lomo_cerdo", "Filetes de lomo de cerdo", "Carne", 143, 22, 300, "bandeja", "bandejas"],
+    ["pinchitos", "Carne de pinchitos", "Carne", 180, 18, 300, "bandeja", "bandejas"],
+    ["filete_pavo", "Filetes de pechuga de pavo", "Carne", 109, 22.5, 300, "bandeja", "bandejas"],
+    ["gambas_peladas", "Gambas peladas congeladas", "Congelados", 99, 21, 300, "bolsa", "bolsas"]
   ],
   "basicos": [
     ["aceite", "Aceite de oliva", 884, 0],
@@ -204,7 +213,7 @@
     {"id": "cafe_tostada_curado_tomate", "nombre": "Café con leche y tostada con tomate y queso curado", "comida": "desayuno", "minutos": 5, "con": {"cafe": 5, "leche_entera": 150, "pan": 50, "tomate": 50, "queso_curado": 20, "aceite": 3}, "pasos": ["Prepara el café con tres cuartos de taza de leche.", "Tuesta el pan, ralla el tomate encima con el aceite y pon el queso en lonchas finas."]},
     {"id": "cafe_skyr_platano", "nombre": "Café con leche y skyr con plátano", "comida": "desayuno", "minutos": 3, "con": {"cafe": 5, "leche_entera": 150, "skyr": 150, "platano": 60}, "pasos": ["Prepara el café con tres cuartos de taza de leche.", "Echa el plátano en rodajas sobre el skyr."]},
     {"id": "cafe_tortitas_mandarinas", "nombre": "Café con leche, tortitas de arroz y mandarinas", "comida": "desayuno", "minutos": 3, "con": {"cafe": 5, "leche_entera": 150, "torta_arroz": 20, "mandarina": 160}, "pasos": ["Prepara el café con tres cuartos de taza de leche.", "Con dos tortitas de arroz y dos mandarinas."]},
-    {"id": "cafe_tostada_requeson", "nombre": "Café con leche y tostada con tomate y atún", "comida": "desayuno", "minutos": 5, "con": {"cafe": 5, "leche_entera": 150, "pan": 50, "atun": 56, "tomate": 40}, "pasos": ["Prepara el café con tres cuartos de taza de leche.", "Tuesta el pan, ralla el tomate encima y pon el atún escurrido, con sal y orégano."]},
+    {"id": "cafe_tostada_requeson", "nombre": "Café con leche y tostada con tomate y pavo", "comida": "desayuno", "minutos": 5, "con": {"cafe": 5, "leche_entera": 150, "pan": 50, "pavo": 40, "tomate": 40}, "pasos": ["Prepara el café con tres cuartos de taza de leche.", "Tuesta el pan, ralla el tomate encima y pon el pavo."]},
     {"id": "cafe_yogur_caqui", "nombre": "Café con leche, yogur y caqui", "comida": "desayuno", "minutos": 3, "con": {"cafe": 5, "leche_entera": 150, "yogur": 125, "caqui": 150}, "pasos": ["Prepara el café con tres cuartos de taza de leche.", "Pela el caqui, trocéalo y mézclalo con el yogur."]},
     {"id": "paella_verduras", "nombre": "Paella de verduras con habitas", "comida": "comida", "minutos": 35, "con": {"arroz": 75, "habas": 80, "judias_verdes": 80, "alcachofas": 80, "pimiento_rojo": 50, "tomate_triturado": 60, "aceite": 12, "ajo": 3, "especias": 1}, "pasos": ["Sofríe en la paellera el pimiento, las judías y las alcachofas con el aceite; luego el ajo y el tomate.", "Echa el arroz, el pimentón y el colorante, y el triple de agua caliente con sal. Pon las habitas.", "18 minutos sin remover, los primeros a fuego fuerte. Deja reposar 5 minutos tapada con un paño."]},
     {"id": "arroz_garbanzos_horno", "nombre": "Arroz al horno con garbanzos y patata", "comida": "comida", "minutos": 45, "con": {"arroz": 60, "garbanzos": 150, "patata": 100, "tomate": 100, "aceite": 10, "ajo": 5, "especias": 1}, "pasos": ["Dora la patata en rodajas con el aceite y ponla en una cazuela de barro con el arroz, los garbanzos y el ajo entero.", "Pimentón, sal y el doble de agua caliente que de arroz, y el tomate partido encima.", "25 minutos a 200 °C, hasta que el arroz esté seco."]},
@@ -232,7 +241,25 @@
     {"id": "skyr_platano", "nombre": "Skyr con plátano", "comida": "merienda", "minutos": 2, "con": {"skyr": 150, "platano": 60}, "pasos": ["Echa el plátano en rodajas sobre el skyr."]},
     {"id": "skyr_nueces", "nombre": "Skyr con nueces y canela", "comida": "merienda", "minutos": 1, "con": {"skyr": 150, "nueces": 10, "especias": 1}, "pasos": ["Echa las nueces troceadas y la canela por encima."]},
     {"id": "pan_chocolate", "nombre": "Pan con una onza de chocolate", "comida": "merienda", "minutos": 1, "con": {"pan": 40, "chocolate": 10}, "pasos": ["Un trozo de pan con la onza de chocolate negro."]},
-    {"id": "huevo_tomate", "nombre": "Huevo duro con tomate", "comida": "merienda", "minutos": 12, "con": {"huevo": 55, "tomate": 120}, "pasos": ["Cuece el huevo 10 minutos (o déjalo hecho de antes) y pártelo con el tomate en rodajas, sal y aceite."]}
+    {"id": "huevo_tomate", "nombre": "Huevo duro con tomate", "comida": "merienda", "minutos": 12, "con": {"huevo": 55, "tomate": 120}, "pasos": ["Cuece el huevo 10 minutos (o déjalo hecho de antes) y pártelo con el tomate en rodajas, sal y aceite."]},
+    {"id": "rollitos_pavo_fresco", "nombre": "Rollitos de pavo con queso fresco", "comida": "merienda", "minutos": 2, "con": {"pavo": 40, "queso_fresco": 30}, "pasos": ["Enrolla las lonchas de pavo con un trozo de queso fresco dentro."]},
+    {"id": "garbanzos_caballa", "nombre": "Ensalada de garbanzos con caballa y pimiento", "comida": "comida", "minutos": 10, "con": {"garbanzos": 200, "caballa": 85, "pimiento_rojo": 80, "tomate": 100, "cebolla": 30, "limon": 10}, "pasos": ["Escurre y enjuaga los garbanzos.", "Trocea el pimiento, el tomate y la cebolla.", "Mezcla con la caballa y un poco de su aceite, limón y sal."]},
+    {"id": "arroz_gambas_guisantes", "nombre": "Arroz con gambas y guisantes", "comida": "comida", "minutos": 25, "con": {"arroz": 70, "gambas_peladas": 100, "guisantes": 80, "tomate_triturado": 60, "aceite": 10, "ajo": 5, "especias": 1}, "pasos": ["Dora el ajo, añade el tomate y el pimentón, 3 minutos.", "Echa el arroz y el doble de agua caliente con sal, 15 minutos.", "Añade las gambas y los guisantes los últimos 4 minutos."]},
+    {"id": "quinoa_pollo", "nombre": "Quinoa con pollo y verduras", "comida": "comida", "minutos": 20, "con": {"quinoa": 60, "pollo": 110, "calabacin": 150, "pimiento_rojo": 60, "aceite": 8}, "pasos": ["Cuece la quinoa 12 minutos y escúrrela.", "Haz el pollo en tiras a la plancha y saltea luego el calabacín y el pimiento en dados.", "Mézclalo todo con la quinoa."]},
+    {"id": "hamburguesa_pollo_ensalada", "nombre": "Hamburguesa de pollo con ensalada y patata", "comida": "cena", "minutos": 15, "con": {"hamburguesa_pollo": 110, "patata": 150, "lechuga": 80, "tomate": 100, "aceite": 8}, "pasos": ["Cuece la patata en rodajas en el microondas, 6 minutos.", "Haz la hamburguesa a la plancha, 4 minutos por lado.", "Con la ensalada aliñada."]},
+    {"id": "wrap_pollo", "nombre": "Wrap de pollo, lechuga y tomate", "comida": "cena", "minutos": 12, "con": {"tortilla_trigo": 60, "lechuga": 50, "tomate": 80, "yogur": 40, "naranja": 160, "pollo": 90, "aceite": 3}, "pasos": ["Haz el pollo en tiras a la plancha y calienta la tortilla en la sartén.", "Úntala con el yogur con sal y rellena con el pollo, la lechuga y el tomate. De postre, una naranja."]},
+    {"id": "revuelto_gambas_espinacas", "nombre": "Revuelto de gambas y espinacas", "comida": "cena", "minutos": 12, "con": {"huevo": 110, "gambas_peladas": 80, "espinacas": 150, "pan": 40, "aceite": 8, "ajo": 4}, "pasos": ["Dora el ajo y saltea las gambas 2 minutos.", "Añade las espinacas hasta que bajen.", "Echa los huevos batidos y remueve. Con el pan."]},
+    {"id": "bacalao_tomate_patata", "nombre": "Bacalao con tomate y patata", "comida": "comida", "minutos": 30, "con": {"bacalao": 160, "patata": 200, "tomate_triturado": 150, "cebolla": 50, "pimiento_verde": 40, "aceite": 10}, "pasos": ["Sofríe la cebolla y el pimiento, 8 minutos.", "Añade el tomate y la patata en rodajas finas con un poco de agua, 15 minutos.", "Pon el bacalao encima, tapa y deja 6 minutos más."]},
+    {"id": "bacalao_plancha_ensalada", "nombre": "Bacalao a la plancha con ensalada y patata", "comida": "cena", "minutos": 15, "con": {"bacalao": 160, "patata": 150, "lechuga": 80, "tomate": 100, "aceite": 12, "ajo": 4}, "pasos": ["Cuece la patata en rodajas en el microondas, 6 minutos.", "Haz el bacalao a la plancha, 3 minutos por lado, con ajo picado y aceite por encima.", "Con la ensalada aliñada."]},
+    {"id": "merluza_ajillo_judias", "nombre": "Merluza al ajillo con judías verdes y patata", "comida": "cena", "minutos": 20, "con": {"merluza": 170, "judias_verdes": 150, "patata": 120, "aceite": 12, "ajo": 5, "especias": 1}, "pasos": ["Cuece las judías y la patata en trozos, 12 minutos.", "Haz la merluza a la plancha.", "Dora el ajo en láminas con el aceite y el pimentón y échalo por encima."]},
+    {"id": "ternera_patata_ensalada", "nombre": "Filete de ternera con patatas y ensalada", "comida": "comida", "minutos": 20, "con": {"ternera": 130, "patata": 200, "lechuga": 80, "tomate": 100, "aceite": 10}, "pasos": ["Cuece la patata en dados en el microondas, 7 minutos, y dórala en la sartén con la mitad del aceite.", "Haz el filete a la plancha, 2 minutos por lado, con sal.", "Con la ensalada aliñada."]},
+    {"id": "ternera_champinones", "nombre": "Filete de ternera con champiñones y pan", "comida": "cena", "minutos": 15, "con": {"ternera": 120, "champinones": 200, "pan": 50, "aceite": 10, "ajo": 5}, "pasos": ["Saltea los champiñones laminados con el ajo hasta que suelten el agua.", "Haz el filete a la plancha, 2 minutos por lado.", "Sirve con los champiñones y el pan."]},
+    {"id": "lomo_pimientos_arroz", "nombre": "Lomo a la plancha con pimientos y arroz", "comida": "comida", "minutos": 25, "con": {"lomo_cerdo": 130, "arroz": 60, "pimiento_rojo": 80, "pimiento_verde": 60, "aceite": 10}, "pasos": ["Cuece el arroz.", "Haz los pimientos en tiras en la sartén, a fuego medio, 12 minutos.", "Haz los filetes a la plancha, 2 minutos por lado, y sirve con los pimientos y el arroz."]},
+    {"id": "lomo_judias_patata", "nombre": "Lomo a la plancha con judías verdes y patata", "comida": "cena", "minutos": 20, "con": {"lomo_cerdo": 120, "judias_verdes": 150, "patata": 120, "aceite": 10, "ajo": 4}, "pasos": ["Cuece las judías y la patata en trozos, 12 minutos.", "Saltéalas con el ajo y la mitad del aceite.", "Haz el lomo a la plancha."]},
+    {"id": "pinchitos_arroz_ensalada", "nombre": "Pinchitos con arroz y ensalada", "comida": "comida", "minutos": 25, "con": {"pinchitos": 130, "arroz": 60, "tomate": 120, "cebolla": 30, "aceite": 5}, "pasos": ["Cuece el arroz.", "Haz los pinchitos a la plancha o al horno, 10 minutos, dándoles la vuelta.", "Con el tomate y la cebolla en ensalada."]},
+    {"id": "pinchitos_pimientos_pan", "nombre": "Pinchitos con pimientos asados y pan", "comida": "cena", "minutos": 20, "con": {"pinchitos": 120, "pimiento_rojo": 150, "pan": 50, "aceite": 5}, "pasos": ["Asa el pimiento en tiras en la sartén, 12 minutos.", "Haz los pinchitos a la plancha, 10 minutos, dándoles la vuelta.", "Con el pan."]},
+    {"id": "pavo_calabacin_arroz", "nombre": "Filete de pavo con calabacín y arroz", "comida": "comida", "minutos": 20, "con": {"filete_pavo": 130, "arroz": 60, "calabacin": 200, "aceite": 10, "ajo": 4}, "pasos": ["Cuece el arroz.", "Saltea el calabacín en medias lunas con el ajo.", "Haz el pavo a la plancha, 3 minutos por lado."]},
+    {"id": "pavo_tomate_patata", "nombre": "Pavo en salsa de tomate con patata", "comida": "cena", "minutos": 25, "con": {"filete_pavo": 120, "patata": 150, "tomate_triturado": 150, "cebolla": 50, "aceite": 8, "especias": 1}, "pasos": ["Pocha la cebolla y añade el tomate con orégano, 8 minutos.", "Dora el pavo en tiras y échalo a la salsa.", "Con la patata cocida en el microondas, 7 minutos."]}
   ],
   "alimentos": [
     ["jamon_serrano", "Jamón serrano", 241, 31],
@@ -386,6 +413,15 @@
     "uvas": [18.1, 0.2, 0.9],
     "caqui": [18.6, 0.2, 3.6],
     "pipas_cascara": [10.8, 27.8, 4.6],
-    "pistachos_cascara": [14.4, 24, 5.6]
+    "pistachos_cascara": [14.4, 24, 5.6],
+    "pavo": [1.5, 2, 0],
+    "hamburguesa_pollo": [3, 8, 0],
+    "caballa": [0, 14, 0],
+    "bacalao": [0, 0.7, 0],
+    "ternera": [0, 5, 0],
+    "lomo_cerdo": [0, 6, 0],
+    "pinchitos": [1, 11.5, 0],
+    "filete_pavo": [0, 2, 0],
+    "gambas_peladas": [0.2, 1.4, 0]
   }
 }

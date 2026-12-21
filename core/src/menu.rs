@@ -782,8 +782,8 @@ pub fn chosen(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<(String,
 
 /// Lo de la tabla que es carne, pescado, huevo o lácteo. Lo que no está aquí es vegetal: un alimento nuevo de origen animal
 /// tiene que entrar en su lista, o un plato con él saldría como vegano.
-const MEAT: [&str; 6] = ["pollo", "jamon_serrano", "chorizo", "salchichas", "lomo", "hamburguesa"];
-const FISH: [&str; 5] = ["atun", "merluza", "sardinas", "salmon", "gambas"];
+pub(crate) const MEAT: [&str; 12] = ["pollo", "pavo", "filete_pavo", "ternera", "lomo_cerdo", "pinchitos", "hamburguesa_pollo", "jamon_serrano", "chorizo", "salchichas", "lomo", "hamburguesa"];
+pub(crate) const FISH: [&str; 8] = ["atun", "merluza", "bacalao", "sardinas", "salmon", "gambas", "caballa", "gambas_peladas"];
 const EGG: [&str; 6] = ["huevo", "tortilla_patata", "mayonesa", "flan", "natillas", "magdalena"];
 const DAIRY: [&str; 17] = [
     "leche", "leche_entera", "leche_desnatada", "yogur", "yogur_griego", "skyr", "requeson", "mozzarella", "feta", "queso", "queso_curado",
@@ -1196,6 +1196,7 @@ pub fn shelf(item: &str) -> Option<u64> {
         "yogur" | "yogur_griego" | "skyr" => Some(20),
         "col" | "lombarda" => Some(14),
         "queso_curado" | "queso" => Some(45),
+        "pavo" => Some(7),
         "leche" | "leche_entera" => Some(7),
         "pan" => Some(4),
         "patata" | "cebolla" | "boniato" => Some(21),

@@ -108,9 +108,14 @@ fn in_season(item: &str, month: u32) -> bool {
     months.contains(&month)
 }
 
+/// Lleva carne o pescado.
+fn animal(r: &Recipe) -> bool {
+    r.con.keys().any(|i| MEAT.contains(&i.as_str()) || FISH.contains(&i.as_str()))
+}
+
 /// De qué es el plato, para no poner garbanzos dos días seguidos, ni huevos a mediodía y por la noche.
 fn base(r: &Recipe) -> Option<&'static str> {
-    ["pollo", "merluza", "sardinas", "garbanzos", "lentejas", "alubias", "alubias_rojas", "habas", "pasta", "arroz", "atun", "huevo"].into_iter().find(|i| r.con.contains_key(*i))
+    ["pollo", "hamburguesa_pollo", "pavo", "filete_pavo", "ternera", "lomo_cerdo", "pinchitos", "merluza", "bacalao", "sardinas", "caballa", "gambas_peladas", "garbanzos", "lentejas", "alubias", "alubias_rojas", "habas", "pasta", "arroz", "atun", "huevo"].into_iter().find(|i| r.con.contains_key(*i))
 }
 
 pub(super) struct Rater {
@@ -190,6 +195,21 @@ impl Rater {
         if r.con.keys().any(|i| !in_season(i, day.month())) {
             c += 25.0;
         }
+        // Carne y pescado, atún incluido: como mucho uno al día y unos cuatro o cinco a la semana; de atún, tres o cuatro
+        // (lleva algo de mercurio). Lo de cada día es legumbre, huevo y lácteo.
+        if animal(r) {
+            if rest.iter().any(|o| animal(o)) {
+                c += NO;
+            }
+            let near = |s: &&Seen| s.day != day && gap(s) < 7;
+            let n = self.seen.iter().filter(near).filter(|s| recipe(s.id).is_some_and(animal)).count();
+            c += if n >= 4 { NO } else { 2.0 * n as f64 };
+            // Que vaya cambiando: pollo, pavo, merluza, gambas… no siempre atún.
+            c += 10.0 * self.seen.iter().filter(near).filter(|s| recipe(s.id).and_then(base).is_some_and(|b| Some(b) == base(r))).count() as f64;
+            if r.con.contains_key("atun") && self.seen.iter().filter(near).filter(|s| recipe(s.id).is_some_and(|o| o.con.contains_key("atun"))).count() >= 3 {
+                c += NO;
+            }
+        }
         let w = window(meal);
         if let Some(g) = self.seen.iter().filter(|s| s.id == r.id).map(gap).min() {
             // Pasado el plazo, cuanto más haga, mejor.
@@ -228,8 +248,8 @@ impl Rater {
                     c -= 10.0;
                 }
                 // Pescado que cocinar: de vez en cuando.
-                if r.con.contains_key("merluza") {
-                    c += 28.0;
+                if r.con.contains_key("merluza") || r.con.contains_key("bacalao") {
+                    c += 8.0;
                 }
                 if r.ocasional && self.seen.iter().any(|s| gap(s) < 7 && recipe(s.id).is_some_and(|o| o.ocasional)) {
                     c += NO;
