@@ -4,7 +4,7 @@ import { useRecuerda } from "./recuerda";
 import { Info } from "./platos";
 
 type Punto = { ts: number; v: number };
-type Serie = { nombre: string; color: string; puntos: Punto[]; /** Línea con la media de los 7 días anteriores, en vez de unir los puntos. */ media?: boolean };
+type Serie = { nombre: string; color: string; puntos: Punto[]; /** Línea con la media de los 7 días anteriores, en vez de unir los puntos. */ media?: boolean; /** Si no es la de toda la gráfica. */ unidad?: string };
 /** Una raya de referencia. `zona`: sombrea lo que queda por encima. `siCabe`: no estira la escala para que entre. */
 type Limite = { v: number; texto: string; color?: string; zona?: boolean; siCabe?: boolean };
 const DIA = 86400;
@@ -32,8 +32,20 @@ function fechas(t0: number, t1: number, ancho: number) {
   return { l, meses: paso >= 30 };
 }
 
+const hora = (t: number) => new Date(t * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+
+/** Marcas de hora para un rato (un paseo): cada 1, 2, 5, 10… minutos, que quepan unas cinco. */
+function minutos(t0: number, t1: number, ancho: number) {
+  const caben = Math.max(3, Math.min(6, Math.floor(ancho / 80)));
+  const paso = ([1, 2, 5, 10, 15, 20, 30, 60].find((m) => (t1 - t0) / 60 / m <= caben) ?? 120) * 60;
+  const l: number[] = [];
+  for (let t = Math.ceil(t0 / paso) * paso; t <= t1; t += paso) l.push(t);
+  return l;
+}
+
 /** `fijo`: un periodo fijo, sin botones para cambiarlo (el informe). `unidad`: para la burbuja. */
-export default function Grafica({ series, limites = [], decimales = 0, titulo, fijo, unidad = "", ayuda, clave, porDias }: { series: Serie[]; limites?: Limite[]; decimales?: number; titulo: string; fijo?: number; unidad?: string; /** Un «?» con lo que hay que saber para leerla. */ ayuda?: { titulo: string; texto?: string }; /** Con qué nombre se recuerda el periodo elegido (si no, por su título). */ clave?: string; /** Un punto por día: la burbuja dice el día, sin hora. */ porDias?: boolean }) {
+export default function Grafica({ series, limites = [], decimales = 0, titulo, fijo, unidad = "", ayuda, clave, porDias, rato }: { series: Serie[]; limites?: Limite[]; decimales?: number; titulo: string; fijo?: number; unidad?: string; /** Un «?» con lo que hay que saber para leerla. */ ayuda?: { titulo: string; texto?: string }; /** Con qué nombre se recuerda el periodo elegido (si no, por su título). */ clave?: string; /** Un punto por día: la burbuja dice el día, sin hora. */ porDias?: boolean;
+  /** Un rato, como un paseo: de su primer punto al último, por horas y sin botones; las líneas, sin puntos. */ rato?: boolean }) {
   const [elegido, setRango] = useRecuerda<number>(`grafica-${clave ?? titulo}`, 30, (d) => RANGOS.some(([n]) => n === d));
   const rango = fijo ?? elegido;
   const [ancho, setAncho] = useState(900);
@@ -52,14 +64,15 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo, f
   // La semana son 7 días enteros, hasta el final de hoy.
   const hoy = (porDias ? logica() : new Date()).setHours(0, 0, 0, 0) / 1000;
   const semana = rango === 7;
-  const desde = semana ? hoy - 6 * DIA : rango ? ahora - rango * DIA : 0;
-  const hasta = semana ? hoy + DIA : ahora;
+  const cuando = series.flatMap((s) => s.puntos.map((p) => p.ts));
+  const desde = rato ? Math.min(...cuando) : semana ? hoy - 6 * DIA : rango ? ahora - rango * DIA : 0;
+  const hasta = rato ? Math.max(...cuando, desde + 60) : semana ? hoy + DIA : ahora;
   const ven = series.map((s) => ({ ...s, linea: s.media ? suaviza(s.puntos) : s.puntos })).map((s) => {
     const dentro = (p: Punto) => p.ts >= desde;
     return { ...s, puntos: s.puntos.filter(dentro), linea: s.linea.filter(dentro) };
   });
   const todos = ven.flatMap((s) => s.puntos);
-  const botones = fijo !== undefined ? null : <div className="filtros">{RANGOS.map(([d, t]) => <button key={d} aria-pressed={rango === d} onClick={() => (setRango(d), setSobre(undefined))}>{t}</button>)}</div>;
+  const botones = fijo !== undefined || rato ? null : <div className="filtros">{RANGOS.map(([d, t]) => <button key={d} aria-pressed={rango === d} onClick={() => (setRango(d), setSobre(undefined))}>{t}</button>)}</div>;
   const leyenda = (series.length > 1 || ayuda) && (
     <p className="leyenda">{series.length > 1 && series.map((s) => <span key={s.nombre}><i style={{ background: s.color }} />{s.nombre}</span>)}{ayuda && <Info titulo={ayuda.titulo} texto={ayuda.texto} donde="arriba-dcha" />}</p>
   );
@@ -74,6 +87,8 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo, f
   let [lo, hi] = [Math.min(...vs), Math.max(...vs)];
   const aire = Math.max((hi - lo) * 0.15, decimales ? 0.5 : 4);
   [lo, hi] = [lo - aire, hi + aire];
+  // Un rato no baja de cero si nada lo hace: no hay cuesta ni velocidad negativa.
+  if (rato && Math.min(...vs) >= 0) lo = Math.max(lo, 0);
   const paso = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 50].find((s) => (hi - lo) / s <= (chico ? 4 : 5)) ?? 100;
   const t0 = desde || Math.min(...todos.map((p) => p.ts)) - DIA / 2;
   const x = (t: number) => L + ((t - t0) / (hasta - t0)) * (W - L - R);
@@ -81,7 +96,8 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo, f
   const marcas = Array.from({ length: 12 }, (_, i) => Math.ceil(lo / paso) * paso + i * paso).filter((v) => v < hi);
   const dec = paso < 0.5 ? 1 : paso < 1 ? 1 : 0;
   const dias = semana ? Array.from({ length: 7 }, (_, i) => hoy - (6 - i) * DIA) : [];
-  const eje = semana ? null : fechas(t0, hasta, W - L - R);
+  const eje = semana || rato ? null : fechas(t0, hasta, W - L - R);
+  const ejeHoras = rato ? minutos(t0, hasta, W - L - R) : [];
   const lim = limites.filter((l) => l.v > lo && l.v < hi);
   const camino = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${x(q.ts).toFixed(1)} ${y(q.v).toFixed(1)}`).join("");
   // Un relleno suave debajo, solo con una serie: con dos se mezclarían.
@@ -102,7 +118,7 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo, f
     const m = s.media ? s.linea.find((q) => q.ts === enSobre) : undefined;
     return p ? [{ s, p, m }] : [];
   });
-  const fmt = (v: number) => `${num(v, decimales)}${unidad && ` ${unidad}`}`;
+  const fmt = (v: number, u = unidad) => `${num(v, decimales)}${u && ` ${u}`}`;
 
   return (
     <div className="grafica" ref={caja}>
@@ -114,20 +130,21 @@ export default function Grafica({ series, limites = [], decimales = 0, titulo, f
           {marcas.map((v) => <g key={v} className="rejilla"><path d={`M${L} ${y(v).toFixed(1)}H${W - R}`} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{num(v, dec)}</text></g>)}
           {dias.map((t, i) => <text key={t} className="eje" x={x(t + DIA / 2)} y={H - 6} textAnchor="middle">{i === 6 ? "Hoy" : new Date(t * 1000).toLocaleDateString("es", { weekday: "short" }).replace(".", "")}</text>)}
           {eje && eje.l.map((t, i) => <text key={t} className="eje" x={x(t)} y={H - 6} textAnchor={i === 0 && x(t) - L < 30 ? "start" : "middle"}>{eje.meses ? new Date(t * 1000).toLocaleDateString("es", { month: "short" }).replace(".", "") : corta(t).replace(".", "")}</text>)}
+          {ejeHoras.map((t, i) => <text key={t} className="eje" x={x(t)} y={H - 6} textAnchor={i === 0 && x(t) - L < 30 ? "start" : "middle"}>{hora(t)}</text>)}
           {lim.map((l) => <g key={l.v} className="limite" style={{ color: l.color ?? "var(--soft)" }}><path d={`M${L} ${y(l.v).toFixed(1)}H${W - R}`} />{l.texto && <text x={W - R + 6} y={y(l.v) + 4}>{l.texto}</text>}</g>)}
           {relleno && <path d={`${camino(ven[0].linea)}V${H - B}H${x(ven[0].linea[0].ts).toFixed(1)}Z`} fill={`url(#g${id})`} />}
           {ven.map((s) => (
             <g key={s.nombre} style={{ color: s.color }}>
               {s.linea.length > 1 && <path className="trazo" d={camino(s.linea)} />}
-              {s.puntos.map((p, i) => <circle key={i} className={s.media ? "suelto" : "punto"} cx={x(p.ts)} cy={y(p.v)} r={s.media ? 2.5 : 3.5} />)}
+              {!rato && s.puntos.map((p, i) => <circle key={i} className={s.media ? "suelto" : "punto"} cx={x(p.ts)} cy={y(p.v)} r={s.media ? 2.5 : 3.5} />)}
             </g>
           ))}
           {enSobre !== undefined && <g className="guia-x"><path d={`M${x(enSobre).toFixed(1)} ${A}V${H - B}`} />{valores.map(({ s, p, m }) => <circle key={s.nombre} style={{ color: s.color }} cx={x(enSobre)} cy={y(m?.v ?? p.v)} r="5" />)}</g>}
         </svg>
         {enSobre !== undefined && valores.length > 0 && (
           <span className={`burbuja ${x(enSobre) > W * 0.7 ? "a-la-izq" : x(enSobre) < W * 0.3 ? "a-la-dcha" : ""}`} style={{ left: `${(x(enSobre) / W) * 100}%`, top: Math.max(0, Math.min(...valores.map(({ p, m }) => y(m?.v ?? p.v))) - 10) }}>
-            <b>{porDias ? logica(enSobre * 1000).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" }).replace(/^./, (c) => c.toUpperCase()) : fechaHora(enSobre)}</b>
-            {valores.map(({ s, p, m }) => <span key={s.nombre}>{valores.length > 1 && <i style={{ background: s.color }} />}{valores.length > 1 && `${s.nombre}: `}{fmt(p.v)}{m && Math.abs(m.v - p.v) >= 10 ** -decimales / 2 && <small> · tendencia {fmt(m.v)}</small>}</span>)}
+            <b>{rato ? hora(enSobre) : porDias ? logica(enSobre * 1000).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" }).replace(/^./, (c) => c.toUpperCase()) : fechaHora(enSobre)}</b>
+            {valores.map(({ s, p, m }) => <span key={s.nombre}>{valores.length > 1 && <i style={{ background: s.color }} />}{valores.length > 1 && `${s.nombre}: `}{fmt(p.v, s.unidad ?? unidad)}{m && Math.abs(m.v - p.v) >= 10 ** -decimales / 2 && <small> · tendencia {fmt(m.v)}</small>}</span>)}
           </span>
         )}
       </div>

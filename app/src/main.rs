@@ -1023,6 +1023,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             out(plan::feedback(&app.db.lock().unwrap(), user, &list, feel).map_err(err)?)
         }
         "get_history" => out(activity::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
+        "get_trace" => out(activity::trace(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "delete_activity" => {
             let (user, id): (i64, i64) = (arg(v, "userId")?, arg(v, "id")?);
             let db = app.db.lock().unwrap();

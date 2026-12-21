@@ -20,6 +20,8 @@ const MIN_SECONDS: i64 = 60;
 pub(crate) const SLACK: i64 = 3;
 /// Desde esta velocidad, en km/h, se corre.
 pub const RUN: f64 = 7.0;
+/// Cada cuánto, en segundos, se apunta la velocidad y la cuesta para la gráfica del paseo.
+const EVERY: i64 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -75,6 +77,9 @@ pub struct Walk {
     pub run_seconds: i64,
     pub run_meters: f64,
     pub run_from: i64,
+    /// Para la gráfica: segundos desde `start` (del reloj, con las paradas), km/h y cuesta. Un punto cada `EVERY`, y al
+    /// cambiar la cuesta o pararse.
+    pub trace: Vec<[f64; 3]>,
     /// Sigue a uno que ya terminó y se guardó con el mismo `start`: al guardarlo, lo sustituye.
     pub joined: bool,
     /// Inclinación por segundos, para la media.
@@ -84,6 +89,15 @@ pub struct Walk {
 }
 
 impl Walk {
+    /// Un punto para la gráfica, si toca: cada `EVERY` segundos, o en cuanto cambia la cuesta o se para.
+    fn mark(&mut self, now: i64, speed: f64, incline: f64) {
+        let t = (now - self.start) as f64;
+        let changed = |p: &[f64; 3]| (p[2] - incline).abs() >= 0.5 || (p[1] > 0.0) != (speed > 0.0);
+        if self.trace.last().is_none_or(|p| t - p[0] >= EVERY as f64 || (changed(p) && t > p[0])) {
+            self.trace.push([t, (speed * 10.0).round() / 10.0, (incline * 10.0).round() / 10.0]);
+        }
+    }
+
     pub fn mean_incline(&self) -> f64 {
         if self.seconds > 0 { (self.slope / self.seconds as f64 * 10.0).round() / 10.0 } else { 0.0 }
     }
@@ -121,6 +135,7 @@ impl Recorder {
             Phase::Held => {
                 if let Some(w) = &mut self.walk {
                     (w.last, w.speed, w.pulse) = (now, 0.0, 0);
+                    w.mark(now, 0.0, w.incline);
                 }
                 return ended;
             }
@@ -175,6 +190,7 @@ impl Recorder {
             w.run_meters += ahead;
         }
         w.meters = meters;
+        w.mark(now, s.speed, s.incline);
         ended.or(restarted)
     }
 
@@ -190,7 +206,9 @@ impl Recorder {
     }
 
     fn finish(&mut self) -> Option<Walk> {
-        let w = self.walk.take()?;
+        let mut w = self.walk.take()?;
+        // Se ha parado: la velocidad baja a cero en la gráfica (si se sigue, el hueco se ve).
+        w.mark(w.last.max(w.moved), 0.0, w.incline);
         self.prev = (w.meters > 0.0).then(|| w.clone());
         Some(w).filter(|w| w.seconds >= MIN_SECONDS && w.meters > 0.0)
     }
@@ -302,6 +320,7 @@ pub fn record(db: &Connection, user: i64, w: &Walk, notice: bool) -> Result<()> 
     let (kind, run) = split(w);
     let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64, played: w.played, kind, run };
     add(db, user, &mut d)?;
+    activity::set_trace(db, d.id, &w.trace)?;
     if !notice {
         return Ok(());
     }
@@ -334,6 +353,7 @@ pub fn answer(db: &Connection, user: i64, ts: i64, keep: bool, fix: Option<(i64,
         }
         (d.seconds, d.meters) = (seconds, meters);
     }
+    let trace = activity::trace(db, user, d.id)?;
     if !keep || fix.is_some() {
         activity::delete(db, user, d.id)?;
         if let Some(r) = d.run {
@@ -342,6 +362,7 @@ pub fn answer(db: &Connection, user: i64, ts: i64, keep: bool, fix: Option<(i64,
     }
     if keep && fix.is_some() {
         add(db, user, &mut d)?;
+        activity::set_trace(db, d.id, &trace)?;
     }
     set_pending(db, user, &l)
 }
@@ -403,6 +424,29 @@ mod tests {
         assert_eq!((5101..5800).filter_map(|t| r.feed(t, paused)).count(), 1);
         go(&mut r, 5800, 1, 100);
         assert!(!stop(&mut r, 5901).unwrap().joined);
+    }
+
+    /// Visto el 2026-12-21: 18 minutos en llano y uno a 15 % salía «cuesta 0,7 %». La gráfica dice lo que fue.
+    #[test]
+    fn the_hill_as_it_was() {
+        let mut r = Recorder::default();
+        let at = |s: i64| Seen { phase: Phase::Moving, speed: 3.6, incline: if s > 1080 { 15.0 } else { 0.0 }, meters: s as f64, seconds: s, weight: 70.0, ..Seen::default() };
+        (1..=1140).for_each(|s| assert!(r.feed(1000 + s, at(s)).is_none()));
+        let w = stop(&mut r, 2141).unwrap();
+        assert_eq!(w.mean_incline(), 0.8);
+        assert!(w.trace.len() < 130, "{}", w.trace.len());
+        assert!(w.trace.iter().any(|p| p[0] == 1081.0 && p[2] == 15.0), "el cambio de cuesta, en su segundo");
+        assert_eq!(w.trace.last().unwrap()[1], 0.0, "al parar, a cero");
+        let h = activity::hills(&w.trace).unwrap();
+        assert_eq!((h.flat, h.hill, h.low, h.high), (1080, 59, 15.0, 15.0));
+        // Se guarda con el paseo, y al corregirlo sigue ahí.
+        let db = crate::db::test_db();
+        record(&db, 1, &w, true).unwrap();
+        let saved = activity::history(&db, 1).unwrap();
+        assert_eq!(saved[0].hills, Some(h));
+        answer(&db, 1, w.start, true, Some((1100, 1100.0))).unwrap();
+        let id = activity::history(&db, 1).unwrap()[0].id;
+        assert_eq!(activity::trace(&db, 1, id).unwrap(), w.trace);
     }
 
     #[test]

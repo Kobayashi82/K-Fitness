@@ -104,8 +104,52 @@ pub struct Saved {
     /// De lo corrido, el paseo del mismo rato en la cinta.
     #[serde(rename = "partOf")]
     pub part_of: Option<i64>,
+    /// En la cinta, cuánto fue en llano y cuánto en cuesta: de su gráfica.
+    pub hills: Option<Hills>,
     #[serde(flatten)]
     pub activity: Activity,
+}
+
+/// Desde esta cuesta, en %, ya no es llano.
+const FLAT: f64 = 1.0;
+
+/// Segundos andados en llano y en cuesta, y la cuesta más suave y la más fuerte de lo que no fue llano.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Hills {
+    pub flat: i64,
+    pub hill: i64,
+    pub low: f64,
+    pub high: f64,
+}
+
+/// De los puntos de la gráfica: cada tramo cuenta con la cuesta y la velocidad de su principio; lo parado no cuenta.
+pub fn hills(trace: &[[f64; 3]]) -> Option<Hills> {
+    let mut h = Hills { flat: 0, hill: 0, low: f64::MAX, high: 0.0 };
+    for p in trace.windows(2) {
+        let (dt, [_, speed, incline]) = ((p[1][0] - p[0][0]) as i64, p[0]);
+        if speed <= 0.0 || dt <= 0 {
+            continue;
+        }
+        if incline < FLAT {
+            h.flat += dt;
+        } else {
+            (h.hill, h.low, h.high) = (h.hill + dt, h.low.min(incline), h.high.max(incline));
+        }
+    }
+    (h.flat + h.hill > 0).then(|| Hills { low: if h.hill > 0 { h.low } else { 0.0 }, ..h })
+}
+
+/// La gráfica de un rato en la cinta: segundos desde que empezó, km/h y cuesta. Vacía si no la tiene.
+pub fn trace(db: &Connection, user_id: i64, id: i64) -> Result<Vec<[f64; 3]>> {
+    let t: Option<String> = db.query_row("SELECT trace FROM activities WHERE id=?1 AND user_id=?2", params![id, user_id], |r| r.get(0)).unwrap_or(None);
+    Ok(t.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+}
+
+pub fn set_trace(db: &Connection, id: i64, trace: &[[f64; 3]]) -> Result<()> {
+    if !trace.is_empty() {
+        db.execute("UPDATE activities SET trace=?1 WHERE id=?2", params![serde_json::to_string(trace)?, id])?;
+    }
+    Ok(())
 }
 
 /// Bici estática: MET del Compendio de actividades físicas (2011) según el esfuerzo. La resistencia de la bici va del 1
@@ -147,9 +191,12 @@ pub fn kcal(db: &Connection, user_id: i64, a: &Activity) -> Result<Option<f64>> 
 
 /// Todo lo hecho, lo más reciente primero.
 pub fn history(db: &Connection, user_id: i64) -> Result<Vec<Saved>> {
-    let mut st = db.prepare("SELECT id, part_of FROM activities WHERE user_id=?1 ORDER BY ts, id")?;
-    let ids: Vec<(i64, Option<i64>)> = st.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-    let mut all: Vec<_> = ids.into_iter().zip(between(db, user_id, 0, i64::MAX)?).map(|((id, part_of), activity)| Ok(Saved { id, part_of, kcal: kcal(db, user_id, &activity)?, activity })).collect::<Result<_>>()?;
+    let mut st = db.prepare("SELECT id, part_of, trace FROM activities WHERE user_id=?1 ORDER BY ts, id")?;
+    let ids: Vec<(i64, Option<i64>, Option<String>)> = st.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut all: Vec<_> = ids.into_iter().zip(between(db, user_id, 0, i64::MAX)?).map(|((id, part_of, trace), activity)| {
+        let hills = trace.and_then(|t| serde_json::from_str::<Vec<[f64; 3]>>(&t).ok()).and_then(|t| hills(&t));
+        Ok(Saved { id, part_of, hills, kcal: kcal(db, user_id, &activity)?, activity })
+    }).collect::<Result<_>>()?;
     all.reverse();
     Ok(all)
 }

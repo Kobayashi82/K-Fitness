@@ -106,6 +106,10 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
              WHERE w.id = activities.id - 1 AND w.user_id = activities.user_id AND w.kind = 'walk' AND w.source = 'treadmill'
              AND activities.ts > w.ts AND activities.ts < w.ts + w.seconds)", [])?;
     }
+    // La gráfica de cada rato en la cinta (JSON de [segundos, km/h, cuesta]), desde el 2026-12-21.
+    if !db.prepare("SELECT 1 FROM pragma_table_info('activities') WHERE name='trace'")?.exists([])? {
+        db.execute("ALTER TABLE activities ADD COLUMN trace TEXT", [])?;
+    }
     // Al corregir lo corrido en un rato de cinta se pasaba a «caminar» si la media era baja (hasta el 2026-12-19).
     db.execute("UPDATE activities SET kind='run' WHERE part_of IS NOT NULL AND kind='walk' AND source='treadmill'", [])?;
     for (table, column, def) in crate::menu::LATER {

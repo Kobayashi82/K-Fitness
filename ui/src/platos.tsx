@@ -109,6 +109,7 @@ export const ICONOS: Record<string, ReactNode> = {
   // Un camino con dos paradas: cambiar de ruta.
   ruta: <><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="6" r="2.5" /><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" /></>,
   // Tres personas: todos.
+  grafica: <path d="M3.5 19.5h17M4.5 15.5l4.5-5 3.5 3 6.5-7.5" />,
   todos: <><circle cx="12" cy="7.5" r="3" /><circle cx="5.5" cy="10" r="2.3" /><circle cx="18.5" cy="10" r="2.3" /><path d="M7 20c0-3 2.2-5 5-5s5 2 5 5M1.5 19c0-2.3 1.700-3.800 4-3.800M22.5 19c0-2.300-1.700-3.800-4-3.800" /></>,
 };
 

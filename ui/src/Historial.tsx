@@ -8,7 +8,9 @@ import Grafica from "./Grafica";
 import { useVerMas } from "./VerMas";
 import { useRecuerda } from "./recuerda";
 
-type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null; /** De lo corrido, el paseo del mismo rato en la cinta. */ partOf: number | null; /** De lo estirado, qué. */ que?: string[] };
+type Hecho = { id: number; kind: string; ts: number; seconds: number; meters: number | null; incline: number | null; resistance: number | null; sets: number[]; source: string; route: string | null; played: number; kcal: number | null; /** De lo corrido, el paseo del mismo rato en la cinta. */ partOf: number | null; /** De lo estirado, qué. */ que?: string[];
+  /** En la cinta, cuánto fue en llano y cuánto en cuesta (desde el 2026-12-21: los de antes solo tienen la media). */ hills?: Cuestas | null };
+type Cuestas = { flat: number; hill: number; low: number; high: number };
 type Rutas = { routes: { id: string; name: string }[] };
 type Tipo = "" | "cardio" | "fuerza" | "estirar";
 
@@ -21,6 +23,32 @@ function useEstirado(user: User, cada?: number) {
   return { l, pedir };
 }
 const corto = (seg: number) => (seg < 60 ? `${seg} s` : rato(seg));
+
+/** La cuesta de un rato en la cinta, dicha como fue: «18 min en llano y 1 min al 15 %». Sin gráfica, la media. */
+function cuestaDe(h: Hecho) {
+  const c = h.hills;
+  if (!c) return h.incline && (h.meters ?? 0) > 0 ? `cuesta media del ${num(h.incline)} %` : "";
+  if (c.hill < 30) return h.incline ? "en llano" : "";
+  const pc = (v: number) => num(v, Number.isInteger(v) ? 0 : 1);
+  const al = c.high - c.low < 1 ? `al ${pc(c.high)} %` : `del ${pc(c.low)} al ${pc(c.high)} %`;
+  return c.flat < 30 ? `todo en cuesta, ${al}` : `${corto(c.flat)} en llano y ${corto(c.hill)} ${al}`;
+}
+
+/** La cuesta de un rato en la cinta y, al tocar el icono, su gráfica: cuesta y velocidad a lo largo del paseo. */
+function Cuesta({ user, h }: { user: User; h: Hecho }) {
+  const [ver, setVer] = useState(false);
+  const [data, setData] = useState<[number, number, number][]>();
+  const abre = () => (!ver && !data && void invoke<[number, number, number][]>("get_trace", { userId: user.id, id: h.id }).then(setData), setVer(!ver));
+  const dice = cuestaDe(h);
+  if (!h.hills) return null;
+  const puntos = (i: 1 | 2) => (data ?? []).map((p) => ({ ts: h.ts + p[0], v: p[i] }));
+  return (
+    <>
+      <p className="cuesta-hecho">{dice && <span>{dice[0].toUpperCase() + dice.slice(1)}</span>}<Accion ico="grafica" titulo={ver ? "Quitar la gráfica" : "Ver la cuesta y la velocidad"} className="de-fila" pulsado={ver} onClick={abre} /></p>
+      {ver && data && <div className="grafica-paseo"><Grafica rato titulo="Cuesta y velocidad del paseo" decimales={1} series={[{ nombre: "Cuesta", color: "var(--fuerza)", unidad: "%", puntos: puntos(2) }, { nombre: "Velocidad", color: "var(--cardio)", unidad: "km/h", puntos: puntos(1) }]} /></div>}
+    </>
+  );
+}
 const DIA = 86400000;
 
 const lunes = (d: Date) => {
@@ -83,7 +111,8 @@ export function HechoHoy({ user, plan }: { user: User; plan: () => void }) {
                 <article key={g[0].id} className="hecho-tarjeta sesion c">
                   <div className="cab-hecho"><h2>{g.some((h) => h.kind === "walk") && g.some((h) => h.kind === "run") ? "Caminar y correr" : OTROS[g[0].kind]}</h2>
                     <p className="soft">{[horas(g[0].ts, acaba(g[0])), "en la cinta", rutas?.routes.find((r) => r.id === g[0].route)?.name].filter(Boolean).join(" · ")}</p></div>
-                  <Datos d={[["Distancia", num(km(g), 2), "km"], ["Tiempo", rato(suma(g.map((h) => h.seconds)))], ...(kcalDe(g) > 0 ? [["Calorías", `${kcalDe(g)}`, "kcal"] as Dato] : []), ...(g[0].incline ? [["Cuesta", num(g[0].incline), "%"] as Dato] : [])]} />
+                  <Datos d={[["Distancia", num(km(g), 2), "km"], ["Tiempo", rato(suma(g.map((h) => h.seconds)))], ...(kcalDe(g) > 0 ? [["Calorías", `${kcalDe(g)}`, "kcal"] as Dato] : []), ...(g[0].incline && !g[0].hills ? [["Cuesta", num(g[0].incline), "%"] as Dato] : [])]} />
+                  <Cuesta user={user} h={g[0]} />
                   <div className="de-la-sesion">{g.map((h) => <Mini key={h.id} {...una(h)} />)}</div>
                 </article>
               ) : (
@@ -139,7 +168,7 @@ function Tarjeta({ user, h, e, nombre, ruta, cambiado }: Una & { ruta?: string }
   if (m > 0) d.unshift(["Distancia", num(m / 1000, 2), "km", abre]);
   if (h.kcal) d.push(["Calorías", `${estimada(h) ? "unas " : ""}${Math.round(h.kcal)}`, "kcal"]);
   if (m > 0 && h.seconds > 0) d.push(["Velocidad", num((m / h.seconds) * 3.6), "km/h"]);
-  if (h.incline && m > 0) d.push(["Cuesta", num(h.incline), "%"]);
+  if (h.incline && m > 0 && !h.hills) d.push(["Cuesta", num(h.incline), "%"]);
   if (h.resistance) d.push(["Resistencia", `${h.resistance}`]);
   const mas = [
     horas(h.ts, h.ts + h.seconds),
@@ -150,7 +179,7 @@ function Tarjeta({ user, h, e, nombre, ruta, cambiado }: Una & { ruta?: string }
     <article className={`hecho-tarjeta ${h.kind in OTROS || e?.cardio ? "c" : "f"}`}>
       <div className="muneco-hecho"><Figura id={COMO[h.kind as Como]?.figura ?? h.kind} /></div>
       <div className="cab-hecho"><h2>{nombre}</h2><p className="soft">{mas}</p></div>
-      {form ? <div className="corrige-hecho">{form}</div> : <Datos d={d} />}
+      {form ? <div className="corrige-hecho">{form}</div> : <><Datos d={d} /><Cuesta user={user} h={h} /></>}
       {msg && <p className="error" role="alert">{msg}</p>}
     </article>
   );
@@ -318,7 +347,7 @@ function Fila({ user, h, de, nombre, cardio, ruta, cambiado }: { user: User; h: 
     h.sets.length > 0 && `${h.sets.length} ${h.sets.length === 1 ? "serie" : "series"} (${h.sets.join(", ")})`,
     h.sets.length > 0 && rato(h.seconds),
     m > 0 && h.seconds > 0 && `${num((m / h.seconds) * 3.6)} km/h`,
-    !!h.incline && m > 0 && `cuesta del ${num(h.incline)} %`,
+    cuestaDe(h),
     h.kcal && `${estimada(h) ? "unas " : ""}${Math.max(1, Math.round(h.kcal))} kcal`,
     h.resistance && `resistencia ${h.resistance}`,
     ruta && `ruta ${ruta}`,
