@@ -489,7 +489,8 @@ fn get_progress(app: &App, user_id: i64, days: u64) -> Cmd<Value> {
 /// Los puntos y los vales.
 fn wallet(db: &Connection, user_id: i64) -> Cmd<rewards::Wallet> {
     let (all, today) = (walk::all(db, user_id).map_err(err)?, kfitness_core::walk::today());
-    let goals = progress::goals(db, user_id, &all, today).map_err(err)?;
+    let mut goals = progress::goals(db, user_id, &all, today).map_err(err)?;
+    progress::stamp(db, user_id, &mut goals, now()).map_err(err)?;
     rewards::wallet(db, user_id, &all, &goals, today).map_err(err)
 }
 
@@ -521,7 +522,9 @@ fn reserve(db: &Connection, user: i64, v: &Value, day: &str, meal: &str) -> Cmd<
 }
 
 fn goals(db: &Connection, user_id: i64) -> Cmd<Vec<progress::Goal>> {
-    progress::goals(db, user_id, &walk::all(db, user_id).map_err(err)?, kfitness_core::walk::today()).map_err(err)
+    let mut goals = progress::goals(db, user_id, &walk::all(db, user_id).map_err(err)?, kfitness_core::walk::today()).map_err(err)?;
+    progress::stamp(db, user_id, &mut goals, now()).map_err(err)?;
+    Ok(goals)
 }
 
 /// Las rutas con lo andado en cada una. El trazado, solo el de la actual: los demás no hacen falta.

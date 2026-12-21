@@ -24,9 +24,8 @@ fn shown_key(user: i64) -> String {
 }
 
 /// Los conseguidos que aún no han salido. La primera vez, lo que ya había no sale.
-fn fresh(db: &Connection, user: i64) -> Result<Vec<progress::Achievement>> {
-    let goals = progress::goals(db, user, &walk::all(db, user)?, walk::today())?;
-    let got = progress::earned(&goals);
+fn fresh(db: &Connection, user: i64, goals: &[progress::Goal]) -> Result<Vec<progress::Achievement>> {
+    let got = progress::earned(goals);
     let ids = || got.iter().map(|a| a.id.clone()).collect::<Vec<_>>().join(",");
     let Some(done) = settings::text(db, &key(user)) else {
         settings::set_text(db, &key(user), &ids())?;
@@ -51,13 +50,21 @@ pub async fn run(app: AppHandle) {
         }
         // Que acabe de guardarse lo que lo ha despertado.
         tokio::time::sleep(Duration::from_secs(2)).await;
+        // La hora de cada logro se apunta siempre, también jugando: es cuando se consiguió, no cuando se avisa.
+        let goals = {
+            let db = st.db.lock().unwrap();
+            let Ok(Some(u)) = crate::active_user(&db) else { continue };
+            let Ok(mut goals) = walk::all(&db, u.id).and_then(|all| progress::goals(&db, u.id, &all, walk::today())) else { continue };
+            let _ = progress::stamp(&db, u.id, &mut goals, crate::now());
+            goals
+        };
         if crate::pc::seen().1 {
             continue;
         }
         let new = {
             let db = st.db.lock().unwrap();
             let Ok(Some(u)) = crate::active_user(&db) else { continue };
-            let new = fresh(&db, u.id).unwrap_or_default();
+            let new = fresh(&db, u.id, &goals).unwrap_or_default();
             if !new.is_empty() {
                 // Si aún se ve el aviso de otros, se juntan.
                 let mut list: Vec<Value> = if app.get_webview_window(LABEL).is_some() { alert(&db, u.id) } else { vec![] };

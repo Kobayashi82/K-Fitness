@@ -34,6 +34,8 @@ pub struct Goal {
     pub date: Option<String>,
     /// Qué hay que hacer, en una frase (`explica.rs`).
     pub desc: String,
+    /// La hora en que se vio conseguido, si se sabe (se guarda desde el 2026-12-21; los de antes, solo el día).
+    pub at: Option<i64>,
 }
 
 impl Goal {
@@ -54,6 +56,9 @@ pub struct Achievement {
     pub icon: &'static str,
     pub date: String,
     pub desc: String,
+    /// Solo para ordenar: lo que se manda a los demás no cambia.
+    #[serde(skip)]
+    pub at: Option<i64>,
 }
 
 /// Un valor que solo sube, con el día de cada subida.
@@ -74,7 +79,7 @@ const ALL: &str = "Todos";
 
 /// Se consigue o no, sin medias tintas.
 fn once(out: &mut Vec<Goal>, group: &'static str, id: &str, icon: &'static str, title: &str, day: Option<NaiveDate>) {
-    out.push(Goal { desc: String::new(), id: id.into(), group, title: title.into(), icon, now: if day.is_some() { 1.0 } else { 0.0 }, target: 1.0, unit: "", date: day.map(|d| d.to_string()) });
+    out.push(Goal { desc: String::new(), id: id.into(), group, title: title.into(), icon, now: if day.is_some() { 1.0 } else { 0.0 }, target: 1.0, unit: "", date: day.map(|d| d.to_string()), at: None });
 }
 
 /// Días seguidos, el máximo hasta cada uno.
@@ -105,7 +110,7 @@ fn add(out: &mut Vec<Goal>, group: &'static str, key: &str, unit: &'static str, 
     for (target, icon) in tiers {
         let date = curve.iter().find(|(_, v)| v >= target).map(|(d, _)| d.to_string());
         let now = curve.last().map_or(0.0, |(_, v)| v.min(*target));
-        out.push(Goal { desc: String::new(), id: format!("{key}-{target}"), group, title: title(*target), icon, now, target: *target, unit, date });
+        out.push(Goal { desc: String::new(), id: format!("{key}-{target}"), group, title: title(*target), icon, now, target: *target, unit, date, at: None });
     }
 }
 
@@ -464,10 +469,58 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     once(o, SECRET, "secreto-metro", "📏", "Al metro: un paseo de 5,00 km exactos", walks().find(|a| (5000.0..5010.0).contains(&a.meters.unwrap_or(0.0))).map(at));
     once(o, SECRET, "secreto-mezcla", "🎨", "Triatlón casero: andar, correr y bici en el mismo día", per_day.keys().copied().find(|d| [&["run"][..], &["bike"]].iter().all(|k| all.iter().any(|a| at(a) == *d && k.contains(&a.kind.as_str())))));
     out.push(crown(&out));
+    let stamps = stamps(db, user);
     for g in &mut out {
         g.desc = crate::explica::explain(&g.id, g.target);
+        g.at = stamped(&stamps, g);
     }
     Ok(out)
+}
+
+/// Conseguido antes de que se guardara la hora: no se sabe.
+const UNKNOWN: i64 = -1;
+
+fn stamps_key(user: i64) -> String {
+    format!("goals-at:{user}")
+}
+
+/// Cuándo se vio conseguido cada uno: logro → segundos.
+fn stamps(db: &Connection, user: i64) -> BTreeMap<String, i64> {
+    settings::text(db, &stamps_key(user)).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// La hora guardada vale si es del día en que se consiguió (si se borró lo que lo dio y se volvió a ganar otro día, no).
+fn stamped(stamps: &BTreeMap<String, i64>, g: &Goal) -> Option<i64> {
+    stamps.get(&g.id).copied().filter(|t| g.date.as_deref() == Some(walk::day(*t).to_string().as_str()))
+}
+
+/// Apunta la hora de los conseguidos hoy que aún no la tienen. Hay que llamarlo a menudo: la hora es cuando se ve. Los de días
+/// pasados se quedan sin hora (con el programa cerrado, no se sabe), y la primera vez, los que ya había (`UNKNOWN`).
+pub fn stamp(db: &Connection, user: i64, goals: &mut [Goal], now: i64) -> Result<()> {
+    let today = walk::day(now).to_string();
+    let first = settings::text(db, &stamps_key(user)).is_none();
+    let mut all = stamps(db, user);
+    let mut changed = first;
+    for g in goals.iter_mut().filter(|g| g.at.is_none() && g.date.as_deref() == Some(today.as_str())) {
+        if let Some(t) = stamped(&all, g) {
+            g.at = Some(t);
+            continue;
+        }
+        if first {
+            all.insert(g.id.clone(), UNKNOWN);
+            continue;
+        }
+        if all.get(&g.id) == Some(&UNKNOWN) {
+            continue;
+        }
+        all.insert(g.id.clone(), now);
+        g.at = Some(now);
+        changed = true;
+    }
+    if changed {
+        settings::set_text(db, &stamps_key(user), &serde_json::to_string(&all)?)?;
+    }
+    Ok(())
 }
 
 /// Media de los días con pesada de la semana que acaba en cada uno, si hay al menos 3: un día suelto sube y baja por el agua y la comida.
@@ -523,13 +576,13 @@ fn crown(goals: &[Goal]) -> Goal {
     let goals: Vec<_> = goals.iter().filter(|g| g.group != made::GROUP).collect();
     let got: Vec<_> = goals.iter().filter_map(|g| g.date.clone()).collect();
     let date = if got.len() == goals.len() { got.iter().max().cloned() } else { None };
-    Goal { desc: String::new(), id: "todos".into(), group: ALL, title: "Todos los logros".into(), icon: "👑", now: got.len() as f64, target: goals.len() as f64, unit: "logros", date }
+    Goal { desc: String::new(), id: "todos".into(), group: ALL, title: "Todos los logros".into(), icon: "👑", now: got.len() as f64, target: goals.len() as f64, unit: "logros", date, at: None }
 }
 
 /// Los conseguidos, por orden de fecha.
 pub fn earned(goals: &[Goal]) -> Vec<Achievement> {
-    let mut l: Vec<_> = goals.iter().filter_map(|g| Some(Achievement { id: g.id.clone(), title: g.title.clone(), icon: g.icon, date: g.date.clone()?, desc: g.desc.clone() })).collect();
-    l.sort_by(|a, b| a.date.cmp(&b.date));
+    let mut l: Vec<_> = goals.iter().filter_map(|g| Some(Achievement { id: g.id.clone(), title: g.title.clone(), icon: g.icon, date: g.date.clone()?, desc: g.desc.clone(), at: g.at })).collect();
+    l.sort_by(|a, b| (&a.date, a.at).cmp(&(&b.date, b.at)));
     l
 }
 
@@ -861,6 +914,32 @@ mod tests {
     }
 
     #[test]
+    fn achievement_time_is_kept_from_the_day_it_is_seen() {
+        let db = db::test_db();
+        let ts = |d: u32, h: u32| Local.with_ymd_and_hms(2026, 3, d, h, 0, 0).unwrap().timestamp();
+        let mut g = vec![Goal { desc: String::new(), id: "hoy".into(), group: WALK, title: String::new(), icon: "", now: 1.0, target: 1.0, unit: "", date: Some(walk::day(ts(5, 18)).to_string()), at: None }, Goal { id: "antes".into(), date: Some(walk::day(ts(4, 12)).to_string()), ..g0() }];
+        // La primera vez, lo que ya había se queda sin hora.
+        let mut old = vec![Goal { id: "viejo".into(), date: g[0].date.clone(), ..g0() }];
+        stamp(&db, 1, &mut old, ts(5, 17)).unwrap();
+        assert_eq!(old[0].at, None);
+        stamp(&db, 1, &mut g, ts(5, 18)).unwrap();
+        assert_eq!((g[0].at, g[1].at), (Some(ts(5, 18)), None), "solo los de hoy: de los de antes no se sabe la hora");
+        stamp(&db, 1, &mut old, ts(5, 18)).unwrap();
+        assert_eq!(old[0].at, None, "y tampoco luego");
+        // Más tarde ya no cambia, y se lee la guardada.
+        let mut again = vec![Goal { at: None, ..g[0].clone() }];
+        stamp(&db, 1, &mut again, ts(5, 20)).unwrap();
+        assert_eq!(again[0].at, Some(ts(5, 18)));
+        assert_eq!(stamped(&stamps(&db, 1), &g[0]), Some(ts(5, 18)));
+        // Si se volvió a conseguir otro día (se borró lo que lo dio), la hora vieja no vale.
+        assert_eq!(stamped(&stamps(&db, 1), &Goal { date: Some(walk::day(ts(9, 12)).to_string()), ..g[0].clone() }), None);
+    }
+
+    fn g0() -> Goal {
+        Goal { desc: String::new(), id: String::new(), group: WALK, title: String::new(), icon: "", now: 1.0, target: 1.0, unit: "", date: None, at: None }
+    }
+
+    #[test]
     fn achievements_once_with_their_date() {
         let g = of(&[walk(0, 0.4, "alpujarra"), walk(1, 0.7, "alpujarra"), walk(2, 50.0, "alpujarra")], 3);
         assert_eq!(get(&g, "km-1").date, Some(day(1).to_string()));
@@ -875,7 +954,7 @@ mod tests {
 
     #[test]
     fn the_crown_needs_all_the_others() {
-        let g = |date: Option<&str>| Goal { desc: String::new(), id: "x".into(), group: WALK, title: String::new(), icon: "", now: 0.0, target: 1.0, unit: "", date: date.map(String::from) };
+        let g = |date: Option<&str>| Goal { desc: String::new(), id: "x".into(), group: WALK, title: String::new(), icon: "", now: 0.0, target: 1.0, unit: "", date: date.map(String::from), at: None };
         let c = crown(&[g(Some("2027-02-01")), g(None)]);
         assert_eq!((c.now, c.target, c.date), (1.0, 2.0, None));
         assert_eq!(crown(&[g(Some("2027-02-01")), g(Some("2026-12-01"))]).date.as_deref(), Some("2027-02-01"));

@@ -290,14 +290,16 @@ function Logros({ user, recien }: { user: User; recien: string[] }) {
   // Los de las rutas propias son aparte: no cuentan para la corona.
   const todosLos = todosMenos.filter((m) => m.group !== "Rutas propias");
   const van = todosLos.filter((m) => m.date).length;
-  const ultimo = todosMenos.filter((m) => m.date).sort((a, b) => +recien.includes(b.id) - +recien.includes(a.id) || b.date!.localeCompare(a.date!))[0];
+  /** Lo más reciente primero: por día y, dentro del día, por la hora (los de antes no la tienen). */
+  const reciente = (a: Meta, b: Meta) => (b.date ?? "").localeCompare(a.date ?? "") || (b.at ?? 0) - (a.at ?? 0);
+  const ultimo = todosMenos.filter((m) => m.date).sort((a, b) => +recien.includes(b.id) - +recien.includes(a.id) || reciente(a, b))[0];
   const valor = (m: Meta, v: number) => (m.unit === "km" ? num(v, v % 1 ? 1 : 0) : Math.floor(v).toLocaleString("es"));
   const avance = (m: Meta) => (m.date ? -1 : m.now / m.target);
   const [, vale, ordenes] = FILTROS[filtro];
   const como = !aviso && orden && ordenes.includes(orden) ? orden : ordenes[0];
   const lista = l.filter(vale);
   const nuevo = (m: Meta) => +recien.includes(m.id);
-  const enFila = [...lista].sort(como === "fecha" ? (a, b) => nuevo(b) - nuevo(a) || (b.date ?? "").localeCompare(a.date ?? "") || avance(b) - avance(a) : (a, b) => avance(b) - avance(a) || (b.date ?? "").localeCompare(a.date ?? ""));
+  const enFila = [...lista].sort(como === "fecha" ? (a, b) => nuevo(b) - nuevo(a) || reciente(a, b) || avance(b) - avance(a) : (a, b) => avance(b) - avance(a) || reciente(a, b));
   const cerca = busca.trim() ? [] : l.filter((m) => !m.date && m.now > 0).sort((a, b) => b.now / b.target - a.now / a.target).slice(0, 3);
   const ficha = (m: Meta) => (
     <div key={m.id} className={`con-ayuda ${m.date ? "si" : ""}`} tabIndex={0} aria-description={m.desc || undefined}>

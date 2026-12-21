@@ -354,8 +354,8 @@ pub fn wallet(db: &Connection, user: i64, all: &[Activity], goals: &[Goal], toda
     }
     for g in goals {
         if let Some(d) = &g.date {
-            // Solo se sabe el día: llega con lo último que se hizo.
-            let at = d.parse::<NaiveDate>().map_or(0, |d| last_of.get(&(d, g.group)).copied().unwrap_or_else(|| late(&d)) + 1);
+            // Desde el 2026-12-21 se guarda la hora. Los de antes solo saben el día: llegan con lo último que se hizo de su tipo.
+            let at = g.at.unwrap_or_else(|| d.parse::<NaiveDate>().map_or(0, |d| last_of.get(&(d, g.group)).copied().unwrap_or_else(|| late(&d)) + 1));
             moves.push(Move { day: d.clone(), what: format!("Logro: {}", g.title), points: worth(g), at });
         }
     }
@@ -805,7 +805,7 @@ mod tests {
 
     #[test]
     fn harder_goals_are_worth_more() {
-        let g = |id: &str, target: f64| Goal { id: id.into(), group: "x", title: String::new(), icon: "", now: 0.0, target, unit: "", date: None, desc: String::new() };
+        let g = |id: &str, target: f64| Goal { id: id.into(), group: "x", title: String::new(), icon: "", now: 0.0, target, unit: "", date: None, desc: String::new(), at: None };
         assert!(worth(&g("km-1", 1.0)) < worth(&g("km-100", 100.0)));
         assert!(worth(&g("secreto-redondo", 1.0)) < worth(&g("secreto-maraton", 1.0)), "un secreto no vale por ser secreto");
         assert_eq!(worth(&g("imc-25", 1.0)), 600);

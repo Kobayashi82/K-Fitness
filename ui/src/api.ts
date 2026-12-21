@@ -174,7 +174,7 @@ export type Progreso = {
   calendar: [string, number][]; weekdays: number[]; moments: number[]; chair: Silla | null; chair_before: Silla | null;
 };
 export type Logro = { id: string; title: string; icon: string; date: string };
-export type Meta = { id: string; group: string; title: string; icon: string; now: number; target: number; unit: string; date: string | null; /** Qué hay que hacer. */ desc: string };
+export type Meta = { id: string; group: string; title: string; icon: string; now: number; target: number; unit: string; date: string | null; /** Qué hay que hacer. */ desc: string; /** La hora en que se consiguió, si se sabe (segundos). */ at: number | null };
 /** Si todas las palabras de `q` salen en alguno de los textos. */
 export const coincide = (q: string, ...textos: string[]) => {
   const en = llano(textos.join(" "));

@@ -303,7 +303,7 @@ pub fn together(db: &Connection, user: i64) -> Vec<progress::Goal> {
     TOGETHER.iter().map(|(id, what, target, icon, title, unit)| {
         let date = s.won.get(*id).cloned();
         let now = if date.is_some() { *target } else { s.top.get(*what).copied().unwrap_or(0.0).min(*target) };
-        progress::Goal { id: (*id).into(), group: progress::TOGETHER, title: (*title).into(), icon, now, target: *target, unit, date, desc: crate::explica::explain(id, *target) }
+        progress::Goal { id: (*id).into(), group: progress::TOGETHER, title: (*title).into(), icon, now, target: *target, unit, date, desc: crate::explica::explain(id, *target), at: None }
     }).collect()
 }
 
