@@ -15,7 +15,7 @@ const IDEAS: [(&str, &str, f64); 9] = [
     ("skyr", "Un skyr (150 g)", 150.0),
     ("atun", "Una lata de atún al natural", 56.0),
     ("huevo", "Dos huevos cocidos", 110.0),
-    ("requeson", "100 g de requesón", 100.0),
+    ("queso_fresco", "Dos lonchas de queso fresco (60 g)", 60.0),
     ("jamon_serrano", "Tres lonchas de jamón serrano (30 g)", 30.0),
     ("queso_curado", "30 g de queso curado", 30.0),
     ("mozzarella", "Media bola de mozzarella", 62.0),
