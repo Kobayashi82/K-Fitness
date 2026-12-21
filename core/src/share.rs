@@ -242,10 +242,12 @@ impl State {
     }
 
     fn reach(&mut self, what: &str, value: f64, today: NaiveDate) {
+        // Nunca antes del día en que se empezó: de madrugada aún es ayer.
+        let day = self.start().map_or(today, |s| s.max(today)).to_string();
         let top = self.top.entry(what.into()).or_default();
         *top = top.max(value);
         for (id, ..) in TOGETHER.iter().filter(|g| g.1 == what && *top >= g.2) {
-            self.won.entry((*id).into()).or_insert_with(|| today.to_string());
+            self.won.entry((*id).into()).or_insert_with(|| day.clone());
         }
     }
 }
@@ -1410,6 +1412,9 @@ mod tests {
         assert!(fresh.days_of("otro").keys().all(|d| *d >= start.to_string()));
         let mut f = Friend { last_week_km: Some(5.0), week_km: Some(1.0), active: [start - Days::new(2), today].into(), ..friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa" })).unwrap() };
         fresh.trim(&mut f);
+        // Un logro ganado de madrugada, antes del día de empezar, lleva ese día.
+        fresh.reach("pals", 1.0, start - Days::new(1));
+        assert_eq!(fresh.won["pal-1"], start.to_string());
         assert_eq!((f.last_week_km, f.week_km, f.active.len()), (None, Some(1.0), 1));
         // Lo guardado antes, sin minutos, se sigue leyendo.
         let viejo: State = serde_json::from_value(json!({ "days": { "otro": { "2026-12-01": [1.5, 2000] } } })).unwrap();
