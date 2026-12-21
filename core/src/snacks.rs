@@ -29,7 +29,8 @@ fn of(name: &str, food: &str, grams: f64, qty: &str) -> Snack {
 /// Los de siempre, hasta que se cambien.
 fn defaults() -> Vec<Snack> {
     vec![
-        of("Café con leche entera", "leche_entera", 100.0, "100 ml"),
+        // Tres cuartos de taza de leche: lo mismo que cuenta la IA para un café con leche.
+        of("Café con leche entera", "leche_entera", 150.0, "150 ml"),
         of("Puñado de pipas", "pipas", 30.0, "30 g"),
         of("Puñado de pistachos", "pistachos", 30.0, "30 g"),
         of("Puñado de almendras", "almendras", 25.0, "25 g"),

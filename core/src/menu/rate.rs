@@ -75,9 +75,44 @@ pub(super) fn seen(db: &Connection, user: i64, from: NaiveDate, to: NaiveDate, e
     Ok(out)
 }
 
+/// ¿Desayuna café? Lo dicen sus diez últimas mañanas: lo apuntado en el desayuno y lo de antes de las 12 apuntado como
+/// picoteo, que es donde va el botón del café.
+fn coffee(db: &Connection, user: i64) -> Result<bool> {
+    let mut st = db.prepare("SELECT ts, meal, name FROM eaten WHERE user_id=?1 AND meal IN ('desayuno', 'picoteo', 'extra') ORDER BY ts DESC LIMIT 200")?;
+    let rows = st.query_map([user], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    use chrono::TimeZone;
+    let morning = |ts: i64| chrono::Local.timestamp_opt(ts, 0).earliest().is_some_and(|t| walk::minute_of(t.naive_local()) < 12 * 60);
+    let mut days: Vec<NaiveDate> = Vec::new();
+    let mut yes = false;
+    for (ts, _, name) in rows.iter().filter(|(ts, meal, _)| meal == "desayuno" || morning(*ts)) {
+        let day = walk::day(*ts);
+        if !days.contains(&day) {
+            if days.len() == 10 {
+                break;
+            }
+            days.push(day);
+        }
+        yes |= fold(name).contains("cafe");
+    }
+    Ok(yes)
+}
+
+/// Fruta y verdura que solo es buena (y barata) en su temporada; lo demás se encuentra todo el año.
+fn in_season(item: &str, month: u32) -> bool {
+    let months: &[u32] = match item {
+        "fresas" => &[2, 3, 4, 5, 6],
+        "caqui" => &[10, 11, 12, 1],
+        "uvas" => &[8, 9, 10, 11, 12],
+        "mandarina" => &[10, 11, 12, 1, 2, 3],
+        "esparragos" => &[3, 4, 5, 6],
+        _ => return true,
+    };
+    months.contains(&month)
+}
+
 /// De qué es el plato, para no poner garbanzos dos días seguidos, ni huevos a mediodía y por la noche.
 fn base(r: &Recipe) -> Option<&'static str> {
-    ["pollo", "merluza", "sardinas", "garbanzos", "lentejas", "alubias", "alubias_rojas", "pasta", "arroz", "atun", "huevo"].into_iter().find(|i| r.con.contains_key(*i))
+    ["pollo", "merluza", "sardinas", "garbanzos", "lentejas", "alubias", "alubias_rojas", "habas", "pasta", "arroz", "atun", "huevo"].into_iter().find(|i| r.con.contains_key(*i))
 }
 
 pub(super) struct Rater {
@@ -106,8 +141,7 @@ impl Rater {
             }
             home.insert(item, g);
         }
-        let mut st = db.prepare("SELECT name FROM eaten WHERE user_id=?1 AND meal='desayuno' ORDER BY ts DESC LIMIT 10")?;
-        let coffee = st.query_map([user], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?.iter().any(|n| fold(n).contains("cafe"));
+        let coffee = coffee(db, user)?;
         Ok(Rater { seen, home, expires, kcal, coffee, seed: 0, tired: Vec::new() })
     }
 
@@ -154,6 +188,10 @@ impl Rater {
         if self.tired.contains(&r.id) {
             c += 40.0;
         }
+        // Fuera de temporada, mejor otra cosa, aunque no se prohíbe.
+        if r.con.keys().any(|i| !in_season(i, day.month())) {
+            c += 25.0;
+        }
         let w = window(meal);
         if let Some(g) = self.seen.iter().filter(|s| s.id == r.id).map(gap).min() {
             // Pasado el plazo, cuanto más haga, mejor.
@@ -188,7 +226,7 @@ impl Rater {
                 c += (r.minutos as f64 - 25.0).max(0.0) * 0.2;
                 let same = |id: &str| recipe(id).and_then(base) == base(r);
                 c += 14.0 * self.seen.iter().filter(|s| (s.slot == 1 || s.slot == 3) && gap(s) <= 1 && same(s.id)).count().min(3) as f64;
-                if meal == "comida" && r.con.keys().any(|i| BOOK.ingredients[i].aisle.starts_with("Leg") && ["garbanzos", "lentejas", "alubias", "alubias_rojas"].contains(&i.as_str())) {
+                if meal == "comida" && r.con.keys().any(|i| ["garbanzos", "lentejas", "alubias", "alubias_rojas", "habas"].contains(&i.as_str())) {
                     c -= 10.0;
                 }
                 // Pescado que cocinar: de vez en cuando.

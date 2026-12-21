@@ -407,6 +407,8 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
                 }
                 if t.fast {
                     s += " Baja demasiado deprisa: más del 1 % del peso a la semana.";
+                } else if t.early && -t.per_week > t.now * 0.01 {
+                    s += " Son las primeras semanas: lo que baja tan deprisa es sobre todo agua, y el ritmo de verdad será más lento.";
                 }
             }
             None => s += "\nAún no hay pesadas suficientes para ver la tendencia (hacen falta 2 semanas y 6 días con pesada).",

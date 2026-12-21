@@ -12,7 +12,7 @@ use crate::{agenda, menu};
 
 /// (alimento, cómo se dice la ración, gramos).
 const IDEAS: [(&str, &str, f64); 9] = [
-    ("yogur_griego", "Un yogur griego", 125.0),
+    ("skyr", "Un skyr (150 g)", 150.0),
     ("atun", "Una lata de atún al natural", 56.0),
     ("huevo", "Dos huevos cocidos", 110.0),
     ("requeson", "100 g de requesón", 100.0),

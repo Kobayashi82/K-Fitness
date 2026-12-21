@@ -23,7 +23,7 @@ export type DeCasa = { items?: [string, number][]; away?: boolean };
 /** Un ingrediente que no está en la tabla, con lo que tiene por 100 g. */
 export type Extra = { name: string; grams: number; kcal100: number; protein100: number; carbs100: number; fat100: number; fiber100: number };
 /** Hacia dónde va el peso (forecast.rs). */
-export type Tendencia = { goal: number | null; trend: { perWeek: number; inFour: number; now: number; stalled: boolean; fast: boolean; eta: string | null } | null };
+export type Tendencia = { goal: number | null; trend: { perWeek: number; inFour: number; now: number; stalled: boolean; fast: boolean; early: boolean; eta: string | null } | null };
 /** Una medida de la cintura, en cm. */
 export type Medida = { id: number; ts: number; cm: number };
 export type Cintura = { list: Medida[]; due: boolean; height: number; ratio: number | null; level: "normal" | "borderline" | "high" | null; limits: [number, number] };

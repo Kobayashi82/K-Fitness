@@ -13,6 +13,9 @@ const MIN_SPAN: i64 = 14;
 const MIN_DAYS: usize = 6;
 /// Menos de esto a la semana, en 3 semanas, es estar parado.
 const FLAT: f64 = 0.1;
+/// Las primeras semanas desde la primera pesada: lo que se pierde es sobre todo agua, y el ritmo sale más rápido de lo que
+/// será. Mientras la recta las tenga dentro (28 días más 14), no se avisa de que baja demasiado deprisa.
+const EARLY: i64 = 42;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,8 +28,10 @@ pub struct Trend {
     pub now: f64,
     /// 3 semanas o más casi sin moverse.
     pub stalled: bool,
-    /// Bajando más del 1 % del peso a la semana.
+    /// Bajando más del 1 % del peso a la semana, pasadas las primeras semanas.
     pub fast: bool,
+    /// Aún en las primeras semanas: si baja deprisa, es sobre todo agua.
+    pub early: bool,
     /// Cuándo llegaría al objetivo a este ritmo, si va hacia él y no es dentro de más de 2 años.
     pub eta: Option<NaiveDate>,
 }
@@ -59,7 +64,9 @@ pub fn trend(daily: &[(NaiveDate, f64)], today: NaiveDate, goal: Option<f64>) ->
         let days = ((g - now) / b).round() as i64;
         (days <= 730).then(|| today + chrono::Days::new(days as u64))
     });
-    Some(Trend { per_week: (per_week * 100.0).round() / 100.0, in_four: ((now + b * 28.0) * 10.0).round() / 10.0, now: (now * 10.0).round() / 10.0, stalled, fast: -per_week > now * 0.01, eta })
+    let early = daily.first().is_some_and(|(d, _)| (today - *d).num_days() < EARLY);
+    let fast = -per_week > now * 0.01 && !early;
+    Some(Trend { per_week: (per_week * 100.0).round() / 100.0, in_four: ((now + b * 28.0) * 10.0).round() / 10.0, now: (now * 10.0).round() / 10.0, stalled, fast, early, eta })
 }
 
 /// La media de cada día con pesada.
@@ -103,7 +110,12 @@ mod tests {
     fn stalled_and_too_fast() {
         let flat: Vec<_> = (0..28).step_by(2).map(|i| (day(i), 78.0 + if i % 4 == 0 { 0.3 } else { -0.3 })).collect();
         assert!(trend(&flat, day(27), None).unwrap().stalled);
-        let fast: Vec<_> = (0..28).step_by(2).map(|i| (day(i), 90.0 - i as f64 * 0.2)).collect();
-        assert!(trend(&fast, day(27), None).unwrap().fast, "1,4 kg a la semana con 85 kg");
+        // Las primeras semanas lo que baja es agua: aún no se avisa.
+        let start: Vec<_> = (0..28).step_by(2).map(|i| (day(i), 90.0 - i as f64 * 0.2)).collect();
+        let t = trend(&start, day(27), None).unwrap();
+        assert!(t.early && !t.fast, "{t:?}");
+        let fast: Vec<_> = (0..56).step_by(2).map(|i| (day(i), 90.0 - i as f64 * 0.2)).collect();
+        let t = trend(&fast, day(55), None).unwrap();
+        assert!(t.fast && !t.early, "1,4 kg a la semana con 80 kg, pasado el mes y medio");
     }
 }

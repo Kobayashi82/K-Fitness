@@ -1302,7 +1302,8 @@ mod tests {
     fn side_by_side() {
         let c = db::test_db();
         let now = Local::now();
-        let today = now.date_naive();
+        // El día del programa, que empieza a las 5:00: de madrugada sigue siendo ayer.
+        let today = walk::day(now.timestamp());
         let a = |ago: i64, km: f64| Activity { kind: "walk".into(), ts: now.timestamp() - ago * 86400, seconds: 1800, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 };
         for x in [a(7, 2.0), a(0, 9.0)] {
             activity::add(&c, 1, &x).unwrap();

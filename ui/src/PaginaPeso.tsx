@@ -57,7 +57,7 @@ export default function PaginaPeso({ user, pesos, pesarme, recarga }: { user: Us
     <>
       <div className="cab con-boton">
         <div><h1>{num(p.weight, 2)} kg</h1>
-          <p className="soft baja">{esUltima ? "Última pesada" : "Pesada"}, {fechaHora(p.timestamp)}. {esUltima && (ten === null ? "Con un par de semanas de pesadas te diré hacia dónde va." : Math.abs(ten) < 0.1 ? "Igual que la semana anterior, de media." : `${num(Math.abs(ten), 2)} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`)}</p></div>
+          <p className="soft baja">{esUltima ? "Última pesada" : "Pesada"}, {fechaHora(p.timestamp)}. {esUltima && ten !== null && (Math.abs(ten) < 0.1 ? "Igual que la semana anterior, de media." : `${num(Math.abs(ten), 2)} kg ${ten < 0 ? "menos" : "más"} que la semana anterior, de media.`)}</p></div>
         <div className="fila">{!esUltima && <button className="go b" onClick={() => setCual(undefined)}>Ver la última</button>}<button className="go" onClick={pesarme}>Pesarme</button></div>
       </div>
       <Grafica porDias titulo="Evolución del peso" decimales={2} unidad="kg" series={[{ nombre: "Peso", color: "var(--peso)", media: true, puntos: porDia(pesos.map((x) => ({ ts: x.timestamp, v: x.weight })), media) }]}
@@ -110,6 +110,7 @@ function Rumbo({ t: { trend: t, goal } }: { t: Tendencia }) {
         {goal !== null && (t.eta ? ` Llegarías a tus ${num(goal)} kg hacia el ${diaCorto(t.eta)}.` : ` Así no te acercas a tus ${num(goal)} kg.`)}</p>
       {t.stalled && <p className="ojo">Tu media casi no se mueve desde hace 3 semanas. Pasa de vez en cuando; si sigue, mira el picoteo de la noche y suma un paseo corto al día.</p>}
       {t.fast && <p className="ojo">Bajas muy deprisa: más del 1 % de tu peso a la semana. Así se pierde también músculo; come algo más, sobre todo proteína.</p>}
+      {t.early && kg > t.now * 0.01 && t.perWeek < 0 && <p className="soft nota">Las primeras semanas se pierde sobre todo agua, así que ahora bajas más deprisa de lo que seguirás bajando. El ritmo de verdad se ve pasado el mes y medio.</p>}
       {goal === null && <p className="soft nota">Si pones un peso objetivo en Ajustes → Perfil, te digo hacia cuándo llegarías.</p>}
     </div>
   );

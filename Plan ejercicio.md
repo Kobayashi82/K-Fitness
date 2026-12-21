@@ -132,7 +132,7 @@ K-Fitness/
   (racha, esta semana y calendario de medio año); luego, por semana, mes, año o siempre, cuatro cifras comparadas con el
   periodo anterior si hay datos, minutos por día, semana o mes (cardio y fuerza, raya de 150 min de la OMS), fuerza por
   zonas, cada ejercicio con su mejor serie y cómo ha subido, récords andando y silla.
-  136 logros (también los de Weight Tracker, los de ir juntos y 9 secretos) con lo que falta para cada uno, y aviso de los nuevos hasta que se cierra. Las rachas van por semanas, con 3
+  236 logros (también los de Weight Tracker, los de ir juntos y los secretos) con lo que falta para cada uno, y aviso de los nuevos hasta que se cierra. Las rachas van por semanas, con 3
   días activos, para que un descanso no las rompa. No se premia bajar de peso. Los de la silla, las mediciones y la comida no se comparten.
 
 ### 4. Báscula
@@ -203,8 +203,6 @@ K-Fitness/
   - Enseña también la etapa de la ruta elegida, que avanza en directo. Se quita en Ajustes.
   - Topes de la app en Ajustes: 6 km/h y 6 % de partida.
   - Pantalla completa al hacer ejercicio, en Ajustes.
-- Pendiente: horario del día (a qué hora toca cada cosa, según cuándo se ha comido y levantado), apuntar las comidas con su hora,
-  y las cuestas de la ruta.
 - Pendiente: dónde guardarla cuando no se usa, porque no cabe debajo de la cama. Mejor si se puede quedar montada
   delante de una pantalla.
 
@@ -259,8 +257,13 @@ K-Fitness/
     solo (`menu::vary`), salvo lo elegido a mano, lo de la cesta y las sobras.
   - «Cambiar por otra» enseña una lista para elegir, con lo que lleva cada una y lo que faltaría comprar.
   - «Proponer otros platos» (Semana) rehace los días desde mañana sin tocar lo que ha elegido él (`menu::remake`).
-  - Recetario de 114 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
-    desayunos ligeros con el café. La carne, como mucho una vez por semana.
+  - Recetario de 147 recetas en `core/src/recetas.json`: comidas y cenas de cocina de casa, meriendas de picoteo y
+    desayunos ligeros con el café (150 ml de leche entera, lo mismo que cuenta la IA). La carne, como mucho una vez por semana.
+  - Los valores son los de lo que se compra aquí: el yogur griego es el cremoso (unos 10 g de grasa y 3,6 de proteína), la
+    mozzarella de bola es la fresca y la leche de las recetas, entera. Para la proteína sin cocinar, el skyr.
+  - La fruta y la verdura de temporada (fresas, caquis, uvas, mandarinas, espárragos trigueros) salen menos fuera de ella
+    (`in_season` en `rate.rs`), sin prohibirlas.
+  - Desayuna café si lo dicen sus diez últimas mañanas: lo apuntado en el desayuno o el botón del café antes de las 12.
   - «No me gusta» por plato o por ingrediente (desde la receta y en Ajustes, Comida): no vuelve a salir y se cambia donde ya
     estaba.
   - «Hacer el doble»: se cocinan dos raciones y la otra queda como sobras en una comida o cena de los tres días siguientes,
@@ -276,7 +279,7 @@ K-Fitness/
   - Cada comida por hacer dice si está todo en casa o qué falta. Lo que hay se reparte por orden: primero las comidas de la
     cesta, por fecha; después las demás con lo que sobre (si hay para la comida y no para la cena, a la cena le falta).
   - Falta: añadir recetas propias desde el programa.
-  - La lista tiene que poder verse sin cobertura en la tienda.
+  - Hecho: la lista se ve y se tacha sin cobertura en la tienda; lo tachado se manda al volver la conexión.
 - Para apuntar lo que se come:
   - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche), y las sobras de ayer. Los botones se
     añaden, cambian, ordenan y quitan en Ajustes → Comida: de la tabla (en piezas o gramos) o, si no está, con las
@@ -434,8 +437,8 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
 - **Enlace con BodyLink (preparado, 2026-12-15):** K-Fitness guarda la única conexión con la cinta y reparte sus datos
   a otros programas del PC por `127.0.0.1:7111` (líneas de JSON). Aceptan velocidad e inclinación con la cinta en marcha,
   arrancarla (solo quien está encima, con el mando; las sesiones de K-Fitness, nunca) y parar. Protocolo en `docs/enlace.md`. Pendiente: la bici (ESP32) y los puntos de las cámaras por el mismo enlace.
-- **Menú:** Hoy; Ejercicio (Mi plan, Hoy, Ejercicios, Ruta, Progreso, Historial); Comida (Hoy, Mañana, Semana, Cesta con «En casa»); Salud (Resumen, Peso, Tensión), y
-  los ajustes en un icono. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
+- **Menú:** Hoy; Ejercicio (Mi plan, Hoy, Ejercicios, Historial); Comida (Hoy, Semana, Cesta, En casa); Salud (Resumen, Peso,
+  Tensión, Cintura, Informe); Ruta (Mapa); Progreso (Estadísticas, Logros, Juntos, Tienda), y el coach y los ajustes en sus iconos. En el móvil, fijo abajo, con las partes de cada sección como pestañas arriba.
 - **Hoy:** el bloque grande dice qué toca ahora (levantarse, medirse, ejercicio o descanso), con su botón. Alrededor, el
   tiempo sentado (se llena según pasa y al pulsarlo apunta que te levantas), el peso, la próxima comida, la tensión y la
   semana.
@@ -554,6 +557,7 @@ el usuario, 2026-12-13).
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Peso y tensión incluidos, sin cifrar.
 - **Hecho (2026-12-16): cerrar el día** (`core/src/protein.rs`). En Comida → Hoy, la proteína que llevas, la que traerán las comidas que quedan y, desde las 17:00, tres ideas sin cocinar (primero lo que hay en casa, nunca lo que no gusta); en Hoy, una línea si falta. Lo comido guarda su proteína desde ese día (`eaten.protein`). Desde el mismo día, también la fibra del día con su barra, y en Hoy y Comida → Hoy una línea «Proteína X de Y g · Fibra X de 25 g» bajo las calorías.
 - **Hecho (2026-12-16): previsión del peso** (`core/src/forecast.rs`, Salud → Peso): ritmo por la recta de 4 semanas, dónde estarás en 4, cuándo llegarías al peso objetivo (opcional, Ajustes → Perfil), aviso de estancamiento (3 semanas) y de bajar demasiado deprisa (más del 1 % a la semana). También va al coach.
+  Las 6 primeras semanas desde la primera pesada no avisa de bajar deprisa: lo que se pierde al principio es sobre todo agua, y lo dice (2026-12-21).
 - **Hecho (2026-12-16): resumen de los lunes** (`app/src/weekly.rs`, `ui/src/ResumenSemana.tsx`): arriba en Hoy, la semana pasada al lado de la anterior (ejercicio, km y ruta, tabla, peso medio, tensión, silla, comida apuntada, logros), lo mejor y qué mejorar; hasta «Entendido» (texto `weekly-seen:<perfil>`, en todos los aparatos). También va al coach.
 - **Hecho (2026-12-16): informe para el médico** (Salud → Informe, `app/src/report.rs`, `ui/src/Informe.tsx`): asistente (periodo, qué incluir, notas) y hoja de papel. «Guardar en PDF» la hace el PC sin diálogo de imprimir (`app/src/pdf.rs`: ventana oculta `informe-pdf` + `PrintToPdf` de WebView2, A4, sin cabecera ni pie): en la ventana se elige dónde; en la web se descarga de `/informe.pdf?s=`. «Imprimir» sigue al lado.
 - **Logros de peso** (2026-12-16, a petición suya): kilos menos por la media de una semana (al menos 3 días con pesada), IMC por debajo de 30/25 y cintura; solo los que vienen al caso, y no se comparten.

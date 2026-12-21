@@ -293,7 +293,7 @@ mod tests {
     }
 
     fn act(kind: &str, ts: i64, seconds: i64, sets: Vec<i32>) -> Activity {
-        Activity { kind: kind.into(), ts, seconds, meters: Some(1000.0).filter(|_| sets.is_empty()), incline: None, resistance: None, sets, planned: false, source: "manual".into(), route: None, played: 0.0 }
+        Activity { kind: kind.into(), ts, seconds, meters: sets.is_empty().then_some(1000.0), incline: None, resistance: None, sets, planned: false, source: "manual".into(), route: None, played: 0.0 }
     }
 
     #[test]

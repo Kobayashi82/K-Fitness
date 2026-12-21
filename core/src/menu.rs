@@ -350,7 +350,7 @@ fn grams(id: &str, g: f64) -> String {
             let word = if g / unit > 1.25 { many } else { one };
             if i.name.to_lowercase().starts_with(&one[..one.len().min(4)]) { format!("{n} {word}") } else { format!("{n} {word} de {}", i.name.to_lowercase()) }
         }
-        Some(_) if id == "leche" => format!("{g} ml de leche"),
+        Some(_) if id.starts_with("leche") => format!("{g} ml de {}", i.name.to_lowercase()),
         Some(_) => format!("{g} g de {}", i.name.to_lowercase()),
     }
 }
@@ -758,18 +758,28 @@ pub fn chosen(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<(String,
     Ok(out.into_iter().map(|(m, r)| (["breakfast", "lunch", "snack", "dinner"][MEALS.iter().position(|x| *x == m).unwrap_or(1)].into(), r)).collect())
 }
 
+/// Lo de la tabla que es carne, pescado, huevo o lácteo. Lo que no está aquí es vegetal: un alimento nuevo de origen animal
+/// tiene que entrar en su lista, o un plato con él saldría como vegano.
+const MEAT: [&str; 6] = ["pollo", "jamon_serrano", "chorizo", "salchichas", "lomo", "hamburguesa"];
+const FISH: [&str; 5] = ["atun", "merluza", "sardinas", "salmon", "gambas"];
+const EGG: [&str; 6] = ["huevo", "tortilla_patata", "mayonesa", "flan", "natillas", "magdalena"];
+const DAIRY: [&str; 17] = [
+    "leche", "leche_entera", "leche_desnatada", "yogur", "yogur_griego", "skyr", "requeson", "mozzarella", "feta", "queso", "queso_curado",
+    "queso_fresco", "mantequilla", "helado", "flan", "natillas", "chocolate_leche",
+];
+
 /// Qué lleva, para quien no come de todo.
 pub fn tags(r: &Recipe) -> Vec<&'static str> {
-    let has = |id: &str| r.con.contains_key(id);
-    let dairy = ["leche", "yogur", "yogur_griego", "requeson", "mozzarella", "feta", "queso"].iter().any(|i| has(i));
+    let any = |list: &[&str]| r.con.keys().any(|i| list.contains(&i.as_str()));
+    let (meat, fish, egg, dairy) = (any(&MEAT), any(&FISH), any(&EGG), any(&DAIRY));
     let mut t = Vec::new();
-    for (yes, tag) in [(has("pollo"), "meat"), (has("atun"), "fish"), (has("huevo"), "egg"), (dairy, "dairy")] {
+    for (yes, tag) in [(meat, "meat"), (fish, "fish"), (egg, "egg"), (dairy, "dairy")] {
         if yes {
             t.push(tag);
         }
     }
-    if !has("pollo") && !has("atun") {
-        t.push(if has("huevo") || dairy { "vegetarian" } else { "vegan" });
+    if !meat && !fish {
+        t.push(if egg || dairy { "vegetarian" } else { "vegan" });
     }
     t
 }
@@ -924,7 +934,9 @@ pub type Missing = BTreeMap<(String, String, i64), Vec<String>>;
 fn share_out(db: &Connection, now: NaiveDateTime, stop: Option<(&str, &str, i64)>) -> Result<(Missing, BTreeMap<String, f64>)> {
     let mut have: BTreeMap<String, f64> =
         db.prepare("SELECT item, grams FROM pantry")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-    let mut rows: Vec<(String, String, i64, String, bool, f64, Option<String>)> = db
+    // (día, comida, perfil, receta, en la cesta, raciones, ajuste)
+    type Row = (String, String, i64, String, bool, f64, Option<String>);
+    let mut rows: Vec<Row> = db
         .prepare(&format!("SELECT day, meal, user_id, recipe, chosen, portions, {TWEAK} FROM menu m WHERE NOT done AND NOT skipped AND leftover_of IS NULL AND custom IS NULL AND day>=?1"))?
         .query_map([walk::day_of(now).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?
         .collect::<rusqlite::Result<_>>()?;
@@ -1159,7 +1171,8 @@ pub fn set_have(db: &Connection, item: &str, grams: f64, today: NaiveDate) -> Re
 pub fn shelf(item: &str) -> Option<u64> {
     match item {
         "huevo" => Some(21),
-        "yogur" | "yogur_griego" => Some(20),
+        "yogur" | "yogur_griego" | "skyr" => Some(20),
+        "col" | "lombarda" => Some(14),
         "queso_curado" | "queso" => Some(45),
         "leche" | "leche_entera" => Some(7),
         "pan" => Some(4),
@@ -1504,6 +1517,16 @@ mod tests {
         assert_eq!(t("pollo_verduras"), ["meat"]);
         assert_eq!(t("garbanzos_espinacas"), ["egg", "vegetarian"]);
         assert_eq!(t("lentejas_verduras"), ["vegan"]);
+        // Pescado que no es atún y lácteos que no son la leche de siempre: antes salían como veganos.
+        assert_eq!(t("merluza_horno_patatas"), ["fish"]);
+        assert_eq!(t("sardinas_pimientos"), ["fish"]);
+        assert_eq!(t("tostada_curado"), ["dairy", "vegetarian"]);
+        assert_eq!(t("skyr_nueces"), ["dairy", "vegetarian"]);
+        // Ningún plato vegano lleva algo de la tabla que no sea vegetal.
+        let animal = ["huevo", "leche", "queso", "yogur", "atun", "pollo", "merluza", "sardinas", "requeson", "mozzarella", "feta", "skyr"];
+        for r in BOOK.recipes.iter().filter(|r| tags(r) == ["vegan"]) {
+            assert!(!r.con.keys().any(|i| animal.iter().any(|a| i.starts_with(a))), "{} no es vegano", r.id);
+        }
     }
 
     #[test]
@@ -1714,7 +1737,8 @@ mod tests {
     fn amounts_read_well() {
         assert_eq!(grams("huevo", 110.0), "2 huevos");
         assert_eq!(grams("atun", 56.0), "1 lata de atún al natural");
-        assert_eq!(grams("mozzarella", 60.0), "½ bola de mozzarella");
+        assert_eq!(grams("mozzarella", 60.0), "½ bola de mozzarella fresca");
         assert_eq!(grams("patata", 150.0), "150 g de patatas");
+        assert_eq!(grams("leche_entera", 150.0), "150 ml de leche entera");
     }
 }

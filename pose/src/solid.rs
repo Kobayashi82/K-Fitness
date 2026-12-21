@@ -105,7 +105,7 @@ impl Solids {
         let (_, boxes) = out["pred_boxes"].try_extract_tensor::<f32>().map_err(bad)?;
         let (_, logits) = out["logits"].try_extract_tensor::<f32>().map_err(bad)?;
         // 91 clases; la 1, persona.
-        let (i, l) = logits.chunks_exact(91).map(|r| r[1]).enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).context("salida rara")?;
+        let (i, l) = logits.as_chunks::<91>().0.iter().map(|r| r[1]).enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).context("salida rara")?;
         let b = boxes.get(i * 4..i * 4 + 4).context("salida rara")?;
         let (w, h) = (img.w as f32, img.h as f32);
         Ok((crate::sigmoid(l), [b[0] * w, b[1] * h, b[2] * w, b[3] * h]))

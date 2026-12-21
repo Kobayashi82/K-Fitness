@@ -285,6 +285,9 @@ const MOVES: f32 = 0.16;
 /// Dos cambios de pierna más seguidos que esto, en segundos, son un tropiezo del detector: ni corriendo se va tan deprisa.
 const TWITCH: f64 = 0.15;
 
+/// Un pie respecto a la cadera (x, y) y cuánto se veía.
+type Foot = (f32, f32, f32);
+
 /// Andar o correr: las piernas se cruzan una y otra vez. No mira lo que marca la cinta, que se mueve igual sin nadie.
 #[derive(Debug, Default)]
 pub struct Steps {
@@ -296,7 +299,7 @@ pub struct Steps {
     /// Lo que se han separado estos últimos segundos, para saber dónde está el medio.
     seen: [std::collections::VecDeque<(f64, f32)>; 2],
     /// Dónde ha estado cada pie respecto a la cadera, y cuánto se veía.
-    feet: std::collections::VecDeque<(f64, [(f32, f32, f32); 2])>,
+    feet: std::collections::VecDeque<(f64, [Foot; 2])>,
 }
 
 impl Steps {
