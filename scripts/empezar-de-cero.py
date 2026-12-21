@@ -3,16 +3,18 @@
 Se quedan el perfil, los ajustes, el despertador, las cámaras, la voz, las rutas hechas a mano, lo que no gusta, los botones
 de picoteo y con quién se comparte. Antes hace una copia al lado de la base. Con el programa abierto no hace nada.
 
-    python scripts/empezar-de-cero.py <kfitness.db> [--pesadas] [--en-casa]
+    python scripts/empezar-de-cero.py <kfitness.db> [--pesadas] [--en-casa] [--desde AAAA-MM-DD]
 
 --pesadas: conserva las pesadas.  --en-casa: conserva la despensa y lo apuntado a mano en la cesta.
+--desde: el día en que se empieza (la agenda y lo compartido: duelos, semanas y días de los demás). Sin él, hoy (el día
+cambia a las 5:00: de madrugada aún es ayer). Para empezar el lunes desde el domingo por la noche, el lunes.
 """
 
 import json
 import sqlite3
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 TABLAS = ["activities", "day_log", "eaten", "injuries", "menu", "pressure", "rewards", "sessions", "sitting", "soreness", "stretches", "trips", "waist"]
@@ -46,13 +48,19 @@ def main():
             c.execute("DELETE FROM settings WHERE key=?", [k])
         # Lo compartido: los mismos grupos y la misma gente, pero los duelos, los caminos, los logros y los ánimos empiezan hoy.
         # En cada camino se queda el trazado, y lo andado por los dos hasta ahora deja de contar.
-        hoy = str((datetime.now() - timedelta(hours=5)).date())
+        hoy = sys.argv[sys.argv.index("--desde") + 1] if "--desde" in sys.argv else str((datetime.now() - timedelta(hours=5)).date())
+        date.fromisoformat(hoy)
         for k, v in c.execute("SELECT key, value FROM texts WHERE key LIKE 'share-state:%'").fetchall():
             s = json.loads(v)
             for r in s.get("roads", {}).values():
                 r.update(base_mine=0.0, base_theirs=r.get("last_theirs", 0.0), met=None, met_mine=0.0, met_theirs=0.0, back=None)
+            # Los días que se guardan de los demás, tampoco: de ahí sale «Semana a semana».
+            s["days"] = {k: {d: x for d, x in v.items() if d >= hoy} for k, v in s.get("days", {}).items()}
             s.update(sent=[], cheers=0, sent_total=0, duels={}, top={}, won={}, met=None, since=hoy)
             c.execute("UPDATE texts SET value=? WHERE key=?", [json.dumps(s, ensure_ascii=False), k])
+        if "--desde" in sys.argv:
+            for (u,) in c.execute("SELECT id FROM users").fetchall():
+                c.execute("INSERT OR REPLACE INTO texts (key, value) VALUES (?, ?)", [f"agenda-start:{u}", hoy])
     c.execute("VACUUM")
     c.close()
     print("hecho")

@@ -299,8 +299,8 @@ pub fn friend(app: &App, user: i64, id: &str) -> Result<Value> {
     let db = app.db.lock().unwrap();
     let height = db::users(&db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("no hay ningún perfil"))?.height_cm;
     let (all, today) = (walk::all(&db, user)?, kfitness_core::walk::today());
-    let kept = share::state(&db, user).days_of(id);
-    Ok(share::detail(&card, &share::weeks(&all, height, today), &share::last_days(&all, height, today, 84), &kept, &progress::goals(&db, user, &all, today)?, today))
+    let state = share::state(&db, user);
+    Ok(share::detail(&card, &share::weeks(&all, height, today), &share::last_days(&all, height, today, 84), &state.days_of(id), &progress::goals(&db, user, &all, today)?, state.start(), today))
 }
 
 /// Lo que se ve: las personas que no he ocultado, cada una con sus grupos visibles; y, para Ajustes, cada grupo con su
@@ -344,7 +344,9 @@ pub fn week(app: &App, user: i64) -> Result<Value> {
     let in_week = |d: &Option<String>| d.as_ref().is_some_and(|d| *d >= monday.to_string() && *d < next.to_string());
     let mine = share::mine(&all, height, &state, today);
     let v = app.together.view();
-    let people: Vec<Value> = v.friends.iter().filter(|f| share.shows(f)).map(|f| {
+    // La semana pasada empezó antes de empezar de cero: no hubo semana juntos, y no sale.
+    let fresh = state.start().is_some_and(|s| monday < s);
+    let people: Vec<Value> = v.friends.iter().filter(|f| !fresh && share.shows(f)).map(|f| {
         let card = v.cards.iter().find(|c| c["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case(&f.id))).cloned().unwrap_or_default();
         let groups: Vec<&String> = f.groups.iter().filter(|g| share.groups.iter().any(|x| x.id == **g && x.shows(&f.id))).collect();
         let road = state.roads.get(&f.id).map(|r| {

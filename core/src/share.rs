@@ -183,8 +183,27 @@ impl State {
                 kept.insert(date, v);
             }
         }
-        let gone = (today - Days::new(KEEP_DAYS)).to_string();
+        // Ni lo de antes de empezar de cero.
+        let gone = (today - Days::new(KEEP_DAYS)).to_string().max(self.since.clone());
         kept.retain(|d, _| *d >= gone);
+    }
+
+    /// Desde qué día cuenta lo de los demás: cuando apareció alguien, o el último «empezar de cero».
+    pub fn start(&self) -> Option<NaiveDate> {
+        self.since.parse().ok()
+    }
+
+    /// Lo de su tarjeta que es de antes de empezar no cuenta: una semana solo si empezó ese día o después, como los duelos.
+    fn trim(&self, f: &mut Friend) {
+        let Some(start) = self.start() else { return };
+        let monday = menu::monday(crate::walk::today());
+        if monday < start {
+            (f.week_km, f.week_steps, f.week) = (None, None, None);
+        }
+        if monday - Days::new(7) < start {
+            (f.last_week_km, f.last_week_steps) = (None, None);
+        }
+        f.active.retain(|d| *d >= start);
     }
 
     /// Los días guardados de alguien.
@@ -706,14 +725,30 @@ fn next_goals(goals: &[progress::Goal]) -> Vec<Value> {
 }
 
 /// Todo lo que comparte una persona, al lado de lo mío.
-pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMap<String, Vec<f64>>, goals: &[progress::Goal], today: NaiveDate) -> Value {
+/// `start`: desde qué día cuenta (el último «empezar de cero»); lo de antes no sale.
+pub fn detail(card: &Value, mine: &[Week], my_days: &[Day], their_days: &BTreeMap<String, Vec<f64>>, goals: &[progress::Goal], start: Option<NaiveDate>, today: NaiveDate) -> Value {
     let s = &card["share"];
-    let theirs: BTreeMap<String, Week> = list(&s["stats"]["weeks"], 12).filter_map(|w| {
-        let from = day_of(&w["from"])?;
+    let start = start.map_or(String::new(), |d| d.to_string());
+    let my_days: Vec<&Day> = my_days.iter().filter(|d| d.date >= start).collect();
+    let mut theirs: BTreeMap<String, Week> = list(&s["stats"]["weeks"], 12).filter_map(|w| {
+        let from = day_of(&w["from"]).filter(|f| *f >= start)?;
         Some((from.clone(), Week { from, km: number(&w["km"], 2000.0), steps: number(&w["steps"], 2e6) as i64, minutes: number(&w["minutes"], 10080.0) as i64, sessions: number(&w["sessions"], 500.0) as i64 }))
     }).collect();
+    // La semana en que se empezó, a medias: lo suyo, de sus días guardados desde ese día.
+    if let Ok(d) = start.parse::<NaiveDate>() {
+        let from = menu::monday(d).to_string();
+        if from < start {
+            let of: Vec<&Vec<f64>> = their_days.iter().filter(|(k, v)| **k >= start && menu::monday(k.parse().unwrap_or(d)).to_string() == from && v.len() >= 2).map(|(_, v)| v).collect();
+            if !of.is_empty() {
+                let sum = |i: usize| of.iter().map(|v| v.get(i).copied().unwrap_or(0.0)).sum::<f64>();
+                theirs.insert(from.clone(), Week { from, km: (sum(0) * 100.0).round() / 100.0, steps: sum(1) as i64, minutes: sum(2) as i64, sessions: 0 });
+            }
+        }
+    }
+    let first_week = start.parse::<NaiveDate>().map_or(String::new(), |d| menu::monday(d).to_string());
     // De la más vieja a la más nueva, empezando por la primera en que alguno tiene algo.
     let mut weeks: Vec<Value> = (0..12).map(|w| (menu::monday(today) - Days::new(w * 7)).to_string())
+        .take_while(|from| *from >= first_week)
         .map(|from| {
             // Los días de esa semana que ya han llegado: los míos siempre; los suyos, los que se han guardado (`days`).
             let days: Vec<Value> = my_days.iter().filter(|d| menu::monday(d.date.parse().unwrap_or(today)).to_string() == from).map(|d| {
@@ -1019,7 +1054,8 @@ pub fn friend(c: &Value) -> Option<Friend> {
 pub fn receive(members: &Value, state: &mut State) -> Vec<Friend> {
     let mut out: Vec<Friend> = Vec::new();
     for c in members.as_object().into_iter().flat_map(|m| m.values()).take(50) {
-        let Some(f) = friend(c).filter(|f| f.id != state.member) else { continue };
+        let Some(mut f) = friend(c).filter(|f| f.id != state.member) else { continue };
+        state.trim(&mut f);
         state.keep_days(&f.id, c, crate::walk::today());
         let seen = state.seen.get(&f.id).cloned().unwrap_or_default();
         let new: Vec<String> = list(&c["cheers"], 20).filter(|x| x["to"] == state.member.as_str())
@@ -1322,7 +1358,7 @@ mod tests {
             "routines": [{ "name": "R", "items": [{ "kind": "squat", "name": "Squats", "sets": 3, "reps": 10 }, { "kind": "plank", "sets": 2, "seconds": 30 }, { "kind": "row", "name": "Rowing" }] }],
             "health": { "weight": [["2026-12-02", 80.1], ["2026-12-01", 80.5]] },
         } });
-        let d = detail(&card, &weeks(&all, 175.0, today), &last_days(&all, 175.0, today, 84), &BTreeMap::new(), &goals, today);
+        let d = detail(&card, &weeks(&all, 175.0, today), &last_days(&all, 175.0, today, 84), &BTreeMap::new(), &goals, None, today);
         let w = d["weeks"].as_array().unwrap();
         assert_eq!((w.len(), w[0]["theirs"]["km"].as_f64(), w[0]["mine"].is_null(), w[3]["theirs"]["steps"].as_i64()), (4, Some(3.0), true, Some(7000)));
         assert!(w[2]["mine"]["km"].as_f64().is_some() && w[3]["mine"]["km"].as_f64().is_some());
@@ -1352,15 +1388,34 @@ mod tests {
         st.keep_days("Otro", &json!({ "todayDate": (today - Days::new(20)).to_string(), "days": [{ "date": (today - Days::new(30)).to_string(), "steps": 100, "km": 0.1 }] }), today);
         let kept = st.days_of("otro");
         assert_eq!((kept.len(), kept[&(today - Days::new(30)).to_string()].clone()), (28, vec![0.1, 100.0]));
-        let w = detail(&card, &weeks(&all, 175.0, today), &last_days(&all, 175.0, today, 84), &kept, &goals, today)["weeks"].as_array().unwrap().clone();
+        let w = detail(&card, &weeks(&all, 175.0, today), &last_days(&all, 175.0, today, 84), &kept, &goals, None, today)["weeks"].as_array().unwrap().clone();
         assert_eq!(hoy(&w[3])["theirs"], json!({ "km": 4.36, "steps": 7232, "minutes": 52 }));
         assert_eq!(w[2]["days"][6]["theirs"], json!({ "km": 0.0, "steps": 0, "minutes": 0 }));
         assert_eq!(hoy(&w[3])["mine"]["minutes"], 30);
+        // Desde que se empezó de cero, nada de antes: ni sus semanas, ni sus días, ni la semana pasada para el duelo.
+        let start = menu::monday(today);
+        let w = detail(&card, &weeks(&all, 175.0, today), &last_days(&all, 175.0, today, 84), &kept, &goals, Some(start), today)["weeks"].as_array().unwrap().clone();
+        assert_eq!(w.len(), 1);
+        assert!(w[0]["days"].as_array().unwrap().iter().all(|d| d["date"].as_str().unwrap() >= start.to_string().as_str()));
+        // Empezado a mitad de semana: esa semana sale, lo suyo solo de sus días desde entonces.
+        let (old, mid) = (monday - Days::new(21), monday - Days::new(18));
+        let w = detail(&card, &[], &[], &kept, &goals, Some(mid), today)["weeks"].as_array().unwrap().clone();
+        let from_days: f64 = kept.iter().filter(|(d, _)| **d >= mid.to_string() && **d < (old + Days::new(7)).to_string()).map(|(_, v)| v[0]).sum();
+        let that = w.iter().find(|x| x["from"] == old.to_string().as_str()).map_or(0.0, |x| x["theirs"]["km"].as_f64().unwrap_or(0.0));
+        assert_eq!(that, from_days + 0.0);
+        assert!(w.iter().all(|x| x["theirs"]["km"] != 3.0));
+        assert_eq!(w.last().unwrap()["theirs"]["km"].as_f64(), Some(5.0));
+        let mut fresh = State { since: start.to_string(), ..me() };
+        fresh.keep_days("Otro", &json!({ "todayDate": today.to_string(), "days": [{ "date": (start - Days::new(1)).to_string(), "steps": 100, "km": 9.0 }] }), today);
+        assert!(fresh.days_of("otro").keys().all(|d| *d >= start.to_string()));
+        let mut f = Friend { last_week_km: Some(5.0), week_km: Some(1.0), active: [start - Days::new(2), today].into(), ..friend(&json!({ "app": APP, "id": "aaaaaaaaaaaa" })).unwrap() };
+        fresh.trim(&mut f);
+        assert_eq!((f.last_week_km, f.week_km, f.active.len()), (None, Some(1.0), 1));
         // Lo guardado antes, sin minutos, se sigue leyendo.
         let viejo: State = serde_json::from_value(json!({ "days": { "otro": { "2026-12-01": [1.5, 2000] } } })).unwrap();
         assert_eq!(viejo.days_of("OTRO")["2026-12-01"], [1.5, 2000.0]);
         // Sin nada compartido, o con basura, no falla.
-        assert_eq!(detail(&json!({ "share": [1] }), &[], &[], &BTreeMap::new(), &goals, today)["weeks"], json!([]));
+        assert_eq!(detail(&json!({ "share": [1] }), &[], &[], &BTreeMap::new(), &goals, None, today)["weeks"], json!([]));
     }
 
     #[test]
