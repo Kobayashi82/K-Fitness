@@ -5,7 +5,8 @@ import { type Amigo, type Camino, type Casa, diaCorto, frase, invoke, type User 
 /** Un camino de dos (core/src/roads.rs): yo salgo de mi casa, a la izquierda; él, de la suya. */
 type Road = NonNullable<Camino["road"]>;
 
-const km = (n: number) => `${Math.round(n).toLocaleString("es")} km`;
+/** Lo que falta va en km redondos; lo andado, con un decimal mientras es poco (4,3 km de 2.039 no puede salir «4 km»). */
+const km = (n: number) => `${(n < 100 ? Math.round(n * 10) / 10 : Math.round(n)).toLocaleString("es")} km`;
 
 /** Dónde va cada uno, de 0 (mi casa) a 1 (la suya). */
 function donde(r: Road): [number, number] {
@@ -70,6 +71,7 @@ export function Caminos({ lista, gente, colores, icono, ajustes, ver }: { lista:
           <span className="quien"><b>{f.name}</b><small>{c!.road ? `${c!.road.from} → ${c!.road.to} · ${km(c!.road.km)}${c!.road.straight ? " en línea recta" : ""}` : porQue(c!, f.name)}</small></span>
           {c!.road && <Barra r={c!.road} color={color} yoCara={icono} suCara={cara(f)} />}
           {c!.road && <small className="como-va">{comoVa(c!.road, f.name)}</small>}
+          {c!.road && c!.road.progress.phase !== "hecho" && <small className="lleva-camino"><span>Tú: {km(c!.road.progress.mine)}</span><span>{f.name}: {km(c!.road.progress.theirs)}</span></small>}
         </button>
       ))}
     </section>
@@ -89,7 +91,8 @@ function Recorrido({ r, a, icono, color }: { r: Road; a: Amigo; icono: string; c
       <div className="via">
         <i style={{ left: pc(mio[0]), width: pc(mio[1] - mio[0]), background: "var(--cardio)" }} />
         <i style={{ left: pc(suyo[0]), width: pc(suyo[1] - suyo[0]), background: color }} />
-        {r.stops.map(([n, k], i) => <u key={n + k} className={`${k / r.km <= yo || k / r.km >= el ? "si" : ""} ${i % 2 ? "abajo" : ""}`} style={{ left: pc(k / r.km) }}><small>{n}</small></u>)}
+        {/* Abajo, junto a las puntas, va el nombre de cada casa: ahí la ciudad se queda sin el suyo. */}
+        {r.stops.map(([n, k], i) => <u key={n + k} className={`${k / r.km <= yo || k / r.km >= el ? "si" : ""} ${i % 2 ? "abajo" : ""}`} style={{ left: pc(k / r.km) }}>{!(i % 2 && (k / r.km < 0.1 || k / r.km > 0.9)) && <small>{n}</small>}</u>)}
         <b className="punta" style={{ left: 0 }} /><small className="punta-nombre" style={{ left: 0 }}>{r.from}</small>
         <b className="punta" style={{ left: "100%" }} /><small className="punta-nombre" style={{ left: "100%" }}>{r.to}</small>
         <span className="va-yo" style={{ left: pc(yo) }}><Avatar icono={icono} color="var(--cardio)" /></span>

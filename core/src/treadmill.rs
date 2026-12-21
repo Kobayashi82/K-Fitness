@@ -11,7 +11,8 @@ use crate::{activity::{self, Activity}, settings, walk};
 
 /// Sin noticias de la cinta durante este tiempo, el paseo ha terminado. Un corte más breve no lo parte.
 const LOST: i64 = 180;
-/// Una pausa más larga que esto es el final.
+/// Una pausa más larga que esto es el final. Y si tras una parada (la llave que salta, la cinta apagada) se vuelve a andar
+/// antes, es el mismo paseo: el trozo de antes ya se guardó, y se cambia por el entero al acabar.
 const PAUSE: i64 = 600;
 /// Lo que dure menos no se guarda. Tampoco se aparta un rato corriendo (o andando) más corto: va con el resto.
 const MIN_SECONDS: i64 = 60;
@@ -74,6 +75,8 @@ pub struct Walk {
     pub run_seconds: i64,
     pub run_meters: f64,
     pub run_from: i64,
+    /// Sigue a uno que ya terminó y se guardó con el mismo `start`: al guardarlo, lo sustituye.
+    pub joined: bool,
     /// Inclinación por segundos, para la media.
     slope: f64,
     /// Última vez que se movía.
@@ -102,6 +105,8 @@ pub struct Recorder {
     base: Base,
     /// Última vez que se la vio parada: lo que marque al arrancar no puede ser más largo que lo que ha pasado desde entonces.
     idle: i64,
+    /// El último que terminó, por si se vuelve a andar enseguida.
+    prev: Option<Walk>,
 }
 
 impl Recorder {
@@ -141,7 +146,15 @@ impl Recorder {
             }
             return ended.or(restarted);
         }
-        let seconds = s.seconds - self.base.seconds;
+        let mut seconds = s.seconds - self.base.seconds;
+        // Se ha vuelto a andar poco después de parar: lo de ahora se suma al de antes.
+        if self.walk.is_none()
+            && let Some(p) = self.prev.take().filter(|p| now - seconds - p.moved <= PAUSE)
+        {
+            (self.base.seconds, self.base.meters) = (self.base.seconds - p.seconds, self.base.meters - p.meters);
+            seconds += p.seconds;
+            self.walk = Some(Walk { joined: true, ..p });
+        }
         let w = self.walk.get_or_insert_with(|| Walk { start: now - seconds, moved: now, ..Walk::default() });
         let step = (seconds - w.seconds) as f64;
         w.slope += s.incline * step;
@@ -177,7 +190,9 @@ impl Recorder {
     }
 
     fn finish(&mut self) -> Option<Walk> {
-        self.walk.take().filter(|w| w.seconds >= MIN_SECONDS && w.meters > 0.0)
+        let w = self.walk.take()?;
+        self.prev = (w.meters > 0.0).then(|| w.clone());
+        Some(w).filter(|w| w.seconds >= MIN_SECONDS && w.meters > 0.0)
     }
 }
 
@@ -273,6 +288,17 @@ fn split(w: &Walk) -> (String, Option<Part>) {
 
 /// Guarda un paseo que ha terminado. Con `notice`, queda un aviso para descartarlo o corregirlo. Los avisos de otros días se van solos.
 pub fn record(db: &Connection, user: i64, w: &Walk, notice: bool) -> Result<()> {
+    if w.joined {
+        // El trozo de antes, con lo corrido que lleve aparte, y su aviso.
+        let mut st = db.prepare("SELECT id FROM activities WHERE user_id=?1 AND source='treadmill' AND (ts=?2 OR part_of IN (SELECT id FROM activities WHERE user_id=?1 AND source='treadmill' AND ts=?2))")?;
+        let ids: Vec<i64> = st.query_map(rusqlite::params![user, w.start], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        for id in ids {
+            activity::delete(db, user, id)?;
+        }
+        let mut l = pending(db, user);
+        l.retain(|d| d.ts != w.start);
+        set_pending(db, user, &l)?;
+    }
     let (kind, run) = split(w);
     let mut d = Done { id: 0, ts: w.start, seconds: w.seconds, meters: w.meters, incline: w.mean_incline(), kcal: w.kcal.round() as i64, played: w.played, kind, run };
     add(db, user, &mut d)?;
@@ -343,6 +369,42 @@ mod tests {
         assert!(r.walk.is_none());
     }
 
+    /// Visto el 2026-12-21: salta la llave, la cinta vuelve a cero y a los 54 segundos se sigue. Eran dos paseos.
+    #[test]
+    fn a_short_stop_is_the_same_walk() {
+        let mut r = Recorder::default();
+        go(&mut r, 1000, 1, 300);
+        let first = stop(&mut r, 1301).unwrap();
+        assert!(!first.joined);
+        assert!(go(&mut r, 1360, 1, 200).is_empty());
+        let w = stop(&mut r, 1561).unwrap();
+        assert_eq!((w.start, w.seconds, w.meters, w.joined), (1000, 500, 500.0, true));
+        assert!((w.kcal - first.kcal * 5.0 / 3.0).abs() < 0.5);
+        // Lo guardado: uno solo, con un aviso.
+        let db = crate::db::test_db();
+        let all = |db: &Connection| activity::between(db, 1, 0, i64::MAX).unwrap();
+        record(&db, 1, &first, true).unwrap();
+        record(&db, 1, &w, true).unwrap();
+        assert_eq!((all(&db).len(), all(&db)[0].seconds, pending(&db, 1).len()), (1, 500, 1));
+        // Y otra vez, aunque el primero no llegara al minuto.
+        go(&mut r, 2200, 1, 30);
+        assert!(stop(&mut r, 2231).is_none());
+        go(&mut r, 2300, 1, 100);
+        assert_eq!(stop(&mut r, 2401).unwrap().seconds, 130);
+        // Pasados diez minutos, es otro.
+        go(&mut r, 3000, 1, 100);
+        assert!(stop(&mut r, 3101).is_some());
+        go(&mut r, 3800, 1, 100);
+        let w = stop(&mut r, 3901).unwrap();
+        assert_eq!((w.seconds, w.joined), (100, false));
+        // Una pausa larga que acaba no se junta con lo que venga.
+        go(&mut r, 5000, 1, 100);
+        let paused = Seen { phase: Phase::Held, ..Seen::default() };
+        assert_eq!((5101..5800).filter_map(|t| r.feed(t, paused)).count(), 1);
+        go(&mut r, 5800, 1, 100);
+        assert!(!stop(&mut r, 5901).unwrap().joined);
+    }
+
     #[test]
     fn calories() {
         // 74 kg, a 3,9 km/h en llano durante 12 minutos.
@@ -368,16 +430,16 @@ mod tests {
         assert!(r.tick(260).is_none());
         assert!(go(&mut r, 0, 260, 300).is_empty());
         assert_eq!(r.walk.as_ref().unwrap().seconds, 300);
-        // Uno largo lo cierra, y lo que siga contando la cinta no se suma dos veces.
+        // Uno largo lo cierra, y lo que siga contando la cinta no se suma dos veces. Al volver antes de diez minutos, es el mismo.
         assert_eq!(r.tick(600).unwrap().seconds, 300);
         assert!(go(&mut r, 0, 700, 800).is_empty());
         let w = stop(&mut r, 810).unwrap();
-        assert_eq!((w.seconds, w.meters), (500, 500.0));
-        // Parada sin verla: la cuenta ha vuelto a empezar.
+        assert_eq!((w.seconds, w.meters, w.joined), (800, 800.0, true));
+        // Parada sin verla: la cuenta ha vuelto a empezar. Se guarda lo de antes, y al seguir enseguida se le suma.
         go(&mut r, 2000, 1, 100);
         let w = go(&mut r, 2110, 5, 70);
         assert_eq!(w.len(), 1);
-        assert_eq!((w[0].seconds, r.walk.unwrap().seconds), (100, 70));
+        assert_eq!((w[0].seconds, r.walk.unwrap().seconds), (100, 170));
     }
 
     /// Visto el 2026-12-18: la cinta dice «parada» y, al seguir, trae la cuenta de antes. El paseo se guardaba dos veces.
@@ -387,13 +449,14 @@ mod tests {
         go(&mut r, 0, 1, 715);
         assert_eq!(stop(&mut r, 716).unwrap().seconds, 715);
         // Sigue con la cuenta vieja: solo cuenta lo nuevo.
-        assert!(go(&mut r, 8, 717, 900).is_empty());
-        let w = stop(&mut r, 909).unwrap();
-        assert_eq!((w.seconds, w.meters, w.start), (183, 183.0, 725));
+        // (Pasados diez minutos: antes, sería el mismo paseo.)
+        assert!(go(&mut r, 608, 717, 900).is_empty());
+        let w = stop(&mut r, 1509).unwrap();
+        assert_eq!((w.seconds, w.meters, w.start), (183, 183.0, 1325));
         // O la enseña un momento y empieza de cero.
-        assert!(go(&mut r, 1000 - 900, 900, 900).is_empty());
-        assert!(go(&mut r, 1001, 0, 100).is_empty());
-        let w = stop(&mut r, 1102).unwrap();
+        assert!(go(&mut r, 2200 - 900, 900, 900).is_empty());
+        assert!(go(&mut r, 2201, 0, 100).is_empty());
+        let w = stop(&mut r, 2302).unwrap();
         assert_eq!((w.seconds, w.meters), (100, 100.0));
     }
 
@@ -420,10 +483,10 @@ mod tests {
         let w = stop(&mut r, 520).unwrap();
         assert_eq!((w.start, w.seconds, w.meters), (100, 300, 300.0), "solo los dos ratos andados");
         // Se baja y la deja andando: a los diez minutos, el paseo acaba, y no se suma nada después.
-        go(&mut r, 1000, 1, 100);
-        let ended: Vec<_> = (101..1000).filter_map(|s| r.feed(1000 + s, alone(s))).collect();
+        go(&mut r, 2000, 1, 100);
+        let ended: Vec<_> = (101..1000).filter_map(|s| r.feed(2000 + s, alone(s))).collect();
         assert_eq!((ended.len(), ended[0].seconds), (1, 100));
-        assert!(stop(&mut r, 2100).is_none());
+        assert!(stop(&mut r, 3100).is_none());
     }
 
     #[test]

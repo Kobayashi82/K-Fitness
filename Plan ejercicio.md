@@ -168,6 +168,8 @@ K-Fitness/
   - No sabe si hay alguien encima. Lo guarda igual, con «No era yo» y «Corregir». Menos de un minuto no cuenta.
   - No toca el tiempo sentado: de eso se encargarán las cámaras (decisión del usuario).
   - Un corte de Bluetooth de menos de 3 minutos, o cerrar la app un momento, no parte el paseo.
+  - Si se para (salta la llave, se apaga) y se vuelve a andar antes de 10 minutos, es el mismo paseo (visto el 2026-12-21: dos
+    paseos con 54 segundos entre medias). El primer trozo se guarda al parar y al acabar se cambia por el entero (`Walk::joined`).
   - Solo admite un programa a la vez: en Ajustes se puede soltar para usar otra aplicación.
 - **En pausa** la cinta manda por FTMS lo mismo que parada (todo a cero) y al seguir recupera la cuenta. Por eso la app lee el
   estado por FitShow (0xFFF1, dos por segundo): 0 parada, 2 cuenta atrás, 3 en marcha, 4 frenando, 10 en pausa. Solo lo manda si
