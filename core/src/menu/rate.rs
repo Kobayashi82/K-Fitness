@@ -210,6 +210,10 @@ impl Rater {
                 c += NO;
             }
         }
+        // Le gustan mucho los huevos: que salgan a menudo, unos dos al día.
+        if r.con.contains_key("huevo") {
+            c -= 8.0;
+        }
         let w = window(meal);
         if let Some(g) = self.seen.iter().filter(|s| s.id == r.id).map(gap).min() {
             // Pasado el plazo, cuanto más haga, mejor.
@@ -243,7 +247,9 @@ impl Rater {
                 c += (k - self.kcal * if meal == "comida" { 0.29 } else { 0.25 }).abs() * 0.04;
                 c += (r.minutos as f64 - 25.0).max(0.0) * 0.2;
                 let same = |id: &str| recipe(id).and_then(base) == base(r);
-                c += 14.0 * self.seen.iter().filter(|s| (s.slot == 1 || s.slot == 3) && gap(s) <= 1 && same(s.id)).count().min(3) as f64;
+                // Los huevos le gustan mucho: repetirlos cuesta menos que repetir lo demás.
+                let again = if base(r) == Some("huevo") { 5.0 } else { 14.0 };
+                c += again * self.seen.iter().filter(|s| (s.slot == 1 || s.slot == 3) && gap(s) <= 1 && same(s.id)).count().min(3) as f64;
                 if meal == "comida" && r.con.keys().any(|i| ["garbanzos", "lentejas", "alubias", "alubias_rojas", "habas"].contains(&i.as_str())) {
                     c -= 10.0;
                 }
