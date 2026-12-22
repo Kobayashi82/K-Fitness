@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type Bascula, type Cintura, fechaHora, frase, invoke, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
+import { type Bascula, type Cintura, fechaHora, frase, horaLogica, invoke, logica, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import { FilaCorregible } from "./Corregir";
@@ -51,15 +51,18 @@ const FIN: Paso = { fig: "peso", titulo: "Hecho", puntos: [], fin: true };
 /** La tensión, por la mañana con lo de antes de empezar. */
 const guiaTension = () => (new Date().getHours() < 14 ? [ANTES, ...TENSION] : TENSION);
 
-type Que = "tension" | "peso" | "cintura";
+/** `toca`: todo lo que toque ahora, una guía detrás de otra. */
+type Que = "tension" | "peso" | "cintura" | "toca";
 
 /** `solo`: la página de la tensión, la del peso o la de la cintura, con su historia. `empezar`: abrir ya la guía de uno de ellos. */
-export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?: Que; empezar?: Que }) {
+export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?: Exclude<Que, "toca">; empezar?: Que }) {
   const { data: t, pedir } = usar<Tension>("get_pressure", { userId: user.id });
   const { data: pesos, pedir: pedirPesos } = usar<Peso[]>("get_weights", { userId: user.id });
   const { data: c, pedir: pedirCintura } = usar<Cintura>("get_waist", { userId: user.id });
   const [guia, setGuia] = useState<Paso[]>();
   const [i, setI] = useState(0);
+  // Las guías que quedan después de esta. Van sueltas, no en una: así la X de una no borra lo que se midió en otra.
+  const [luego, setLuego] = useState<Paso[][]>([]);
   useAtras(!!guia, () => setGuia(undefined));
   // Al pesarse, si toca, también la cintura: es la misma hora y la misma condición (en ayunas).
   const conPeso = () => (c?.due ? [PESO, CINTURA] : [PESO]);
@@ -73,13 +76,26 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
     setGuia([...g, FIN]);
     setI(0);
   };
+  /** Lo que toca ahora: la tensión y, por la mañana, el peso (si hoy aún no) y la cintura una vez a la semana. */
+  const loQueToca = () => {
+    const pesado = pesos!.some((p) => logica(p.timestamp * 1000).toDateString() === logica().toDateString());
+    const manana = horaLogica() < 14;
+    return [t!.due > 0 && guiaTension(), manana && (!pesado ? conPeso() : c!.due && [CINTURA])].filter((g): g is Paso[] => !!g);
+  };
+  // Si no toca nada (ya se ha medido), se queda en el resumen.
+  const [mirado, setMirado] = useState(!ya);
   useEffect(() => {
-    if (ya && listo) empezar(ya === "peso" ? conPeso() : ya === "cintura" ? [CINTURA] : guiaTension());
+    if (mirado || !listo) return;
+    const [g, ...mas] = ya === "toca" ? loQueToca() : [ya === "peso" ? conPeso() : ya === "cintura" ? [CINTURA] : guiaTension()];
+    if (g) empezar(g);
+    setLuego(mas);
+    setMirado(true);
   }, [listo]);
-  if (!t || !pesos || !c || (ya && !antes.current)) return null;
+  if (!t || !pesos || !c || !mirado) return null;
 
   if (guia) {
     const p = guia[i];
+    const cancela = () => (setLuego([]), setGuia(undefined));
     const seguir = () => setI(i + 1);
     const conTension = guia.some((x) => x.toma);
     /** Quita lo apuntado en esta guía. Se vuelve a pedir todo: la báscula puede haber guardado algo hace un momento. */
@@ -100,7 +116,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
       <div className="guia">
         <div className="escena"><Figura key={p.fig} id={p.fig} marcas={!p.fin} /></div>
         <div className="texto">
-          <Accion ico="cerrar" className="cerrar-guia" titulo="Cancelar sin guardar" onClick={() => void descarta(() => setGuia(undefined))} sinAyuda />
+          <Accion ico="cerrar" className="cerrar-guia" titulo="Cancelar sin guardar" onClick={() => void descarta(cancela)} sinAyuda />
           {!p.fin && <p className="soft">Paso {i + 1} de {guia.length - 1}</p>}
           <h1>{p.titulo}</h1>
           {p.puntos.length > 0 && <ol>{p.puntos.map((x) => <li key={x}>{x}</li>)}</ol>}
@@ -118,7 +134,9 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
               <p className="soft">Ya está guardado. Con la X de arriba no se guarda.</p>
               <div className="botones-ses resumen-ses">
                 <BotonSes ico="volver" texto={conTension ? "Tomármela otra vez" : guia.some((x) => x.peso) ? "Pesarme otra vez" : "Medirla otra vez"} onClick={otraVez} />
-                <BotonSes ico="listo" texto="Hecho" onClick={() => setGuia(undefined)} />
+                {luego.length > 0
+                  ? <BotonSes ico="empezar" texto={luego[0].some((x) => x.peso) ? "Ahora, el peso" : "Ahora, la cintura"} onClick={() => (empezar(luego[0]), setLuego(luego.slice(1)))} />
+                  : <BotonSes ico="listo" texto="Hecho" onClick={() => setGuia(undefined)} />}
               </div>
             </>
           )}

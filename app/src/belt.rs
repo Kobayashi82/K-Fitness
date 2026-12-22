@@ -9,7 +9,7 @@ use anyhow::Result;
 use kfitness_core::{
     db,
     guide::{self, Caps, Goal, Guide, State as Stage},
-    relief, settings, walk,
+    injury::{self, Ease}, relief, settings, walk,
     treadmill::{self, Phase, Recorder, Seen, Walk},
 };
 use kfitness_devices::treadmill::{self as device, Event};
@@ -177,7 +177,11 @@ pub fn on_route(db: &Connection) -> bool {
 /// Cómo sería la sesión, sin empezarla.
 pub fn preview(app: &App, user: i64, goal: Goal) -> Cmd<Guide> {
     let db = app.db.lock().unwrap();
-    let (level, caps, t) = (guide::level(&db, user), caps(&db), millis());
+    // Con una lesión, ni cuestas ni ratos rápidos, ni correr si no le conviene.
+    let hurt = injury::hurt(&db, user, walk::today()).map_err(err)?;
+    let (level, caps) = guide::careful(guide::level(&db, user), caps(&db), hurt.belt());
+    let goal = Goal { run: goal.run && hurt.cardio().0.contains(&"run"), ..goal };
+    let t = millis();
     let route = walk::current(&db, user);
     let km = walk::progress(&walk::all(&db, user).map_err(err)?).get(route.id.as_str()).copied().unwrap_or(0.0);
     if on_route(&db) && treadmill::on_a_route(&db) && km < route.len() {
@@ -277,7 +281,12 @@ fn learn(app: &App, g: &Guide) {
         return;
     }
     let db = app.db.lock().unwrap();
-    if let Err(e) = active_user(&db).and_then(|u| u.map_or(Ok(()), |u| guide::learn(&db, u.id, g))) {
+    let learn = |id| match injury::hurt(&db, id, walk::today())?.belt() {
+        Ease::None => guide::learn(&db, id, g),
+        // Lo que se hace con cuidado no dice cómo va cuando está bien.
+        _ => Ok(()),
+    };
+    if let Err(e) = active_user(&db).and_then(|u| u.map_or(Ok(()), |u| learn(u.id))) {
         eprintln!("no se pudo ajustar el nivel de la cinta: {e:#}");
     }
 }

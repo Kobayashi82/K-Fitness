@@ -85,7 +85,7 @@ pub struct Task {
     pub walked: i32,
     /// Los días de cardio por distancia: los kilómetros que tocan (los minutos, pasados a su ritmo de andar). Si no, `None`.
     pub km: Option<f64>,
-    /// Kilómetros ya hechos ese día: andando y corriendo, y la bici pasada a km a su ritmo de andar.
+    /// Kilómetros ya hechos ese día: andando y corriendo, y la bici en proporción a los minutos del día.
     #[serde(rename = "kmDone")]
     pub km_done: f64,
 }
@@ -162,17 +162,58 @@ fn banned(avoid: &[String], id: &str) -> bool {
     AVOID.iter().any(|(k, l)| avoid.iter().any(|a| a == k) && (l.contains(&id) || (*k == "suelo" && train::exercise(id).is_some_and(|e| e.floor))))
 }
 
-/// Cómo ha ido una sesión: `feel` es 1 si fue fácil y -1 si fue dura. Mueve un escalón las zonas trabajadas.
-pub fn feedback(db: &Connection, user: i64, exercises: &[String], feel: i64) -> Result<()> {
-    let Some(mut f) = fitness(db, user) else { return Ok(()) };
-    let mut areas: Vec<_> = exercises.iter().filter_map(|e| area_of(e)).collect();
-    areas.sort_unstable();
-    areas.dedup();
-    for a in areas {
-        let s = f.steps.entry(a.into()).or_default();
-        *s = (*s + feel.signum()).clamp(-STEPS, 20);
+/// Un ejercicio de una sesión: lo que se pedía y lo que se hizo en cada serie.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Did {
+    pub exercise: String,
+    /// Series y repeticiones (o segundos) que tocaban.
+    pub asked: (i32, i32),
+    pub sets: Vec<i32>,
+}
+
+/// Lo que dicen las repeticiones: 1 si en todas las series se pasó de largo, -1 si se quedó claramente corto, 0 si fue lo
+/// que tocaba. Dejarse series no es quedarse corto: pudo faltar tiempo.
+fn reps_say(d: &Did) -> i64 {
+    let (sets, amount) = d.asked;
+    let done: Vec<i32> = d.sets.iter().copied().filter(|n| *n > 0).collect();
+    if done.is_empty() || amount <= 0 {
+        return 0;
     }
-    save(db, user, &f)
+    let mean = done.iter().sum::<i32>() as f64 / done.len() as f64;
+    let over = (amount as f64 * 1.2).max(amount as f64 + 2.0);
+    if mean < amount as f64 * 0.75 {
+        -1
+    } else if done.len() as i32 >= sets && done.iter().all(|n| *n as f64 >= over) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Cómo ha ido una sesión: `feel` es 1 si fue fácil y -1 si fue dura. Con eso y con lo hecho de verdad, cada zona trabajada
+/// sube o baja un escalón. Lo que ese día iba más suave por agujetas o una lesión no sube. Devuelve las que han cambiado.
+pub fn feedback(db: &Connection, user: i64, did: &[Did], feel: i64, today: NaiveDate) -> Result<Vec<(&'static str, i64)>> {
+    let Some(mut f) = fitness(db, user) else { return Ok(vec![]) };
+    let (sore, hurt) = (stretch::sore(db, user, today)?, injury::hurt(db, user, today)?);
+    let mut moved = vec![];
+    for (area, _) in LADDERS {
+        let mine: Vec<_> = did.iter().filter(|d| area_of(&d.exercise) == Some(area) && d.sets.iter().any(|n| *n > 0)).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        // Con dos ejercicios de la misma zona, manda el que peor fue.
+        let reps = mine.iter().map(|d| reps_say(d)).min().unwrap_or(0);
+        let soft = sore.contains_key(area) || mine.iter().any(|d| hurt.level(&d.exercise) > 0);
+        let by = (feel.signum() + reps).clamp(-1, if soft { 0 } else { 1 });
+        let s = f.steps.entry(area.into()).or_default();
+        let new = (*s + by).clamp(-STEPS, 20);
+        if new != *s {
+            moved.push((area, new - *s));
+            *s = new;
+        }
+    }
+    save(db, user, &f)?;
+    Ok(moved)
 }
 
 /// El ejercicio de una zona en un escalón, con sus repeticiones.
@@ -189,6 +230,8 @@ fn item(area: &str, step: i64, turn: usize, avoid: &[String], easy: bool) -> Opt
     let e = train::exercise(ladder[rung][turn % ladder[rung].len()])?;
     let more = if e.unit == "reps" { 2 } else { 5 };
     let amount = e.amount * 3 / 4 + within * more;
+    // La semana suave, además de una serie menos, algo menos en cada una.
+    let amount = if easy { (amount * 4 / 5).max(5) } else { amount };
     Some(Item { exercise: e.id.clone(), sets: if easy || within < 1 { 2 } else { 3 }, amount, rest: 60 })
 }
 
@@ -245,16 +288,19 @@ fn km_for(minutes: i32, pace: f64) -> f64 {
 }
 
 /// Marca lo hecho ese día. El cardio suma los ratos de caminar, correr y bici, también mezclados, y vale al llegar (no
-/// antes): los minutos o, los días por distancia, los kilómetros (la bici, a `pace`). Un ejercicio vale si se hizo otro de su zona.
+/// antes): los minutos o, los días por distancia, los kilómetros. La bici no va por kilómetros: cuenta la parte de los
+/// minutos del día que se haya hecho. Un ejercicio vale si se hizo otro de su zona.
 fn mark(tasks: &mut [Task], date: NaiveDate, all: &[Activity], pace: f64) {
     let today: Vec<_> = all.iter().filter(|a| walk::day(a.ts) == date).collect();
     let walked: i64 = today.iter().filter(|a| walk::is_walk(a) || a.kind == "bike").map(|a| a.seconds).sum();
-    let meters: f64 = today.iter().map(|a| if walk::is_walk(a) { a.meters.unwrap_or(0.0) } else if a.kind == "bike" { a.seconds as f64 * pace / 3.6 } else { 0.0 }).sum();
+    let meters: f64 = today.iter().filter(|a| walk::is_walk(a)).filter_map(|a| a.meters).sum();
+    let bike = today.iter().filter(|a| a.kind == "bike").map(|a| a.seconds as f64).sum::<f64>();
     for t in tasks {
         let same = |k: &str| k == t.kind || (area_of(k).is_some() && area_of(k) == area_of(&t.kind));
         if t.item.is_none() {
             t.walked = (walked / 60) as i32;
-            t.km_done = (meters / 10.0).round() / 100.0;
+            let ride = t.km.filter(|_| t.minutes > 0).map_or(bike * pace / 3.6, |km| bike / (t.minutes as f64 * 60.0) * km * 1000.0);
+            t.km_done = ((meters + ride) / 10.0).round() / 100.0;
         }
         t.done = match &t.item {
             None => match t.km {
@@ -397,15 +443,27 @@ fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all
         .collect()
 }
 
+/// Su ritmo de andar para una semana: el de lo andado antes de que empezara, para que lo ya hecho no cambie a mitad. Sin
+/// bastante andado, el de partida.
+fn pace_of(all: &[Activity], start: NaiveDate, start_pace: f64) -> f64 {
+    walk::pace(all, start).unwrap_or(start_pace)
+}
+
+/// El de partida: el de las sesiones guiadas o, sin ninguna, 4 km/h.
+fn start_pace(db: &Connection, user: i64) -> f64 {
+    crate::guide::learned(db, user).map_or(4.0, |l| l.speed)
+}
+
 /// Semanas cumplidas (al menos el 60 %) antes de la número `n`. Las suaves no suben. La primera puede estar a medias: solo
 /// cuentan los días desde el asistente.
-fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], pace: f64, body: &Body) -> i64 {
+fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], start_pace: f64, body: &Body) -> i64 {
     let mut level = 0;
     for k in 0..n {
         if k % 4 == 3 {
             continue;
         }
-        let days = week_of(f, first + Days::new(k as u64 * 7), level, k, false, all, pace, body);
+        let start = first + Days::new(k as u64 * 7);
+        let days = week_of(f, start, level, k, false, all, pace_of(all, start, start_pace), body);
         let counted = days.iter().filter(|d| d.date >= f.date).flat_map(|d| &d.tasks);
         let (yes, total) = counted.fold((0, 0), |(y, t), x| (y + x.done as i64, t + 1));
         if total >= 5 && yes * 10 >= total * 6 {
@@ -413,6 +471,11 @@ fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], pace: f64, bod
         }
     }
     level
+}
+
+/// El nivel de la semana `n`. La suave repite el de la anterior: no es el momento de estrenar nada más difícil.
+fn level_for(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], start_pace: f64, body: &Body) -> i64 {
+    level(f, first, if n % 4 == 3 { n - 1 } else { n }, all, start_pace, body)
 }
 
 /// Lo que toca un día concreto, con lo hecho marcado. `None` si falta el asistente o el plan aún no había empezado.
@@ -425,9 +488,9 @@ pub fn on(db: &Connection, user: i64, date: NaiveDate) -> Result<Option<Day>> {
     }
     let all = walk::all(db, user)?;
     let n = (start - first).num_days() / 7;
-    let pace = crate::guide::level(db, user).speed;
+    let pace = start_pace(db, user);
     let body = Body::load(db, user)?;
-    Ok(week_of(&f, start, level(&f, first, n, &all, pace, &body), n, n % 4 == 3, &all, pace, &body).into_iter().find(|d| d.date == date.to_string()))
+    Ok(week_of(&f, start, level_for(&f, first, n, &all, pace, &body), n, n % 4 == 3, &all, pace_of(&all, start, pace), &body).into_iter().find(|d| d.date == date.to_string()))
 }
 
 /// La semana de hoy, o `None` si falta el asistente.
@@ -439,9 +502,9 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<Week>
     let all = walk::all(db, user)?;
     let n = (now - first).num_days() / 7;
     let easy = n % 4 == 3;
-    let pace = crate::guide::level(db, user).speed;
+    let pace = start_pace(db, user);
     let body = Body::load(db, user)?;
-    let mut days = week_of(&f, now, level(&f, first, n, &all, pace, &body), n, easy, &all, pace, &body);
+    let mut days = week_of(&f, now, level_for(&f, first, n, &all, pace, &body), n, easy, &all, pace_of(&all, now, pace), &body);
     // Lo anterior al asistente no estaba pendiente.
     for d in days.iter_mut().filter(|d| d.date < f.date) {
         d.tasks.retain(|t| t.done);
@@ -503,9 +566,60 @@ mod tests {
         let ts = |h: u32| mon().and_hms_opt(h, 0, 0).unwrap().and_local_timezone(chrono::Local).unwrap().timestamp();
         let a = |kind: &str, h, min: i64, m: Option<f64>| Activity { kind: kind.into(), ts: ts(h), seconds: min * 60, meters: m, incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: None, played: 0.0 };
         mark(&mut t, mon(), &[a("walk", 10, 20, Some(1200.0)), a("bike", 12, 15, Some(5000.0))], 4.0);
-        assert_eq!((t[0].km_done, t[0].done), (2.2, false));
+        assert_eq!((t[0].km_done, t[0].done), (2.03, false), "15 de los 45 minutos en bici: un tercio de los 2,5 km");
         mark(&mut t, mon(), &[a("walk", 10, 20, Some(1200.0)), a("bike", 12, 15, Some(5000.0)), a("run", 18, 3, Some(300.0))], 4.0);
-        assert_eq!((t[0].km_done, t[0].done), (2.5, true));
+        assert_eq!((t[0].km_done, t[0].done), (2.33, false));
+        mark(&mut t, mon(), &[a("bike", 12, 45, None)], 4.0);
+        assert_eq!((t[0].km_done, t[0].done), (2.5, true), "los minutos del día en bici valen, sean 2 o 3 km");
+    }
+
+    #[test]
+    fn the_pace_is_his_own() {
+        let walked = |day: i64, min: i64, kmh: f64| {
+            let ts = (mon() + chrono::Duration::days(day)).and_hms_opt(12, 0, 0).unwrap().and_local_timezone(chrono::Local).unwrap().timestamp();
+            Activity { kind: "walk".into(), ts, seconds: min * 60, meters: Some(min as f64 * kmh * 1000.0 / 60.0), incline: None, resistance: None, sets: vec![], planned: false, source: "treadmill".into(), route: None, played: 0.0 }
+        };
+        let all = [walked(0, 40, 4.8), walked(1, 50, 4.8), walked(2, 5, 9.0)];
+        assert_eq!(pace_of(&all, mon(), 4.0), 4.0, "a mitad de semana no cambia");
+        assert_eq!(pace_of(&all, mon() + Days::new(7), 4.0), 4.8);
+        assert_eq!(pace_of(&all[..1], mon() + Days::new(7), 4.0), 4.0, "con 40 minutos no basta");
+        assert_eq!(pace_of(&all, mon() + Days::new(35), 4.0), 4.0, "lo de hace más de cuatro semanas ya no dice nada");
+    }
+
+    #[test]
+    fn the_easy_week_is_easier() {
+        let c = db::test_db();
+        let f = assess(&c, 1, &answers(), mon()).unwrap();
+        let mut all: Vec<Activity> = vec![];
+        let mut weeks = vec![];
+        for k in 0..4 {
+            let start = mon() + Days::new(k as u64 * 7);
+            let w = week_of(&f, start, level_for(&f, mon(), k, &all, 4.0, &Body::default()), k, k == 3, &[], 4.0, &Body::default());
+            all.extend(w.iter().enumerate().flat_map(|(d, x)| x.tasks.iter().map(move |t| did(start + Days::new(d as u64), t))));
+            weeks.push(w);
+        }
+        assert_eq!(level_for(&f, mon(), 4, &all, 4.0, &Body::default()), 3, "lo cumplido no se pierde");
+        let work = |w: &[Day]| w.iter().flat_map(|d| &d.tasks).filter_map(|t| t.item.as_ref()).map(|i| i.sets * i.amount).sum::<i32>();
+        let hardest = |w: &[Day], a: &str| w.iter().flat_map(|d| &d.tasks).filter_map(|t| LADDERS.iter().find(|l| l.0 == a)?.1.iter().position(|r| r.contains(&t.kind.as_str()))).max();
+        assert!(work(&weeks[3]) < work(&weeks[2]) * 4 / 5, "{} y {}", work(&weeks[3]), work(&weeks[2]));
+        assert!(LADDERS.iter().all(|(a, _)| hardest(&weeks[3], a) <= hardest(&weeks[2], a)));
+    }
+
+    /// Cómo sube el plan en 12 semanas cumplidas, para leerlo: `cargo test -p kfitness-core plan_in_numbers -- --nocapture --ignored`.
+    #[test]
+    #[ignore]
+    fn plan_in_numbers() {
+        let f = Fitness { date: mon().to_string(), gentle: false, avoid: vec![], walking: 45, days: 3, minutes: 20, steps: [("piernas", 2), ("brazos", 1), ("abdomen", 6), ("espalda", 2)].map(|(a, n)| (a.to_string(), n)).into() };
+        let mut level = 0;
+        for k in 0..12 {
+            let easy = k % 4 == 3;
+            let w = week_of(&f, mon() + Days::new(k as u64 * 7), level - easy as i64, k, easy, &[], 4.7, &Body::default());
+            println!("Semana {}{}: {} min de cardio", k + 1, if easy { " (suave)" } else { "" }, w.iter().flat_map(|d| &d.tasks).map(|t| t.minutes).sum::<i32>());
+            for d in w.iter().filter(|d| d.tasks.len() > 1) {
+                println!("   {}", d.tasks.iter().filter_map(|t| t.item.as_ref()).map(|i| format!("{} {}×{}", i.exercise, i.sets, i.amount)).collect::<Vec<_>>().join(", "));
+            }
+            level += !easy as i64;
+        }
     }
 
     #[test]
@@ -593,14 +707,28 @@ mod tests {
     fn saying_how_it_went_moves_it() {
         let c = db::test_db();
         let f = assess(&c, 1, &answers(), mon()).unwrap();
-        feedback(&c, 1, &["sentarse".into(), "sentarse".into(), "marcha".into()], 1).unwrap();
+        let did = |e: &str, asked, sets: &[i32]| Did { exercise: e.into(), asked, sets: sets.to_vec() };
+        let same = |e: &str| did(e, (2, 10), &[10, 10]);
+        assert_eq!(feedback(&c, 1, &[same("sentarse"), same("sentarse"), same("marcha")], 1, mon()).unwrap(), [("piernas", 1)]);
         let g = fitness(&c, 1).unwrap();
         assert_eq!(g.steps["piernas"], f.steps["piernas"] + 1);
         assert_eq!(g.steps["brazos"], f.steps["brazos"]);
         for _ in 0..30 {
-            feedback(&c, 1, &["sentadilla".into()], -1).unwrap();
+            feedback(&c, 1, &[same("sentadilla")], -1, mon()).unwrap();
         }
         assert_eq!(fitness(&c, 1).unwrap().steps["piernas"], -STEPS);
+        // Sin decir nada, hablan las repeticiones.
+        let go = |d: Did, feel| feedback(&c, 1, &[d], feel, mon()).unwrap();
+        assert_eq!(go(did("flexion_mesa", (3, 9), &[9, 9, 9]), 0), []);
+        assert_eq!(go(did("flexion_mesa", (3, 9), &[14, 12, 11]), 0), [("brazos", 1)]);
+        assert_eq!(go(did("flexion_mesa", (3, 9), &[14, 12, 9]), 0), [], "la última, justa: ya está en su sitio");
+        assert_eq!(go(did("flexion_mesa", (3, 9), &[7, 5, 4]), 0), [("brazos", -1)]);
+        assert_eq!(go(did("flexion_mesa", (3, 9), &[9]), 0), [], "dejarse series no es quedarse corto");
+        assert_eq!(go(did("flexion_mesa", (3, 9), &[7, 5, 4]), 1), [], "corto pero fácil: se queda");
+        assert_eq!(go(did("flexion_mesa", (3, 9), &[14, 14, 14]), 1), [("brazos", 1)], "como mucho, uno");
+        // Con la zona tocada, hacer de más no la sube.
+        injury::set(&c, 1, mon(), "rodilla", 1).unwrap();
+        assert_eq!(go(did("sentarse", (2, 7), &[12, 12]), 1), []);
         assert!(week(&c, 1, mon()).unwrap().unwrap().days[0].tasks.len() > 2);
     }
 

@@ -58,7 +58,7 @@ export type Comida = {
   /** La receta se hace siempre con sus cambios. */
   always: boolean;
 };
-export type Semana = { today: string; monday: string; kcal: number; protein: number; meals: Comida[] };
+export type Semana = { today: string; monday: string; kcal: number; /** Lo que se han corregido por cómo va el peso. */ fix: number; protein: number; meals: Comida[] };
 export type Linea = { id: string; name: string; aisle: string; amount: string; have: number; after: number; missing: boolean; uses?: [string, string, string][]; packs: number; unit: number; fixed: boolean; skip: boolean; grams: boolean; manual: boolean };
 /** Un viaje: día de salida, el de vuelta previsto (si se sabe) y el de vuelta de verdad. */
 export type Viaje = { from: string; until: string | null; ended: string | null };
@@ -149,10 +149,12 @@ export type Cinta = { on: boolean; connected: boolean; walk: EnCinta | null; don
 /** Cómo se hace el cardio del día. */
 export type Como = "walk" | "run" | "bike";
 export const COMO: Record<Como, { figura: string; haciendo: string }> = { walk: { figura: "cinta", haciendo: "andando" }, run: { figura: "correr", haciendo: "trotando y andando" }, bike: { figura: "bici", haciendo: "de bici" } };
-export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; km: number | null; kmDone: number; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
+export type Rato = { id: "fuerza" | "fuerza2" | "cinta"; name: string; how: Como | ""; at: number; minutes: number; walked: number; km: number | null; kmDone: number; /** Las formas de hacer el cardio que hoy le van. */ ways: Como[]; items: Item[]; names: string[]; left: Item[]; done: boolean; skip: boolean };
+/** Se ha andado mucho más de lo que tocaba en dos días seguidos, que acaban hoy (`today`) o ayer. En minutos. */
+export type Carga = { minutes: number; planned: number; today: boolean };
 export type EstadoDia = "done" | "missed" | "ill" | "rest" | "open" | "joker" | "away";
 export type Ayer = { day: string; what: ("fuerza" | "cinta")[]; effect: "joker" | "reserve" | "broken" | "none"; streak: number };
-export type Agenda = { today: string; ill: boolean; /** De viaje: lo de hoy es opcional. */ away: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; /** Comodines comprados sin gastar. */ reserve: number; ill_left: number; yesterday: Ayer | null };
+export type Agenda = { today: string; ill: boolean; /** De viaje: lo de hoy es opcional. */ away: boolean; slots: Rato[]; week: [string, EstadoDia][]; streak: number; best: number; joker: boolean; /** Comodines comprados sin gastar. */ reserve: number; ill_left: number; load: Carga | null; yesterday: Ayer | null };
 export type Comido = { id: number; ts: number; meal: string; name: string; kcal: number | null; planned: boolean; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null } & DeCasa;
 /** El día empieza a las 5:00, como en el PC (walk.rs): la madrugada es todavía el día anterior. */
 const INICIO_DIA = 5 * 3600000;
@@ -168,7 +170,7 @@ export type Silla = { seconds: number; longest: number; stands: number };
 export type Progreso = {
   /** Los estiramientos, aparte; `null` si nunca se ha estirado. `before` y lo demás: veces, días y segundos. */
   stretch: { times: number; days: number; seconds: number; before: [number, number, number] | null; areas: [string, number][]; top: [string, number] | null } | null;
-  totals: Totales; before: Totales | null; cardio: number; streak: number; best_streak: number;
+  totals: Totales; before: Totales | null; /** El primer día con algo apuntado. */ since: string | null; cardio: number; streak: number; best_streak: number;
   kinds: { kind: string; times: number; sets: number; amount: number; seconds: number; km: number }[];
   zones: { name: string; sets: number; ago: number | null }[];
   /** De los ejercicios: la mejor serie del primer día (`first`, el `since`) y la de cada uno de los últimos días. */
@@ -309,7 +311,7 @@ export type Pronto = { item: string; name: string; left: number; by: [string, st
 /** Un plato del recetario que se puede poner; `uses`, lo que gasta de lo que caduca (ids). */
 export type Lesiones = {
   now: { part: string; name: string; /** 1, molesta; 2, duele mucho. */ pain: number; since: string; /** Toca preguntar cómo va. */ ask: boolean; /** Conviene consultarlo. */ doctor: boolean }[];
-  /** Curadas hace poco. */ back: string[]; parts: [string, string][];
+  /** Curadas hace poco. */ back: string[]; /** Cómo lleva la app la cinta: como siempre, con cuestas suaves o en llano. */ belt: "none" | "mild" | "flat"; /** Las formas de hacer el cardio que le van. */ ways: Como[]; parts: [string, string][];
 };
 export type Opcion = { id: string; name: string; meal: string; minutes: number; kcal: number; protein: number; fiber: number; missing: string[]; uses: string[] };
 /** Una receta de Comida → Recetas: del recetario o suya (`mine`), con lo que lleva, cómo se hace y dónde está puesta (`next`: día y comida). */

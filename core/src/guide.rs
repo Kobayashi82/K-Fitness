@@ -8,7 +8,7 @@ use anyhow::{Result, anyhow};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::{settings, walk, treadmill::{Phase, SLACK, Seen, burn}};
+use crate::{injury::Ease, settings, walk, treadmill::{Phase, SLACK, Seen, burn}};
 
 /// Milisegundos desde que arranca hasta que la app toma el mando.
 const TAKE: i64 = 5_000;
@@ -253,6 +253,22 @@ fn build_run(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     })
 }
 
+/// Dos tramos seguidos iguales son uno; y sin cuesta, que no se llame cuesta.
+fn tidy(parts: Vec<Part>) -> Vec<Part> {
+    let mut out: Vec<Part> = vec![];
+    for mut p in parts {
+        if p.incline == 0.0 && p.name.starts_with("Cuesta") {
+            p.name = "Tranquilo".into();
+        }
+        match out.last_mut() {
+            // Los de calentar y aflojar se cuentan de dos en dos: se quedan.
+            Some(l) if !matches!(p.name.as_str(), "Calentar" | "Aflojar") && l.name == p.name && l.speed == p.speed && l.incline == p.incline => l.seconds += p.seconds,
+            _ => out.push(p),
+        }
+    }
+    out
+}
+
 /// Los tramos de una sesión. `level.done` decide de qué tipo es, para que cada día sea distinta.
 pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
     if !(if goal.km { 0.5..=15.0 } else { 5.0..=120.0 }).contains(&goal.amount) {
@@ -296,6 +312,7 @@ pub fn build(level: &Level, caps: Caps, goal: Goal, now: i64) -> Result<Guide> {
         left -= s;
     }
     parts.extend(cool);
+    let parts = tidy(parts);
     Ok(Guide {
         title: title.into(), ground: false, run: false, goal, parts, state: State::Waiting, part: 0, at: 0.0, seconds: 0.0, meters: 0.0, kcal: 0.0, more_speed: 0.0, more_incline: 0.0, complete: false, since: now,
         caps, asked: None, asked_at: 0, reached: false, last: (0.0, 0.0), last_at: 0, still: 0, count: 0, count_at: 0, went: vec![], learned: false, kept: vec![], cooled: 0.0, own_cool: false,
@@ -348,7 +365,7 @@ pub fn build_on(level: &Level, caps: Caps, goal: Goal, now: i64, route: &str, gr
         }
     }
     debug_assert!((done - total).abs() < 1.0);
-    g.parts = out;
+    g.parts = tidy(out);
     g.caps.incline = caps.route;
     g.title = route.into();
     g.ground = true;
@@ -640,8 +657,27 @@ fn key(user: i64) -> String {
     format!("belt-level:{user}")
 }
 
+/// El de las sesiones guiadas, si ya ha hecho alguna.
+pub fn learned(db: &Connection, user: i64) -> Option<Level> {
+    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok())
+}
+
+/// Sin ninguna sesión guiada, se parte de lo que anda por su cuenta; y sin saberlo, de 4 km/h.
 pub fn level(db: &Connection, user: i64) -> Level {
-    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Level { speed: 4.0, incline: 3.0, done: 0, run: run_start(), runs: 0, ground: 0.0 })
+    learned(db, user).unwrap_or_else(|| {
+        let own = walk::all(db, user).ok().and_then(|all| walk::pace(&all, walk::today() + chrono::Days::new(1)));
+        Level { speed: own.unwrap_or(4.0), incline: 3.0, done: 0, run: run_start(), runs: 0, ground: 0.0 }
+    })
+}
+
+/// Con una lesión que se carga al andar: a su ritmo y en llano, sin cambios. Recién curada, solo cuestas suaves.
+pub fn careful(level: Level, caps: Caps, ease: Ease) -> (Level, Caps) {
+    match ease {
+        Ease::None => (level, caps),
+        // El paseo tranquilo es el único sin ratos más rápidos.
+        Ease::Flat => (Level { done: 2, ..level }, Caps { speed: caps.speed.min(level.speed), incline: 0.0, route: 0.0, ..caps }),
+        Ease::Mild => (level, Caps { incline: caps.incline.min(4.0), route: caps.route.min(4.0), ..caps }),
+    }
 }
 
 /// Lo que enseña una sesión: si se ajustó, la próxima ya sale como se fue la mayor parte del tiempo; y si se acabó sin

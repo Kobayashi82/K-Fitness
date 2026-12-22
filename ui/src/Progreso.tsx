@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ZONAS } from "./Estirar";
 import { Accion, Ayuda } from "./platos";
 import { Elegir } from "./Combo";
-import { coincide, diaCorto, type Ejercicio, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
+import { coincide, diaCorto, type Ejercicio, hoyIso, type Logro, type Meta, num, OTROS, type Progreso as Datos, rato, type Silla, type User, usar } from "./api";
 import { useRecuerda } from "./recuerda";
 
 const PERIODOS = [[7, "Semana", "la semana anterior"], [30, "Mes", "el mes anterior"], [365, "Año", "el año anterior"], [0, "Todo", ""]] as const;
@@ -15,6 +15,8 @@ const veces = (n: number) => `${n} ${n === 1 ? "vez" : "veces"}`;
 const series = (n: number) => `${n} ${n === 1 ? "serie" : "series"}`;
 const semanas = (n: number) => (n === 1 ? "semana" : "semanas");
 const fecha = (d: string) => new Date(`${d}T12:00`);
+/** Días desde el primero con algo apuntado, contando hoy. */
+const llevando = (d: string | null) => (d ? Math.round((fecha(hoyIso()).getTime() - fecha(d).getTime()) / 864e5) + 1 : 0);
 
 /** Diferencia con el periodo anterior: una flecha y lo que ha cambiado. `alReves`: cuando menos es mejor. */
 function Cambio({ v, antes, texto, que, alReves }: { v: number; antes?: number; texto: (n: number) => string; que: string; alReves?: boolean }) {
@@ -72,7 +74,7 @@ function Estadisticas({ user }: { user: User }) {
                 <div><p className="soft">Andado</p><p className="num">{num(t.km)} km</p><Cambio v={t.km} antes={a?.km} texto={(n) => `${num(n)} km`} que={que} /></div>
                 <div><p className="soft">Series de fuerza</p><p className="num">{t.sets}</p><Cambio v={t.sets} antes={a?.sets} texto={String} que={que} /></div>
               </div>
-              <Barras d={d} dias={dias} cuando={t.times >= 5 ? `Sueles hacerlo sobre todo ${DIAS[mejor(d.weekdays)]} y ${MOMENTOS[mejor(d.moments)]}.` : ""} />
+              <Barras d={d} dias={dias} cuando={t.times >= 5 && llevando(d.since) > 14 ? `Sueles hacerlo sobre todo ${DIAS[mejor(d.weekdays)]} y ${MOMENTOS[mejor(d.moments)]}.` : ""} />
 
               <h2 className="sep">Fuerza, por zonas</h2>
               {d.zones.every((z) => z.sets === 0) ? <p className="bloque">En este tiempo aún no has hecho ningún ejercicio de fuerza.</p> : <>
@@ -189,7 +191,9 @@ function Barras({ d, dias, cuando }: { d: Datos; dias: number; cuando: string })
   const nombre = (x: Datos["bars"][0], i: number) =>
     d.by === "day" ? (i === n - 1 ? "Hoy" : fecha(x.from).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" })) : d.by === "week" ? (i === n - 1 ? "Esta semana" : `Semana del ${diaCorto(x.from)}`) : mes(x.from, true);
   const minutos = b.reduce((s, x) => s + total(x), 0);
-  const largo = dias || Math.max(7, Math.round((Date.now() - fecha(b[0].from).getTime()) / 864e5));
+  // Solo desde que hay algo apuntado: lo de antes no eran días sin hacer nada.
+  const desde = llevando(d.since);
+  const largo = Math.max(7, Math.min(dias || desde, desde));
   const media = Math.round((minutos / largo) * 7);
   return (
     <section className="bloque barras-tiempo">
@@ -215,7 +219,7 @@ function Barras({ d, dias, cuando }: { d: Datos; dias: number; cuando: string })
           </div>
         ))}
       </div>
-      <p className="soft nota">De media, {rato(media * 60)} a la semana{media < OMS ? `; la OMS recomienda al menos ${OMS} min` : ", por encima de los 150 min de la OMS"}. {cuando}</p>
+      <p className="soft nota">{desde < 7 ? `En tu primera semana llevas ${rato(media * 60)}` : `De media, ${rato(media * 60)} a la semana`}{media < OMS ? `; la OMS recomienda al menos ${OMS} min` : ", por encima de los 150 min de la OMS"}. {cuando}</p>
     </section>
   );
 }

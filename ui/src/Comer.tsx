@@ -188,7 +188,7 @@ export default function Comer({ user, coach }: { user: User; coach: () => void }
             return (
               <section key={d} className={`calle ${d === s.today ? "hoyd" : ""} ${pasado ? "pasado" : ""}`}>
                 <div className="dia">
-                  <b className="num">{i + 1}</b>
+                  <b className="num">{+d.slice(8)}</b>
                   <div>
                     <h2>{diaDe(d)}</h2>
                     <p className="soft cifras-dia">{kcal.toLocaleString("es")} kcal<br />{Math.round(prot)} g prot.<br />{Math.round(fibra)} g fibra</p>
@@ -204,11 +204,11 @@ export default function Comer({ user, coach }: { user: User; coach: () => void }
                 </div>
                 {suyas.map((m) => {
                   const paso = comidaPasada(m.day, m.meal, s.today);
-                  const nota = m.done ? " · Hecha" : m.skipped ? " · Saltada" : paso ? " · Ya pasó" : m.leftover_of ? " · Sobras" : m.custom ? " · Otra cosa" : m.portions > 1 ? " · El doble" : "";
+                  const nota = m.done ? " · Hecha" : m.skipped ? " · Saltada" : paso && !m.custom ? " · Ya pasó" : m.leftover_of ? " · Sobras" : m.custom ? " · Otra cosa" : m.portions > 1 ? " · El doble" : "";
                   return (
-                    <div key={m.meal} className={`plato ${m.nobuy && !paso ? "no-compra" : ""} ${m.chosen && !paso ? "si" : ""} ${m.done ? "hecho" : ""} ${paso && !m.done ? "ya-paso" : ""} ${abierta === d + m.meal ? "ver" : ""}`}>
+                    <div key={m.meal} className={`plato ${m.nobuy && !paso ? "no-compra" : ""} ${m.chosen && !paso ? "si" : ""} ${m.done || (paso && m.custom) ? "hecho" : ""} ${paso && !m.done && !m.custom ? "ya-paso" : ""} ${abierta === d + m.meal ? "ver" : ""}`}>
                       <button className="nombre" aria-expanded={abierta === d + m.meal} onClick={() => abrir(abierta === d + m.meal ? undefined : d + m.meal)}>
-                        <span>{NOMBRES[m.meal]}{nota}</span>{plato(m).name}
+                        <span>{NOMBRES[m.meal]}{nota}</span><b className="que">{plato(m).name}</b>
                         {m.missing && !m.custom && !m.nobuy && <Falta l={m.missing} donde="abajo" />}
                       </button>
                       {!paso && !m.done && (!m.leftover_of || m.missing) && !m.skipped && !m.custom && (
@@ -232,7 +232,7 @@ const HORAS: Record<string, [number, number]> = { desayuno: [5, 12], comida: [12
 const ahoraToca = () => Object.entries(HORAS).find(([, [a, b]]) => horaLogica() >= a && horaLogica() < b)?.[0] ?? "cena";
 
 /** Las calorías del día en una barra: lo que llevas, lo que traerá lo que queda del menú y lo que falta hasta la referencia. */
-function BarraDia({ llevas, meta, queda, p }: { llevas: number; meta: number; queda: number; p?: ProteinaDia }) {
+function BarraDia({ llevas, meta, fix, queda, p }: { llevas: number; meta: number; /** Lo que se ha corregido la referencia por cómo va el peso. */ fix: number; queda: number; p?: ProteinaDia }) {
   const escala = Math.max(meta, llevas + queda, 1);
   const pc = (k: number) => `${(k / escala) * 100}%`;
   const falta = Math.max(0, meta - llevas);
@@ -243,6 +243,7 @@ function BarraDia({ llevas, meta, queda, p }: { llevas: number; meta: number; qu
         <i className="llevas" style={{ width: pc(llevas) }} /><i className="queda" style={{ width: pc(queda) }} />
       </span>
       <LineaNutri p={p} />
+      {fix !== 0 && <small className="linea-nutri">{fix > 0 ? `La referencia ha subido ${fix} kcal: estás bajando de peso demasiado deprisa.` : `La referencia ha bajado ${-fix} kcal: tu peso lleva tres semanas parado.`}</small>}
     </div>
   );
 }
@@ -305,7 +306,7 @@ export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; c
       <div className="cab">
         <div><h1>{hoy ? "Hoy comes" : `Mañana, ${diaDe(dia).toLowerCase()}`}</h1>
           {hoy
-            ? <BarraDia llevas={total} meta={s.kcal} queda={del.filter((m) => !comido.some((x) => x.meal === m.meal) && !m.done && !m.skipped && !comidaPasada(m.day, m.meal, s.today)).reduce((t, m) => t + (plato(m).kcal ?? 0), 0)} p={prot} />
+            ? <BarraDia llevas={total} meta={s.kcal} fix={s.fix} queda={del.filter((m) => !comido.some((x) => x.meal === m.meal) && !m.done && !m.skipped && !comidaPasada(m.day, m.meal, s.today)).reduce((t, m) => t + (plato(m).kcal ?? 0), 0)} p={prot} />
             : <p className="soft baja">Pulsa una comida para ver la receta o cambiarla.</p>}</div>
       </div>
       {fallo && <p className="error" role="alert">{fallo}</p>}
@@ -434,7 +435,7 @@ function Proteina({ p }: { p?: ProteinaDia }) {
       <div>
         <p><b>Proteína</b> <span className="num">{num(p.eaten, 0)} de {p.target} g</span></p>
         <span className="barra-prot" role="img" aria-label={`${num(p.eaten, 0)} de ${p.target} g`}><i style={{ width: pc(p.eaten, p.target) }} /><i className="viene" style={{ width: pc(p.pending, p.target) }} /></span>
-        <p className="soft">{p.pending > 0 ? `Con ${y(p.pendingMeals)} llegas a unos ${num(p.eaten + p.pending, 0)} g${p.left <= 5 ? ": suficiente." : `; faltarían unos ${num(p.left, 0)}.`}` : p.left <= 5 ? "Ya llegas." : `Faltan unos ${num(p.left, 0)} g.`}
+        <p className="soft">{p.pending > 0 ? `Con ${y(p.pendingMeals.map((m) => (m === "desayuno" ? "el desayuno" : `la ${m}`)))} llegas a unos ${num(p.eaten + p.pending, 0)} g${p.left <= 5 ? ": suficiente." : `; faltarían unos ${num(p.left, 0)}.`}` : p.left <= 5 ? "Ya llegas." : `Faltan unos ${num(p.left, 0)} g.`}
           {p.left > 5 && p.ideas.length > 0 && <> <button className="enlace dentro" aria-expanded={ideas} onClick={() => setIdeas(!ideas)}>{ideas ? "Ocultar ideas" : "Ideas sin cocinar"}</button></>}</p>
         {ideas && <div className="ideas-prot">{p.ideas.map((i) => <p key={i.text}>{i.text}: <b>{num(i.protein, 0)} g</b> <span className="soft">({i.kcal} kcal{i.home ? ", lo tienes en casa" : ""})</span></p>)}</div>}
         {p.unknown > 0 && <p className="soft">{p.unknown === 1 ? "Hay 1 cosa apuntada" : `Hay ${p.unknown} cosas apuntadas`} sin proteína conocida.</p>}

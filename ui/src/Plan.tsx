@@ -76,7 +76,7 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
               {cinta ? (bici ? (apunta ? <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setApunta(false)} /> : <button className="go" onClick={() => setApunta(true)}>Apuntar la bici</button>) : <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button>) : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
               <Accion ico="luego" titulo="Otra hora" texto={`Ahora, a las ${hora(r.at)}`} onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))} />
               {cinta && <Elegir className="chico" etiqueta="Cambiar por" valor={como} cambia={(h) => invoke("agenda_do", { userId: user.id, what: "how", id: "cinta", how: h }).then(() => (setMsg(""), cambiado()), (x) => setMsg(frase(String(x))))}
-                opciones={[{ valor: "walk", texto: "Hoy, caminar" }, { valor: "run", texto: "Hoy, correr" }, { valor: "bike", texto: "Hoy, bici" }]} />}
+                opciones={([{ valor: "walk", texto: "Hoy, caminar" }, { valor: "run", texto: "Hoy, correr" }, { valor: "bike", texto: "Hoy, bici" }] as { valor: Como; texto: string }[]).filter((o) => o.valor === como || r.ways.includes(o.valor))} />}
             </span>
           )}
           {bici && apunta && <Apuntar user={user} kind="bike" hecho={() => (setApunta(false), cambiado())} />}

@@ -674,6 +674,8 @@ pub struct Stats {
     pub totals: Totals,
     /// El periodo anterior, si hay historial para compararlo.
     pub before: Option<Totals>,
+    /// El primer día con algo apuntado: antes no hay nada que contar en las medias.
+    pub since: Option<String>,
     pub kinds: Vec<Kind>,
     pub zones: Vec<Zone>,
     /// Segundos de cardio.
@@ -833,6 +835,7 @@ fn stats_of(sits: &[(i64, i64)], all: &[Activity], today: NaiveDate, span: u64, 
     let by = chair_days(sits);
     Stats {
         totals: totals(&now),
+        since: all.iter().map(|a| a.ts).min().map(|t| walk::day(t).to_string()),
         before: previous(all.first().map(|a| walk::day(a.ts))).map(|s| totals(&within(s, from))),
         kinds,
         zones,

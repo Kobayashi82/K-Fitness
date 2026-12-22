@@ -162,7 +162,7 @@ fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
     Ok(())
 }
 
-/// «Vamos» en el aviso de medirse: abre la ventana por la guía.
+/// «Vamos» en el aviso de medirse: abre la ventana ya en la guía de lo que toque.
 #[tauri::command]
 async fn open_measure(handle: AppHandle, go: bool, view: Option<String>) -> Cmd<()> {
     if let Some(w) = handle.get_webview_window("aviso") {
@@ -170,7 +170,7 @@ async fn open_measure(handle: AppHandle, go: bool, view: Option<String>) -> Cmd<
     }
     if go {
         show_main(&handle);
-        handle.emit_to("main", "go", view.as_deref().unwrap_or("medirme")).map_err(err)?;
+        handle.emit_to("main", "go", view.as_deref().unwrap_or("medirse")).map_err(err)?;
     }
     Ok(())
 }
@@ -308,15 +308,26 @@ struct Week {
     today: String,
     monday: String,
     kcal: i64,
+    /// Lo que se han corregido las calorías por cómo va el peso.
+    fix: i64,
     protein: i64,
     meals: Vec<Meal>,
 }
 
-/// Calorías y proteína de cada día, con el último peso.
+/// Calorías y proteína de cada día, con el último peso y corregidas según cómo va.
 fn day_target(db: &Connection, user_id: i64) -> Result<(f64, f64)> {
+    target_and_fix(db, user_id).map(|t| (t.0, t.1))
+}
+
+/// Lo mismo, y cuántas calorías se han corregido.
+fn target_and_fix(db: &Connection, user_id: i64) -> Result<(f64, f64, f64)> {
     let user = db::users(db)?.into_iter().find(|u| u.id == user_id).ok_or_else(|| anyhow::anyhow!("ese perfil no existe"))?;
-    let weight = db::measurements(db)?.into_iter().rfind(|m| m.user_id == Some(user_id)).map_or(23.0 * (user.height_cm / 100.0).powi(2), |m| m.weight);
-    Ok(menu::target(weight, user.height_cm, db::age_at(&user.birth_date, now())?, matches!(user.sex, kfitness_core::body::Sex::Male)))
+    let scale: Vec<(i64, f64)> = db::measurements(db)?.into_iter().filter(|m| m.user_id == Some(user_id)).map(|m| (m.timestamp, m.weight)).collect();
+    let weight = scale.last().map_or(23.0 * (user.height_cm / 100.0).powi(2), |m| m.1);
+    let fix = forecast::trend(&forecast::daily(&scale), walk::today(), None).map_or(0.0, |t| forecast::fix(&t, menu::cut(weight, user.height_cm) > 0.0));
+    let of = |fix| Ok::<_, anyhow::Error>(menu::target(weight, user.height_cm, db::age_at(&user.birth_date, now())?, matches!(user.sex, kfitness_core::body::Sex::Male), fix));
+    let (kcal, protein) = of(fix)?;
+    Ok((kcal, protein, kcal - of(0.0)?.0))
 }
 
 /// `offset`: 0 es esta semana y 1 la que viene.
@@ -329,13 +340,13 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
     let monday = menu::monday(today) + Days::new(offset as u64 * 7);
     // Lo que repita un plato comido hace poco se cambia antes de enseñarlo.
     menu::vary(&db, user_id, Local::now().naive_local()).map_err(err)?;
-    let (kcal, protein) = day_target(&db, user_id).map_err(err)?;
+    let (kcal, protein, fix) = target_and_fix(&db, user_id).map_err(err)?;
     let mut meals = menu::week(&db, user_id, monday, kcal).map_err(err)?;
     let missing = menu::missing(&db, Local::now().naive_local()).map_err(err)?;
     for m in &mut meals {
         m.missing = missing.get(&(m.day.clone(), m.recipe.comida.clone(), user_id)).cloned();
     }
-    Ok(Week { today: today.to_string(), monday: monday.to_string(), kcal: kcal as i64, protein: protein as i64, meals })
+    Ok(Week { today: today.to_string(), monday: monday.to_string(), kcal: kcal as i64, fix: fix as i64, protein: protein as i64, meals })
 }
 
 /// Lo que hay que comprar: lo de la cesta y lo que falta para las comidas de hoy y los `days` - 1 días siguientes, sin
@@ -971,7 +982,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             // Lo que no es del menú gasta lo de casa, salvo que sea comido fuera o una ración de sobras (`leftover`).
             if !planned {
                 let day = walk::day(ts);
-                let (items, extra, away): (Option<Vec<(String, f64)>>, Option<Vec<menu::Extra>>, Option<bool>) = (arg(v, "items")?, arg(v, "extra")?, arg(v, "away")?);
+                let items: Option<Vec<(String, f64)>> = arg(v, "items")?;
+                let (extra, away): (Option<Vec<menu::Extra>>, Option<bool>) = (arg(v, "extra")?, arg(v, "away")?);
                 let home = menu::Home::new(items.unwrap_or_default(), extra.unwrap_or_default(), away.unwrap_or(false), arg(v, "leftover")?);
                 menu::use_home(&tx, user, id, home, 1.0).map_err(err)?;
                 menu::settle(&tx, user, &day.to_string(), &meal).map_err(err)?;
@@ -1053,8 +1065,8 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),
         "assess" => out(plan::assess(&app.db.lock().unwrap(), arg(v, "userId")?, &arg(v, "answers")?, kfitness_core::walk::today()).map_err(err)?),
         "session_feedback" => {
-            let (user, list, feel): (i64, Vec<String>, i64) = (arg(v, "userId")?, arg(v, "exercises")?, arg(v, "feel")?);
-            out(plan::feedback(&app.db.lock().unwrap(), user, &list, feel).map_err(err)?)
+            let (user, list, feel): (i64, Vec<plan::Did>, i64) = (arg(v, "userId")?, arg(v, "did")?, arg(v, "feel")?);
+            out(plan::feedback(&app.db.lock().unwrap(), user, &list, feel, walk::today()).map_err(err)?)
         }
         "get_history" => out(activity::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
         "get_trace" => out(activity::trace(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),

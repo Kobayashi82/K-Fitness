@@ -3,7 +3,7 @@ import { LineaNutri } from "./Comer";
 import { type Apunte, guardarOtra, OtraCosa } from "./OtraCosa";
 import { Accion, Ayuda, cifras, comer, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
-import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, type Lesiones, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso, cuanto, llevado, llevas, parteCardio, quedaCardio } from "./api";
+import { type Agenda, type Alimento, type Carga, enTiempo, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, type Lesiones, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso, cuanto, llevado, llevas, parteCardio, quedaCardio } from "./api";
 import HayQueComprar from "./HayQueComprar";
 import Ofertas from "./Ofertas";
 import { Avatar, cara } from "./Avatares";
@@ -14,7 +14,7 @@ import { EnViaje } from "./Viaje";
 import { DatosPeso, DatosTension } from "./DatosSalud";
 import { verGente } from "./Gente";
 import type { Vista } from "./Menu";
-import { Lesion } from "./Lesion";
+import { CARGA, Lesion } from "./Lesion";
 import { estadoDe, MARCA, Primero, TITULO } from "./Plan";
 
 type Props = { user: User; ver: (v: Vista) => void; entrenar: (i: Item[]) => void; caminar: () => void; asistente: () => void };
@@ -87,14 +87,14 @@ export default function Inicio(p: Props) {
       <EnViaje cambiado={pedirA} />
       {a?.yesterday && <AvisoAyer y={a.yesterday} cerrar={() => haz("seen", a.yesterday!.day)} />}
       <ProponEstirar user={user} />
-      {plan && <Lesion user={user} abierto={dice === "dano"} cerrar={() => setDice(undefined)} cambiado={() => (pedirA(), pedirPlan())} />}
+      {plan && <Lesion user={user} carga={a?.load} abierto={dice === "dano"} cerrar={() => setDice(undefined)} cambiado={() => (pedirA(), pedirPlan())} />}
       {plan && <Agujetas user={user} abierto={dice === "agujetas"} cerrar={() => setDice(undefined)} cambiado={() => (pedirA(), pedirPlan())} />}
       <ResumenSemana user={user} />
       <Animos user={user} ver={ver} />
       <Cinta user={user} abrir={p.caminar} />
       {!plan && <Primero empezar={p.asistente} />}
       <div className="mosaico hoy">
-        {ratos.map((r) => <Tarjeta key={r.id} r={r} ill={!!a?.ill} away={!!a?.away} empezar={() => (void haz("go", r.id), r.how === "bike" ? (sessionStorage.setItem("abrir-actividad", "bici"), ver("entrenar")) : r.id === "cinta" ? p.caminar() : p.entrenar(r.left))} haz={(w) => haz(w, r.id)} />)}
+        {ratos.map((r) => <Tarjeta key={r.id} r={r} carga={r.id === "cinta" && !lesiones?.now.some((x) => CARGA[x.part]) ? a?.load : null} ill={!!a?.ill} away={!!a?.away} empezar={() => (void haz("go", r.id), r.how === "bike" ? (sessionStorage.setItem("abrir-actividad", "bici"), ver("entrenar")) : r.id === "cinta" ? p.caminar() : p.entrenar(r.left))} haz={(w) => haz(w, r.id)} />)}
         {plan && ratos.length === 0 && (
           <div className="b-rato descanso"><small>Hoy</small><strong>Descanso</strong><small>{proximo ? `${diaDe(proximo.date)}: ${proximo.title.toLowerCase()}.` : ""} {lesiones?.now.length ? "Deja que se recupere." : "Si te apetece, un paseo."}</small><Figura id="andar" /></div>
         )}
@@ -104,7 +104,7 @@ export default function Inicio(p: Props) {
           <small className="aviso-silla">{h.out !== null ? (h.out > 5 ? `Si no vuelves en ${h.out < 60 ? `${h.out} s` : "2 min"}, cuenta como levantado` : "Apuntando que te has levantado") : h.promised ? "Esperando a que te levantes" : !h.present ? "Ahora no estás en el PC" : h.paused ? "Avisos en pausa" : h.stayed ? "Dijiste que te levantabas" : h.seated >= h.limit ? <>Toca levantarse{siguiente !== null && <><br /><span className="otro-aviso">otro aviso en {siguiente} min</span></>}</> : `Aviso en ${siguiente ?? Math.round(h.limit / 60) - ahoraMins} min`}</small>
           {h.present && <span className={`avance ${parte >= 1 ? "tarde" : ""}`} aria-hidden />}
           <span className="cifras-silla">
-            <span><b className="num">{duracion(total)}</b><small>hoy</small></span>
+            {h.present && <span><b className="num">{duracion(total)}</b><small>hoy</small></span>}
             <span><b className="num">{h.stands}</b><small>{h.stands === 1 ? "vez en pie" : "veces en pie"}</small></span>
             {largo > 0 && <span><b className="num">{duracion(largo)}</b><small>el más largo</small></span>}
           </span>
@@ -207,7 +207,7 @@ function AvisoAyer({ y, cerrar }: { y: Ayer; cerrar: () => void }) {
   );
 }
 
-function Tarjeta({ r, ill, away, empezar, haz }: { r: Rato; ill: boolean; away: boolean; empezar: () => void; haz: (what: string) => void }) {
+function Tarjeta({ r, carga, ill, away, empezar, haz }: { r: Rato; carga?: Carga | null; ill: boolean; away: boolean; empezar: () => void; haz: (what: string) => void }) {
   const falta = r.at - ahoraMin();
   const cinta = r.id === "cinta";
   // Lo empezado se sigue: queda lo que falta, no el rato entero.
@@ -223,6 +223,7 @@ function Tarjeta({ r, ill, away, empezar, haz }: { r: Rato; ill: boolean; away: 
       <small>{cinta
         ? (r.done ? `${cuanto(r, llevado(r))} hoy.` : empezado ? `${llevas(r)}.` : r.how === "bike" ? "Apúntala al terminar. Cuenta también lo que camines." : "En la cinta, la app lleva la velocidad y la cuesta.")
         : `${nombres.slice(0, 3).join(", ")}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ""}.${empezado ? "" : ` Unos ${r.minutes} min.`}`}</small>
+      {carga && <small>{carga.today ? "En dos días llevas" : "En los dos últimos días anduviste"} {enTiempo(carga.minutes * 60)} y el plan pedía {enTiempo(carga.planned * 60)}: {carga.today && r.done ? "mañana" : "hoy"}, con lo que toca basta.</small>}
       {(empezado || (cinta && r.done)) && <span className="avance" style={{ "--p": `${Math.min(100, cinta ? parteCardio(r) * 100 : (hechos / r.items.length) * 100)}%` } as CSSProperties} />}
       {!r.done && (r.skip ? (
         <span className="fila acciones"><Accion ico="volver" titulo="Al final, sí" texto="Vuelve a contar para hoy" onClick={() => haz("unskip")} /></span>

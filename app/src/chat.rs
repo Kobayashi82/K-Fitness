@@ -476,6 +476,9 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
             }
             s += "\n";
         }
+        if let Some(l) = &a.load {
+            s += &format!("En los dos días que acaban {} ha andado {}, y el plan pedía {}: es un salto grande, y eso carga rodillas y pies.\n", if l.today { "hoy" } else { "ayer" }, minutes(l.minutes * 60), minutes(l.planned * 60));
+        }
         if a.away {
             s += "Está de viaje: el ejercicio de hoy es opcional, la racha está congelada y lo que haga suma.\n";
         }

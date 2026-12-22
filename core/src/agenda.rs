@@ -76,6 +76,8 @@ pub struct Slot {
     pub km: Option<f64>,
     #[serde(rename = "kmDone")]
     pub km_done: f64,
+    /// Las formas de hacer el cardio que hoy le van (todas, si no hay lesión).
+    pub ways: Vec<&'static str>,
     /// Ejercicios; vacío si es caminar.
     pub items: Vec<Item>,
     pub names: Vec<String>,
@@ -130,8 +132,50 @@ pub struct Agenda {
     pub reserve: i64,
     /// Días «no me encuentro bien» que quedan en estas dos semanas, contando hoy.
     pub ill_left: i64,
+    /// Se ha andado mucho más de lo que tocaba y de lo acostumbrado.
+    pub load: Option<Load>,
     /// Si ayer quedó algo sin hacer, y aún no se le ha dado a «Entendido»: qué y qué ha pasado con la racha.
     pub yesterday: Option<Missed>,
+}
+
+/// Un salto de golpe en lo andado: es lo que más carga rodillas y pies.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Load {
+    /// Minutos andando y corriendo en dos días seguidos, y los que tocaban.
+    pub minutes: i64,
+    pub planned: i64,
+    /// Los dos días acaban hoy; si no, acabaron ayer.
+    pub today: bool,
+}
+
+/// Dos días cuentan como salto con el doble de lo que tocaba, al menos una hora de más, y muy por encima de lo que se venía
+/// haciendo en las cuatro semanas de antes.
+fn load_of(done: &BTreeMap<NaiveDate, i64>, planned: i64, last: NaiveDate) -> Option<i64> {
+    let sum = |from: NaiveDate, days: u64| (0..days).filter_map(|k| done.get(&(from + Days::new(k)))).sum::<i64>();
+    let first = last - Days::new(1);
+    let two = sum(first, 2);
+    let usual = sum(first - Days::new(28), 28) as f64 / 14.0;
+    (two >= planned * 2 && two >= planned + 60 && two as f64 >= usual * 1.5).then_some(two)
+}
+
+fn load_now(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<Load>> {
+    let mut done: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+    for a in walk::all(db, user)?.iter().filter(|a| walk::is_walk(a)) {
+        *done.entry(walk::day(a.ts)).or_default() += a.seconds;
+    }
+    done.values_mut().for_each(|s| *s /= 60);
+    let planned = |d: NaiveDate| plan::on(db, user, d).map(|p| p.map_or(0, |p| p.tasks.iter().filter(|t| t.item.is_none()).map(|t| t.minutes as i64).sum::<i64>()));
+    for (last, now) in [(today, true), (today - Days::new(1), false)] {
+        // Sin haber andado ese día, no hay nada que decir de él.
+        if done.get(&last).is_none_or(|m| *m == 0) {
+            continue;
+        }
+        let p = planned(last)? + planned(last - Days::new(1))?;
+        if let Some(minutes) = load_of(&done, p, last) {
+            return Ok(Some(Load { minutes, planned: p, today: now }));
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -328,11 +372,15 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
     for (id, name, tasks) in ["fuerza", "fuerza2"].into_iter().zip(if two { ["Tabla, primera parte", "Tabla, segunda parte"] } else { ["Tabla"; 2] }).zip(halves).map(|((a, b), c)| (a, b, c)) {
         let items: Vec<Item> = tasks.iter().filter_map(|t| t.item.clone()).collect();
         let left: Vec<Item> = tasks.iter().filter(|t| !t.done).filter_map(|t| t.item.clone()).collect();
-        slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, km: None, km_done: 0.0, names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
+        slots.push(Slot { id, name, how: "", at: hours[id], minutes: minutes(&items), walked: 0, km: None, km_done: 0.0, ways: vec![], names: tasks.iter().map(|t| t.name.clone()).collect(), done: left.is_empty(), items, left, skip: mark(id).skip });
     }
     for t in &walks {
         let how = HOW.iter().find(|h| Some(h.0) == mark("cinta").how.as_deref() && hurt.cardio().0.contains(&h.0)).unwrap_or_else(|| gentle_how(today, &sore, &hurt));
-        slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, km: t.km, km_done: t.km_done, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
+        let mut t = t.clone();
+        if how.0 == "bike" {
+            in_minutes(&mut t);
+        }
+        slots.push(Slot { id: "cinta", name: how.1, how: how.0, at: hours["cinta"], minutes: t.minutes as i64, walked: t.walked as i64, km: t.km, km_done: t.km_done, ways: hurt.cardio().0, items: vec![], names: vec![], left: vec![], done: t.done, skip: mark("cinta").skip });
     }
     let ate = eaten(db, user, today)?;
     let mut before: Option<(i64, i64)> = None;
@@ -396,7 +444,8 @@ pub fn get(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Option<Agen
             Ok((d.to_string(), s))
         })
         .collect::<Result<_>>()?;
-    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, away, slots, week, streak: n, best, joker, reserve, ill_left, yesterday }))
+    let load = load_now(db, user, today)?;
+    Ok(Some(Agenda { today: today.to_string(), ill: marks.ill, away, slots, week, streak: n, best, joker, reserve, ill_left, load, yesterday }))
 }
 
 /// Calorías quemadas hoy haciendo ejercicio y las que se queman haciendo lo que toca.
@@ -507,6 +556,13 @@ pub fn move_to(db: &Connection, user: i64, now: NaiveDateTime, id: &str, at: i64
 /// Las formas de hacer el cardio del día; la primera, la de siempre.
 const HOW: [(&str, &str); 3] = [("walk", "Caminar"), ("run", "Correr"), ("bike", "Bici")];
 
+/// La bici se dice en minutos: los kilómetros del día son andando y no le pegan. Lo hecho, en la misma proporción.
+fn in_minutes(t: &mut plan::Task) {
+    if let Some(km) = t.km.take().filter(|km| *km > 0.0) {
+        t.walked = (t.km_done / km * t.minutes as f64 + 1e-6).floor() as i32;
+    }
+}
+
 /// Lo que propone el día si no se elige otra cosa: va rotando caminar, bici y correr (su petición, 2026-12-16).
 /// Empieza el 2026-12-17: hasta entonces siempre se propuso caminar, y un día ya empezado no cambia.
 fn default_how(day: NaiveDate) -> &'static (&'static str, &'static str) {
@@ -547,6 +603,9 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<plan:
         .unwrap_or_else(|| if day == today { gentle_how(day, &sore, &hurt) } else { gentle_how(day, &stretch::Sore::new(), &Hurt::on(&injuries, day)) });
         for t in d.tasks.iter_mut().filter(|t| t.item.is_none()) {
             (t.kind, t.name) = (how.0.into(), how.1.into());
+            if how.0 == "bike" {
+                in_minutes(t);
+            }
         }
         d.title = match (d.title, how.0) {
             ("Paseo largo", "run") => "Carrera larga",
@@ -912,6 +971,27 @@ mod tests {
     }
 
     #[test]
+    fn a_sudden_jump_in_walking_is_told() {
+        let day = |n: i64| NaiveDate::from_ymd_opt(2027, 3, 1).unwrap() + chrono::Duration::days(n);
+        let of = |l: &[(i64, i64)]| l.iter().map(|(d, m)| (day(*d), *m)).collect::<BTreeMap<_, _>>();
+        assert_eq!(load_of(&of(&[(0, 110), (1, 130)]), 70, day(1)), Some(240), "de la nada a 4 horas en dos días");
+        assert_eq!(load_of(&of(&[(0, 30), (1, 45)]), 70, day(1)), None, "lo que tocaba");
+        assert_eq!(load_of(&of(&[(0, 60), (1, 70)]), 70, day(1)), None, "algo más tampoco es un salto");
+        let used: Vec<_> = (-28..2).map(|d| (d, 110)).collect();
+        assert_eq!(load_of(&of(&used), 70, day(1)), None, "si es lo de siempre, no");
+    }
+
+    #[test]
+    fn the_bike_goes_by_minutes() {
+        let mut t = plan::Task { kind: "bike".into(), name: "Bici".into(), minutes: 20, item: None, reps: false, cardio: true, done: false, walked: 3, km: Some(1.5), km_done: 0.75 };
+        in_minutes(&mut t);
+        assert_eq!((t.km, t.walked), (None, 10));
+        (t.km, t.km_done) = (Some(1.5), 1.5);
+        in_minutes(&mut t);
+        assert_eq!(t.walked, 20, "hecho es llegar a los minutos");
+    }
+
+    #[test]
     fn the_week_says_the_same_as_today() {
         let db = ready(20);
         for n in 0..6 {
@@ -1033,7 +1113,7 @@ mod tests {
         let now = chrono::NaiveDate::from_ymd_opt(2027, 3, 1).unwrap().and_hms_opt(18, 0, 0).unwrap();
         assert_eq!(burned(&db, 1, now, 12.4).unwrap(), Burned { kcal: 12, goal: None }, "sin plan, solo lo quemado");
         db.execute("INSERT INTO measurements (user_id, ts, weight, r50, r500, source) VALUES (1, 1000, 80, 500, 500, 'manual')", []).unwrap();
-        let slot = |how: &'static str, km| Slot { id: "cinta", name: "", how, at: 0, minutes: 40, walked: 0, km, km_done: 0.0, items: vec![], names: vec![], left: vec![], done: false, skip: false };
+        let slot = |how: &'static str, km| Slot { id: "cinta", name: "", how, at: 0, minutes: 40, walked: 0, km, km_done: 0.0, ways: vec![], items: vec![], names: vec![], left: vec![], done: false, skip: false };
         let of = |how, km| planned(&db, 1, &slot(how, km), 80.0).unwrap();
         assert!((150.0..260.0).contains(&of("walk", None)), "{}", of("walk", None));
         assert!(of("run", None) > of("walk", None) && of("walk", Some(5.0)) > of("walk", Some(2.0)));

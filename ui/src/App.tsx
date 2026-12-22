@@ -122,7 +122,7 @@ export default function App() {
         <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"), setRecien(nuevos.map((l) => l.id)))} cerrar={vistos} />
         {asiste ? <Asistente user={user} cerrar={() => (sessionStorage.setItem("asistente-luego", "1"), setAsiste(false))} /> : <>
         {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("cinta")} asistente={() => setAsiste(true)} />}
-        {vista === "dia" && <Dia user={user} medir={() => ver("medirme")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
+        {vista === "dia" && <Dia user={user} medir={() => ver("medirse")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
         {vista === "cinta" && <SesionCinta key={user.id} user={user} ver={ver} />}
         {vista === "estirar" && <Estirar key={`es${vez}`} user={user} salir={() => ver("hoy")} />}
         {vista === "entrenar" && <Entrenar key={user.id} {...entreno} primero={empieza} />}
@@ -136,7 +136,7 @@ export default function App() {
         {vista === "compra" && <Compra user={user} menu={() => ver("semana")} />}
         {vista === "encasa" && <EnCasaVista />}
         {(vista === "medirme" || vista === "tension" || vista === "peso" || vista === "cintura") && <Medirme key={vista + user.id + vez} user={user} solo={vista === "medirme" ? undefined : vista} />}
-        {(vista === "pesarme" || vista === "tomarme" || vista === "medircintura") && <Medirme key={vista + user.id + vez} user={user} empezar={vista === "pesarme" ? "peso" : vista === "tomarme" ? "tension" : "cintura"} />}
+        {(vista === "pesarme" || vista === "tomarme" || vista === "medircintura" || vista === "medirse") && <Medirme key={vista + user.id + vez} user={user} empezar={vista === "medirse" ? "toca" : vista === "pesarme" ? "peso" : vista === "tomarme" ? "tension" : "cintura"} />}
         {(vista === "progreso" || vista === "logros") && <Progreso key={user.id} user={user} logros={vista === "logros"} recien={recien} />}
         {vista === "tienda" && <Tienda key={user.id} user={user} />}
         {vista === "hechohoy" && <HechoHoy key={user.id} user={user} plan={() => ver("entrenar")} />}

@@ -238,6 +238,10 @@ impl Rater {
                 // Un bocado. Se deja sitio para el café y el picoteo.
                 c += (k - (self.kcal * 0.85 - got.0).clamp(120.0, 200.0)).abs() * 0.08;
                 c += ((protein - got.1).clamp(0.0, 14.0) - p).max(0.0) * 1.5 + (25.0 - got.2 - f).clamp(0.0, 6.0);
+                // Huevo duro por la mañana y otro por la tarde, el mismo bocado dos veces: mejor en otra comida.
+                if r.con.contains_key("huevo") && rest.iter().any(|o| o.comida == "desayuno" && o.con.contains_key("huevo")) {
+                    c += 14.0;
+                }
             }
             _ => {
                 let main = rest.iter().find(|o| ["comida", "cena"].contains(&o.comida.as_str()));
@@ -682,5 +686,9 @@ mod tests {
         let mut u: Vec<_> = uses.into_iter().collect();
         u.sort_by_key(|x| std::cmp::Reverse(x.1));
         println!("{u:?}");
+        let eggs = |x: &&(NaiveDate, &str, &Recipe)| x.2.con.contains_key("huevo");
+        let grams: f64 = out.iter().filter_map(|x| x.2.con.get("huevo")).sum();
+        let twice = out.chunks(4).filter(|day| day.iter().filter(|x| ["desayuno", "merienda"].contains(&x.1)).filter(eggs).count() == 2).count();
+        println!("huevos: {:.1} al día; {twice} días de 84 en el desayuno y también en la merienda", grams / 55.0 / 84.0);
     }
 }

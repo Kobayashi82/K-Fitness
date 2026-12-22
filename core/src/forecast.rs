@@ -69,6 +69,25 @@ pub fn trend(daily: &[(NaiveDate, f64)], today: NaiveDate, goal: Option<f64>) ->
     Some(Trend { per_week: (per_week * 100.0).round() / 100.0, in_four: ((now + b * 28.0) * 10.0).round() / 10.0, now: (now * 10.0).round() / 10.0, stalled, fast, early, eta })
 }
 
+/// Kilocalorías de un kilo de grasa.
+const KILO: f64 = 7700.0;
+/// Lo que se puede bajar a la semana sin perder músculo de más: el 0,8 % del peso. De ahí para arriba se come más.
+const PACE: f64 = 0.008;
+
+/// Cuánto corregir las calorías del día según lo que hace el peso de verdad, de 10 en 10. `losing`: le sobra peso y está
+/// bajando a propósito. Las primeras semanas no se toca: lo que baja es sobre todo agua.
+pub fn fix(t: &Trend, losing: bool) -> f64 {
+    if t.early {
+        return 0.0;
+    }
+    let lost = -t.per_week;
+    // Sin peso que perder, medio cuarto de kilo a la semana es ruido.
+    let fine = if losing { t.now * PACE } else { 0.15 };
+    let more = ((lost - fine) * KILO / 7.0).clamp(0.0, 300.0);
+    let kcal = if more > 0.0 { more } else if losing && t.stalled { -100.0 } else { 0.0 };
+    (kcal / 10.0).round() * 10.0
+}
+
 /// La media de cada día con pesada.
 pub fn daily(scale: &[(i64, f64)]) -> Vec<(NaiveDate, f64)> {
     let mut by_day: std::collections::BTreeMap<NaiveDate, Vec<f64>> = Default::default();
@@ -104,6 +123,18 @@ mod tests {
         let eta = t.eta.unwrap();
         assert!((day(27 + 35)..day(27 + 55)).contains(&eta), "{eta}");
         assert_eq!(trend(&v, day(27), Some(85.0)).unwrap().eta, None, "va hacia el otro lado");
+    }
+
+    #[test]
+    fn the_calories_follow_the_weight() {
+        let t = |per_week, stalled, early| Trend { per_week, in_four: 0.0, now: 70.0, stalled, fast: false, early, eta: None };
+        assert_eq!(fix(&t(-1.2, false, true), true), 0.0, "las primeras semanas, agua");
+        assert_eq!(fix(&t(-0.5, false, false), true), 0.0, "medio kilo a la semana va bien");
+        assert_eq!(fix(&t(-0.7, false, false), true), 150.0);
+        assert_eq!(fix(&t(-2.0, false, false), true), 300.0, "con tope");
+        assert_eq!(fix(&t(0.0, true, false), true), -100.0);
+        assert_eq!((fix(&t(0.0, true, false), false), fix(&t(0.1, false, false), false)), (0.0, 0.0), "en su peso, quieto es lo que se busca");
+        assert_eq!(fix(&t(-0.4, false, false), false), 280.0, "y si sigue bajando, se come más");
     }
 
     #[test]

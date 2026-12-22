@@ -221,7 +221,7 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   }, []);
 
   if (fin && grabar) return <><h1>Grabado</h1><p className="baja">Gracias. Se han guardado los puntos del cuerpo, sin imágenes, y no se ha apuntado nada en tu historial.</p><div className="fila"><button className="go" onClick={cerrar}>Volver</button></div></>;
-  if (fin) return <Resumen user={user} hechos={hechos.current} ejercicios={ejercicios} cerrar={cerrar} estirar={estirar} camara={cam.current.usada} />;
+  if (fin) return <Resumen user={user} items={items} hechos={hechos.current} ejercicios={ejercicios} cerrar={cerrar} estirar={estirar} camara={cam.current.usada} />;
 
   const x = m.current;
   const descanso = x.fase === "descanso";
@@ -274,17 +274,32 @@ function Marchando({ user, items, ejercicios, atras, cerrar, voz, alternar = tru
   );
 }
 
-function Resumen({ user, hechos, ejercicios, cerrar, estirar, camara }: { user: User; estirar: (done: string[]) => void; hechos: Hecho[]; ejercicios: Map<string, Ejercicio>; cerrar: () => void; camara: boolean }) {
+/** Las zonas, dichas en una frase. */
+const ZONA: Record<string, string> = { piernas: "piernas", brazos: "brazos y pecho", abdomen: "abdomen", espalda: "glúteos y espalda" };
+/** «Un poco más de piernas y un poco menos de abdomen.» */
+function proxima(l: [string, number][]) {
+  const de = (sube: boolean) => l.filter(([, n]) => n > 0 === sube).map(([z]) => ZONA[z] ?? z).join(", ");
+  return `La próxima vez te tocará ${[de(true) && `un poco más de ${de(true)}`, de(false) && `un poco menos de ${de(false)}`].filter(Boolean).join(" y ")}.`;
+}
+
+function Resumen({ user, items, hechos, ejercicios, cerrar, estirar, camara }: { user: User; items: Item[]; estirar: (done: string[]) => void; hechos: Hecho[]; ejercicios: Map<string, Ejercicio>; cerrar: () => void; camara: boolean }) {
   const [l, setL] = useState(() => hechos.filter((h) => h.sets.length));
   const [error, setError] = useState("");
   const guardando = useRef(false);
   const [sensacion, setSensacion] = useState<number>();
   const min = useMemo(() => Math.round(l.reduce((t, h) => t + h.seconds, 0) / 60), [l]);
+  const [cambio, setCambio] = useState<{ texto: string; luego: () => void }>();
+  // Lo que se pedía y lo hecho, ya corregido: de ahí sale si la próxima vez toca más o menos.
+  const cuenta = useRef<{ exercise: string; asked: [number, number]; sets: number[] }[]>(undefined);
   const guardar = async (luego = cerrar) => {
     if (guardando.current) return;
     guardando.current = true;
     try {
       const quedan = [...l];
+      cuenta.current ??= l.map((h) => {
+        const i = items.find((x) => x.exercise === h.exercise)!;
+        return { exercise: h.exercise, asked: [i.sets, i.amount], sets: h.sets };
+      });
       while (quedan.length) {
         const h = quedan[0];
         const sets = h.sets.filter((n) => n > 0);
@@ -293,14 +308,16 @@ function Resumen({ user, hechos, ejercicios, cerrar, estirar, camara }: { user: 
         quedan.shift();
         setL([...quedan]);
       }
-      if (sensacion) await invoke("session_feedback", { userId: user.id, exercises: hechos.filter((h) => h.sets.length).map((h) => h.exercise), feel: sensacion });
-      luego();
+      const mueve = await invoke<[string, number][]>("session_feedback", { userId: user.id, did: cuenta.current, feel: sensacion ?? 0 });
+      if (mueve.length) setCambio({ texto: proxima(mueve), luego });
+      else luego();
     } catch (x) {
       setError(frase(String(x)));
     } finally {
       guardando.current = false;
     }
   };
+  if (cambio) return <><h1>Guardado</h1><p className="baja">{cambio.texto}</p><div className="fila"><button className="go" onClick={cambio.luego}>Vale</button></div></>;
   if (!hechos.some((h) => h.sets.length)) return <><h1>Lo dejamos aquí</h1><p className="baja">No hay ninguna serie que guardar.</p><div className="fila"><button className="go" onClick={cerrar}>Volver</button></div></>;
   return (
     <>

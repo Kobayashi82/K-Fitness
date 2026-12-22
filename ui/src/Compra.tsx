@@ -323,7 +323,7 @@ function Comprar({ user, menu }: { user?: User; menu: () => void }) {
               </form>
             </section>
           )}
-          {grupos.map((g) => <section key={g}>{titulo(g)}{todas.filter((l) => clave(l) === g).map(linea)}</section>)}
+          <div className="pasillos">{grupos.map((g) => <section key={g}>{titulo(g)}{todas.filter((l) => clave(l) === g).map(linea)}</section>)}</div>
           {quitados.length > 0 && (
             <section className="quitados"><h2>Quitado de la lista</h2>
               {quitados.map((l) => (

@@ -58,7 +58,7 @@ pub fn explain(id: &str, target: f64) -> String {
             return one.into();
         }
     }
-    let s = match series(id) {
+    match series(id) {
         "km" => format!("Andar {t} km en total, sumando todos tus paseos, en la cinta y fuera. Lo que corres también cuenta."),
         "paseo" => format!("Un solo paseo de {t} km o más, de una vez."),
         r if r.starts_with("ruta-") => "Llegar al final de esa ruta del mapa, sumando todo lo que andas en ella.".into(),
@@ -133,8 +133,7 @@ pub fn explain(id: &str, target: f64) -> String {
         "todos" => "Conseguir todos los demás logros, menos los de tus rutas propias.".into(),
         s if s.starts_with("secreto-") => "Un logro secreto: no se ve qué es hasta que lo consigues.".into(),
         _ => String::new(),
-    };
-    s
+    }
 }
 
 /// La meta que va en el id, para los que no la llevan en `target` (los de una vez, como «imc-25»).

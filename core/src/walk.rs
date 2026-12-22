@@ -107,6 +107,15 @@ pub fn all(db: &Connection, user: i64) -> Result<Vec<Activity>> {
     Ok(all)
 }
 
+/// A qué ritmo anda de verdad (km/h): lo andado en los 28 días antes de `day`, sin contar ese, en paseos de 10 minutos o
+/// más. Con menos de una hora en total no dice nada.
+pub fn pace(all: &[Activity], day: NaiveDate) -> Option<f64> {
+    let from = day - chrono::Days::new(28);
+    let walks = all.iter().filter(|a| a.kind == "walk" && a.seconds >= 600 && (from..day).contains(&self::day(a.ts)));
+    let (m, s) = walks.filter_map(|a| Some((a.meters.filter(|m| *m > 0.0)?, a.seconds as f64))).fold((0.0, 0.0), |t, a| (t.0 + a.0, t.1 + a.1));
+    (s >= 3600.0).then(|| ((m / s * 36.0).round() / 10.0).clamp(2.5, 6.5))
+}
+
 /// El día empieza a las 5:00: lo de la madrugada es todavía el día anterior, en todo el programa (y en el despertador).
 pub const DAY_START_HOUR: u32 = 5;
 

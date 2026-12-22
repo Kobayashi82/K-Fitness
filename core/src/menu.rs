@@ -198,13 +198,18 @@ pub fn more(r: &Recipe) -> [f64; 3] {
 /// Fibra al día: la ingesta adecuada para adultos de la EFSA (y de la AESAN).
 pub const FIBER: f64 = 25.0;
 
-/// Calorías y proteína diarias: Mifflin-St Jeor con actividad ligera y un 15 % menos si sobra peso. Nunca por debajo
-/// de 1.500 (hombres) o 1.200 (mujeres).
-pub fn target(weight: f64, height_cm: f64, age: i32, male: bool) -> (f64, f64) {
-    let rest = 10.0 * weight + 6.25 * height_cm - 5.0 * age as f64 + if male { 5.0 } else { -161.0 };
+/// Lo que se recorta para bajar de peso: un 15 % con un IMC de 25 o más. De 25 a 24 se va quitando, para que al llegar a su
+/// peso no suban de golpe 300 kcal de un día para otro.
+pub fn cut(weight: f64, height_cm: f64) -> f64 {
     let bmi = weight / (height_cm / 100.0).powi(2);
-    let cut = if bmi >= 25.0 { 0.85 } else { 1.0 };
-    let kcal = (rest * 1.4 * cut).max(if male { 1500.0 } else { 1200.0 });
+    0.15 * (bmi - 24.0).clamp(0.0, 1.0)
+}
+
+/// Calorías y proteína diarias: Mifflin-St Jeor con actividad ligera, menos el recorte si sobra peso, y `fix` kcal más o
+/// menos según cómo vaya el peso de verdad. Nunca por debajo de 1.500 (hombres) o 1.200 (mujeres).
+pub fn target(weight: f64, height_cm: f64, age: i32, male: bool, fix: f64) -> (f64, f64) {
+    let rest = 10.0 * weight + 6.25 * height_cm - 5.0 * age as f64 + if male { 5.0 } else { -161.0 };
+    let kcal = (rest * 1.4 * (1.0 - cut(weight, height_cm)) + fix).max(if male { 1500.0 } else { 1200.0 });
     ((kcal / 10.0).round() * 10.0, (weight * 1.2).round())
 }
 
@@ -1800,9 +1805,13 @@ mod tests {
 
     #[test]
     fn targets() {
-        assert_eq!(target(80.0, 175.0, 40, true), (2020.0, 96.0));
-        assert_eq!(target(48.0, 160.0, 60, false).0, 1430.0);
-        assert!(target(52.0, 150.0, 80, false).0 >= 1200.0);
+        assert_eq!(target(80.0, 175.0, 40, true, 0.0), (2020.0, 96.0));
+        assert_eq!(target(48.0, 160.0, 60, false, 0.0).0, 1430.0);
+        assert!(target(52.0, 150.0, 80, false, -100.0).0 >= 1200.0);
+        assert_eq!(target(80.0, 175.0, 40, true, 150.0).0, 2170.0);
+        // Al bajar del peso que sobra, la referencia sube poco a poco.
+        let steps: Vec<f64> = (0..40).map(|i| target(78.0 - i as f64 * 0.1, 175.0, 40, true, 0.0).0).collect();
+        assert!(steps.windows(2).all(|w| (w[1] - w[0]).abs() <= 20.0), "{steps:?}");
     }
 
     #[test]

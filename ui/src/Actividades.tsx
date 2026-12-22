@@ -62,7 +62,7 @@ export default function Actividades(p: Props) {
           <div className="sesiones">
             {p.sesiones.map((s) => (
               <div key={s.id}>
-                <div className="tira">{s.items.slice(0, 5).map((i, k) => <Figura key={k} id={i.exercise} />)}</div>
+                <div className="munecos">{s.items.slice(0, 5).map((i, k) => <Figura key={k} id={i.exercise} />)}</div>
                 <div><h3>{s.name}</h3><p className="soft">{s.items.length} {s.items.length === 1 ? "ejercicio" : "ejercicios"}, unos {minutos(s.items)} minutos</p></div>
                 <button className="go b" onClick={() => p.editar(s)}>Cambiar</button>
                 <button className="go" onClick={() => p.empezar(s.items)}>Empezar</button>
@@ -80,7 +80,9 @@ export default function Actividades(p: Props) {
       <div className={`actividades ${abierta ? "con-abierta" : ""}`}>
         {CLASES.map((c) => {
           const u = p.ultimas.find((a) => esDe(c.id, a.kind, p.de));
-          const ultima = u ? `${cuandoFue(u.ts).replace(/^el /, "").replace(/^./, (x) => x.toUpperCase())}: ${resumen(u)}` : "Aún no la has hecho";
+          // De la tabla, los ejercicios de ese día: con el último solo, parecería que se hizo uno.
+          const mismos = u && c.id === "tabla" ? p.ultimas.filter((a) => esDe(c.id, a.kind, p.de) && cuandoFue(a.ts) === cuandoFue(u.ts)).length : 0;
+          const ultima = u ? `${cuandoFue(u.ts).replace(/^el /, "").replace(/^./, (x) => x.toUpperCase())}: ${mismos > 1 ? `${mismos} ejercicios` : resumen(u)}` : "Aún no la has hecho";
           // La abierta se queda en su sitio, más ancha, con lo suyo dentro.
           if (abierta === c.id)
             return (

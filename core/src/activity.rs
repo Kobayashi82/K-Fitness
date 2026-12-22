@@ -136,7 +136,7 @@ pub fn hills(trace: &[[f64; 3]]) -> Option<Hills> {
             (h.hill, h.low, h.high) = (h.hill + dt, h.low.min(incline), h.high.max(incline));
         }
     }
-    (h.flat + h.hill > 0).then(|| Hills { low: if h.hill > 0 { h.low } else { 0.0 }, ..h })
+    (h.flat + h.hill > 0).then_some(Hills { low: if h.hill > 0 { h.low } else { 0.0 }, ..h })
 }
 
 /// La gráfica de un rato en la cinta: segundos desde que empezó, km/h y cuesta. Vacía si no la tiene.

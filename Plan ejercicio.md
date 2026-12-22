@@ -55,11 +55,16 @@ K-Fitness/
 - Caminar: meta de 1 hora al día, repartida en ratos (por ejemplo, 3 de 20 minutos, que también cortan las horas sentado).
   Se llega poco a poco, empezando por 20-30 minutos.
 - Más o menos la mitad de los días de cardio van por kilómetros en vez de por minutos (al azar, fijo para cada fecha):
-  los minutos de ese día a su ritmo de andar, de medio en medio km. Hecho es llegar, al 100 %, en minutos o en km; la
-  bici cuenta en km a su ritmo de andar.
+  los minutos de ese día a su ritmo de andar, de medio en medio km. Hecho es llegar, al 100 %, en minutos o en km. La bici
+  se pide siempre en minutos y cuenta según los minutos de ese día.
+- El ritmo de andar es el suyo de verdad: el de las cuatro semanas de antes (`walk::pace`), no uno fijo. Se mira al empezar
+  cada semana, para que lo ya propuesto no cambie a mitad.
 - **Hecho** (`core/src/plan.rs`): primero el asistente (salud, molestias, tiempo y tres pruebas cortas); sin él no se propone
-  nada. Da un escalón por zona: piernas, brazos, abdomen y espalda. Sube con cada semana cumplida, baja o sube según se
-  diga que la sesión fue dura o fácil, y cada cuarta semana es más suave. Los ejercicios parecidos se van alternando.
+  nada. Da un escalón por zona: piernas, brazos, abdomen y espalda. Sube con cada semana cumplida, y al acabar una sesión
+  cada zona sube o baja uno como mucho, según se diga que fue dura o fácil y según lo hecho (`plan::feedback`): menos del
+  75 % de lo pedido baja; todas las series un 20 % por encima, sube. Con agujetas o una lesión en esa zona no sube. Si algo
+  cambia, se dice al guardar. Los ejercicios parecidos se van alternando.
+- Cada cuarta semana es más suave de verdad: repite los ejercicios de la anterior con cuatro quintas partes.
   Si alguna respuesta de salud lo aconseja, plan muy suave hasta consultarlo. Las pruebas se repiten a las 4 semanas.
 - **Hecho:** catálogo de 28 ejercicios animados en su propia página, para hacerlos sueltos, y sesiones a medida. Con
   buscador (2026-12-16, `ui/src/busca.ts`): sin acentos, por nombre, músculo, material, «suelo» o «de pie» y otros nombres
@@ -76,6 +81,11 @@ K-Fitness/
     mucho). El cardio pasa a la forma que no la cargue (con una ampolla, la bici), más corto o, si no hay ninguna, se quita.
   - Lo que se quita del plan ni rompe la racha ni quita puntos; lo que queda sigue contando, y lo hecho antes de hacerse daño vale.
   - Al curarse, 3 días más suaves y sin correr (7 si ha durado una semana o más). También cuenta en los estiramientos y en el coach.
+  - La cinta guiada también se adapta (`Hurt::belt`, `guide::careful`): en llano, a su ritmo y sin ratos rápidos; al curarse,
+    cuestas de hasta el 4 %. No deja elegir correr, y lo que se haga esos días no le enseña a la app a ir más despacio.
+- **Hecho: aviso de demasiado de golpe** (2026-12-22, `agenda::load_of`). Si en dos días se anda al menos el doble de lo del plan,
+  más de una hora de más y la mitad más que lo suyo de cuatro semanas, Hoy lo dice (y la tarjeta de la lesión, si es de pierna o
+  pie). No quita nada.
   - Si duele mucho varios días o dura más de 10, aconseja consultarlo.
 - El asistente sale solo al abrir el programa si aún no hay plan. `scripts/empezar-de-cero.py` deja el programa como recién
   estrenado (perfil y ajustes se quedan; antes hace una copia).
@@ -236,7 +246,10 @@ K-Fitness/
 ### 8. Dieta
 
 - Calorías y proteína de cada día según el perfil y el objetivo, con límites para que el déficit no sea excesivo.
-- Se corrigen cada semana con la tendencia real del peso, en vez de fiarse de las calorías que dan las máquinas.
+- Se corrigen con la tendencia real del peso (`forecast::fix`), en vez de fiarse de las calorías que dan las máquinas: si baja
+  más del 0,8 % por semana, hasta 300 kcal más; si lleva tres semanas parado queriendo bajar, 100 menos. Las seis primeras
+  semanas no se tocan, porque al principio se pierde sobre todo agua.
+- El recorte es del 15 % con un IMC de 25 o más y baja poco a poco hasta cero al llegar a 24 (`menu::cut`).
 - Preferencias del usuario, que mandan en el menú:
   - Base de legumbres, verduras y fruta.
   - Carne y pescado, de vez en cuando (2026-12-21): pollo, pavo, ternera, lomo, pinchitos, merluza, gambas,
@@ -257,7 +270,7 @@ K-Fitness/
     y por día.
   - Qué plato va en cada comida lo decide `core/src/menu/rate.rs`: cada uno tiene un coste y se pone el más barato. Cuenta lo
     que completa la proteína y la fibra del día, lo que hay en casa (más si caduca), que no lleve lo mismo que el de al
-    lado y lo que hace que no se come. Si en los desayunos apunta café, los desayunos son con café.
+    lado (tampoco huevo en el desayuno y en la merienda) y lo que hace que no se come. Si en los desayunos apunta café, los desayunos son con café.
   - Un plato no se repite en una semana, tampoco al pasar de una a otra ni entre comida y cena. Cuenta lo comido de verdad:
     si lo apuntado a mano nombra un plato del recetario, ese plato también. Lo que quede por comer y lo repita se cambia
     solo (`menu::vary`), salvo lo elegido a mano, lo de la cesta y las sobras.
@@ -292,7 +305,6 @@ K-Fitness/
   - La comida y la cena de un día se cambian una por otra (`menu::exchange`); los platos de una valen para la otra.
   - Cada comida por hacer dice si está todo en casa o qué falta. Lo que hay se reparte por orden: primero las comidas de la
     cesta, por fecha; después las demás con lo que sobre (si hay para la comida y no para la cena, a la cena le falta).
-  - Falta: añadir recetas propias desde el programa.
   - Hecho: la lista se ve y se tacha sin cobertura en la tienda; lo tachado se manda al volver la conexión.
 - Para apuntar lo que se come:
   - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche). Los botones se
@@ -508,7 +520,8 @@ comparar.
   - Media de 135/85 o más en casa: recomendar consultarlo con el médico.
   - 180/110 o más en reposo: ese día no se propone ejercicio. Repetir la toma y, si sigue así, consultarlo.
 - Si se salta una medición, no pasa nada: se espera a la siguiente, sin recuperarla a deshora.
-- El aviso de la mañana sale en el PC a partir de las 10:30. Más adelante, con el despertador.
+- El aviso de la mañana sale en el PC a partir de las 10:30. «Vamos» abre la guía de lo que toca, no el resumen: la tensión y,
+  por la mañana, detrás el peso (si ese día aún no) y la cintura una vez a la semana. Cada una se guarda por su lado.
 - El tensiómetro no tiene Bluetooth: se apuntan los números a mano.
 - Guía ilustrada paso a paso, con el muñeco: postura, manguito, esperas con cuenta atrás y báscula.
   - La X la cancela y quita lo apuntado en ella, también al final. Al acabar, «otra vez» lo quita y repite; «Hecho» lo deja.
@@ -550,7 +563,7 @@ comparar.
   - Solo vale con un día entero fuera entre la salida y la vuelta; si no, sus días cuentan como cualquier otro (para que no
     sirva de excusa, decisión del usuario, 2026-12-19). No se puede declarar un viaje ya pasado.
 - Dejar la alarma del móvil como respaldo.
-- Falta: el resumen con la voz de Libra, y el ejercicio del día cuando haya plan.
+- Falta: el resumen con la voz de Libra.
 
 ### 16. Web y KobaNet
 

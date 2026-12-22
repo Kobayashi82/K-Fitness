@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type Agenda, ahoraMin, type Animado, type Cinta, hace, type Hoy, hora, invoke, type User, usar, cuanto, llevado, llevas, quedaCardio } from "./api";
+import { type Agenda, ahoraMin, type Animado, type Cinta, hace, type Hoy, hora, horaLogica, invoke, type User, usar, cuanto, llevado, llevas, quedaCardio } from "./api";
 import { Avatar, cara } from "./Avatares";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -57,6 +57,8 @@ function AvisoSilla({ nivel }: { nivel: number }) {
   const { data: h } = usar<Hoy>("get_today");
   const [titulo, texto] = h?.stayed ? ["No te has levantado", "Dijiste que sí, pero sigues en la silla. Venga, despacio y al menos 5 minutos."] : TEXTOS[nivel];
   const medir = nivel === 0;
+  // De noche solo se avisa por la tensión.
+  const que = medir && horaLogica() >= 14 ? "La tensión, sentado y tranquilo. Te voy guiando." : texto;
   const fin = (si: boolean) => (medir ? invoke("open_measure", { go: si }) : invoke("answer_alert", { stand: si }));
   return (
     <div className={`aviso n${nivel || 1}`}>
@@ -64,7 +66,7 @@ function AvisoSilla({ nivel }: { nivel: number }) {
       <Figura id={medir ? "tension" : "silla"} />
       <div>
         <h1>{titulo}</h1>
-        <p>{texto}</p>
+        <p>{que}</p>
         <div className="fila">
           <button className="go" onClick={() => fin(true)}>{medir ? "Vamos" : "Me levanto"}</button>
           <button className="go b" onClick={() => fin(false)}>{medir ? "Ahora no" : "En 10 minutos"}</button>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Agenda, type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, hms, invoke, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar, cuanto, enKm, llevado, llevas, quedaCardio, puntosDe, type Ruta } from "./api";
+import { type Agenda, type AjustesEj, type Animado, type Cinta, enVentana, frase, type Guiada, hms, invoke, type Lesiones, num, type Objetivo, type Plan, reloj, type Tramo, type User, usar, cuanto, enKm, llevado, llevas, quedaCardio, puntosDe, type Ruta } from "./api";
 import Etapa from "./Etapa";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -38,6 +38,14 @@ export default function SesionCinta({ user, ver }: { user: User; ver: (v: Vista)
   return d.guide ? <EnMarcha user={user} d={d} g={d.guide} pedir={pedir} salir={() => ver("hoy")} /> : <Preparar user={user} d={d} pedir={pedir} />;
 }
 
+/** Con algo que se carga al andar: si conviene andar y cómo lo hará la app. */
+function conCuidado({ now, back, belt, ways }: Lesiones) {
+  const que = now.map((x) => x.name.toLowerCase()).join(" y ");
+  if (belt === "mild") return `Volviendo poco a poco (${back.join(", ").toLowerCase()}): las cuestas, como mucho al 4 %.`;
+  const mejor = ways.includes("walk") ? "" : ways.includes("bike") ? " Hoy te va mejor la bici." : " Hoy, mejor descansar.";
+  return `Por lo que te has hecho (${que}), la app irá en llano, a tu ritmo y sin ratos rápidos.${mejor}`;
+}
+
 function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void }) {
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
   // Lo que queda del día, de 5 en 5: si ya se ha andado algo, no se empieza de cero.
@@ -48,6 +56,9 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
   const { data: ajustes, pedir: pedirAj } = usar<AjustesEj>("get_exercise");
   const { data: rutas, pedir: pedirRutas } = usar<{ current: { id: string }; routes: { id: string; name: string; len: number; km: number }[] }>("get_route", { userId: user.id });
   const { data: agenda } = usar<Agenda | null>("get_agenda", { userId: user.id });
+  const { data: dano } = usar<Lesiones>("get_injuries", { userId: user.id });
+  const corre = !dano || dano.ways.includes("run");
+  const llano = dano?.belt === "flat";
   const [elegido, elige] = useState<Objetivo>();
   // Lo último puesto en cada modo: al volver a él, vuelve lo que había (no un redondeo de la equivalencia).
   const antes = useRef<{ km?: number; min?: number }>({});
@@ -59,14 +70,15 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
     return m;
   });
   const hoyCorre = modo ? modo === "run" : agenda?.slots.find((r) => r.id === "cinta")?.how === "run";
-  const goal = elegido ?? { km: porKm, amount: toca ?? 20, run: hoyCorre };
+  const goal0 = elegido ?? { km: porKm, amount: toca ?? 20, run: hoyCorre };
+  const goal = { ...goal0, run: !!goal0.run && corre };
   // `ground` solo para volver a pedirla al cambiar las cuestas.
   const enRuta = !!ajustes?.onRoute;
   const { data: g, error } = usar<Guiada>("belt_preview", { userId: user.id, goal, ground: ajustes?.ground, ruta: enRuta && rutas?.current.id });
   /** La ruta en la que cuenta la cinta (la elegida para todo), o ninguna: entonces va al historial y nada más. */
   const ponRuta = (id: string) => (id ? invoke("set_route", { userId: user.id, id }).then(() => invoke("set_belt_on_route", { on: true })) : invoke("set_belt_on_route", { on: false }))
     .then(() => (pedirAj(), pedirRutas()), (e) => setMsg(frase(String(e))));
-  if (plan === undefined || agenda === undefined) return null;
+  if (plan === undefined || agenda === undefined || !dano) return null;
   const pasa = (n: number) => elige({ ...goal, amount: goal.km ? Math.min(15, Math.max(0.5, goal.amount + n * 0.5)) : Math.min(120, Math.max(5, goal.amount + n * 5)) });
   const cambia = (km: boolean) => {
     if (km === goal.km) return;
@@ -93,11 +105,12 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
         </div>
       )}
       <p className="soft baja">{tarea ? (llevado(tarea) > 0 ? `${llevas(tarea)}: quedan ${cuanto(tarea, toca)}. ` : `Hoy tocan ${cuanto(tarea, toca)}. `) : ""}{goal.run ? "Ratos cortos de trote con ratos andando entre medias, que se alargan cada vez que terminas una. " : ""}La app lleva la velocidad y la inclinación. Tú la arrancas, y puedes pararla o cambiarla con sus botones cuando quieras.</p>
+      {dano.belt !== "none" && <p className="ojo">{conCuidado(dano)}</p>}
       <div className="bloque preparar">
-        <div className="filtros"><button aria-pressed={!goal.run} onClick={() => elige({ ...goal, run: false })}>Caminar</button><button aria-pressed={!!goal.run} onClick={() => elige({ ...goal, run: true })}>Correr</button></div>
+        {corre && <div className="filtros"><button aria-pressed={!goal.run} onClick={() => elige({ ...goal, run: false })}>Caminar</button><button aria-pressed={!!goal.run} onClick={() => elige({ ...goal, run: true })}>Correr</button></div>}
         {rutas && <label className="ruta-cinta">Ruta<Elegir etiqueta="Ruta" valor={enRuta ? rutas.current.id : ""} cambia={(id) => void ponRuta(id)}
           opciones={[{ valor: "", texto: "Ninguna" }, ...rutas.routes.map((r) => ({ valor: r.id, texto: `${r.name} · ${num(Math.min(r.km, r.len), 1)} de ${num(r.len, 1)} km` }))]} /></label>}
-        {ajustes && enRuta && <div className="filtros"><button aria-pressed={ajustes.ground} onClick={() => void invoke("set_belt_ground", { on: true }).then(pedirAj)}>Cuestas de la ruta</button><button aria-pressed={!ajustes.ground} onClick={() => void invoke("set_belt_ground", { on: false }).then(pedirAj)}>Cuestas del plan</button></div>}
+        {ajustes && enRuta && !llano && <div className="filtros"><button aria-pressed={ajustes.ground} onClick={() => void invoke("set_belt_ground", { on: true }).then(pedirAj)}>Cuestas de la ruta</button><button aria-pressed={!ajustes.ground} onClick={() => void invoke("set_belt_ground", { on: false }).then(pedirAj)}>Cuestas del plan</button></div>}
         <div className="filtros"><button aria-pressed={!goal.km} onClick={() => cambia(false)}>Por tiempo</button><button aria-pressed={goal.km} onClick={() => cambia(true)}>Por distancia</button></div>
         <span className="paso"><button aria-label="Menos" onClick={() => pasa(-1)}>−</button><b className="num">{goal.km ? `${num(goal.amount)} km` : `${goal.amount} min`}</b><button aria-label="Más" onClick={() => pasa(1)}>+</button></span>
       </div>
@@ -110,7 +123,7 @@ function Preparar({ user, d, pedir }: { user: User; d: Cinta; pedir: () => void 
           <div className="cab"><h2>{g.title}</h2><p className="soft">{goal.km ? `Unos ${Math.round(g.parts.reduce((t, p) => t + p.seconds, 0) / 60)} minutos` : `Unos ${num(media(g.parts) / 1000)} km`}, hasta {num(Math.max(...g.parts.map((p) => p.speed)))} km/h{Math.max(...g.parts.map((p) => p.incline)) > 0 && ` y el ${Math.max(...g.parts.map((p) => p.incline))} %`}</p></div>
           {ajustes?.route && enRuta && <Etapa ruta={rutas?.current.id} user={user} metros={0} quedan={media(g.parts)} />}
           <Perfil parts={g.parts} />
-          <p className="leyenda"><i className="tramo c" /> Velocidad, en km/h <i className="tramo f" /> Cuesta, en %</p>
+          <p className="leyenda"><i className="tramo c" /> Velocidad, en km/h {g.parts.some((p) => p.incline) && <><i className="tramo f" /> Cuesta, en %</>}</p>
           <ol className="tramos-lista">{g.parts.map((p, i) => <li key={i}><span>{p.name}</span><span className="num">{reloj(p.seconds)}</span><b className="num">{num(p.speed)} km/h</b><b className={`num ${p.incline ? "sube" : ""}`}>{p.incline} %</b></li>)}</ol>
         </div>
       )}

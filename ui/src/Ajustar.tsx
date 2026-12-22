@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Alimento, type Bocado, type Comida, type Extra, invoke, type User, usar } from "./api";
-import { Anadir, bocadoDe, bocadosDe, extrasDe, sumaBocados, TablaBocados } from "./platos";
+import { Accion, Anadir, bocadoDe, bocadosDe, extrasDe, sumaBocados, TablaBocados } from "./platos";
 
 /** Lo que cambia de la receta, para una ración: gramos de cada ingrediente (0, quitado), lo que no está en la tabla y el nombre que le pone él. */
 export type Ajuste = { con: Record<string, number>; extra: Extra[]; name?: string };
@@ -48,6 +48,7 @@ function Formulario({ user, c, guardar, normal, cerrar, foods }: Props & { foods
   }, [pedido]);
   return (
     <div className="ajustar">
+      <Accion ico="cerrar" className="cerrar-form" titulo="Cerrar" sinAyuda onClick={cerrar} />
       <h2>{sobras ? "Ajustar las sobras" : "Ajustar la receta"}</h2>
       {sobras && <p className="soft">De «En casa» solo se gasta lo que añadas.</p>}
       {c.portions > 1 && <p className="soft">Cantidades para una ración.</p>}
@@ -58,14 +59,15 @@ function Formulario({ user, c, guardar, normal, cerrar, foods }: Props & { foods
           {quitados.map((p) => <button key={p.id} type="button" className="go b" onClick={() => setL(sumaBocados(foods, l, de(p.id, p.base)))}>{p.name}</button>)}
         </div>
       )}
-      <label className="nombre-comido">Nombre<input value={suyo ?? propuesto ?? c.name} maxLength={80} placeholder={propuesto} onChange={(e) => setSuyo(e.target.value)} onBlur={() => suyo?.trim() === "" && setSuyo(undefined)} /></label>
+      <div className="campos">
+        <label className="nombre-comido">Nombre<input value={suyo ?? propuesto ?? c.name} maxLength={80} placeholder={propuesto} onChange={(e) => setSuyo(e.target.value)} onBlur={() => suyo?.trim() === "" && setSuyo(undefined)} /></label>
+        <Accion ico="listo" principal className="enviar-otra" disabled={calculando || l.length === 0 || propuesto === undefined} titulo="Guardar" sinAyuda onClick={() => guardar({ ...ajuste, name: suyo?.trim() || undefined }, siempre)} />
+      </div>
       {c.always && !sobras && <p className="soft">Esta receta te sale siempre con tus cambios. <button type="button" className="enlace" onClick={normal}>Que vuelva a salir como en el recetario</button></p>}
       {!sobras && <label className="marca"><input type="checkbox" checked={siempre} onChange={() => setSiempre(!siempre)} /><span>Hacerla siempre así<small className="soft">{siempre ? "Saldrá así cada vez que toque." : "Sin marcar, solo cambia esta comida."}</small></span></label>}
-      <div className="fila">
-        <button type="button" className="go" disabled={calculando || l.length === 0 || propuesto === undefined} onClick={() => guardar({ ...ajuste, name: suyo?.trim() || undefined }, siempre)}>Guardar</button>
-        <button type="button" className="enlace" onClick={cerrar}>Cancelar</button>
-        {(!original || suyo !== undefined) && <button type="button" className="enlace" onClick={() => (setSuyo(undefined), setL([...salen.flatMap((p) => (p.base > 0 ? de(p.id, p.base) : [])), ...bocadosDe(foods, { extra: c.base_extra })]))}>{sobras ? "Dejarlas como estaban" : "Dejarla como en la receta"}</button>}
-      </div>
+      {(!original || suyo !== undefined) && <div className="fila">
+        <button type="button" className="enlace" onClick={() => (setSuyo(undefined), setL([...salen.flatMap((p) => (p.base > 0 ? de(p.id, p.base) : [])), ...bocadosDe(foods, { extra: c.base_extra })]))}>{sobras ? "Dejarlas como estaban" : "Dejarla como en la receta"}</button>
+      </div>}
     </div>
   );
 }

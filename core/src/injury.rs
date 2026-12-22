@@ -129,6 +129,17 @@ fn since(list: &[Injury], of: &Injury) -> NaiveDate {
     start
 }
 
+/// Cuánto hay que cuidarse en la cinta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Ease {
+    None,
+    /// Recién curada: cuestas suaves.
+    Mild,
+    /// Duele: en llano y a su ritmo.
+    Flat,
+}
+
 /// Cómo está un día, para adaptar lo que toca.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hurt {
@@ -188,6 +199,18 @@ impl Hurt {
         (ways, share)
     }
 
+    /// En la cinta: lo que se carga al andar (todo menos el brazo), en llano; recién curado, con cuestas suaves.
+    pub fn belt(&self) -> Ease {
+        let legs = |id: &&'static str| !matches!(*id, "mano" | "hombro");
+        if self.now.iter().any(|(id, _)| legs(id)) {
+            Ease::Flat
+        } else if self.back.iter().any(legs) {
+            Ease::Mild
+        } else {
+            Ease::None
+        }
+    }
+
     /// Para los estiramientos: las molestias que hay que evitar y las zonas tocadas.
     pub fn stretching(&self) -> (Vec<String>, Sore) {
         let parts: Vec<(&Part, u8)> = self.now.iter().filter_map(|(id, n)| Some((part(id)?, *n))).chain(self.back.iter().filter_map(|id| Some((part(id)?, 1)))).collect();
@@ -223,6 +246,9 @@ pub struct View {
     pub now: Vec<Now>,
     /// Curadas hace poco: aún va más suave.
     pub back: Vec<&'static str>,
+    /// Cómo llevará la app la cinta, y las formas de hacer el cardio que le van.
+    pub belt: Ease,
+    pub ways: Vec<&'static str>,
     /// Las que se pueden elegir: (id, nombre).
     pub parts: Vec<(&'static str, &'static str)>,
 }
@@ -240,8 +266,9 @@ pub fn view(db: &Connection, user: i64, today: NaiveDate) -> Result<View> {
             Some(Now { part: p.id, name: p.name, pain: i.pain, since, ask, doctor: days >= LONG || (i.pain == 2 && days >= ASK[1]) })
         })
         .collect();
-    let back: BTreeSet<_> = Hurt::on(&list, today).back.iter().filter_map(|id| Some(part(id)?.name)).collect();
-    Ok(View { now, back: back.into_iter().collect(), parts: PARTS.iter().map(|p| (p.id, p.name)).collect() })
+    let hurt = Hurt::on(&list, today);
+    let back: BTreeSet<_> = hurt.back.iter().filter_map(|id| Some(part(id)?.name)).collect();
+    Ok(View { now, back: back.into_iter().collect(), belt: hurt.belt(), ways: hurt.cardio().0, parts: PARTS.iter().map(|p| (p.id, p.name)).collect() })
 }
 
 /// Se ha hecho daño, o ha cambiado lo que duele, o sigue igual (vale como respuesta a «¿cómo va?»).
@@ -297,6 +324,28 @@ mod tests {
             assert!(p.hard.iter().chain(p.light).all(|e| train::exercise(e).is_some()), "{}", p.id);
             assert!(p.hard.iter().all(|e| !p.light.contains(e)), "{}", p.id);
         }
+    }
+
+    #[test]
+    fn the_belt_goes_easy() {
+        let db = test_db();
+        let belt = |n| hurt(&db, 1, d(n)).unwrap().belt();
+        assert_eq!(belt(0), Ease::None);
+        set(&db, 1, d(0), "mano", 2).unwrap();
+        assert_eq!(belt(0), Ease::None, "con la mano se anda igual");
+        set(&db, 1, d(0), "rodilla", 1).unwrap();
+        assert_eq!(belt(0), Ease::Flat);
+        stop(&db, 1, d(2), "rodilla").unwrap();
+        assert_eq!((belt(2), belt(5)), (Ease::Mild, Ease::None));
+        let (l, c) = (crate::guide::Level { speed: 4.7, incline: 3.0, done: 0, run: 7.0, runs: 0, ground: 0.0 }, crate::guide::Caps::default());
+        let goal = crate::guide::Goal { km: false, amount: 30.0, run: false };
+        let (l1, c1) = crate::guide::careful(l.clone(), c, Ease::Flat);
+        // También con las cuestas de la ruta, y aunque suba un 15 %.
+        for g in [crate::guide::build(&l1, c1, goal, 0).unwrap(), crate::guide::build_on(&l1, c1, goal, 0, "Ruta", |_| 15.0).unwrap()] {
+            assert!(g.parts.iter().all(|p| p.incline == 0.0 && p.speed <= 4.7), "{:?}", g.parts);
+        }
+        let (l2, c2) = crate::guide::careful(l, c, Ease::Mild);
+        assert!(crate::guide::build_on(&l2, c2, goal, 0, "Ruta", |_| 15.0).unwrap().parts.iter().all(|p| p.incline <= 4.0));
     }
 
     #[test]
