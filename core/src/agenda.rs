@@ -637,7 +637,10 @@ pub struct Eaten {
     pub detail: Option<String>,
     /// Los alimentos que lleva, si no es una receta, y si no salieron de casa.
     pub items: Vec<(String, f64)>,
+    pub extra: Vec<crate::menu::Extra>,
     pub away: bool,
+    /// Era una ración de sobras de esa comida («día|comida»).
+    pub leftover: Option<String>,
 }
 
 /// Lo que lleva algo comido. Lo que no se sabe, `None`.
@@ -709,14 +712,14 @@ pub fn eaten(db: &Connection, user: i64, day: NaiveDate) -> Result<Vec<Eaten>> {
     let t = day.and_hms_opt(0, 0, 0).expect("hora válida").and_utc().timestamp();
     let rows = st.query_map(params![user, t - 86_400, t + 2 * 86_400], |r| {
         let home = r.get::<_, Option<String>>(11)?.and_then(|h| serde_json::from_str::<crate::menu::Home>(&h).ok()).unwrap_or_default();
-        Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)?, carbs: r.get(7)?, fat: r.get(8)?, fiber: r.get(9)?, detail: r.get(10)?, items: home.items, away: home.away })
+        Ok(Eaten { id: r.get(0)?, ts: r.get(1)?, meal: r.get(2)?, name: r.get(3)?, kcal: r.get(4)?, planned: r.get(5)?, protein: r.get(6)?, carbs: r.get(7)?, fat: r.get(8)?, fiber: r.get(9)?, detail: r.get(10)?, items: home.items, extra: home.extra, away: home.away, leftover: home.leftover })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter(|e| walk::day(e.ts) == day).collect())
 }
 
-/// Quita algo apuntado; lo que gastó de casa, vuelve.
+/// Quita algo apuntado; lo que gastó de casa, vuelve, y su ración si eran sobras.
 pub fn uneat(db: &Connection, user: i64, id: i64) -> Result<()> {
-    crate::menu::give_back(db, user, id)?;
+    crate::menu::forget(db, user, id)?;
     db.execute("DELETE FROM eaten WHERE id=?1 AND user_id=?2", params![id, user])?;
     crate::rewards::uneaten(db, user, id)
 }

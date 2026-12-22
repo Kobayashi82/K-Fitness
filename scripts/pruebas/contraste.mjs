@@ -110,6 +110,10 @@ await ev(`[...document.querySelectorAll(".accion")].find((b) => b.getAttribute("
 // Comida: «Comes algo distinto» en la primera que se pueda, «Algo fuera del menú», y la receta abierta.
 await ir("comer");
 await ev(`[...document.querySelectorAll(".accion")].find((b) => b.getAttribute("aria-label")?.startsWith("Comes algo distinto"))?.click()`); await sleep(500); await pasa("comer · otra cosa"); await combos("comer · otra cosa");
+// Lo mismo, cambiándole algo: la receta, las sobras o lo escrito a mano.
+await ev(`document.querySelector(".cambiarle")?.click()`); await sleep(900); await ev(`document.querySelector(".tabla-comida [aria-label^=Quitar]")?.click()`); await sleep(300); await pasa("comer · el mismo plato con cambios");
+await ir("comer");
+await ev(`[...document.querySelectorAll(".accion")].find((b) => b.getAttribute("aria-label")?.startsWith("Corregirlo"))?.click()`); await sleep(700); await pasa("comer · corregir lo escrito");
 await ir("comer");
 await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Algo fuera del menú"))?.click()`); await sleep(500); await pasa("comer · fuera del menú"); await combos("comer · fuera del menú");
 await ir("comer");
@@ -120,6 +124,7 @@ await ev(`[...document.querySelectorAll(".receta .accion")].find((b) => b.getAtt
 // Hoy: el panel de la comida, cambiando por otra cosa.
 await ir("hoy");
 await ev(`[...document.querySelectorAll(".accion")].find((b) => b.getAttribute("aria-label")?.startsWith("Comes algo distinto") || b.getAttribute("aria-label")?.startsWith("Otra cosa"))?.click()`); await sleep(500); await pasa("hoy · otra cosa"); await combos("hoy · otra cosa");
+await ev(`document.querySelector(".cambiarle")?.click()`); await sleep(900); await ev(`document.querySelector(".tabla-comida [aria-label^=Quitar]")?.click()`); await sleep(300); await pasa("hoy · el mismo plato con cambios");
 // Ejercicios: una ficha abierta y el editor con dos ejercicios.
 await ir("ejercicios");
 await ev(`document.querySelector(".fichas button")?.click()`); await sleep(500); await pasa("ejercicios · ficha");

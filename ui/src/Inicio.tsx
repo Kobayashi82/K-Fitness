@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { guardarOtra, LineaNutri } from "./Comer";
-import { Accion, type Apunte, Ayuda, cifras, comer, OtraCosa, plato } from "./platos";
+import { LineaNutri } from "./Comer";
+import { type Apunte, guardarOtra, OtraCosa } from "./OtraCosa";
+import { Accion, Ayuda, cifras, comer, plato } from "./platos";
 import ResumenSemana from "./ResumenSemana";
 import { type Agenda, type Alimento, type Ayer, ahoraMin, frase, type Animado, COMO, type Como, comidaPasada, type Comida, type Cintura, type Comido, diaDe, hace, hora, type Hoy, type Lesiones, invoke, type Item, type Peso, type Plan, type ProteinaDia, type Rato, type Semana, type Tension, type User, usar, type Oferta, horaLogica, hoyIso, cuanto, llevado, llevas, parteCardio, quedaCardio } from "./api";
 import HayQueComprar from "./HayQueComprar";
@@ -329,7 +330,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
         <p className="recien">{hecho.texto} <button className="enlace dentro" onClick={hecho.deshacer}>Deshacer</button></p>
       )}
       {toca && p && cambia === toca.id ? (
-        <OtraCosa user={user} className="en-panel" en={toca.c} foods={foods ?? []} guardar={(a) => otra(toca.c!, a)} cancelar={() => setCambia(undefined)} />
+        <OtraCosa user={user} className="en-panel" en={toca.c} foods={foods ?? []} guardar={(a) => otra(toca.c!, a)} hecho={() => (setCambia(undefined), setHecho(undefined), listo())} cancelar={() => setCambia(undefined)} />
       ) : toca && p ? (
         <div className="toca">
           <svg viewBox="0 0 24 24" aria-hidden>{ICONO[toca.id]}</svg>

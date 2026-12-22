@@ -1,8 +1,7 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { Buscar, Elegir } from "./Combo";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Buscar } from "./Combo";
 import { piezaDe } from "./Picoteo";
-import { type Alimento, type Bocado, type Calculo, type Comida, type Comido, type DeCasa, frase, haceDe, invoke, isoDia, type Monedero, type Nutri, type Premio, premioDe, type User, usar, type Vale } from "./api";
-import { avisaMonedas, DibujoPremio, Moneda } from "./premio";
+import { type Alimento, type Bocado, type Calculo, type Comida, type DeCasa, type Extra, invoke, isoDia, type User } from "./api";
 
 export const NOMBRES: Record<string, string> = { desayuno: "Desayuno", comida: "Comida", merienda: "Merienda", cena: "Cena", picoteo: "Picoteo" };
 
@@ -186,7 +185,7 @@ export function AccionCompra({ m, today, cambiar, donde }: { m: Comida; today: s
 /** «1,5» → 1.5. */
 const numero = (t: string) => +t.replace(",", ".") || 0;
 /** Lo que se ha comido de una cosa, para apuntarlo: «2 huevos» o «120 g». */
-const cantidad = (b: Bocado) => (b.unit && b.cuantas !== undefined ? `${b.cuantas} ${numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}` : `${b.grams} g`);
+export const cantidad = (b: Bocado) => (b.unit && b.cuantas !== undefined ? `${b.cuantas} ${numero(b.cuantas) === 1 ? b.unit.one : b.unit.many}` : `${b.grams} g`);
 
 /** Gramos de una ración al elegir un alimento de la lista: una pieza si se cuenta por piezas; si no, 100 g. */
 function racion(f: Alimento) {
@@ -195,30 +194,12 @@ function racion(f: Alimento) {
   return f.pack && f.pack[0] <= 200 ? f.pack[0] : 100;
 }
 
-const CUANDO = [["0", "Ahora"], ["30", "Hace media hora"], ["60", "Hace una hora"], ["120", "Hace dos horas"], ["240", "Hace cuatro horas"]].map(([valor, texto]) => ({ valor, texto }));
-
-const EN: Record<string, string> = { desayuno: "En el desayuno", comida: "En la comida", merienda: "En la merienda", cena: "En la cena" };
-/** Cuándo se ha comido: a la hora de esa comida (lo primero) o hace un rato. Fuera del menú, las comidas que ya han pasado. */
-const cuandos = (meal?: string) => [...(meal ? [meal] : Object.keys(EN).filter((m) => haceDe(m) > 0)).map((m) => ({ valor: m, texto: EN[m] })), ...CUANDO];
-
-/** Lo que se apunta: para qué comida, qué, lo que lleva y, si ya se ha comido, hace cuántos minutos (`null`: aún no). */
-export type Apunte = { meal: string; name: string; n: Nutri; hace: number | null; rewards?: Cobro[]; detail?: string } & DeCasa;
-/** Un premio de la tienda en lo apuntado: con su vale (`voucher`) o pagado con puntos. */
-export type Cobro = { item: string; voucher: number | null };
-
-/**
- * Escribir o elegir lo que se come (con el cálculo del modelo del PC o la tabla) y lo que lleva.
- * `en`: en lugar de esa comida del menú (se elige si ya se ha comido o aún no). Sin él, algo más (se elige la comida).
- */
 /** Lo que se dice mientras la IA calcula, y si falla o no entiende: igual en todas partes. */
 export const Calculando = () => <p className="calculando"><i className="girando" aria-hidden />Calculando lo que lleva. Puede tardar unos segundos.</p>;
 export const NO_CALCULA = "No se ha podido calcular ahora. Prueba otra vez en un momento, o elige los alimentos de la lista.";
 export const NO_ENTIENDE = "No se ha entendido. Escríbelo de otra forma o elige los alimentos de la lista.";
 
-/** Lo que ya está apuntado, para corregirlo. */
-export type Corregir = { name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; detail?: string | null } & DeCasa;
-
-const total = (b: Bocado[], k: "kcal100" | "protein100" | "carbs100" | "fat100" | "fiber100") => b.reduce((t, x) => t + (x[k] * x.grams) / 100, 0);
+export const total = (b: Bocado[], k: "kcal100" | "protein100" | "carbs100" | "fat100" | "fiber100") => b.reduce((t, x) => t + (x[k] * x.grams) / 100, 0);
 
 /** Un alimento de la tabla con una ración, o con `grams`. Sale en piezas si se come así y son piezas enteras o medias. */
 export function bocadoDe(f: Alimento, grams?: number): Bocado {
@@ -291,167 +272,59 @@ export function TablaBocados({ l, pon, alQuitar, marca }: { l: Bocado[]; pon: (l
   );
 }
 
-export function OtraCosa({ user, en, pasada, meal: meal0 = "comida", sobras = [], foods, guardar, cancelar, className = "", antes }: {
-  user: User; en?: Comida; pasada?: boolean; meal?: string; sobras?: Comido[]; foods: Alimento[]; guardar: (a: Apunte) => Promise<unknown>; cancelar: () => void; className?: string; antes?: Corregir;
-}) {
-  const { data: catalogo } = usar<{ item: Premio; price: number }[]>("get_rewards");
-  const { data: monedero } = usar<Monedero>("get_wallet", { userId: user.id });
-  // Lo elegido para cada premio: gastar su vale, pagarlo o nada.
-  const [cobro, setCobro] = useState<Record<string, "vale" | "pagar" | "no">>({});
-  // Los vales que se han añadido tocando su dibujo.
-  const [vales, setVales] = useState<number[]>([]);
-  const libres = antes ? [] : (monedero?.held ?? []).filter((v) => !v.reserved && !vales.includes(v.id));
-  // Fuera del menú, siempre como picoteo: para cambiar una comida está «Comes algo distinto» en su tarjeta.
-  const meal = en?.meal ?? meal0;
-  // «name»: lo que se escribe de lo comido (lo que lee la IA); «titulo»: el nombre corto que se enseña, si se pone o lo propone la IA.
-  const [name, setName] = useState(antes?.detail ?? antes?.name ?? "");
-  const [titulo, setTitulo] = useState(antes?.detail ? antes.name : "");
-  const [kcal, setKcal] = useState(antes?.kcal != null ? String(antes.kcal) : "");
-  // Con «en», por defecto aún no comido (si su hora no ha pasado); elegir «Ya lo he comido» pide cuándo.
-  const [hace, setHace] = useState<string | null>(en && !antes ? (pasada ? en.meal : null) : "0");
-  const [calc, setCalc] = useState<Calculo>();
-  const [bocados, setBocados] = useState<Bocado[]>([]);
+/** Lo que lleva algo ya guardado, en filas para corregirlas. */
+export const bocadosDe = (foods: Alimento[], x: DeCasa): Bocado[] => [
+  ...(x.items ?? []).flatMap(([id, g]) => { const f = foods.find((y) => y.id === id); return f ? [bocadoDe(f, g)] : []; }),
+  ...(x.extra ?? []).map((e): Bocado => ({ ...e, food: null })),
+];
+
+/** Lo que no está en la tabla, para guardarlo con lo que tiene por 100 g. */
+export const extrasDe = (l: Bocado[]): Extra[] => l.filter((b) => !b.food && b.grams > 0)
+  .map(({ name, grams, kcal100, protein100, carbs100, fat100, fiber100 }) => ({ name, grams, kcal100, protein100, carbs100, fat100, fiber100 }));
+
+/** «Añadir algo» a una lista de alimentos: de la tabla o, si no está («un puñado de maíz»), lo calcula la IA. De lo que ya está, se suma la cantidad. */
+export function Anadir({ l, foods, pon, ocupado }: { l: Bocado[]; foods: Alimento[]; pon: (l: Bocado[]) => void; ocupado?: (on: boolean) => void }) {
   const [busca, setBusca] = useState("");
+  const [calculando, setCalculando] = useState(false);
   const [aviso, setAviso] = useState("");
-  // Comido fuera o de otro: no gasta lo de casa.
-  const [fuera, setFuera] = useState(!!antes?.away);
-  // De dónde salen los gramos sin calcular: unas sobras elegidas o lo que ya estaba apuntado.
-  const [sobra, setSobra] = useState<Corregir | undefined>(antes);
-  const [enviando, setEnviando] = useState(false);
   const vivo = useRef(true);
-  useEffect(() => () => void (vivo.current = false), []);
-  const pon = (b: Bocado[]) => (setBocados(b), setSobra(undefined), setKcal(b.length ? String(Math.round(total(b, "kcal100"))) : ""));
-  const calcular = async () => {
-    setCalc({ state: "working", step: "Preparando" });
-    const r = await calcularTexto(name, () => vivo.current);
-    if (!r) return;
-    setCalc(r);
-    if (r.state !== "done") return;
-    // Lo que ya se había elegido de la lista se queda.
-    pon([...bocados.filter((x) => x.food && !r.items.some((y) => y.food === x.food)), ...r.items]);
-    if (r.title) setTitulo((t) => t.trim() || r.title!);
-  };
-  const elegir = (nombre: string) => {
-    const f = foods.find((x) => x.name.toLowerCase() === nombre.trim().toLowerCase());
-    if (!f) return setAviso("Elige uno de la lista.");
+  useEffect(() => {
+    vivo.current = true;
+    return () => void (vivo.current = false);
+  }, []);
+  // La lista puede cambiar mientras la IA calcula.
+  const ahora = useRef(l);
+  ahora.current = l;
+  const suma = (nuevos: Bocado[]) => (setBusca(""), pon(sumaBocados(foods, ahora.current, nuevos)));
+  const espera = (on: boolean) => (setCalculando(on), ocupado?.(on));
+  const anade = async (texto: string) => {
+    const t = texto.trim();
+    if (!t || calculando) return;
     setAviso("");
-    setBusca("");
-    pon([...bocados, bocadoDe(f)]);
+    const f = foods.find((x) => x.name.toLowerCase() === t.toLowerCase());
+    if (f) return suma([bocadoDe(f)]);
+    espera(true);
+    const r = await calcularTexto(t, () => vivo.current);
+    if (!r) return;
+    espera(false);
+    if (r.state === "done" && r.items.length) return suma(r.items);
+    setAviso(r.state === "error" ? "No se ha podido calcular ahora. Elige algo de la lista o prueba otra vez en un momento." : NO_ENTIENDE);
   };
-  // Lo que lleva: de lo calculado o elegido; de unas sobras, lo que se apuntó entonces; si no, solo las calorías escritas.
-  const gramos = (k: "protein100" | "carbs100" | "fat100" | "fiber100", s: number | null | undefined) =>
-    bocados.length ? Math.round(total(bocados, k) * 10) / 10 : sobra ? s ?? null : null;
-  const n: Nutri = {
-    kcal: kcal ? Math.round(+kcal.replace(",", ".")) : null,
-    protein: gramos("protein100", sobra?.protein), carbs: gramos("carbs100", sobra?.carbs), fat: gramos("fat100", sobra?.fat), fiber: gramos("fiber100", sobra?.fiber),
-  };
-  // Lo que gasta de «En casa»: los alimentos de la tabla. Si solo se corrige el nombre, los de antes.
-  const deCasa = bocados.length ? bocados.flatMap((b): [string, number][] => (b.food ? [[b.food, b.grams]] : [])) : antes && sobra === antes ? antes.items ?? [] : [];
-  // Los premios de lo apuntado: lo que diga el cálculo o, escrito a mano, por sus palabras.
-  const premios: Premio[] = [];
-  if (!antes) for (const id of bocados.length ? bocados.map((b) => b.reward) : [premioDe(name, catalogo ?? [])?.id]) {
-    const p = catalogo?.find((c) => c.item.id === id)?.item;
-    if (p && !premios.includes(p)) premios.push(p);
-  }
-  const comido = hace !== null;
-  const pendiente = comido && premios.some((p) => !cobro[p.id]);
-  /** Tocar el dibujo de un vale: lo añade como un alimento más, con su ración, y lo paga con ese vale. */
-  const usarVale = (v: Vale) => {
-    const r = v.item;
-    setVales([...vales, v.id]);
-    setCobro({ ...cobro, [r.id]: "vale" });
-    pon([...bocados, { name: r.name.toLowerCase(), food: null, grams: 100, kcal100: r.kcal, protein100: r.protein, carbs100: r.carbs, fat100: r.fat, fiber100: r.fiber, unit: { one: "ración", many: "raciones", grams: 100 }, cuantas: "1", reward: r.id }]);
-  };
-  const enviar = (e?: FormEvent) => {
-    e?.preventDefault();
-    if (enviando) return;
-    if (pendiente) return setAviso("Di si gastas un vale o pagas los premios.");
-    const escrito = name.trim() || bocados.map((b) => `${b.name} (${cantidad(b)})`).join(", ");
-    const texto = escrito.charAt(0).toUpperCase() + escrito.slice(1);
-    if (!texto) return setAviso("Escribe qué has comido.");
-    setEnviando(true);
-    const usados = new Set<number>();
-    // Un vale de cada premio: primero los añadidos con su dibujo, luego cualquiera libre.
-    const valeDe = (p: Premio) => {
-      const v = monedero?.held.find((x) => x.item.id === p.id && vales.includes(x.id) && !usados.has(x.id)) ?? monedero?.held.find((x) => x.item.id === p.id && !x.reserved && !usados.has(x.id));
-      if (v) usados.add(v.id);
-      return v;
-    };
-    // Sin comer aún, solo cuentan los vales: se guardan para esa comida.
-    const rewards: Cobro[] = premios.flatMap((p) => {
-      if (cobro[p.id] === "no" || (!comido && cobro[p.id] !== "vale")) return [];
-      const v = cobro[p.id] === "vale" ? valeDe(p) : undefined;
-      return comido || v ? [{ item: p.id, voucher: v?.id ?? null }] : [];
-    });
-    const corto = titulo.trim();
-    guardar({ meal, items: deCasa, away: fuera, name: (corto || texto).slice(0, 200), detail: corto && corto !== texto ? texto.slice(0, 300) : undefined, n, hace: hace === null ? null : hace in EN ? haceDe(hace) : +hace, rewards }).then(() => rewards.length && avisaMonedas()).catch((e) => setAviso(frase(String(e)))).finally(() => vivo.current && setEnviando(false));
-  };
-  // La lista de alimentos, solo si el cálculo no ha podido (la IA entiende cualquier cosa escrita).
-  const conLista = calc?.state === "error" || (calc?.state === "done" && calc.items.length === 0);
   return (
-    <form className={`otra-cosa ${className}`} onSubmit={enviar}>
-      <Accion ico="cerrar" className="cerrar-form" titulo="Cerrar" onClick={cancelar} sinAyuda />
-      <h2>{antes ? "Corregir lo apuntado" : en ? `En vez de ${en.name.toLowerCase()}` : "Algo fuera del menú"}</h2>
-      {sobras.length > 0 && !antes && (
-        <div className="fila sobras-ayer"><span className="soft">Sobras de ayer:</span>{sobras.map((x) => (
-          <button type="button" key={x.id} className="go b" onClick={() => (setName(`Sobras: ${x.name}`), setKcal(String(x.kcal ?? "")), setBocados([]), setSobra(x), setCalc(undefined))}>{x.name}</button>
-        ))}</div>
-      )}
-      {libres.length > 0 && (
-        <div className="vales-otra"><span className="soft">Tus vales:</span>
-          {libres.map((v) => <button key={v.id} type="button" className="vale-chip" title={`Añadir ${v.item.name.toLowerCase()} (${v.item.portion}) con su vale`} onClick={() => usarVale(v)}><DibujoPremio p={v.item} /><span>{v.item.name}<small>{v.item.kcal} kcal</small></span></button>)}
-        </div>
-      )}
-      <label className="que-comido">{en && hace === null ? "Qué vas a comer" : "Qué has comido"}
-        <span className="escribir-comida">
-          <textarea autoFocus maxLength={300} rows={2} placeholder="2 huevos fritos y calabacín rebozado" value={name} onChange={(e) => (setName(e.target.value), setCalc(undefined))} />
-          <Accion ico="calcular" titulo="Calcular lo que lleva" texto="Lo separa en alimentos con sus calorías, proteína y fibra" donde="arriba-dcha" disabled={!name.trim() || calc?.state === "working"} onClick={() => void calcular()} />
-        </span>
-      </label>
-      <label className="nombre-comido">Nombre<input maxLength={80} value={titulo} placeholder="La IA lo propone al calcular" onChange={(e) => setTitulo(e.target.value)} /></label>
-      {calc?.state === "working" && <Calculando />}
-      {calc?.state === "error" && <p className="error">{NO_CALCULA}</p>}
-      {calc?.state === "done" && calc.items.length === 0 && <p className="soft">{NO_ENTIENDE}</p>}
-      {conLista && (
-        <div className="fila elegir">
-          <Buscar className="ancho" valor={busca} cambia={setBusca} alElegir={(v) => elegir(v)} placeholder="Elige de la lista" etiqueta="Alimento de la lista" opciones={[...foods].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.name)} />
-          <Accion ico="mas" titulo="Añadir" texto="El alimento elegido de la lista" onClick={() => elegir(busca)} />
-        </div>
-      )}
-      {bocados.length > 0 && (
-        <TablaBocados l={bocados} pon={pon} alQuitar={(b, quedan) => {
-          if (b.reward && !quedan.some((x) => x.reward === b.reward)) setVales(vales.filter((id) => monedero?.held.find((x) => x.id === id)?.item.id !== b.reward));
-        }} />
-      )}
-      {!comido && premios.some((p) => cobro[p.id] === "vale") && <p className="soft">El vale se guarda para esta comida y se gasta cuando la apuntes como comida.</p>}
-      {comido && premios.map((p) => {
-        const vale = monedero?.held.some((x) => x.item.id === p.id && (!x.reserved || vales.includes(x.id)));
-        const precio = catalogo?.find((c) => c.item.id === p.id)?.price ?? 0;
-        return (
-          <div key={p.id} className="premio-comido">
-            <DibujoPremio p={p} />
-            <span><b>{p.name}</b> es un premio de la tienda.<small className="soft">{vale ? "Tienes un vale." : `Tienes ${(monedero?.points ?? 0).toLocaleString("es")} puntos.`}</small></span>
-            <div className="dos" role="radiogroup" aria-label={`${p.name}: cómo lo pagas`}>
-              {vale && <Accion ico="ticket" radio pulsado={cobro[p.id] === "vale"} titulo="Usar el vale" donde="arriba" onClick={() => setCobro({ ...cobro, [p.id]: "vale" })} />}
-              <button type="button" className="pagar" role="radio" aria-checked={cobro[p.id] === "pagar"} title={`Pagar ${precio} puntos`} onClick={() => setCobro({ ...cobro, [p.id]: "pagar" })}><Moneda />{precio}</button>
-              <Accion ico="cerrar" radio pulsado={cobro[p.id] === "no"} titulo="No lo pago" texto="Se apunta sin gastar vale ni puntos" donde="arriba" onClick={() => setCobro({ ...cobro, [p.id]: "no" })} />
-            </div>
-          </div>
-        );
-      })}
-      <label className="marca no-gastar"><input type="checkbox" checked={fuera} onChange={() => setFuera(!fuera)} />
-        <span>No gastar lo de casa<small className="soft">{fuera ? "Comes fuera o en casa de otro." : deCasa.length ? "Se descuenta de «En casa» lo que tengas apuntado." : "Para descontarlo de «En casa», calcula antes lo que lleva."}</small></span></label>
-      <div className="campos">
-        {bocados.length === 0 && <label>Calorías<input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="Si las sabes" /></label>}
-        {en && !pasada && !antes && (
-          <Accion ico="comido" className="ya-o-no" pulsado={hace !== null} titulo={hace === null ? "Aún no lo has comido" : "Ya lo has comido"} texto={hace === null ? "Tócalo si ya te lo has comido" : "Tócalo si aún no"} onClick={() => setHace(hace === null ? "0" : null)} />
-        )}
-        {hace !== null && !antes && <label>Cuándo<Elegir etiqueta="Cuándo" valor={hace} cambia={setHace} opciones={cuandos(en?.meal)} /></label>}
-        {antes
-          ? <Accion ico="listo" principal className="enviar-otra" disabled={enviando} titulo="Guardar" sinAyuda onClick={() => enviar()} />
-          : <Accion ico={en ? "otra" : "mas"} principal className="enviar-otra" disabled={enviando} titulo={en ? (hace === null ? "Cambiarla" : "Cambiarla y apuntarla") : "Añadir"} texto={en ? undefined : "Lo apunta en lo que has comido"} onClick={() => enviar()} />}
+    <>
+      <div className="anadir">
+        <Buscar valor={busca} cambia={setBusca} alElegir={(v) => void anade(v)} placeholder="Añadir algo" etiqueta="Qué le añades" maxLength={200} opciones={foods.map((f) => f.name).sort((a, b) => a.localeCompare(b))} />
+        <Accion ico="mas" titulo="Añadir" texto="De la lista o, si no está, lo calcula la IA" donde="arriba-dcha" disabled={!busca.trim() || calculando} onClick={() => void anade(busca)} />
       </div>
+      {calculando && <Calculando />}
       {aviso && <p className="error" role="alert">{aviso}</p>}
-    </form>
+    </>
   );
 }
+
+/** Una lista de alimentos con otros más: de los de la tabla que ya están, se suma la cantidad. */
+export const sumaBocados = (foods: Alimento[], l: Bocado[], nuevos: Bocado[]) => nuevos.reduce((t, n) => {
+  const i = n.food ? t.findIndex((x) => x.food === n.food) : -1;
+  const f = foods.find((x) => x.id === n.food);
+  return i < 0 || !f ? [...t, n] : t.map((x, j) => (j === i ? bocadoDe(f, x.grams + n.grams) : x));
+}, l);

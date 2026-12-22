@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useAtras } from "./atras";
 import { type Atajo, kcalAtajo, nutriAtajo } from "./Picoteo";
 import { avisaMonedas, DibujoPremio } from "./premio";
-import { Accion, AccionCompra, type Apunte, cifras, comer, enLista, Falta, NOMBRES, OtraCosa, plato } from "./platos";
-import { type Alimento, type Aprovecha, type Comida, cualComida, comidaPasada, type Comido, diaDe, type Monedero, type Nutri, falta, frase, haceDe, horaDe, invoke, isoDia, num, type ProteinaDia, type Semana, type User, usar, horaLogica, logica, hoyIso } from "./api";
+import { Accion, AccionCompra, cifras, comer, enLista, Falta, NOMBRES, plato } from "./platos";
+import { type Apunte, corregirOtra, CorregirOtra, guardarOtra, OtraCosa } from "./OtraCosa";
+import { type Alimento, type Aprovecha, type Comida, cualComida, comidaPasada, type Comido, diaDe, type Monedero, type Nutri, falta, frase, haceDe, horaDe, invoke, isoDia, num, type ProteinaDia, type Semana, type User, usar, horaLogica, logica } from "./api";
 import { useRecuerda } from "./recuerda";
 import { Ajustar } from "./Ajustar";
 import { Aprovechar, Opciones } from "./Aprovechar";
@@ -19,6 +20,7 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana, coach, ya = [
   const [doble, setDoble] = useState(false);
   const [cambiando, setCambiando] = useState(false);
   const [ajustando, setAjustando] = useState(false);
+  const { data: foods } = usar<Alimento[]>("get_foods");
   useEffect(() => setAjustando(false), [c.day, c.meal, c.id]);
   // En el móvil la receta sale encima de la lista: si no se ve, se baja (o sube) hasta ella.
   const caja = useRef<HTMLElement>(null);
@@ -54,6 +56,9 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana, coach, ya = [
   );
   const resumen = <><p>{c.minutes} minutos. {c.kcal} kcal{c.portions > 1 ? " la ración" : ""}.</p>{nutrientes(c)}</>;
   const quitados = c.parts.filter((p) => p.grams === 0);
+  // Lo que se les cambia a unas sobras.
+  const sin = quitados.length ? `, sin ${y(quitados.map((p) => p.name.toLowerCase()))}` : "";
+  const anade = c.adds.length ? ` Añádeles ${y(c.adds.map((a) => a.toLowerCase()))}.` : " No hay que cocinar ni comprar nada.";
   const preparar = (
     <>
       <h2>{c.portions > 1 ? `Para ${c.portions} raciones` : "Para una persona"}</h2>
@@ -73,14 +78,15 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana, coach, ya = [
         <details className="la-del-menu"><summary>La del menú era: {c.name}</summary>{resumen}{!origen && preparar}</details>
       </> : resumen}
       {!c.custom && !comida && c.missing && <p className={c.missing.length ? "falta" : "lo-hay"}>{falta(c.missing)}.</p>}
-      {origen && !otra.length && <p className="ojo">Son las sobras de {cualComida(origen[0], origen[1], today)}: no hay que cocinar ni comprar nada.</p>}
+      {origen && !otra.length && <p className="ojo">Son las sobras de {cualComida(origen[0], origen[1], today)}{sin}.{anade}</p>}
       {sobras.length > 0 && <p className="ojo">Haces el doble: sobra para {sobras.map((m) => cualComida(m.day, m.meal, today)).join(" y ")}.</p>}
       {c.free > 0 && <p className="ojo">{paso || c.done ? "Ha sobrado" : "Haces de más: queda"} {c.free === 1 ? "una ración" : `${c.free} raciones`}. {paso || c.done ? "Está" : "Estará"} en Comida → Hoy, en «Sobras», para ponerla cuando quieras.</p>}
       {!origen && !otra.length && preparar}
       <div className="fila acciones">
         <Accion ico="coach" titulo="Preguntar al coach" texto="Sobre esta comida" onClick={preguntar} />
-        {!origen && !otra.length && !c.skipped && <Accion ico="ajustar" titulo="Ajustar" texto="Añadir, quitar o cambiar cantidades" pulsado={ajustando} onClick={() => setAjustando(!ajustando)} />}
-        {!c.done && !paso && !origen && !c.custom && <AccionCompra m={c} today={today} cambiar={(cmd, on) => orden(cmd, { on })} />}
+        {c.custom && <Accion ico="lapiz" titulo="Corregirlo" texto="El nombre o lo que lleva" pulsado={ajustando} onClick={() => setAjustando(!ajustando)} />}
+        {!otra.length && !c.skipped && <Accion ico="ajustar" titulo="Ajustar" texto={origen ? "Añadir o quitar algo a las sobras" : "Añadir, quitar o cambiar cantidades"} pulsado={ajustando} onClick={() => setAjustando(!ajustando)} />}
+        {!c.done && !paso && (!origen || c.missing) && !c.custom && <AccionCompra m={c} today={today} cambiar={(cmd, on) => orden(cmd, { on })} />}
         {semana && <Accion ico="comido" pulsado={c.done} titulo={c.done ? "Ya la has hecho" : "Ya la he hecho"} texto={c.done ? "Toca para deshacerlo" : "Se descuenta lo gastado de «En casa»"} onClick={() => orden("menu_cook", { on: !c.done })} />}
         {cambio && !comidaPasada(c.day, "cena", today) && <Accion ico="intercambiar" titulo={`Cambiarla por la ${NOMBRES[cambio.meal].toLowerCase()}`} texto={`${plato(cambio).name} pasa aquí, y esto, a la ${NOMBRES[cambio.meal].toLowerCase()}`} onClick={() => hecho(invoke("menu_exchange", { userId: user.id, day: c.day }))} />}
         {!c.done && !comida && <Accion ico="cambiar" titulo="Cambiar por otra" texto="Elige otra receta para esta comida" pulsado={cambiando} onClick={() => setCambiando(!cambiando)} />}
@@ -89,7 +95,8 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana, coach, ya = [
         {destinos.length > 0 && c.portions === 1 && <Accion ico="doble" pulsado={doble} titulo="Hacer el doble" texto="La otra ración, para otra comida o cena" onClick={() => setDoble(!doble)} />}
         {!origen && !otra.length && <Accion ico="nogusta" pulsado={gusto} titulo="No me gusta" texto="El plato o alguno de sus ingredientes" onClick={() => setGusto(!gusto)} />}
       </div>
-      {ajustando && <Ajustar key={`${clave}|${c.id}`} user={user} c={c} cerrar={() => setAjustando(false)}
+      {ajustando && c.custom && <CorregirOtra key={`${clave}|otra`} user={user} c={c} id={ya.find((x) => !x.planned)?.id} foods={foods ?? []} hecho={() => (setAjustando(false), setFallo(""), cambiado())} cancelar={() => setAjustando(false)} />}
+      {ajustando && !c.custom && <Ajustar key={`${clave}|${c.id}`} user={user} c={c} cerrar={() => setAjustando(false)}
         guardar={(tweak, always) => orden("menu_adjust", { tweak, always })} normal={() => hecho(invoke("recipe_plain", { userId: user.id, recipe: c.id }))} />}
       {doble && (
         <div className="opciones-receta">
@@ -204,7 +211,7 @@ export default function Comer({ user, coach }: { user: User; coach: () => void }
                         <span>{NOMBRES[m.meal]}{nota}</span>{plato(m).name}
                         {m.missing && !m.custom && !m.nobuy && <Falta l={m.missing} donde="abajo" />}
                       </button>
-                      {!paso && !m.done && !m.leftover_of && !m.skipped && !m.custom && (
+                      {!paso && !m.done && (!m.leftover_of || m.missing) && !m.skipped && !m.custom && (
                         <span className="accion-plato"><AccionCompra m={m} today={s.today} donde="arriba-dcha" cambiar={(cmd, on) => void orden(cmd, m, on)} /></span>
                       )}
                     </div>
@@ -223,14 +230,6 @@ export default function Comer({ user, coach }: { user: User; coach: () => void }
 
 const HORAS: Record<string, [number, number]> = { desayuno: [5, 12], comida: [12, 17], merienda: [17, 20], cena: [20, 29] };
 const ahoraToca = () => Object.entries(HORAS).find(([, [a, b]]) => horaLogica() >= a && horaLogica() < b)?.[0] ?? "cena";
-
-/** Guarda lo apuntado en «Otra cosa»: en lugar de esa comida del menú (comido ya o por comer) o como algo más. */
-export function guardarOtra(user: User, a: Apunte, en?: Comida) {
-  const { kcal, protein, carbs, fat, fiber } = a.n;
-  return en
-    ? invoke("menu_other", { userId: user.id, day: en.day, meal: en.meal, custom: { name: a.name, kcal, protein, carbs, fat, fiber, detail: a.detail ?? null, items: a.items, away: a.away }, minutesAgo: a.hace, rewards: a.rewards })
-    : invoke("eat", { userId: user.id, meal: a.meal, name: a.name, kcal, protein, carbs, fat, fiber, detail: a.detail ?? null, items: a.items, away: a.away, planned: false, minutesAgo: a.hace ?? 0, rewards: a.rewards });
-}
 
 /** Las calorías del día en una barra: lo que llevas, lo que traerá lo que queda del menú y lo que falta hasta la referencia. */
 function BarraDia({ llevas, meta, queda, p }: { llevas: number; meta: number; queda: number; p?: ProteinaDia }) {
@@ -258,14 +257,12 @@ export function LineaNutri({ p }: { p?: ProteinaDia }) {
 export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; coach: () => void }) {
   const fecha = logica(Date.now() + c1 * 86400000);
   const dia = isoDia(fecha);
-  const ayer = hoyIso(-1);
   // Mañana puede ser ya la semana que viene.
   const lunes = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return +x; };
   const offset = lunes(fecha) > lunes(logica()) ? 1 : 0;
   const { data: s, pedir } = usar<Semana>("get_menu", { userId: user.id, offset });
   const { data: otra, pedir: pedirO } = usar<Semana>("get_menu", { userId: user.id, offset: [5, 6, 0].includes(fecha.getDay()) ? 1 : offset });
   const { data: comido, pedir: pedirC } = usar<Comido[]>("get_eaten", { userId: user.id, day: dia }, 30000);
-  const { data: deAyer } = usar<Comido[]>("get_eaten", { userId: user.id, day: ayer });
   const { data: foods } = usar<Alimento[]>("get_foods");
   const { data: atajos } = usar<Atajo[]>("get_snacks");
   const { data: monedero, pedir: pedirM } = usar<Monedero>("get_wallet", { userId: user.id });
@@ -295,8 +292,7 @@ export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; c
   const volver = (m: Comida) => invoke("menu_restore", { userId: user.id, day: m.day, meal: m.meal }).then(todo, err);
   const apunta = (a: Apunte, en?: Comida) => guardarOtra(user, a, en).then(() => (setOtro(undefined), todo()));
   /** Corrige lo apuntado (`id`) y, si era otra cosa en lugar de la receta, también la de esa comida. */
-  const corregir = (a: Apunte, id?: number, m?: Comida) => invoke("fix_eaten", { userId: user.id, food: { name: a.name, ...a.n, detail: a.detail ?? null, items: a.items, away: a.away }, id: id ?? null, day: m?.day ?? null, meal: m?.meal ?? null })
-    .then(() => (setCorrige(undefined), todo()));
+  const corregir = (a: Apunte, id?: number, m?: Comida) => corregirOtra(user, a, id, m).then(() => (setCorrige(undefined), todo()));
   const total = comido.reduce((t, x) => t + (x.kcal ?? 0), 0);
   const c = del.find((m) => m.meal === abierta);
   const picoteo = comido.filter((x) => x.meal === "picoteo");
@@ -304,7 +300,6 @@ export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; c
   // Las que quedan por comer, también las de la semana que viene si ya está cerca.
   const semanas = [...s.meals, ...(otra && otra.meals[0]?.day !== s.meals[0]?.day ? otra.meals : [])];
   const quedan = semanas.filter((m) => !comidaPasada(m.day, m.meal, s.today) && !(m.day === dia && comido.some((x) => x.meal === m.meal)));
-  const sobrasAyer = (deAyer ?? []).filter((x) => (x.meal === "comida" || x.meal === "cena") && x.kcal);
   return (
     <>
       <div className="cab">
@@ -344,7 +339,7 @@ export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; c
                 {corrigiendo ? (
                   <OtraCosa user={user} en={m} pasada={paso} foods={foods ?? []} antes={antes} guardar={(a) => corregir(a, suyo[0]?.id, m.custom ? m : undefined)} cancelar={() => setCorrige(undefined)} />
                 ) : cambiando ? (
-                  <OtraCosa user={user} en={m} pasada={paso} foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a, m)} cancelar={() => setOtro(undefined)} />
+                  <OtraCosa user={user} en={m} pasada={paso} foods={foods ?? []} guardar={(a) => apunta(a, m)} hecho={() => (setOtro(undefined), todo())} cancelar={() => setOtro(undefined)} />
                 ) : (
                   <span className="fila acciones">
                     {!m.skipped && hoy && (ya.length > 0 || m.done
@@ -353,7 +348,7 @@ export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; c
                     {!ya.length && !m.done && !m.skipped && (hoy || !paso) && <Accion ico="otra" titulo="Comes algo distinto" texto={p.otra ? "Cambiarla por otra cosa" : undefined} onClick={() => setOtro(m.meal)} />}
                     {!cambio ? null : <Accion ico="intercambiar" titulo={`Cambiarla por la ${NOMBRES[cambio.meal].toLowerCase()}`} texto={`${plato(cambio).name} pasa aquí, y esto, a la ${NOMBRES[cambio.meal].toLowerCase()}`} onClick={() => void invoke("menu_exchange", { userId: user.id, day: m.day }).then(todo, err)} />}
                     {!ya.length && !m.done && !paso && <Accion ico="saltar" pulsado={m.skipped} titulo={m.skipped ? "Ya no me la salto" : "Me la salto"} texto={m.skipped ? undefined : "Ni se compra ni se cocina"} onClick={() => void saltar(m, !m.skipped)} />}
-                    {!paso && !m.done && !m.leftover_of && !m.skipped && !m.custom && !ya.length && <AccionCompra m={m} today={s.today} cambiar={(cmd, on) => void invoke(cmd, { userId: user.id, day: m.day, meal: m.meal, on }).then(todo, err)} />}
+                    {!paso && !m.done && (!m.leftover_of || m.missing) && !m.skipped && !m.custom && !ya.length && <AccionCompra m={m} today={s.today} cambiar={(cmd, on) => void invoke(cmd, { userId: user.id, day: m.day, meal: m.meal, on }).then(todo, err)} />}
                     {["comida", "cena"].includes(m.meal) && (ya.length > 0 || m.done) && !otraYa && !origen && <AccionSobra c={m} pon={(on) => void invoke("menu_spare", { userId: user.id, day: m.day, meal: m.meal, on }).then(todo, err)} />}
                     {antes && <Accion ico="lapiz" titulo="Corregirlo" texto="El nombre o lo que lleva" onClick={() => (setOtro(undefined), setCorrige(`m:${m.meal}`))} />}
                     {(m.custom || otraYa) && <Accion ico="volver" titulo="Volver a la receta" texto={m.name} onClick={() => void volver(m)} />}
@@ -393,7 +388,7 @@ export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; c
         return x && <OtraCosa user={user} className="bloque" meal="extra" foods={foods ?? []} antes={x} guardar={(a) => corregir(a, x.id)} cancelar={() => setCorrige(undefined)} />;
       })()}
       {hoy && otro === "extra" && (
-        <OtraCosa user={user} className="bloque" meal="extra" foods={foods ?? []} sobras={sobrasAyer} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
+        <OtraCosa user={user} className="bloque" meal="extra" foods={foods ?? []} guardar={(a) => apunta(a)} cancelar={() => setOtro(undefined)} />
       )}
       {hoy && <Proteina p={prot} />}
       {hoy && (

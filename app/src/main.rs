@@ -778,7 +778,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(res.map_err(err)?)
         }
-        // La receta de una comida con algo de más, de menos o en otra cantidad; con `always`, también las próximas veces.
+        // La receta de una comida, o unas sobras, con algo de más, de menos o en otra cantidad; con `always`, también las próximas veces.
         "menu_adjust" => {
             let (user, day, meal, tweak): (i64, String, String, menu::Tweak) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "tweak")?);
             let res = menu::adjust(&app.db.lock().unwrap(), user, &day, &meal, tweak, arg(v, "always")?, kfitness_core::walk::today());
@@ -959,16 +959,19 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             if planned && n.protein.is_none() {
                 n = agenda::Amounts { kcal, ..planned_amounts(&db, user, walk::day(ts), &meal).unwrap_or_default() };
             }
-            let id = agenda::eat(&db, user, ts, &meal, &name, n, planned).map_err(err)?;
-            agenda::set_detail(&db, user, id, arg::<Option<String>>(v, "detail")?.as_deref()).map_err(err)?;
-            claim(&db, user, v, id, ts)?;
-            // Lo que no es del menú gasta lo de casa, salvo que sea comido fuera.
+            let tx = db.unchecked_transaction().map_err(err)?;
+            let id = agenda::eat(&tx, user, ts, &meal, &name, n, planned).map_err(err)?;
+            agenda::set_detail(&tx, user, id, arg::<Option<String>>(v, "detail")?.as_deref()).map_err(err)?;
+            claim(&tx, user, v, id, ts)?;
+            // Lo que no es del menú gasta lo de casa, salvo que sea comido fuera o una ración de sobras (`leftover`).
             if !planned {
                 let day = walk::day(ts);
-                let (items, away): (Option<Vec<(String, f64)>>, Option<bool>) = (arg(v, "items")?, arg(v, "away")?);
-                menu::use_home(&db, user, id, &items.unwrap_or_default(), away.unwrap_or(false), 1.0).map_err(err)?;
-                menu::settle(&db, user, &day.to_string(), &meal).map_err(err)?;
+                let (items, extra, away): (Option<Vec<(String, f64)>>, Option<Vec<menu::Extra>>, Option<bool>) = (arg(v, "items")?, arg(v, "extra")?, arg(v, "away")?);
+                let home = menu::Home::new(items.unwrap_or_default(), extra.unwrap_or_default(), away.unwrap_or(false), arg(v, "leftover")?);
+                menu::use_home(&tx, user, id, home, 1.0).map_err(err)?;
+                menu::settle(&tx, user, &day.to_string(), &meal).map_err(err)?;
             }
+            tx.commit().map_err(err)?;
             out(id)
         }
         // Otra cosa en lugar de la receta: ya comida (`minutesAgo`) o por comer (sin él).
@@ -1029,7 +1032,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 let n = agenda::Amounts { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber };
                 agenda::fix_eaten(&tx, user, id, &food.name, n).map_err(err)?;
                 agenda::set_detail(&tx, user, id, food.detail.as_deref()).map_err(err)?;
-                menu::use_home(&tx, user, id, &food.items, food.away, 1.0).map_err(err)?;
+                menu::use_home(&tx, user, id, menu::Home::new(food.items, food.extra, food.away, None), 1.0).map_err(err)?;
             }
             if let (Some(day), Some(meal)) = (&day, &meal) {
                 menu::settle(&tx, user, day, meal).map_err(err)?;

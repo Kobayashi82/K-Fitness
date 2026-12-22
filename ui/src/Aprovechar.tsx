@@ -6,6 +6,12 @@ const fuerte = (meal: string) => ["comida", "cena"].includes(meal);
 const masDias = (day: string, n: number) => isoDia(new Date(new Date(`${day}T12:00`).getTime() + n * 86400000));
 const y = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} y ${l.at(-1)}` : l[0] ?? "");
 
+/** Unas sobras pueden ir en esa comida: una comida o cena de después de la suya, como mucho tres días más tarde. */
+export function sobraVale(s: Sobra, m: Comida) {
+  const [day, meal] = s.key.split("|");
+  return fuerte(m.meal) && m.day <= masDias(day, 3) && (m.day > day || (m.day === day && meal === "comida" && m.meal === "cena"));
+}
+
 /** Un plato que se puede elegir: lo que lleva, lo que gasta y lo que faltaría. */
 export function Plato({ o, gasta, abierto, onClick }: { o: Opcion; gasta?: string[]; abierto?: boolean; onClick: () => void }) {
   return (
@@ -61,10 +67,7 @@ export function Aprovechar({ a, comidas, today, poner, sobra, tirar, acabar }: {
     const hasta = masDias(today, Math.max(1, Math.min(...a.soon.filter((s) => o.uses.includes(s.item)).map((s) => s.left))));
     return libres.filter((m) => m.day <= hasta && m.id !== o.id && (m.meal === o.meal || (fuerte(m.meal) && fuerte(o.meal))));
   };
-  const paraSobra = (s: Sobra) => {
-    const [day, meal] = s.key.split("|");
-    return libres.filter((m) => fuerte(m.meal) && m.day <= masDias(day, 3) && (m.day > day || (m.day === day && meal === "comida" && m.meal === "cena"))).slice(0, 4);
-  };
+  const paraSobra = (s: Sobra) => libres.filter((m) => sobraVale(s, m)).slice(0, 4);
   if (!a.leftovers.length && !a.soon.length) return null;
   return (
     <div className="bloque gastar">

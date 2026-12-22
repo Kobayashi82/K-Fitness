@@ -451,10 +451,9 @@ pub struct Soon {
 fn expiring(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Vec<Soon>> {
     let today = walk::day_of(now);
     let eaten = crate::agenda::eaten(db, user, today)?;
-    let mut st = db.prepare(&format!("SELECT day, meal, recipe, {TWEAK} FROM menu m WHERE NOT done AND NOT skipped AND custom IS NULL AND leftover_of IS NULL AND day>=?1 AND day<=?2"))?;
-    let mut plans = st.query_map(params![today.to_string(), (today + Days::new(2)).to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    plans.retain(|(d, m, ..)| !passed(d, m, now) && !(*d == today.to_string() && eaten.iter().any(|e| e.meal == *m)));
-    plans.sort_by_key(|(d, m, ..)| (d.clone(), slot(m)));
+    let mut plans = pending(db, now)?;
+    plans.retain(|p| !(p.day == today.to_string() && eaten.iter().any(|e| e.meal == p.meal)));
+    plans.sort_by_key(|p| (p.day.clone(), slot(&p.meal)));
     let mut out = Vec::new();
     for s in stock(db, today)? {
         let (Some(item), Some(left)) = (s.key.strip_prefix("i:"), s.left) else { continue };
@@ -462,7 +461,7 @@ fn expiring(db: &Connection, user: i64, now: NaiveDateTime) -> Result<Vec<Soon>>
             continue;
         }
         let until = (today + Days::new(left.max(1) as u64)).to_string();
-        let by = plans.iter().find(|(d, _, id, t)| *d <= until && made(id, t.as_deref()).is_some_and(|r| r.con.contains_key(item))).map(|(d, m, ..)| (d.clone(), m.clone()));
+        let by = plans.iter().find(|p| p.day <= until && p.con.contains_key(item)).map(|p| (p.day.clone(), p.meal.clone()));
         out.push(Soon { item: item.into(), name: s.name, left, by });
     }
     Ok(out)

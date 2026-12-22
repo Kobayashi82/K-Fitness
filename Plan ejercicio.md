@@ -295,7 +295,7 @@ K-Fitness/
   - Falta: añadir recetas propias desde el programa.
   - Hecho: la lista se ve y se tacha sin cobertura en la tienda; lo tachado se manda al volver la conexión.
 - Para apuntar lo que se come:
-  - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche), y las sobras de ayer. Los botones se
+  - Hecho: picoteo y café de un toque (puñados de frutos secos, café con leche). Los botones se
     añaden, cambian, ordenan y quitan en Ajustes → Comida: de la tabla (en piezas o gramos) o, si no está, con las
     calorías a mano o calculadas por la IA (`core/src/snacks.rs`, `ui/src/Picoteo.tsx`).
   - Hecho: texto libre («dos huevos y una tostada»). Qwen4 (Llama-Swap, con turno de GPU Swap) lo separa en alimentos con
@@ -311,10 +311,19 @@ K-Fitness/
   - Hecho (2026-12-20): al comer «Otra cosa» (o algo fuera del menú) se descuentan de «En casa» los alimentos de la tabla
     que lleva, salvo con «No gastar lo de casa» (comido fuera o de otro). Al quitarlo, corregirlo o volver a la receta,
     vuelve justo lo descontado (`eaten.home`, `menu::use_home`). Las sobras no gastan otra vez. El picoteo no descuenta.
+    Lo que gasta una receta también se guarda (`menu.used`): al desmarcarla vuelve lo que se descontó, no lo que pedía.
   - Hecho (2026-12-20): «Ajustar» una receta (`core/src/menu/adjust.rs`, `ui/src/Ajustar.tsx`, orden `menu_adjust`):
     añadir, quitar o cambiar cantidades, de la tabla o, si no está, con la IA. Cambia lo que lleva, la compra, la despensa,
     las sobras y, si ya estaba comida, lo apuntado. Solo para esa comida (`menu.tweak`) o, con «Hacerla siempre así», para
-    todas las veces (`recipe_tweaks`; lo hecho o pasado no cambia). Las sobras de otra comida no se ajustan.
+    todas las veces (`recipe_tweaks`; lo hecho o pasado no cambia).
+  - Hecho (2026-12-22): las sobras también se ajustan (pisto con patatas en vez de huevo): lo demás sigue con las cantidades
+    de su plato, de casa solo se gasta y se compra lo añadido, y lo quitado vuelve si se había gastado. Si luego se cambia
+    el plato, sus sobras lo siguen, menos en lo que ya era suyo.
+  - Hecho (2026-12-22): «Comes algo distinto» empieza por «El mismo plato, cambiándole algo» (`ui/src/OtraCosa.tsx`) y enseña
+    las sobras marcadas, de hoy o de los tres días de antes (antes salía todo lo comido ayer): al tocar una, va a esa
+    comida. En «Algo fuera del menú», una ración de sobras se apunta sin gastar otra vez (`eaten.home`, `leftover`).
+  - Hecho (2026-12-22): lo escrito a mano se corrige sobre la lista de lo que lleva, sin calcularlo todo otra vez. Se guarda
+    también lo que no está en la tabla (`Custom.extra`); si la lista de algo antiguo no cuadra con sus calorías, no sale.
   - Hecho (2026-12-20): con otra cosa puesta, la ficha enseña arriba lo que se come y deja plegada la receta del menú.
   - Hecho (2026-12-16): hidratos, grasa y fibra por 100 g de toda la tabla (`nutrientes` en `recetas.json`, USDA
     aproximado) además de kcal y proteína; la IA también los estima. Cada comida dice kcal, proteína y fibra; la receta,

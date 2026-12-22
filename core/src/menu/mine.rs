@@ -51,8 +51,7 @@ impl Mine {
             return Err(anyhow!("revisa los minutos"));
         }
         let ok = |g: f64| g > 0.0 && g <= 3000.0;
-        let per100 = |e: &Extra| (0.0..=900.0).contains(&e.kcal100) && [e.protein100, e.carbs100, e.fat100, e.fiber100].iter().all(|x| (0.0..=100.0).contains(x));
-        if self.con.iter().any(|(i, g)| !BOOK.ingredients.contains_key(i) || !ok(*g)) || self.extra.iter().any(|e| !ok(e.grams) || e.name.trim().is_empty() || !per100(e)) {
+        if self.con.iter().any(|(i, g)| !BOOK.ingredients.contains_key(i) || !ok(*g)) || self.extra.iter().any(|e| !ok(e.grams) || !e.valid()) {
             return Err(anyhow!("revisa las cantidades"));
         }
         match self.con.len() + self.extra.len() {
@@ -69,7 +68,7 @@ impl Mine {
             meal: self.meal,
             minutes: self.minutes,
             con: self.con.into_iter().map(|(i, g)| (i, (g * 10.0).round() / 10.0)).collect(),
-            extra: self.extra.into_iter().map(|e| Extra { name: e.name.trim().chars().take(60).collect(), grams: (e.grams * 10.0).round() / 10.0, ..e }).collect(),
+            extra: self.extra.into_iter().map(Extra::tidy).collect(),
             steps,
         };
         let kcal = nutrition(&m.recipe("")).0;
@@ -215,6 +214,22 @@ mod tests {
         assert_eq!(recipe(&id).unwrap().minutos, 25);
         assert_eq!(all().len(), n + 1);
         assert_eq!(get_mine(&c, &id).unwrap().minutes, 25);
+    }
+
+    #[test]
+    fn adjusting_it_keeps_what_is_not_in_the_table() {
+        let (c, u) = mem();
+        let id = save_mine(&c, None, tortilla()).unwrap();
+        let monday = NaiveDate::from_ymd_opt(2027, 3, 1).unwrap();
+        week(&c, u, monday, 2000.0).unwrap();
+        set_recipe(&c, u, &monday.to_string(), "cena", &id).unwrap();
+        let get = || week(&c, u, monday, 2000.0).unwrap().into_iter().find(|m| m.recipe.id == id).unwrap();
+        adjust(&c, u, &monday.to_string(), "cena", Tweak { con: [("patata".to_string(), 100.0)].into(), extra: Some(tortilla().extra) }, false, monday).unwrap();
+        assert_eq!((get().recipe.nombre.as_str(), get().extra.len(), get().changed.len()), ("Tortilla de calabacín + patatas", 1, 1));
+        adjust(&c, u, &monday.to_string(), "cena", Tweak::default(), false, monday).unwrap();
+        assert_eq!((get().recipe.nombre.as_str(), get().extra.len()), ("Tortilla de calabacín", 1));
+        adjust(&c, u, &monday.to_string(), "cena", Tweak { extra: Some(vec![]), ..Default::default() }, false, monday).unwrap();
+        assert_eq!((get().recipe.nombre.as_str(), get().extra.len(), get().base_extra.len()), ("Tortilla de calabacín sin salsa rara", 0, 1));
     }
 
     #[test]

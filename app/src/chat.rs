@@ -275,7 +275,7 @@ pub fn dish(db: &Connection, user: i64, a: &About) -> Result<(String, String)> {
     }
     s += &format!("Una ración: {}. Se tarda {} minutos.\n", has(Some(m.kcal), Some(m.protein as f64), Some(m.carbs as f64), Some(m.fat as f64), Some(m.fiber as f64)), m.recipe.minutos);
     if other.is_empty() && let Some(of) = m.leftover_of.as_deref().and_then(|k| k.split_once('|')) {
-        s += &format!("Son sobras de la {} del {}: ya está cocinada.\n", of.1, of.0);
+        s += &format!("Son sobras de la {} del {}: ya está cocinada{}.\n", of.1, of.0, if m.adds.is_empty() { String::new() } else { format!(", y les añade {}", m.adds.join(", ").to_lowercase()) });
     }
     s += &format!("Ingredientes{}: {}.\n", if m.portions > 1 { format!(" para {} raciones", m.portions) } else { String::new() }, m.needs.join(", "));
     if !m.changed.is_empty() || m.parts.iter().any(|p| p.grams == 0.0) {

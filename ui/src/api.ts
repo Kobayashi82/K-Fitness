@@ -18,8 +18,8 @@ export type ProteinaDia = {
 export type Nutri = { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
 /** Otra cosa en lugar de la receta. */
 export type Otro = Nutri & { name: string; detail?: string } & DeCasa;
-/** Los alimentos que lleva (id y gramos), que se gastan de «En casa», o no si se come fuera (`away`). */
-export type DeCasa = { items?: [string, number][]; away?: boolean };
+/** Los alimentos que lleva (id y gramos), que se gastan de «En casa», o no si se come fuera (`away`), y los que no están en la tabla. */
+export type DeCasa = { items?: [string, number][]; extra?: Extra[]; away?: boolean };
 /** Un ingrediente que no está en la tabla, con lo que tiene por 100 g. */
 export type Extra = { name: string; grams: number; kcal100: number; protein100: number; carbs100: number; fat100: number; fiber100: number };
 /** Hacia dónde va el peso (forecast.rs). */
@@ -46,9 +46,13 @@ export type Comida = {
   nobuy: boolean;
   /** Raciones de sobra que no van a ninguna comida. */
   free: number;
-  /** Los ingredientes de una ración: `grams`, los que lleva (0, quitado); `base`, los de la receta (0, añadido). */
+  /** Los ingredientes de una ración: `grams`, los que lleva (0, quitado); `base`, los de la receta o, si son sobras, los del plato del que son (0, añadido). */
   parts: { id: string; name: string; grams: number; base: number }[];
+  /** Lo que lleva que no está en la tabla, y lo mismo de la receta (o del plato del que son las sobras). */
   extra: Extra[];
+  base_extra: Extra[];
+  /** Si son sobras, lo que se les añade: «200 g de patatas». */
+  adds: string[];
   /** De `needs`, los añadidos o con otra cantidad. */
   changed: number[];
   /** La receta se hace siempre con sus cambios. */
@@ -315,7 +319,8 @@ export type MiReceta = { name: string; meal: string; minutes: number; con: Recor
 /** Lo que escribe la IA a partir de lo que se cuenta de un plato. */
 export type Borrador = { state: "working"; step: string } | { state: "done"; recipe: { name: string; meal: string; minutes: number; items: Bocado[]; steps: string[] } } | { state: "error"; error: string };
 /** Raciones que sobraron de una comida (`key`: «día|comida») y no tienen sitio. */
-export type Sobra = { key: string; name: string; kcal: number | null; protein: number | null; portions: number; left: number };
+/** Raciones que han sobrado de una comida (`key`, «día|comida»), con lo que lleva una. */
+export type Sobra = Nutri & { key: string; name: string; items: [string, number][]; extra: Extra[]; portions: number; left: number };
 export type Aprovecha = { leftovers: Sobra[]; soon: Pronto[]; ideas: Opcion[] };
 export type Alimento = { id: string; name: string; aisle: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; pack: Envase | null };
 /** Una pieza de algo que se come por piezas: «huevo», «huevos» y lo que pesa una. */
