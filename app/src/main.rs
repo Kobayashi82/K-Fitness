@@ -785,6 +785,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(res.map_err(err)?)
         }
+        // Cómo se llamaría con ese ajuste, para proponerlo.
+        "menu_name" => {
+            let (user, day, meal, tweak): (i64, String, String, menu::Tweak) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "tweak")?);
+            out(menu::propose(&app.db.lock().unwrap(), user, &day, &meal, tweak).map_err(err)?)
+        }
         // La receta, otra vez como en el recetario.
         "recipe_plain" => {
             let res = menu::set_always(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "recipe")?, None, kfitness_core::walk::today());

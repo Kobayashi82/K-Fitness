@@ -43,7 +43,7 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
         </section>
         <section>
           <h2>Hoy comes</h2>
-          {(marcadas.length ? marcadas : hoy).map((m) => <p key={m.meal} className="linea"><span>{m.name}</span><span className="soft">{m.minutes} min</span></p>)}
+          {(marcadas.length ? marcadas : hoy).map((m) => <p key={m.meal} className="linea"><span>{m.name}</span><span className="soft">{m.leftover_of ? "Sobras" : `${m.minutes} min`}</span></p>)}
           <button className="enlace" onClick={comer}>Ver el menú</button>
         </section>
         <section>

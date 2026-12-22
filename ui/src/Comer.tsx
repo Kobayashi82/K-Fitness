@@ -54,10 +54,10 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana, coach, ya = [
       {([["protein", "proteína"], ["carbs", "hidratos"], ["fat", "grasa"], ["fiber", "fibra"]] as const).map(([k, t]) => n[k] !== null && <span key={k}><b>{Math.round(n[k])} g</b> {t}</span>)}
     </p>
   );
-  const resumen = <><p>{c.minutes} minutos. {c.kcal} kcal{c.portions > 1 ? " la ración" : ""}.</p>{nutrientes(c)}</>;
+  const resumen = <><p>{!c.leftover_of && `${c.minutes} minutos. `}{c.kcal} kcal{c.portions > 1 ? " la ración" : ""}.</p>{nutrientes(c)}</>;
   const quitados = c.parts.filter((p) => p.grams === 0);
   // Lo que se les cambia a unas sobras.
-  const sin = quitados.length ? `, sin ${y(quitados.map((p) => p.name.toLowerCase()))}` : "";
+  const sin = quitados.length ? `, sin ${y(quitados.map((p) => p.name.toLowerCase()), "ni")}` : "";
   const anade = c.adds.length ? ` Añádeles ${y(c.adds.map((a) => a.toLowerCase()))}.` : " No hay que cocinar ni comprar nada.";
   const preparar = (
     <>
@@ -331,7 +331,7 @@ export function ComerDia({ user, cual: c1, coach }: { user: User; cual: 0 | 1; c
                     <small>{NOMBRES[m.meal]}{ya.length ? (p.otra ? " · ✓ Otra cosa" : " · ✓ Comido") : m.skipped ? " · Te la saltas" : paso ? " · Ya pasó" : origen ? ` · Sobras de ${cualComida(origen[0], origen[1], s.today)}` : m.custom ? " · Otra cosa" : m.portions > 1 ? " · Haces el doble" : ""}</small>
                     <b>{p.name}</b>
                     {p.otra && !origen && <span className="soft">En vez de {m.name.toLowerCase()}</span>}
-                    <span className="soft">{[!p.otra && `${m.minutes} min`, cifras(p, true)].filter(Boolean).join(" · ")}</span>
+                    <span className="soft">{[!p.otra && !origen && `${m.minutes} min`, cifras(p, true)].filter(Boolean).join(" · ")}</span>
                     {m.missing && !m.custom && !m.nobuy && !ya.length && !m.done && <Falta l={m.missing} donde="abajo" />}
                   </button>
                 </div>
@@ -448,4 +448,4 @@ function Proteina({ p }: { p?: ProteinaDia }) {
   );
 }
 
-const y = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} y ${l.at(-1)}` : l[0] ?? "");
+const y = (l: string[], une = "y") => (l.length > 1 ? `${l.slice(0, -1).join(", ")} ${une} ${l.at(-1)}` : l[0] ?? "");

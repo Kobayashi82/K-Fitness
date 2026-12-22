@@ -16,11 +16,13 @@ use serde::{Deserialize, Serialize};
 mod adjust;
 mod mine;
 mod rate;
-pub use adjust::{Extra, Home, Tweak, adjust, set_always, settle, use_home};
+mod title;
+pub use adjust::{Extra, Home, Tweak, adjust, propose, set_always, settle, use_home};
 pub use mine::{Mine, drop_mine, get_mine, save_mine};
 pub(crate) use mine::load as load_mine;
 pub(crate) use adjust::forget;
 use adjust::{TWEAK, apart, differ, dish, made, respend, wants};
+use title::title;
 pub use rate::{Card, Choice, Soon, UseUp, catalog, options, remake, use_up, vary};
 
 pub(crate) const SCHEMA: &str = "

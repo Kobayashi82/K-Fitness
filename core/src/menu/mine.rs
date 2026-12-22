@@ -224,12 +224,12 @@ mod tests {
         week(&c, u, monday, 2000.0).unwrap();
         set_recipe(&c, u, &monday.to_string(), "cena", &id).unwrap();
         let get = || week(&c, u, monday, 2000.0).unwrap().into_iter().find(|m| m.recipe.id == id).unwrap();
-        adjust(&c, u, &monday.to_string(), "cena", Tweak { con: [("patata".to_string(), 100.0)].into(), extra: Some(tortilla().extra) }, false, monday).unwrap();
-        assert_eq!((get().recipe.nombre.as_str(), get().extra.len(), get().changed.len()), ("Tortilla de calabacín + patatas", 1, 1));
+        adjust(&c, u, &monday.to_string(), "cena", Tweak { con: [("patata".to_string(), 100.0)].into(), extra: Some(tortilla().extra), name: None }, false, monday).unwrap();
+        assert_eq!((get().recipe.nombre.as_str(), get().extra.len(), get().changed.len()), ("Tortilla de calabacín con patatas", 1, 1));
         adjust(&c, u, &monday.to_string(), "cena", Tweak::default(), false, monday).unwrap();
         assert_eq!((get().recipe.nombre.as_str(), get().extra.len()), ("Tortilla de calabacín", 1));
         adjust(&c, u, &monday.to_string(), "cena", Tweak { extra: Some(vec![]), ..Default::default() }, false, monday).unwrap();
-        assert_eq!((get().recipe.nombre.as_str(), get().extra.len(), get().base_extra.len()), ("Tortilla de calabacín sin salsa rara", 0, 1));
+        assert_eq!((get().recipe.nombre.as_str(), get().extra.len(), get().base_extra.len()), ("Tortilla de calabacín, sin salsa rara", 0, 1));
     }
 
     #[test]

@@ -338,7 +338,7 @@ function BloqueComida({ user, menu, comido, ver, cambiado }: { user: User; menu:
             <small>{toca.nombre} · hasta las {toca.hasta === 24 ? "12 de la noche" : `${toca.hasta}:00`}{p.otra ? " · otra cosa" : ""}</small>
             <button className="plato" onClick={() => receta(toca.id)}>{p.name}</button>
             {p.otra && <small>En vez de {toca.c!.name.toLowerCase()}</small>}
-            <small>{[cifras(p), !p.otra && toca.c!.minutes ? `${toca.c!.minutes} min` : ""].filter(Boolean).join(" · ")}</small>
+            <small>{[cifras(p), !p.otra && !toca.c!.leftover_of && toca.c!.minutes ? `${toca.c!.minutes} min` : ""].filter(Boolean).join(" · ")}</small>
             <span className="fila acciones">
               <Accion ico="comido" principal titulo="He comido esto" texto={p.otra ? p.name : undefined} onClick={() => he(toca.c!)} />
               <Accion ico="otra" titulo="Comes algo distinto" texto={p.otra ? "Cambiarla por otra cosa" : undefined} onClick={() => setCambia(toca.id)} />

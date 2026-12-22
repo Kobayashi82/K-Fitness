@@ -40,19 +40,13 @@ pub struct Tweak {
     /// Lo que no está en la tabla, entero. Sin decirlo, lo de la receta.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra: Option<Vec<Extra>>,
+    /// El nombre que le ha puesto él. Sin él, sale solo de lo que lleva.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// El ajuste de una comida (`m`, de `menu`): el suyo o, si no tiene, el de siempre de su receta.
 pub(super) const TWEAK: &str = "COALESCE(m.tweak, (SELECT t.tweak FROM recipe_tweaks t WHERE t.user_id=m.user_id AND t.recipe=m.recipe))";
-
-/// «huevo, tomate y maíz».
-fn join(l: &[String]) -> String {
-    match l {
-        [] => String::new(),
-        [a] => a.clone(),
-        [a @ .., z] => format!("{} y {z}", a.join(", ")),
-    }
-}
 
 impl Tweak {
     /// Solo lo que de verdad cambia de `base`, con valores razonables, o un error.
@@ -63,59 +57,56 @@ impl Tweak {
         }
         let con = self.con.into_iter().map(|(i, g)| (i, (g * 10.0).round() / 10.0)).filter(|(i, g)| base.con.get(i).copied().unwrap_or(0.0) != *g).collect();
         let extra = Some(extra.into_iter().filter(|e| e.grams > 0.0).map(Extra::tidy).collect()).filter(|e| *e != base.extra);
-        let t = Tweak { con, extra };
+        let mut t = Tweak { con, extra, name: None };
         let r = t.apply(base);
         if (r.con.is_empty() && r.extra.is_empty()) || nutrition(&r).0 > 5000.0 {
             return Err(anyhow!("revisa las cantidades"));
         }
+        t.name = self.name.map(|n| n.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect::<String>()).filter(|n| !n.is_empty());
         Ok(t)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.con.is_empty() && self.extra.is_none()
+    /// Sin el nombre, si es el que le tocaría solo. `plate`: el plato del que son estas sobras, si él le puso nombre; el
+    /// suyo sale de ese.
+    fn named(mut self, base: &Recipe, plate: Option<&Recipe>) -> Tweak {
+        let r = self.apply(base);
+        let auto = title(plate.unwrap_or(base), &r.con, &r.extra);
+        self.name = self.name.filter(|n| *n != auto).or(plate.map(|_| auto));
+        self
     }
 
-    /// La receta con el ajuste puesto; el nombre dice lo que se añade y lo que se quita.
+    pub fn is_empty(&self) -> bool {
+        self.con.is_empty() && self.extra.is_none() && self.name.is_none()
+    }
+
+    /// La receta con el ajuste puesto, con el nombre que le haya dado él o, si no, el que le toca (`title`).
     fn apply(&self, base: &Recipe) -> Recipe {
         let mut r = base.clone();
-        let (mut more, mut less) = (Vec::new(), Vec::new());
-        for (id, g) in &self.con {
-            let Some(i) = BOOK.ingredients.get(id) else { continue };
+        for (id, g) in self.con.iter().filter(|(id, _)| BOOK.ingredients.contains_key(*id)) {
             if *g > 0.0 {
-                if r.con.insert(id.clone(), *g).is_none() {
-                    more.push(i.name.to_lowercase());
-                }
-            } else if r.con.remove(id).is_some() {
-                less.push(i.name.to_lowercase());
+                r.con.insert(id.clone(), *g);
+            } else {
+                r.con.remove(id);
             }
         }
         if let Some(extra) = &self.extra {
-            let not_in = |l: &[Extra], e: &Extra| !l.iter().any(|x| x.name == e.name);
-            more.extend(extra.iter().filter(|e| not_in(&base.extra, e)).map(|e| e.name.to_lowercase()));
-            less.extend(base.extra.iter().filter(|e| not_in(extra, e)).map(|e| e.name.to_lowercase()));
             r.extra = extra.clone();
         }
-        if !more.is_empty() {
-            r.nombre += &format!(" + {}", join(&more));
-        }
-        if !less.is_empty() {
-            r.nombre += &format!("{} sin {}", if more.is_empty() { "" } else { "," }, join(&less));
-        }
-        r.nombre = r.nombre.chars().take(200).collect();
+        r.nombre = self.name.clone().unwrap_or_else(|| title(base, &r.con, &r.extra));
         r
     }
 
     /// El ajuste de unas sobras (`t`, sobre el plato del que son, ya ajustado con `self`), sobre la receta.
     fn then(mut self, t: Tweak) -> Tweak {
         self.con.extend(t.con);
-        Tweak { con: self.con, extra: t.extra.or(self.extra) }
+        Tweak { con: self.con, extra: t.extra.or(self.extra), name: t.name }
     }
 
     /// Los cambios que unas sobras (`mine`) tenían sobre su plato (`old`), con el plato como queda ahora (`new`).
-    fn follow(mine: &Recipe, old: &Recipe, new: &Recipe) -> Tweak {
+    fn follow(base: &Recipe, mine: &Recipe, old: &Recipe, new: &Recipe) -> Tweak {
         let at = |r: &Recipe, i: &str| r.con.get(i).copied().unwrap_or(0.0);
-        let con = [mine, old, new].iter().flat_map(|r| r.con.keys()).map(|i| (i.clone(), if at(mine, i) == at(old, i) { at(new, i) } else { at(mine, i) })).collect();
-        Tweak { con, extra: Some(if mine.extra == old.extra { new.extra.clone() } else { mine.extra.clone() }) }
+        let con = [base, mine, old, new].iter().flat_map(|r| r.con.keys()).map(|i| (i.clone(), if at(mine, i) == at(old, i) { at(new, i) } else { at(mine, i) })).collect();
+        Tweak { con, extra: Some(if mine.extra == old.extra { new.extra.clone() } else { mine.extra.clone() }), name: None }
     }
 }
 
@@ -160,6 +151,21 @@ pub fn set_always(db: &Connection, user: i64, id: &str, t: Option<&Tweak>, today
     Ok(())
 }
 
+/// El ajuste `t` de una comida, sobre su receta. Si son sobras, viene sobre el plato del que son.
+fn over(db: &Connection, user: i64, base: &Recipe, of: Option<&str>, t: Tweak) -> Result<Tweak> {
+    let Some((d, m)) = of.and_then(|k| k.split_once('|')) else { return Ok(t.clean(base)?.named(base, None)) };
+    let from = tweak_of(db, user, d, m)?;
+    let plate = from.name.is_some().then(|| from.apply(base));
+    Ok(from.then(t).clean(base)?.named(base, plate.as_ref()))
+}
+
+/// Cómo se llamaría una comida con ese ajuste, si no se le pone otro nombre.
+pub fn propose(db: &Connection, user: i64, day: &str, meal: &str, t: Tweak) -> Result<String> {
+    let (id, _, _, of) = full_row(db, user, day, meal)?;
+    let base = recipe(&id).ok_or_else(|| anyhow!("esa receta ya no está"))?;
+    Ok(over(db, user, base, of.as_deref(), Tweak { name: None, ..t })?.apply(base).nombre)
+}
+
 /// Ajusta la receta de una comida; con `keep`, también para las próximas veces. Las sobras que salgan de ella van igual,
 /// salvo lo que se les haya cambiado a ellas. Si son sobras, `t` es sobre el plato del que son, y solo las cambia a ellas.
 /// Si ya estaba hecha, corrige lo gastado de casa; si ya estaba comida, lo apuntado.
@@ -169,11 +175,8 @@ pub fn adjust(db: &Connection, user: i64, day: &str, meal: &str, t: Tweak, keep:
         return Err(anyhow!("en esa comida va otra cosa, no la receta"));
     }
     let base = recipe(&id).ok_or_else(|| anyhow!("esa receta ya no está"))?;
-    let t = match of.as_deref().and_then(|k| k.split_once('|')) {
-        Some((d, m)) => tweak_of(db, user, d, m)?.then(t),
-        None => t,
-    }
-    .clean(base)?;
+    let t = over(db, user, base, of.as_deref(), t)?;
+    let was_named = tweak_of(db, user, day, meal)?.name.is_some();
     let old = dish(db, user, day, meal)?.unwrap_or_else(|| base.clone());
     let new = t.apply(base);
     let mut all = vec![(day.to_string(), meal.to_string(), t.clone())];
@@ -181,7 +184,10 @@ pub fn adjust(db: &Connection, user: i64, day: &str, meal: &str, t: Tweak, keep:
     for row in st.query_map(params![user, format!("{day}|{meal}")], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
         let (d, m) = row?;
         let Some(mine) = dish(db, user, &d, &m)? else { continue };
-        all.push((d, m, Tweak::follow(&mine, &old, &new).clean(base).unwrap_or_else(|_| t.clone())));
+        // Su nombre, si se lo puso él; si no, el que le toque ahora.
+        let own = Some(mine.nombre.clone()).filter(|n| *n != title(if was_named { &old } else { base }, &mine.con, &mine.extra));
+        let follows = Tweak { name: own, ..Tweak::follow(base, &mine, &old, &new) }.clean(base);
+        all.push((d, m, follows.map_or_else(|_| t.clone(), |f| f.named(base, t.name.is_some().then_some(&new)))));
     }
     // Lo que pedían antes de cambiar nada: el de unas sobras depende de su plato.
     let was = all.iter().map(|(d, m, _)| wants(db, user, d, m)).collect::<Result<Vec<_>>>()?;
@@ -463,7 +469,7 @@ mod tests {
 
     /// Con huevo y sin pepino; las lentejas, las mismas.
     fn egg() -> Tweak {
-        Tweak { con: BTreeMap::from([("huevo".to_string(), 55.0), ("pepino".into(), 0.0), ("lentejas".into(), 180.0)]), extra: None }
+        Tweak { con: BTreeMap::from([("huevo".to_string(), 55.0), ("pepino".into(), 0.0), ("lentejas".into(), 180.0)]), ..Default::default() }
     }
 
     fn eat(c: &Connection, u: i64, meal: &str, name: &str, planned: bool) -> i64 {
@@ -477,7 +483,7 @@ mod tests {
         let before = get(&c, u, 0, "comida");
         adjust(&c, u, &day(0), "comida", egg(), false, mon()).unwrap();
         let m = get(&c, u, 0, "comida");
-        assert!(m.recipe.nombre.starts_with(&before.recipe.nombre) && m.recipe.nombre.contains(" + huevo") && m.recipe.nombre.contains(" sin pepino"), "{}", m.recipe.nombre);
+        assert_eq!((before.recipe.nombre.as_str(), m.recipe.nombre.as_str()), ("Ensalada de lentejas, tomate y queso fresco", "Ensalada de lentejas, tomate y queso fresco con huevo, sin pepino"));
         assert!(m.kcal > before.kcal + 50 && m.protein >= before.protein + 6);
         assert_eq!(m.changed.len(), 1);
         assert_eq!(name(&c, u, 3, "comida"), before.recipe.nombre, "solo esa comida");
@@ -491,8 +497,8 @@ mod tests {
         swap(&c, u, &day(0), "cena").unwrap();
         assert!(c.query_row("SELECT tweak IS NULL FROM menu WHERE day=?1 AND meal='cena'", [day(0)], |r| r.get::<_, bool>(0)).unwrap());
         let bad = |t: Tweak| adjust(&c, u, &day(3), "comida", t, false, mon()).is_err();
-        assert!(bad(Tweak { con: BTreeMap::from([("nada".to_string(), 5.0)]), extra: None }));
-        assert!(bad(Tweak { con: recipe(R).unwrap().con.keys().map(|k| (k.clone(), 0.0)).collect(), extra: None }), "sin nada, no");
+        assert!(bad(Tweak { con: BTreeMap::from([("nada".to_string(), 5.0)]), ..Default::default() }));
+        assert!(bad(Tweak { con: recipe(R).unwrap().con.keys().map(|k| (k.clone(), 0.0)).collect(), ..Default::default() }), "sin nada, no");
     }
 
     #[test]
@@ -500,10 +506,10 @@ mod tests {
         let (c, u) = mem();
         let before = get(&c, u, 0, "comida");
         let e = Extra { name: "Kimchi".into(), grams: 200.0, kcal100: 50.0, protein100: 5.0, carbs100: 5.0, fat100: 0.0, fiber100: 2.0 };
-        adjust(&c, u, &day(0), "comida", Tweak { con: BTreeMap::new(), extra: Some(vec![e]) }, false, mon()).unwrap();
+        adjust(&c, u, &day(0), "comida", Tweak { extra: Some(vec![e]), ..Default::default() }, false, mon()).unwrap();
         let m = get(&c, u, 0, "comida");
         assert_eq!((m.kcal, m.protein), (before.kcal + 100, before.protein + 10));
-        assert!(m.recipe.nombre.ends_with(" + kimchi") && m.needs.last().unwrap() == "200 g de kimchi");
+        assert!(m.recipe.nombre.ends_with(" con kimchi") && m.needs.last().unwrap() == "200 g de kimchi");
     }
 
     #[test]
@@ -550,7 +556,7 @@ mod tests {
     }
 
     fn change(con: &[(&str, f64)]) -> Tweak {
-        Tweak { con: con.iter().map(|(i, g)| (i.to_string(), *g)).collect(), extra: None }
+        Tweak { con: con.iter().map(|(i, g)| (i.to_string(), *g)).collect(), ..Default::default() }
     }
 
     fn missing_of(c: &Connection, u: i64, n: u64, meal: &str) -> Option<Vec<String>> {
@@ -560,7 +566,7 @@ mod tests {
     /// Lo que piden el pisto y sus sobras, sin contar lo que hay en casa.
     fn to_get(c: &Connection) -> Amounts {
         let all = pending(c, mon().and_hms_opt(9, 0, 0).unwrap()).unwrap();
-        sum(&all.into_iter().filter(|p| p.day <= day(1) && p.name.starts_with("Pisto con huevo")).flat_map(|p| p.con).collect::<Vec<_>>())
+        sum(&all.into_iter().filter(|p| p.day <= day(1) && p.name.starts_with("Pisto")).flat_map(|p| p.con).collect::<Vec<_>>())
     }
 
     #[test]
@@ -579,7 +585,7 @@ mod tests {
         // En vez de huevo, patatas.
         adjust(&c, u, &day(0), "cena", change(&[("huevo", 0.0), ("patata", 200.0)]), true, mon()).unwrap();
         let (from, m) = (get(&c, u, 0, "comida"), get(&c, u, 0, "cena"));
-        assert_eq!((from.recipe.nombre.as_str(), m.recipe.nombre.as_str()), ("Pisto con huevo", "Pisto con huevo + patatas, sin huevos"));
+        assert_eq!((from.recipe.nombre.as_str(), m.recipe.nombre.as_str()), ("Pisto con huevo", "Pisto con patatas"));
         assert_eq!((from.kcal, m.kcal, m.adds.as_slice()), (491, 488, ["200 g de patatas".to_string()].as_slice()));
         assert!(m.parts.iter().any(|p| p.id == "huevo" && p.grams == 0.0 && p.base == 110.0) && !m.always, "solo esa ración");
         assert_eq!((m.leftover_of.as_ref(), from.free), (Some(&key), 0));
@@ -595,7 +601,7 @@ mod tests {
         assert_eq!(stock(), (550.0, 800.0, 750.0));
         adjust(&c, u, &day(0), "cena", change(&[("patata", 300.0)]), false, mon()).unwrap();
         assert_eq!(stock(), (440.0, 700.0, 750.0));
-        assert!(agenda::eaten(&c, u, mon()).unwrap()[0].name.ends_with("+ patatas"));
+        assert!(agenda::eaten(&c, u, mon()).unwrap()[0].name.ends_with("huevo y patatas"));
         cook(&c, u, &day(0), "cena", false).unwrap();
         assert_eq!(stock(), (440.0, 1000.0, 750.0));
     }
@@ -618,6 +624,33 @@ mod tests {
         spare(&c, u, &day(0), "cena", true).unwrap();
         use_leftover(&c, u, &format!("{}|cena", day(0)), &day(1), "cena").unwrap();
         assert_eq!((get(&c, u, 0, "comida").free, get(&c, u, 0, "cena").free, name(&c, u, 1, "cena").as_str()), (1, 0, "Pisto con huevo"));
+    }
+
+    #[test]
+    fn he_can_name_it() {
+        let (c, u) = mem();
+        set_recipe(&c, u, &day(0), "comida", "pisto_huevo").unwrap();
+        leftovers(&c, u, &day(0), "comida", Some((&day(1), "cena"))).unwrap();
+        let named = |t: Tweak, n: &str| Tweak { name: Some(n.into()), ..t };
+        let potato = || change(&[("huevo", 0.0), ("patata", 200.0)]);
+        assert_eq!(propose(&c, u, &day(0), "comida", named(potato(), "Otro")).unwrap(), "Pisto con patatas", "la propuesta no mira el suyo");
+        // Lo propuesto no se guarda como suyo: si cambia lo que lleva, cambia el nombre.
+        adjust(&c, u, &day(0), "comida", named(potato(), "Pisto con patatas"), false, mon()).unwrap();
+        assert_eq!(tweak_of(&c, u, &day(0), "comida").unwrap().name, None);
+        adjust(&c, u, &day(0), "comida", named(potato(), "  Pisto   de la casa "), false, mon()).unwrap();
+        assert!(tweak_of(&c, u, &day(0), "comida").unwrap().name.is_some());
+        assert_eq!((name(&c, u, 0, "comida").as_str(), name(&c, u, 1, "cena").as_str()), ("Pisto de la casa", "Pisto de la casa"), "y sus sobras");
+        assert!(!get(&c, u, 1, "cena").recipe.con.contains_key("huevo"), "lo quitado antes no les vuelve al ajustar otra vez el plato");
+        // Las sobras cambiadas parten del nombre de su plato, o llevan el suyo.
+        adjust(&c, u, &day(1), "cena", change(&[("atun", 80.0)]), false, mon()).unwrap();
+        assert_eq!(name(&c, u, 1, "cena"), "Pisto de la casa con atún");
+        adjust(&c, u, &day(0), "comida", named(potato(), "Pisto de mi madre"), false, mon()).unwrap();
+        assert_eq!(name(&c, u, 1, "cena"), "Pisto de mi madre con atún", "sigue al plato");
+        adjust(&c, u, &day(0), "comida", potato(), false, mon()).unwrap();
+        assert_eq!(name(&c, u, 1, "cena"), "Pisto con atún y patatas", "también cuando deja de tener nombre");
+        adjust(&c, u, &day(1), "cena", named(change(&[]), "Cena rápida"), false, mon()).unwrap();
+        adjust(&c, u, &day(0), "comida", Tweak::default(), false, mon()).unwrap();
+        assert_eq!((name(&c, u, 0, "comida").as_str(), name(&c, u, 1, "cena").as_str()), ("Pisto con huevo", "Cena rápida"));
     }
 
     #[test]

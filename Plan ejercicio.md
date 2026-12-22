@@ -324,6 +324,10 @@ K-Fitness/
     comida. En «Algo fuera del menú», una ración de sobras se apunta sin gastar otra vez (`eaten.home`, `leftover`).
   - Hecho (2026-12-22): lo escrito a mano se corrige sobre la lista de lo que lleva, sin calcularlo todo otra vez. Se guarda
     también lo que no está en la tabla (`Custom.extra`); si la lista de algo antiguo no cuadra con sus calorías, no sale.
+  - Hecho (2026-12-22): el nombre de lo ajustado se dice normal (`core/src/menu/title.rs`): lo que se quita se cambia por lo
+    que se añade («Pisto con patatas»), o desaparece («Pisto»); lo que no sale en el nombre va con «y» o «, sin». «Ajustar»
+    lo propone en «Nombre» (`menu_name`) y se puede escribir otro (`Tweak.name`); las sobras siguen el nombre de su plato.
+    Las sobras ya no enseñan los minutos de la receta.
   - Hecho (2026-12-20): con otra cosa puesta, la ficha enseña arriba lo que se come y deja plegada la receta del menú.
   - Hecho (2026-12-16): hidratos, grasa y fibra por 100 g de toda la tabla (`nutrientes` en `recetas.json`, USDA
     aproximado) además de kcal y proteína; la IA también los estima. Cada comida dice kcal, proteína y fibra; la receta,
