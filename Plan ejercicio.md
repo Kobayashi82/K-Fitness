@@ -642,6 +642,8 @@ Fases:
 - Qué móvil o móviles se usan como cámara: marca, modelo y versión de Android.
 - Dónde se guarda la cinta.
 - Si se compra la pulsera.
+- Ejercicios de tirar (espalda y bíceps): faltan en el plan porque piden material. Se añaden cuando haya mancuernas o una goma
+  elástica, con su muñeco, su voz, las reglas de la cámara y su sitio en las listas de lesiones.
 - Si el tensiómetro es de brazo o de muñeca.
 
 Es una ayuda para entrenar y comer mejor, no sustituye a un médico.
