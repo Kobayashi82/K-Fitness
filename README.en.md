@@ -32,10 +32,11 @@ treadmill, weight and meals share a single history. It runs on the PC and, throu
   mistakes.
 - **Treadmill**: reads speed, incline, distance and time over Bluetooth, and drives it in guided sessions. With a camera, it
   only counts while you are seen walking.
-- **Exercise bike**: resistance and metres entered by hand.
+- **Exercise bike**: resistance and metres entered by hand. If you do not have one, turn it off in the settings and the plan
+  leaves it out.
 - **Routes**: what you walk moves you along a map with relief, satellite view and terrain profile, and the treadmill follows
   its slopes. The Caminos de Santiago and several routes around Granada are included, and you can create others from places,
-  on the map or from a GPX file.
+  on the map or from a GPX file. Also in 3D, with a flight along the whole path.
 
 ### Health and food
 
@@ -70,12 +71,12 @@ a local model through Llama-Swap or Ollama, chosen in the settings.
 ## What is left
 
 - Tuning the detection of the 28 exercises with recordings of real people.
-- Ideas: Street View or 3D routes.
+- Ideas: seeing the route in 3D, or with Street View, while walking.
 
 ## Credits
 
 Routes from [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), with its author's permission. Paths ©
-[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Caminos de Santiago: IGN and Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Heights: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Satellite, topographic and street maps: IGN, CC BY 4.0 [scne.es](https://www.scne.es) and [ign.es](https://www.ign.es). Terrain of Portugal: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Places: GeoNames, CC BY 4.0. Maps outside Spain: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), OpenStreetMap data, drawn by the program; satellite [EOxCloudless](https://cloudless.eox.at) by EOX, modified Copernicus Sentinel 2025 data, CC BY-NC-SA 4.0; heights from Copernicus DEM GLO-30. To create routes: [Nominatim](https://nominatim.org) search and walking paths by [FOSSGIS](https://routing.openstreetmap.de), with OpenStreetMap data. Food values: USDA FoodData Central.
+[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Caminos de Santiago: IGN and Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Heights: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Satellite, topographic and street maps: IGN, CC BY 4.0 [scne.es](https://www.scne.es) and [ign.es](https://www.ign.es). Terrain of Portugal, and the distant terrain of routes outside Spain: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Places: GeoNames, CC BY 4.0. Maps outside Spain: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), OpenStreetMap data, drawn by the program; satellite [EOxCloudless](https://cloudless.eox.at) by EOX, modified Copernicus Sentinel 2025 data, CC BY-NC-SA 4.0; heights from Copernicus DEM GLO-30. To create routes: [Nominatim](https://nominatim.org) search and walking paths by [FOSSGIS](https://routing.openstreetmap.de), with OpenStreetMap data. Food values: USDA FoodData Central.
 Person detection is by [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) and pose detection by
 [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). Optional, to count in 3D: [RF-DETR](https://github.com/roboflow/rf-detr)
 (Apache 2.0) and [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) (SAM License, non-commercial), not included. The figure's body is based on the
@@ -92,6 +93,7 @@ npm run tauri build
 
 The satellite, topographic and street maps of the routes are not in the repository: download them, about 1 GB, with
 `python scripts/mapas.py` (needs `numpy` and `pillow`) into `bin/mapas`. Without them, only the relief is shown.
+Once they are there, the program downloads the heights for the 3D view when it starts: they take about 20 MB.
 
 The program ends up in `bin/K-Fitness.exe`. The web version uses port 7110.
 

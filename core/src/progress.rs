@@ -468,6 +468,10 @@ pub fn goals(db: &Connection, user: i64, all: &[Activity], today: NaiveDate) -> 
     once(o, SECRET, "secreto-valentin", "💘", "Con amor: un paseo el 14 de febrero", walks().map(at).find(|d| (d.month(), d.day()) == (2, 14)));
     once(o, SECRET, "secreto-metro", "📏", "Al metro: un paseo de 5,00 km exactos", walks().find(|a| (5000.0..5010.0).contains(&a.meters.unwrap_or(0.0))).map(at));
     once(o, SECRET, "secreto-mezcla", "🎨", "Triatlón casero: andar, correr y bici en el mismo día", per_day.keys().copied().find(|d| [&["run"][..], &["bike"]].iter().all(|k| all.iter().any(|a| at(a) == *d && k.contains(&a.kind.as_str())))));
+    if !crate::injury::bike(db) {
+        // Sin bici, los que la piden no se proponen; los ya conseguidos se quedan.
+        out.retain(|g| g.date.is_some() || !(g.id.starts_with("bici-") || g.id == "secreto-mezcla"));
+    }
     out.push(crown(&out));
     let stamps = stamps(db, user);
     for g in &mut out {

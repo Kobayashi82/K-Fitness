@@ -519,6 +519,9 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
             let name = d.date.parse::<NaiveDate>().map_or(d.date.clone(), date);
             s += &format!("\n- {name}: {}{}", d.title, if tasks.is_empty() { String::new() } else { format!(": {}", tasks.join(", ")) });
         }
+        if !kfitness_core::injury::bike(db) {
+            s += "\nNo hace bici: no se la propongas.";
+        }
         Ok(s)
     });
 

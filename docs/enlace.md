@@ -66,14 +66,14 @@ Respuestas:
   encima (en BodyLink, mantener el stick adelante). El `ok` dice que la orden ha salido; que se mueve, lo dice `phase`.
 
 - `playing`: se está jugando (`true`) o ya no (`false`). Lo andado mientras tanto cuenta para todo, pero en la ruta solo si
-  está marcado en Ajustes → Cinta. Vale hasta que el programa diga lo contrario o se desconecte.
+  está marcado en Ajustes → Cinta y bici. Vale hasta que el programa diga lo contrario o se desconecte.
 
 Las sesiones de K-Fitness siguen sin arrancar nunca la cinta: ahí la arranca quien está encima, con su botón.
 
 ## Lo que ve la cámara
 
 Con la cinta en marcha, si hay una cámara puesta para la cinta (Ajustes → Cámaras) y está activado «Contar con la cámara»
-(Ajustes → Cinta), con cada dato de la cinta:
+(Ajustes → Cinta y bici), con cada dato de la cinta:
 
 ```json
 {"type":"steps","t":1734300000500,"walking":true}

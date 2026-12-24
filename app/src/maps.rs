@@ -21,8 +21,9 @@ use rusqlite::{Connection, OpenFlags, params};
 pub const VIEWS: [&str; 3] = ["satelite", "topografico", "calles"];
 /// Los de fuera de España: los datos con que se dibujan las calles, y el satélite.
 pub const WORLD: [&str; 2] = ["mundo", "sentinel"];
-/// Nivel, columna y fila.
-pub type Tile = (u32, u32, u32);
+/// Las alturas, para el 3D (`ground.rs`).
+pub const HEIGHTS: &str = "alturas";
+pub use kfitness_core::terrain::Tile;
 
 /// Donde están los mapas: para las copias.
 pub fn folder() -> Option<PathBuf> {
@@ -38,7 +39,7 @@ fn dir() -> Option<PathBuf> {
 }
 
 fn path(view: &str) -> Option<PathBuf> {
-    let name = VIEWS.iter().chain(&WORLD).find(|v| **v == view)?;
+    let name = VIEWS.iter().chain(&WORLD).chain([&HEIGHTS]).find(|v| **v == view)?;
     Some(dir()?.join(format!("{name}.mbtiles")))
 }
 
@@ -107,7 +108,7 @@ fn open(view: &str) -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS tiles(zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB, PRIMARY KEY(zoom_level, tile_column, tile_row));
         ",
     )?;
-    c.execute("INSERT OR IGNORE INTO metadata VALUES('format', ?1)", [if view == "mundo" { "pbf" } else { "jpg" }])?;
+    c.execute("INSERT OR IGNORE INTO metadata VALUES('format', ?1)", [match view { "mundo" => "pbf", HEIGHTS => "gz", _ => "jpg" }])?;
     Ok(c)
 }
 
@@ -136,7 +137,7 @@ pub fn keep(view: &str, l: &[(Tile, Vec<u8>)]) -> Result<()> {
 fn parse(path: &str) -> Option<(&'static str, Tile)> {
     let mut p = path.split('/');
     let name = p.next()?;
-    let view = VIEWS.into_iter().find(|v| *v == name)?;
+    let view = VIEWS.into_iter().chain([HEIGHTS]).find(|v| *v == name)?;
     let [z, x, y] = [p.next()?, p.next()?, p.next()?].map(|n| n.parse::<u32>().ok());
     let z = z.filter(|z| *z < 20)?;
     Some((view, (z, x.filter(|x| *x < 1 << z)?, y.filter(|y| *y < 1 << z)?)))
@@ -203,7 +204,7 @@ pub fn forget(id: &str) {
 
 /// «calles/15/16214/10618?t=claro&r=c-…»: un cuadro de fuera de España.
 fn world(path: &str, query: &str, live: bool) -> Option<(Vec<u8>, &'static str)> {
-    let (view, t) = parse(path)?;
+    let (view, t) = parse(path).filter(|p| p.0 != HEIGHTS)?;
     if view == "satelite" {
         return saved("sentinel", t).map(|b| (b, JPEG));
     }
@@ -225,7 +226,7 @@ fn world(path: &str, query: &str, live: bool) -> Option<(Vec<u8>, &'static str)>
 const JPEG: &str = "image/jpeg";
 
 /// Una imagen para el mapa y de qué tipo es. «satelite/15/16075/12744»: un cuadro de los de España; fuera de la franja de la
-/// ruta no hay. «relieve/c-…», el relieve de una ruta propia. «mundo/…», los de fuera de España; con «vivo/» delante, para el
+/// ruta no hay. «alturas/13/4018/3186», las de un cuadro, comprimidas. «relieve/c-…», el relieve de una ruta propia. «mundo/…», los de fuera de España; con «vivo/» delante, para el
 /// editor, lo que no esté se pide.
 pub fn image(path: &str, query: &str) -> Option<(Vec<u8>, &'static str)> {
     let path = path.trim_matches('/');
@@ -239,7 +240,7 @@ pub fn image(path: &str, query: &str) -> Option<(Vec<u8>, &'static str)> {
         return world(rest, query, false);
     }
     let (view, t) = parse(path)?;
-    Some((saved(view, t)?, JPEG))
+    Some((saved(view, t)?, if view == HEIGHTS { "application/octet-stream" } else { JPEG }))
 }
 
 #[cfg(test)]

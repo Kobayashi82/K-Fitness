@@ -228,10 +228,14 @@ K-Fitness/
   No avanza en la ruta.
 - El cardio del día suma los minutos de caminar, correr y bici, también mezclados y en ratos. En Mi plan se puede cambiar
   la forma de hacerlo hoy («Hoy, caminar / correr / bici»); solo cambia el nombre, el muñeco y el botón.
+- **Se puede quitar** (2026-12-24, Ajustes → Cinta y bici → «Bici»; puesta de serie). Sin ella, los días de bici tocan andando y los
+  de correr siguen igual; no sale en el plan, ni en «Hacer otra cosa», ni en los logros por conseguir, ni la propone el coach. Si por
+  una lesión solo le iba la bici, ese día no hay cardio y no cuenta como fallo. Lo ya hecho se queda en el historial.
+  Dato `no_bike` de los ajustes; lo miran `injury::Hurt` (las formas de hacer el cardio) y, por él, el plan y la agenda.
 - Correr en la cinta (2026-12-17): sesión guiada de trote y andar para quien empieza (`guide::build_run`): calentar 5 min
   andando, ratos de trote a su ritmo de correr (7 km/h al principio, aprende de los botones) con ratos andando entre medias,
   aflojar 3 min; lo que sobra del tiempo, andando. Empieza con 6 × (1 min trotando + 2 andando) y cada sesión de correr
-  terminada sin bajarla pasa al escalón siguiente, hasta 25 min seguidos. Tope propio en Ajustes → Cinta (8 km/h).
+  terminada sin bajarla pasa al escalón siguiente, hasta 25 min seguidos. Tope propio en Ajustes → Cinta y bici (8 km/h).
 - La cámara puede comprobar que se está pedaleando y contar las pedaladas y el tiempo.
 
 ### 7. Pulso: Amazfit Helio Strap (opcional, aparcado)
@@ -392,7 +396,7 @@ fuera de casa, detrás de Authelia; con «Solo el esqueleto» no se envía.
 - **Varias cámaras:** Ajustes → Cámaras las busca por la red local. Cada una tiene nombre, sitio (ejercicio, cinta, los dos,
   escritorio, otro) y vista (lateral, frontal, otra), y se reconoce por un identificador suyo, no por la dirección. Se
   encienden solo las del sitio que hace falta (`app/src/cameras.rs`).
-- **La cinta solo cuenta si se anda** (con Ajustes → Cinta → «Contar con la cámara», apagado desde el 2026-12-21: con poca
+- **La cinta solo cuenta si se anda** (con Ajustes → Cinta y bici → «Contar con la cámara», apagado desde el 2026-12-21: con poca
   luz se dejó 15 minutos; sin él cuenta lo que marca la cinta y su cámara no se enciende): tiempo, metros y calorías suman mientras se ven pasos (`Steps` en
   `core/src/moves.rs`), y la sesión guiada espera. Quieto en los laterales, el pie de detrás tiembla en la imagen como si
   anduviera: solo valen los pasos si también va y viene el que mejor se ve. Tarda unos 4 segundos en saber que se ha parado. Sin cámara, o si se pierde, cuenta lo que marca la cinta. No la para.
@@ -597,6 +601,15 @@ el usuario, 2026-12-13).
   subidas baja el ritmo, y al calentar y aflojar se hace media cuesta. En Ajustes se quita o se cambia el tope.
   Las pendientes son aproximadas: un punto cada 200 o 300 m, medidas en trechos de 400 m.
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX. Mapa en `ui/src/Mapa.tsx`, con el relieve del IGN de fondo (`scripts/relieve_mapa.py <ruta>`; de momento, La Alpujarra).
+- **Hecho (2026-12-24): el recorrido en 3D.** Botón «3D» del mapa, con las cuatro vistas y en cualquier ruta, también las propias y
+  las de fuera de España. Motor propio en WebGL2, sin librerías y sin conexión: las mismas teselas de los mapas puestas sobre las
+  alturas del terreno, el camino encima y el muñeco de cada uno en su sitio, visto desde donde mira la cámara. Va enlazado con «El
+  terreno», como el mapa plano. «Recorrer» vuela de la salida al final, con barra para ir a cualquier punto; y pantalla completa.
+  - `ui/src/Mapa3D.tsx`, la vista (cámaras, gestos, vuelo y lo que va encima); `ui/src/mapa3d/`: `motor.ts` (qué teselas y con cuánto
+    detalle), `sombreadores.ts`, `alturas.ts` y `cuentas.ts` (las cuentas, con pruebas en `ui/test/mapa3d.test.ts`).
+  - Alturas: `bin/mapas/alturas.mbtiles`, unos 20 MB para todas las rutas, en `/mapa/alturas/z/x/y`. Las baja el programa solo
+    (`app/src/ground.rs`; el formato, en `core/src/terrain.rs`) en las rutas que ya tienen sus mapas: IGN a 25 m, y Copernicus donde
+    el IGN no llega. Mientras faltan, el botón dice por dónde va.
 - **Caminar juntos** (hecho y en uso con Weight Tracker desde el 2026-12-16): sección «Ruta» del menú, con «Mapa» y «Tu gente» (todo lo que comparte cada uno al lado de lo mío); misma ruta, ánimos y un interruptor para cada
   cosa que se comparte. Formato en `docs/CAMINAR-JUNTOS.md`. Peso y tensión incluidos, sin cifrar.
 - **Hecho (2026-12-16): cerrar el día** (`core/src/protein.rs`). En Comida → Hoy, la proteína que llevas, la que traerán las comidas que quedan y, desde las 17:00, tres ideas sin cocinar (primero lo que hay en casa, nunca lo que no gusta); en Hoy, una línea si falta. Lo comido guarda su proteína desde ese día (`eaten.protein`). Desde el mismo día, también la fibra del día con su barra, y en Hoy y Comida → Hoy una línea «Proteína X de Y g · Fibra X de 25 g» bajo las calorías.
@@ -624,9 +637,8 @@ el usuario, 2026-12-13).
 
 ### Extras
 
-- Ver un recorrido mientras se anda: Street View (saltos de unos 10 m entre fotos) o el mapa 3D fotorrealista de
-  Google, más fluido. Con la altura de la ruta, la cinta podría subir la inclinación sola. Mirar antes los límites y
-  el precio de la API.
+- Ver el recorrido mientras se anda: la vista en 3D de Ruta, avanzando sola con la cinta, o Street View (saltos de unos 10 m entre
+  fotos; mirar antes los límites y el precio de la API).
 
 ## Orden
 

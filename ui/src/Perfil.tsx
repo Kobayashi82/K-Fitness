@@ -114,7 +114,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
   const dedos = useRef({ en: new Map<number, number>(), movido: false });
   if (h.length < 2) return null;
 
-  const W = 1000, H = 250, arriba = 62, abajo = 8;
+  const W = 1000;
   const N = Math.min(320, Math.max(120, Math.round(ancho / 3)));
   const medio = Math.max(0.2, ((k1 - k0) * 9) / ancho);
   const muestras = Array.from({ length: N + 1 }, (_, i) => {
@@ -126,7 +126,22 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
   // Un tramo llano no tiene que parecer una montaña.
   if (hi - lo < 80) [lo, hi] = [lo - (80 - hi + lo) / 2, hi + (80 - hi + lo) / 2];
   const x = (k: number) => ((k - k0) / (k1 - k0)) * W;
-  const y = (m: number) => arriba + (1 - (m - lo) / (hi - lo)) * (H - arriba - abajo - 18);
+  // A qué altura va cada cara: si dos van muy juntas, una sube más.
+  const vis = gente.map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => o.k >= k0 - 1e-6 && o.k <= k1 + 1e-6);
+  const px = (k: number) => (x(k) / W) * ancho;
+  const palo = new Map<string, number>();
+  for (const o of [...vis].sort((a, b) => px(a.k) - px(b.k))) {
+    let n = 0;
+    // Tres alturas como mucho: con mucha gente junta, mejor que se toquen a que suban fuera del terreno.
+    while (n < 2 && vis.some((q) => palo.get(q.id) === 18 + n * 38 && Math.abs(px(q.k) - px(o.k)) < 38)) n++;
+    palo.set(o.id, 18 + n * 38);
+  }
+  // El hueco de arriba, en píxeles: crece, y con él el dibujo, si las caras no caben y taparían la cabecera.
+  const base = innerWidth <= 640 ? 210 : 250;
+  const cae = (m: number) => (1 - (m - lo) / (hi - lo)) * (base - 88);
+  const arriba = Math.max(62, ...vis.map((o) => palo.get(o.id)! + 40 - cae(alturaEn(h, o.k) ?? lo)));
+  const H = base - 62 + arriba;
+  const y = (m: number) => arriba + cae(m);
   const pto = (p: { k: number; m: number }) => `${x(p.k).toFixed(1)} ${y(p.m).toFixed(1)}`;
   const linea = (l: { k: number; m: number }[]) => l.map((p, i) => `${i ? "L" : "M"}${pto(p)}`).join("");
   const relleno = (l: { k: number; m: number }[]) => `${linea(l)}L${x(l.at(-1)!.k).toFixed(1)} ${H}L${x(l[0].k).toFixed(1)} ${H}Z`;
@@ -224,7 +239,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
             <button aria-label="Alejar el terreno" title="Alejar" disabled={entera} onClick={() => zoom(2, undefined, false)}>−</button>
           </div>
       </div>
-      <div className="perfil-caja" ref={caja}>
+      <div className="perfil-caja" ref={caja} style={{ height: H }}>
         <svg className={entera ? "" : "cerca"} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={mueve} onPointerDown={toca} onPointerUp={suelta} onPointerCancel={suelta} onPointerLeave={(e) => (suelta(e), e.pointerType === "mouse" && setMira(undefined))} role="img" aria-label={`Perfil de la ruta: de ${metros(Math.min(...alts))} a ${metros(Math.max(...alts))}`}>
           <defs>
             <linearGradient id="perfil-luz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".34" /><stop offset=".55" stopColor="#fff" stopOpacity=".04" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
@@ -242,19 +257,8 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
         </svg>
         {/* Fuera del SVG, para que no se estire con el dibujo. */}
         {mira === undefined && !gente.some((o) => Math.abs(x(o.km) - x(cima.k)) < 60) && !(x(cima.k) > W - 140 && y(cima.m) < 90) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
-        {/* Cada cara, un poco por encima de la silueta, con una raya hasta su punto (como en el mapa); si dos van muy juntas, una sube más. */}
-        {(() => {
-          const vis = gente.map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => en(o.k));
-          const px = (k: number) => (x(k) / W) * ancho;
-          const alto = new Map<string, number>();
-          for (const o of [...vis].sort((a, b) => px(a.k) - px(b.k))) {
-            let n = 0;
-            // Tres alturas como mucho: con mucha gente junta, mejor que se toquen a que suban fuera del terreno.
-            while (n < 2 && vis.some((q) => alto.get(q.id) === n && Math.abs(px(q.k) - px(o.k)) < 38)) n++;
-            alto.set(o.id, n);
-          }
-          return [...vis].reverse().map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={{ ...sitio(o.k, alturaEn(h, o.k) ?? lo), "--palo": `${18 + alto.get(o.id)! * 38}px`, "--c": o.color } as CSSProperties}><Avatar icono={o.icono} color={o.color} /></span>);
-        })()}
+        {/* Cada cara, un poco por encima de la silueta, con una raya hasta su punto (como en el mapa). */}
+        {[...vis].reverse().map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={{ ...sitio(o.k, alturaEn(h, o.k) ?? lo), "--palo": `${palo.get(o.id)}px`, "--c": o.color } as CSSProperties}><Avatar icono={o.icono} color={o.color} /></span>)}
         {mira !== undefined && en(mira) && <>
           <i className="perfil-punto" style={sitio(mira, alturaEn(h, mira) ?? lo)} />
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>

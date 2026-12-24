@@ -27,7 +27,7 @@ export const cuandoFue = (ts: number) => {
 const resumen = (a: Hecha) => (a.sets.length ? `${a.sets.length} ${a.sets.length === 1 ? "serie" : "series"}` : [a.meters && `${num(a.meters / 1000)} km`, rato(a.seconds)].filter(Boolean).join(", "));
 
 type Props = {
-  user: User; ultimas: Hecha[]; de: Map<string, Ejercicio>; sesiones: SesionHecha[]; ruta: string | undefined;
+  user: User; /** Se hace bici (Ajustes → Cinta y bici). */ bici: boolean; ultimas: Hecha[]; de: Map<string, Ejercicio>; sesiones: SesionHecha[]; ruta: string | undefined;
   caminar: () => void; empezar: (i: Item[]) => void; editar: (s: SesionHecha) => void; crear: () => void; verEjercicios: () => void; hecho: () => void;
 };
 
@@ -77,8 +77,8 @@ export default function Actividades(p: Props) {
   return (
     <>
       <h2 className="sep">Hacer otra cosa</h2>
-      <div className={`actividades ${abierta ? "con-abierta" : ""}`}>
-        {CLASES.map((c) => {
+      <div className={`actividades ${abierta ? "con-abierta" : ""} ${p.bici ? "" : "son-tres"}`}>
+        {CLASES.filter((c) => p.bici || c.id !== "bici").map((c) => {
           const u = p.ultimas.find((a) => esDe(c.id, a.kind, p.de));
           // De la tabla, los ejercicios de ese día: con el último solo, parecería que se hizo uno.
           const mismos = u && c.id === "tabla" ? p.ultimas.filter((a) => esDe(c.id, a.kind, p.de) && cuandoFue(a.ts) === cuandoFue(u.ts)).length : 0;

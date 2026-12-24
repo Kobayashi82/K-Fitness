@@ -8,6 +8,8 @@ use crate::made::{Point, meters};
 
 /// Sur, oeste, norte y este.
 pub type Bounds = [f64; 4];
+/// Nivel, columna y fila de un cuadro de los mapas.
+pub type Tile = (u32, u32, u32);
 
 /// Un trozo del modelo del terreno: la primera fila es la del norte.
 pub struct Patch {
@@ -266,6 +268,75 @@ pub fn tiles(line: &[Point], len: f64) -> BTreeSet<(u32, u32, u32)> {
     out
 }
 
+// ---- Las alturas por cuadros, para el mapa en 3D ----
+
+/// Muestras de lado de un cuadro de alturas: 128 casillas y una más alrededor, para que la luz case con la del de al lado.
+pub const GROUND_SIDE: usize = 131;
+/// Hasta qué nivel: son unos 30 m por casilla, lo que da el modelo. Más cerca, solo es más fina la foto.
+pub const GROUND_DEEPEST: u32 = 13;
+
+/// Los cuadros de alturas de una ruta: los mismos que los de los mapas, y los del fondo.
+pub fn ground_tiles(line: &[Point]) -> BTreeSet<Tile> {
+    let mut out: BTreeSet<Tile> = tiles(line, f64::MAX).into_iter().filter(|t| t.0 <= GROUND_DEEPEST).collect();
+    out.extend(far_tiles(line));
+    out
+}
+
+/// Lo que se ve a lo lejos: hasta unos 70 km alrededor, con poco detalle.
+pub fn far_tiles(line: &[Point]) -> BTreeSet<Tile> {
+    let b = line.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]);
+    let (dy, dx) = (0.63, 0.63 / b[0].to_radians().cos());
+    let mut out = BTreeSet::new();
+    for z in 7..=9 {
+        let ((x0, y0), (x1, y1)) = (tile_at((b[2] + dy, b[1] - dx), z), tile_at((b[0] - dy, b[3] + dx), z));
+        for x in x0 as u32..=x1 as u32 {
+            out.extend((y0 as u32..=y1 as u32).map(|y| (z, x, y)));
+        }
+    }
+    out
+}
+
+/// Un punto de un cuadro: `x` e `y` van de 0 a 1 desde su esquina de arriba a la izquierda.
+fn inside((z, tx, ty): Tile, x: f64, y: f64) -> Point {
+    let n = f64::from(1u32 << z);
+    ((PI * (1.0 - 2.0 * (f64::from(ty) + y) / n)).sinh().atan().to_degrees(), (f64::from(tx) + x) / n * 360.0 - 180.0)
+}
+
+pub fn tile_bounds(t: Tile) -> Bounds {
+    let ((n, o), (s, e)) = (inside(t, 0.0, 0.0), inside(t, 1.0, 1.0));
+    [s, o, n, e]
+}
+
+/// Las alturas de un cuadro, por filas desde el norte. Cada una es la media de su casilla, que quita el ruido del modelo.
+pub fn ground(t: Tile, at: impl Fn(Point) -> f64) -> Vec<f64> {
+    const CELLS: f64 = (GROUND_SIDE - 3) as f64;
+    let mut out = Vec::with_capacity(GROUND_SIDE * GROUND_SIDE);
+    for y in 0..GROUND_SIDE {
+        for x in 0..GROUND_SIDE {
+            out.push([(-0.25, -0.25), (-0.25, 0.25), (0.25, -0.25), (0.25, 0.25)].iter().map(|(dy, dx)| at(inside(t, (x as f64 - 1.0 + dx) / CELLS, (y as f64 - 1.0 + dy) / CELLS))).sum::<f64>() / 4.0);
+        }
+    }
+    out
+}
+
+/// En cuartos de metro, cada una como lo que se aparta de lo que dirían las de al lado, y los bytes altos aparte: comprimido
+/// se queda en la tercera parte. Se deshace en `ui/src/mapa3d/alturas.ts`.
+pub fn pack(h: &[f64]) -> Vec<u8> {
+    let v: Vec<i16> = h.iter().map(|m| (m * 4.0).round().clamp(-2000.0, 32000.0) as i16).collect();
+    let (mut low, mut high) = (Vec::with_capacity(v.len() * 2), Vec::with_capacity(v.len()));
+    for (i, here) in v.iter().enumerate() {
+        let (x, y) = (i % GROUND_SIDE, i / GROUND_SIDE);
+        let of = |ok: bool, back: usize| if ok { v[i - back] } else { 0 };
+        let (left, up, both) = (of(x > 0, 1), of(y > 0, GROUND_SIDE), of(x > 0 && y > 0, GROUND_SIDE + 1));
+        let d = here.wrapping_sub(left).wrapping_sub(up).wrapping_add(both);
+        let [a, b] = ((d << 1) ^ (d >> 15)).to_le_bytes();
+        low.push(a);
+        high.push(b);
+    }
+    low.extend(high);
+    low
+}
+
 /// Lo que se anda por un trazado, en kilómetros.
 pub fn length(line: &[Point]) -> f64 {
     line.windows(2).map(|w| meters(w[0], w[1])).sum::<f64>() / 1000.0
@@ -295,6 +366,41 @@ mod tests {
         let n = |z| t.iter().filter(|t| t.0 == z).count();
         // scripts/mapas.py --cuenta
         assert!(n(15).abs_diff(116) < 6 && n(17).abs_diff(569) < 20, "{} {}", n(15), n(17));
+    }
+
+    #[test]
+    fn heights_by_tiles() {
+        let r = walk::route("alpujarra").unwrap();
+        let line = r.legs.concat();
+        let g = ground_tiles(&line);
+        // Con lo del fondo, entero alrededor; y el detalle, pegado al camino.
+        assert!(g.iter().all(|t| (7..=13).contains(&t.0)) && g.iter().filter(|t| t.0 == 13).count() < 90);
+        assert!(far_tiles(&line).is_subset(&g));
+        for p in line.iter().step_by(20) {
+            let (x, y) = tile_at(*p, 13);
+            let t = (13, x as u32, y as u32);
+            let b = tile_bounds(t);
+            assert!(g.contains(&t) && p.0 >= b[0] && p.0 <= b[2] && p.1 >= b[1] && p.1 <= b[3]);
+        }
+        // Una cuesta: las del borde de un cuadro son las mismas que las del de al lado.
+        let slope = |p: Point| (p.0 - 36.0) * 1000.0 + (p.1 + 4.0) * 300.0;
+        let (a, b) = (ground((13, 4019, 3187), slope), ground((13, 4020, 3187), slope));
+        assert_eq!(a.len(), GROUND_SIDE * GROUND_SIDE);
+        for y in 0..GROUND_SIDE {
+            assert!((a[y * GROUND_SIDE + 129] - b[y * GROUND_SIDE + 1]).abs() < 1e-6);
+        }
+        // Se deshace como lo hace la página.
+        let packed = pack(&a);
+        let n = a.len();
+        let mut v = vec![0i16; n];
+        for i in 0..n {
+            let z = u16::from_le_bytes([packed[i], packed[n + i]]);
+            let d = (z >> 1) as i16 ^ -((z & 1) as i16);
+            let (x, y) = (i % GROUND_SIDE, i / GROUND_SIDE);
+            let of = |ok: bool, back: usize| if ok { v[i - back] } else { 0 };
+            v[i] = d.wrapping_add(of(x > 0, 1)).wrapping_add(of(y > 0, GROUND_SIDE)).wrapping_sub(of(x > 0 && y > 0, GROUND_SIDE + 1));
+        }
+        assert!(v.iter().zip(&a).all(|(v, a)| (f64::from(*v) / 4.0 - a).abs() <= 0.126));
     }
 
     #[test]

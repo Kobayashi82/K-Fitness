@@ -13,7 +13,7 @@ import { type AjustesEj, type Alimento, type Cinta, enVentana, frase, type Hoy, 
 type Props = { user: User; alGuardar: () => void; grupo?: string };
 
 /** Por temas: tú y tu día; los aparatos; la comida; los demás; y el programa. */
-const GRUPOS = [["perfil", "Perfil"], ["aspecto", "Aspecto"], ["avisos", "Avisos y horario"], ["despertador", "Despertador"], ["cinta", "Cinta"], ["camaras", "Cámaras"], ["voz", "Voz"], ["comida", "Comida"], ["compartir", "Juntos"], ["ia", "Coach"], ["datos", "Tus datos"]] as const;
+const GRUPOS = [["perfil", "Perfil"], ["aspecto", "Aspecto"], ["avisos", "Avisos y horario"], ["despertador", "Despertador"], ["cinta", "Cinta y bici"], ["camaras", "Cámaras"], ["voz", "Voz"], ["comida", "Comida"], ["compartir", "Juntos"], ["ia", "Coach"], ["datos", "Tus datos"]] as const;
 const RATOS = [["fuerza", "Tabla"], ["fuerza2", "Tabla, segunda parte"], ["cinta", "Caminar"]] as const;
 
 export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
@@ -62,6 +62,10 @@ export default function Ajustes({ user, alGuardar, grupo: pedido }: Props) {
         </div>}
       </div>}
       {grupo === "cinta" && <div className="ajustes">
+        {ej && <div>
+          <div><h2>Bici</h2><p className="soft">{ej.bike ? "El plan la propone algunos días y puedes apuntarla." : "No sale en el plan: los días que tocaba, toca caminar. Lo que ya hiciste se queda en el historial."}</p></div>
+          <button className="go b" role="switch" aria-checked={ej.bike} aria-label="Hacer bici" onClick={() => invoke("set_bike", { on: !ej.bike }).then(leerEj)}>{ej.bike ? "Activado" : "Desactivado"}</button>
+        </div>}
         {cinta && <div>
           <div><h2>Leer la cinta de andar</h2><p className="soft">{!cinta.on ? "Libre, para usarla con otra aplicación." : cinta.connected ? "Conectada." : "Buscándola. Tiene que estar encendida y sin otra aplicación conectada."}</p></div>
           <button className="go b" role="switch" aria-checked={cinta.on} aria-label="Leer la cinta de andar" onClick={() => invoke("set_treadmill", { on: !cinta.on }).then(leerCinta)}>{cinta.on ? "Activado" : "Desactivado"}</button>

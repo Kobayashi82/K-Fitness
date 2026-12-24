@@ -1,6 +1,6 @@
 import { type FormEvent, useRef, useState } from "react";
 import { Accion } from "./platos";
-import { type Agenda, type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type Plan, type SesionHecha, type User, usar } from "./api";
+import { type Agenda, type AjustesEj, type Ejercicio, frase, invoke, type Item, num, OTROS, rato, type Plan, type SesionHecha, type User, usar } from "./api";
 import { useAtras } from "./atras";
 import Figura from "./Figura";
 import Actividades from "./Actividades";
@@ -31,6 +31,7 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
   const { data: ejercicios } = usar<Ejercicio[]>("get_exercises");
   const { data: sesiones, pedir } = usar<SesionHecha[]>("get_sessions", { userId: user.id });
   const { data: plan, pedir: pedirPlan } = usar<Plan | null>("get_plan", { userId: user.id });
+  const { data: ajustes } = usar<AjustesEj>("get_exercise");
   const { data: h, pedir: pedirH } = usar<Historial>("get_activities", { userId: user.id });
   const { data: agenda, pedir: pedirAg } = usar<Agenda | null>("get_agenda", { userId: user.id }, 30000);
   const [edita, setEdita] = useState<SesionHecha>();
@@ -60,9 +61,9 @@ export default function Entrenar({ user, primero, caminar, catalogo, asistente, 
       <h1>Mi plan</h1>
       <ProponEstirar user={user} />
 
-      {plan ? <Hoy user={user} plan={plan} agenda={agenda} empezar={setCorre} caminar={caminar} cambiado={() => (pedirAg(), pedirPlan())} /> : <Primero empezar={asistente} />}
+      {plan ? <Hoy user={user} plan={plan} agenda={agenda} bici={ajustes?.bike !== false} empezar={setCorre} caminar={caminar} cambiado={() => (pedirAg(), pedirPlan())} /> : <Primero empezar={asistente} />}
 
-      <Actividades user={user} ultimas={h.last} de={de} sesiones={sesiones} ruta={undefined} caminar={caminar} empezar={setCorre} editar={setEdita}
+      <Actividades user={user} bici={ajustes?.bike !== false} ultimas={h.last} de={de} sesiones={sesiones} ruta={undefined} caminar={caminar} empezar={setCorre} editar={setEdita}
         crear={() => setEdita({ id: null, name: "", items: [] })} verEjercicios={verEjercicios} hecho={() => (pedirH(), pedirPlan(), pedirAg())} />
 
       {plan && <Semana plan={plan} agenda={agenda} asistente={asistente} />}

@@ -6,7 +6,7 @@
 //! OpenStreetMap, y satélite EOxCloudless. Pueblos, GeoNames, CC BY 4.0.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{Cursor, Read, Seek, SeekFrom},
     sync::{Arc, OnceLock},
     time::Duration,
@@ -30,10 +30,10 @@ use tokio::{
     time::Instant,
 };
 
-use crate::{App, Cmd, arg, err, maps, out};
+use crate::{App, Cmd, arg, err, ground, maps, out};
 
 const AGENT: &str = "rutas-a-pie/1.0";
-const DEM: &str = "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&request=GetCoverage&version=2.0.1&coverageId=Elevacion4258_25&format=image/tiff";
+const DEM: &str = "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&request=GetCoverage&version=2.0.1&format=image/tiff";
 /// Lo que ocupa un sitio en las tres vistas, de media.
 const KB_PER_PLACE: f64 = 45.0;
 /// Y fuera de España, entre los datos y el satélite.
@@ -45,6 +45,10 @@ const RETRY: Duration = Duration::from_secs(600);
 pub struct Routes {
     wake: Notify,
     jobs: Mutex<BTreeMap<String, Job>>,
+    /// De las alturas para el 3D (`ground.rs`), cuánto hay de cada ruta: lo que está y lo que hace falta.
+    pub ground: Mutex<BTreeMap<String, (usize, usize)>>,
+    /// Cuadros de satélite de muy lejos que el servidor no tiene.
+    pub nothing: Mutex<BTreeSet<maps::Tile>>,
     /// Nominatim pide no más de una consulta por segundo.
     asked: tokio::sync::Mutex<Option<Instant>>,
 }
@@ -315,9 +319,18 @@ pub async fn prepare(handle: AppHandle) {
             }
             continue;
         }
+        // Con las rutas ya listas, lo que falte para verlas en 3D.
+        let ground = match ground::next(&app).await {
+            Ok(true) => continue,
+            Ok(false) => true,
+            Err(e) => {
+                log!("{e:#}");
+                false
+            }
+        };
         tokio::select! {
             _ = app.routes.wake.notified() => {}
-            _ = tokio::time::sleep(RETRY), if !failed.is_empty() => {}
+            _ = tokio::time::sleep(RETRY), if !failed.is_empty() || !ground => {}
         }
         app.routes.jobs.lock().retain(|_, j| j.error.is_empty());
     }
@@ -378,13 +391,13 @@ async fn one(app: &App, m: &Made) -> Result<()> {
 async fn in_spain(some: &[Point]) -> Result<bool> {
     let mut inside = 0;
     for p in some {
-        let here = dem([p.0 - 0.004, p.1 - 0.004, p.0 + 0.004, p.1 + 0.004], None).await?;
+        let here = dem(25, [p.0 - 0.004, p.1 - 0.004, p.0 + 0.004, p.1 + 0.004], None).await?;
         inside += usize::from(here.is_some_and(|q| q.height(*p) > 0.3));
     }
     Ok(inside * 2 >= some.len())
 }
 
-async fn get(url: &str) -> Result<(u16, Vec<u8>)> {
+pub(crate) async fn get(url: &str) -> Result<(u16, Vec<u8>)> {
     fetch(http().get(url)).await
 }
 
@@ -410,10 +423,10 @@ async fn fetch(ask: reqwest::RequestBuilder) -> Result<(u16, Vec<u8>)> {
     Err(last)
 }
 
-/// Un trozo del modelo del terreno del IGN; `None` donde no tiene nada.
-async fn dem(b: Bounds, size: Option<usize>) -> Result<Option<Patch>> {
+/// Un trozo del modelo del terreno del IGN; `None` donde no tiene nada. `cell`: el de 25 m o el de 200.
+pub(crate) async fn dem(cell: u32, b: Bounds, size: Option<usize>) -> Result<Option<Patch>> {
     let scale = size.map_or(String::new(), |n| format!("&SCALESIZE=Long({n}),Lat({n})"));
-    let url = format!("{DEM}&subset=Lat({:.6},{:.6})&subset=Long({:.6},{:.6}){scale}", b[0], b[2], b[1], b[3]);
+    let url = format!("{DEM}&coverageId=Elevacion4258_{cell}&subset=Lat({:.6},{:.6})&subset=Long({:.6},{:.6}){scale}", b[0], b[2], b[1], b[3]);
     let (code, data) = get(&url).await.context("las alturas del IGN no contestan")?;
     match code {
         200 if data.starts_with(b"II") || data.starts_with(b"MM") => Ok(Some(tiff(&data, b)?)),
@@ -549,7 +562,7 @@ fn copernicus_url(la: i32, lo: i32, arc: u32) -> String {
 }
 
 /// El segundo modelo, por casillas de un grado, para estos sitios que el IGN no tiene. `detail`: el de 30 m.
-async fn copernicus(empty: &[Point], detail: bool) -> Result<Vec<Patch>> {
+pub(crate) async fn copernicus(empty: &[Point], detail: bool) -> Result<Vec<Patch>> {
     let mut cells: BTreeMap<(i32, i32), Vec<Point>> = BTreeMap::new();
     for p in empty {
         cells.entry((p.0.floor() as i32, p.1.floor() as i32)).or_default().push(*p);
@@ -578,7 +591,7 @@ async fn heights(app: &App, m: &Made) -> Result<(Vec<(f64, f64)>, bool)> {
     let mut ign = Vec::new();
     for (i, b) in parts.iter().enumerate() {
         step(app, &m.id, "Midiendo las alturas", i, parts.len());
-        ign.extend(dem(*b, None).await?);
+        ign.extend(dem(25, *b, None).await?);
     }
     let empty: Vec<Point> = points.iter().filter(|(_, p)| terrain::height(&ign, &[], *p) <= 0.3).map(|p| p.1).collect();
     let other = if empty.len() * 50 > points.len() { copernicus(&empty, true).await? } else { vec![] };
@@ -607,7 +620,7 @@ async fn around(app: &App, id: &str, b: Bounds, abroad: bool) -> Result<(Vec<Pat
         }
         step(app, id, "Dibujando el relieve", n, rows * cols);
         let (s, o) = (b[0] + dy * (n / cols) as f64, b[1] + dx * (n % cols) as f64);
-        ign.extend(dem([s - edge, o - edge / k, s + dy + edge, o + dx + edge / k], (!whole).then_some(SIDE as usize + 8)).await?);
+        ign.extend(dem(25, [s - edge, o - edge / k, s + dy + edge, o + dx + edge / k], (!whole).then_some(SIDE as usize + 8)).await?);
     }
     // Huecos: el mar, u otro país.
     let (w, h) = (60, 40);

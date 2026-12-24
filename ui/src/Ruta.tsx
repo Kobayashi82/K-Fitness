@@ -9,6 +9,7 @@ import Figura from "./Figura";
 import { COLORES, verGente } from "./Gente";
 import Juntos, { type Mio } from "./Juntos";
 import Mapa, { desnivel, metros, type Propia } from "./Mapa";
+import Mapa3D from "./Mapa3D";
 import type { Vista } from "./Menu";
 import NuevaRuta, { type Hecha } from "./NuevaRuta";
 import Ofertas from "./Ofertas";
@@ -16,7 +17,7 @@ import Perfil, { type Enlace } from "./Perfil";
 import { Accion } from "./platos";
 import { useVerMas } from "./VerMas";
 
-type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; groups?: EstadoGrupo[]; roads?: Caminos; mine: Mio | null; met: [string, number] | null; icon: string; photo: string | null; error: string; connected: boolean; played: boolean; maps?: string[]; fine?: boolean; world?: boolean; made?: Mia[]; offers?: Oferta[] };
+type Datos = { current: R; places: [string, number][]; heights: [number, number][]; routes: { id: string; name: string; group: string; len: number; km: number }[]; friends: Amigo[]; groups?: EstadoGrupo[]; roads?: Caminos; mine: Mio | null; met: [string, number] | null; icon: string; photo: string | null; error: string; connected: boolean; played: boolean; maps?: string[]; /** De lo que hace falta para verla en 3D, lo que hay y el total. */ ground?: [number, number] | null; fine?: boolean; world?: boolean; made?: Mia[]; offers?: Oferta[] };
 /** Una ruta hecha en el programa, y por dónde va lo que falta por preparar. */
 type Mia = Propia & { name: string; by: string; share: boolean; maps: boolean; ready: boolean; spain: boolean | null; job: { step: string; done: number; total: number; error: string } | null };
 
@@ -38,6 +39,15 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?
   // El mapa y el terreno enseñan el mismo tramo: lo que se mueve a mano en uno lo sigue el otro (su decisión, 2026-12-18).
   const [enlace, setEnlace] = useState<Enlace>();
   const enlaza = (k: [number, number], de: Enlace["de"]) => setEnlace((e) => ({ k, de, n: (e?.n ?? 0) + 1 }));
+  const [en3d, setEn3d] = useState(() => !!localStorage.getItem("mapa-3d"));
+  /** Al pasar de un mapa al otro, el nuevo se pone en el tramo que se estaba viendo. */
+  const cambia3d = (si: boolean) => {
+    if (si) localStorage.setItem("mapa-3d", "1");
+    else localStorage.removeItem("mapa-3d");
+    setMira(undefined);
+    if (cerca === "mano" && enlace) enlaza(enlace.k, "perfil");
+    setEn3d(si);
+  };
   if (!d) return null;
   const r = d.current;
   const len = r.stops.at(-1)![1];
@@ -57,6 +67,8 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?
   const aqui = amigos.map((f) => ({ f, color: colorDe(f), km: f.route === r.id ? f.km : f.routes[r.id] })).filter((x) => x.km !== undefined) as { f: Amigo; color: string; km: number }[];
   const gente = [{ id: "yo", nombre: "Tú", icono: d.photo || d.icon, km, color: "var(--cardio)", pasos: 0 }, ...aqui.map((x) => ({ id: x.f.id, nombre: x.f.name, icono: cara(x.f), km: Math.min(len, x.km), color: x.color, pasos: x.f.todaySteps }))];
   const juntos = km + aqui.reduce((t, x) => t + x.km, 0);
+  const hay3d = !!d.ground && d.ground[0] >= d.ground[1];
+  const delMapa = { r, places: d.places, heights: d.heights, gente, cerca, setCerca, vistas: d.maps ?? [], fina: d.fine ?? true, fuera: !!d.world, propia, mira, setMira, enlace, enlaza };
   const sig = puntos.find((x) => x.k > km);
   const subida = sig && desnivel(d.heights, km, sig.k);
   const fila = (x: Datos["routes"][number]) => (
@@ -93,7 +105,7 @@ export default function Ruta({ user, ver }: { user: User; ver: (v: Vista, items?
       )}
 
       {grupos.length > 1 && <div className="filtros grupos-juntos" role="group" aria-label="Grupo que se ve en el mapa">{[{ id: "", name: "Todos" }, ...grupos].map((x) => <button key={x.id} aria-pressed={(g?.id ?? "") === x.id} onClick={() => (localStorage.setItem("grupo", x.id), setGrupo(x.id))}>{x.name}</button>)}</div>}
-      <Mapa key={`m${r.id}${propia?.rev ?? ""}`} r={r} places={d.places} heights={d.heights} gente={gente} cerca={cerca} setCerca={setCerca} vistas={d.maps ?? []} fina={d.fine ?? true} fuera={!!d.world} propia={propia} mira={mira} setMira={setMira} enlace={enlace} enlaza={enlaza} />
+      {en3d && hay3d ? <Mapa3D key={`3${r.id}${propia?.rev ?? ""}`} {...delMapa} anda={ahora > 0} plano={() => cambia3d(false)} /> : <Mapa key={`m${r.id}${propia?.rev ?? ""}`} {...delMapa} en3d={d.ground ? { falta: hay3d ? undefined : Math.floor((d.ground[0] / d.ground[1]) * 100), cambia: () => cambia3d(true) } : undefined} />}
       <Perfil key={`p${r.id}${d.heights.length}`} ruta={r.id} h={d.heights} len={len} puntos={puntos} gente={gente} cerca={cerca} setCerca={setCerca} mira={mira} setMira={setMira} enlace={enlace} enlaza={enlaza} />
 
       {aqui.length > 0 && <EnRuta gente={gente} len={len} paradas={r.stops} cerca={cerca} setCerca={setCerca} ver={(id) => verGente(id, ver)} />}

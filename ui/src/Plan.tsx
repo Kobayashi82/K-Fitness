@@ -28,20 +28,20 @@ export function Primero({ empezar }: { empezar: () => void }) {
 }
 
 /** Lo que toca hoy: cada rato por separado, con su hora y su botón. En la fuerza, uno suelto también se puede hacer. */
-export function Hoy({ user, plan, agenda, empezar, caminar, cambiado }: { user: User; plan: Plan; agenda: Agenda | null | undefined; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
+export function Hoy({ user, plan, agenda, bici, empezar, caminar, cambiado }: { user: User; plan: Plan; agenda: Agenda | null | undefined; /** Se hace bici. */ bici: boolean; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
   const d = plan.days.find((x) => x.date === plan.today);
   if (!d)
     return <section className="b-plan descanso"><div className="b-plan-cab"><div><small>Hoy</small><strong>Empiezas el {diaDe(plan.days[0].date).toLowerCase()}</strong><small>Hoy, descanso. Si te apetece, un paseo tranquilo.</small></div><Figura id="andar" /></div></section>;
-  if (!d.tasks.length) return <section className="b-plan descanso"><div className="b-plan-cab"><div><small>Hoy</small><strong>Descanso</strong><small>El cuerpo también mejora descansando. Si te apetece, un paseo tranquilo o un rato de bici suave.</small></div><Figura id="andar" /></div></section>;
+  if (!d.tasks.length) return <section className="b-plan descanso"><div className="b-plan-cab"><div><small>Hoy</small><strong>Descanso</strong><small>El cuerpo también mejora descansando. Si te apetece, un paseo tranquilo{bici ? " o un rato de bici suave" : ""}.</small></div><Figura id="andar" /></div></section>;
   const ratos = agenda?.slots ?? [];
   return (
     <>
-      {ratos.map((r) => <RatoPlan key={r.id} user={user} r={r} tareas={d.tasks} empezar={empezar} caminar={caminar} cambiado={cambiado} />)}
+      {ratos.map((r) => <RatoPlan key={r.id} user={user} r={r} hayBici={bici} tareas={d.tasks} empezar={empezar} caminar={caminar} cambiado={cambiado} />)}
     </>
   );
 }
 
-function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User; r: Rato; tareas: Tarea[]; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
+function RatoPlan({ user, r, tareas, hayBici, empezar, caminar, cambiado }: { user: User; r: Rato; hayBici: boolean; tareas: Tarea[]; empezar: (i: Item[]) => void; caminar: () => void; cambiado: () => void }) {
   const cinta = r.id === "cinta";
   const suyas = cinta ? tareas.filter((t) => !t.item) : tareas.filter((t) => t.item && r.items.some((i) => i.exercise === t.kind));
   const [at, setAt] = useState<string>();
@@ -49,6 +49,8 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
   const [apunta, setApunta] = useState(false);
   const como = (r.how || "walk") as Como;
   const bici = cinta && como === "bike";
+  // Con una sola (sin bici y sin poder correr), no hay nada que elegir.
+  const otras = ([{ valor: "walk", texto: "Hoy, caminar" }, { valor: "run", texto: "Hoy, correr" }, { valor: "bike", texto: "Hoy, bici" }] as { valor: Como; texto: string }[]).filter((o) => o.valor === como || r.ways.includes(o.valor));
   const cambia = (e: FormEvent) => {
     e.preventDefault();
     const [h, m] = at!.split(":").map(Number);
@@ -64,7 +66,7 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
           <small>{r.name} · {r.done ? "Hecho" : r.skip ? "Hoy no" : `A las ${hora(r.at)}`}</small>
           <strong>{cinta ? `${cuanto(r)} ${COMO[como].haciendo}` : `${suyas.length} ejercicios, unos ${r.minutes} min`}</strong>
           <small>{r.done ? "Muy bien: hoy ya está." : cinta
-            ? `${empezado ? `${llevas(r)}. ` : ""}${bici ? "Apúntala al terminar." : "En la cinta, la app lleva la velocidad y la cuesta."} Cuenta todo lo que camines, corras o hagas en bici, también mezclado y en ratos.`
+            ? `${empezado ? `${llevas(r)}. ` : ""}${bici ? "Apúntala al terminar." : "En la cinta, la app lleva la velocidad y la cuesta."} Cuenta todo lo que ${hayBici ? "camines, corras o hagas en bici" : "camines o corras"}, también mezclado y en ratos.`
             : (empezado ? `Llevas ${hechos} de ${r.items.length}. ` : "") + "Primero los de pie, luego los de suelo. Pulsa uno para hacer solo ese."}</small>
           {(empezado || r.done) && <span className="avance" style={{ "--p": `${parte * 100}%` } as CSSProperties} />}
           {at !== undefined ? (
@@ -75,8 +77,8 @@ function RatoPlan({ user, r, tareas, empezar, caminar, cambiado }: { user: User;
             <span className="fila">
               {cinta ? (bici ? (apunta ? <Accion ico="cerrar" titulo="Cerrar" sinAyuda onClick={() => setApunta(false)} /> : <button className="go" onClick={() => setApunta(true)}>Apuntar la bici</button>) : <button className="go" onClick={caminar}>{empezado ? "Seguir en la cinta" : "Empezar en la cinta"}</button>) : r.left.length > 0 && <button className="go" onClick={() => empezar(r.left)}>{empezado ? "Seguir" : "Empezar la tabla"}</button>}
               <Accion ico="luego" titulo="Otra hora" texto={`Ahora, a las ${hora(r.at)}`} onClick={() => setAt(hora(Math.max(r.at, ahoraMin() + 15)))} />
-              {cinta && <Elegir className="chico" etiqueta="Cambiar por" valor={como} cambia={(h) => invoke("agenda_do", { userId: user.id, what: "how", id: "cinta", how: h }).then(() => (setMsg(""), cambiado()), (x) => setMsg(frase(String(x))))}
-                opciones={([{ valor: "walk", texto: "Hoy, caminar" }, { valor: "run", texto: "Hoy, correr" }, { valor: "bike", texto: "Hoy, bici" }] as { valor: Como; texto: string }[]).filter((o) => o.valor === como || r.ways.includes(o.valor))} />}
+              {cinta && otras.length > 1 && <Elegir className="chico" etiqueta="Cambiar por" valor={como} cambia={(h) => invoke("agenda_do", { userId: user.id, what: "how", id: "cinta", how: h }).then(() => (setMsg(""), cambiado()), (x) => setMsg(frase(String(x))))}
+                opciones={otras} />}
             </span>
           )}
           {bici && apunta && <Apuntar user={user} kind="bike" hecho={() => (setApunta(false), cambiado())} />}

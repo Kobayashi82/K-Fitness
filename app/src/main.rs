@@ -9,6 +9,7 @@ mod belt;
 mod cameras;
 mod chat;
 mod duck;
+mod ground;
 mod link;
 mod logro;
 mod maps;
@@ -564,6 +565,7 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
         None => maps::views(),
     }.into();
     v["world"] = abroad.is_some().into();
+    v["ground"] = out(app.routes.ground.lock().get(&current.id))?;
     v["fine"] = (terrain::finest(current.len()) == 17).into();
     v["made"] = made.into();
     Ok(v)
@@ -707,10 +709,15 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
         "get_exercise" => {
             let db = app.db.lock();
-            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db), "played": walk::played_counts(&db), "onRoute": kfitness_core::treadmill::on_a_route(&db), "camera": settings::number(&db, "belt_camera") == Some(1) }))
+            out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db), "played": walk::played_counts(&db), "onRoute": kfitness_core::treadmill::on_a_route(&db), "camera": settings::number(&db, "belt_camera") == Some(1), "bike": kfitness_core::injury::bike(&db) }))
         }
         "set_belt_caps" => out(belt::set_caps(&app.db.lock(), arg(v, "caps")?)?),
         "set_belt_ground" => out(settings::set(&app.db.lock(), "belt_flat", !arg::<bool>(v, "on")? as i64).map_err(err)?),
+        "set_bike" => {
+            kfitness_core::injury::set_bike(&app.db.lock(), arg(v, "on")?).map_err(err)?;
+            app.together.changed();
+            out(())
+        }
         "set_route_played" => {
             walk::set_played_counts(&app.db.lock(), arg(v, "on")?).map_err(err)?;
             app.together.changed();
@@ -1561,8 +1568,9 @@ fn main() {
             std::thread::spawn(move || {
                 let out = tauri::http::Response::builder();
                 let out = match maps::image(req.uri().path(), req.uri().query().unwrap_or("")) {
-                    Some((b, kind)) => out.header("content-type", kind).header("cache-control", "max-age=604800").body(b),
-                    None => out.status(204).header("cache-control", "no-store").body(vec![]),
+                    // El origen: el 3D lee los cuadros, no solo los enseña, y para la ventana esto es otro sitio.
+                    Some((b, kind)) => out.header("content-type", kind).header("cache-control", "max-age=604800").header("access-control-allow-origin", "*").body(b),
+                    None => out.status(204).header("cache-control", "no-store").header("access-control-allow-origin", "*").body(vec![]),
                 };
                 res.respond(out.expect("respuesta sin nada raro"));
             });

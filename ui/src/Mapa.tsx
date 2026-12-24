@@ -72,7 +72,7 @@ export const desnivel = (h: [number, number][], de: number, a: number) => {
   return { sube: Math.round(sube), baja: Math.round(baja) };
 };
 export const metros = (m: number) => `${Math.round(m).toLocaleString("es")} m`;
-type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean; otro?: string };
+export type Sobre = { n: string; k: number; parada: boolean; x: number; y: number; yo?: boolean; otro?: string };
 
 const linea = (p: Punto[]) => p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(3)} ${q[1].toFixed(3)}`).join("");
 
@@ -80,9 +80,9 @@ export type Quien = { id: string; nombre: string; icono: string; km: number; col
 /** El relieve de cada ruta que lo tiene (scripts/relieve_mapa.py): sur, oeste, norte y este de la imagen. */
 const RELIEVE = mapas as Record<string, number[]>;
 /** Las vistas: el relieve y las que haya de scripts/mapas.py. */
-const VISTAS: Record<string, string> = { relieve: "Relieve", satelite: "Satélite", topografico: "Topográfico", calles: "Calles" };
+export const VISTAS: Record<string, string> = { relieve: "Relieve", satelite: "Satélite", topografico: "Topográfico", calles: "Calles" };
 /** Unos montes, un satélite, curvas de nivel y un cruce de calles. */
-const ICONOS: Record<string, ReactNode> = {
+export const ICONOS: Record<string, ReactNode> = {
   relieve: <path d="M2.5 19 9 7.5l4 7 2.500-4L21.500 19zM7.200 10.800l1.800 1.700 1.700-1.700" />,
   satelite: <><rect x="9.300" y="9.300" width="5.400" height="5.400" rx="1" transform="rotate(45 12 12)" /><path d="m9.500 9.500-2-2M14.500 14.500l2 2M3.500 7.500l4-4 3 3-4 4zM13.500 17.500l4-4 3 3-4 4zM5 14.500A5.500 5.500 0 0 0 9.500 19M2.500 16.500a7.500 7.500 0 0 0 5 5" /></>,
   topografico: <><path d="M12 3.500c5 0 9 3 9 8s-3.500 9-8.500 9S3 17.500 3 12.500s4-9 9-9z" /><path d="M12.500 7.300c3 0 5 1.700 5 4.500s-2 5-5 5-5.500-1.500-5.500-4.500 2.500-5 5.500-5z" /><path d="M12.700 10.700c1 0 1.500.5 1.500 1.400s-.6 1.400-1.600 1.400-1.500-.6-1.500-1.400.6-1.400 1.600-1.400z" /></>,
@@ -93,6 +93,10 @@ export type Propia = { id: string; rev: number; relief: number[] | null };
 /** Sube al cambiar cómo se dibujan los mapas de fuera: si no, el navegador seguiría con los que guardó. */
 const DIBUJO = 2;
 export const SITIO = enVentana ? "http://mapa.localhost" : "/mapa";
+/** De dónde sale un cuadro («nivel/columna/fila») de una vista. */
+export const cuadroDe = (vista: string, id: string, fuera: boolean, ruta: string, rev = 0) => (fuera ? `${SITIO}/mundo/${vista}/${id}?t=${tema()}&r=${ruta}.${rev}&d=${DIBUJO}` : `${SITIO}/${vista}/${id}`);
+/** Hasta qué nivel hay imágenes: más cerca saldrían borrosas. */
+export const masFino = (vista: string, fuera: boolean, fina: boolean) => (fuera ? (vista === "satelite" ? 14 : 17) : fina ? 17 : 16);
 export const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Llama en cada fotograma con lo que va de 0 a 1, arrancando y parando despacio. Devuelve cómo cortarlo. */
@@ -136,8 +140,17 @@ export function useAndado(ruta: string, km: number) {
   return v;
 }
 
-/** El mapa de una ruta, con quien anda por ella. `cerca`: a nadie (toda la ruta), a «todos», a uno o «mano», adonde se lleve. */
-export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, fuera, propia, mira, setMira, enlace, enlaza }: { enlace?: Enlace; enlaza: (k: [number, number], de: Enlace["de"]) => void; /** Fuera de España: los mapas los dibuja el programa. */ fuera: boolean; /** Con un nivel más de detalle en los mapas. */ fina: boolean; propia?: Propia; r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void }) {
+/** Lo que se le da a los dos mapas, el plano y el de 3D. `cerca`: a nadie (toda la ruta), a «todos», a uno o «mano», adonde se lleve. */
+export type DelMapa = { enlace?: Enlace; enlaza: (k: [number, number], de: Enlace["de"]) => void; /** Fuera de España: los mapas los dibuja el programa. */ fuera: boolean; /** Con un nivel más de detalle en los mapas. */ fina: boolean; propia?: Propia; r: R; places: [string, number][]; heights: [number, number][]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; vistas: string[]; mira?: number; setMira: (k?: number) => void };
+
+/** Pasar del plano al de 3D, o al revés. `falta`: lo que queda por bajar del terreno, de 0 a 100. */
+export const Boton3D = ({ en, falta, cambia }: { en: boolean; falta?: number; cambia: () => void }) => {
+  const t = en ? "Volver al mapa plano" : falta === undefined ? "Ver en 3D" : `Preparando el 3D: ${falta} %`;
+  return <button className="a-3d" aria-label={t} title={t} aria-pressed={en} disabled={falta !== undefined} onClick={cambia}>3D</button>;
+};
+
+/** El mapa de una ruta, con quien anda por ella. `en3d`: para pasar al otro, si la ruta tiene con qué. */
+export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, fuera, propia, mira, setMira, enlace, enlaza, en3d }: DelMapa & { en3d?: { falta?: number; cambia: () => void } }) {
   const [sobre, setSobre] = useState<Sobre>();
   useEffect(() => setSobre(undefined), [cerca]);
   const svg = useRef<SVGSVGElement>(null);
@@ -185,7 +198,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   actual.current = vista;
   // Hasta donde las imágenes dan detalle: más cerca saldrían borrosas.
   const lat = p.vuelve([0, p.H / 2])[0];
-  const maximo = fuera ? (fondoDe === "satelite" ? 14 : 17) : fina ? 17 : 16;
+  const maximo = masFino(fondoDe, fuera, fina);
   const minimo = fondoDe === "relieve" ? p.W * 0.12 : Math.min(p.W * 0.5, ((ancho[0] || 1000) * metrosPorPixel(maximo, lat)) / 1.15 / p.m);
   /** `avisa`: lo ha movido la persona, y el terreno lo sigue; lo que llega del terreno no se devuelve. */
   const lleva = (c: Caja, ya = true, avisa = true) => {
@@ -315,7 +328,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
   // Los dibujados aquí ya tapan lo que falta: basta el que toca, sobre el de la ruta entera mientras llega.
   const dibujado = fuera && fondoDe !== "satelite";
   const teselas = fondoDe !== "relieve" && ancho[0] > 0 ? cuadros(vista, ancho, p, z1, dibujado ? [...new Set([detalle(p.W, p.H), z1])] : undefined) : [];
-  const cuadro = (id: string) => (fuera ? `${SITIO}/mundo/${fondoDe}/${id}?t=${tema()}&r=${r.id}.${propia?.rev ?? 0}&d=${DIBUJO}` : `${SITIO}/${fondoDe}/${id}`);
+  const cuadro = (id: string) => cuadroDe(fondoDe, id, fuera, r.id, propia?.rev);
   const cambia = (v: string) => {
     localStorage.setItem("mapa-vista", v);
     setElegida(v);
@@ -379,7 +392,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
         }).reverse()}
       </svg>
       {sobre && <Globo s={sobre} km={km} h={heights} vista={vista} />}
-      {vistas.length > 0 && <div className="fondos" role="group" aria-label="Vista del mapa">{["relieve", ...vistas].map((v) => VISTAS[v] && <button key={v} aria-label={VISTAS[v]} title={VISTAS[v]} aria-pressed={v === fondoDe} onClick={() => cambia(v)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICONOS[v]}</svg></button>)}</div>}
+      {vistas.length > 0 && <div className="fondos" role="group" aria-label="Vista del mapa">{["relieve", ...vistas].map((v) => VISTAS[v] && <button key={v} aria-label={VISTAS[v]} title={VISTAS[v]} aria-pressed={v === fondoDe} onClick={() => cambia(v)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICONOS[v]}</svg></button>)}{en3d && <Boton3D en={false} {...en3d} />}</div>}
       <div className="zoom">
         <button aria-label="Acercar el mapa" title="Acercar" disabled={meta.w <= minimo * 1.001} onClick={() => zoom(0.5, undefined, false)}>+</button>
         <button aria-label="Alejar el mapa" title="Alejar" disabled={meta.w >= p.W * 0.999} onClick={() => zoom(2, undefined, false)}>−</button>
@@ -391,7 +404,7 @@ export default function Mapa({ r, places, heights, gente: todos, cerca, setCerca
 }
 
 /** El globo de un punto del mapa: dónde está, a qué altura, y cuánto falta o cuándo se pasó. */
-function Globo({ s, km, h, vista }: { s: Sobre; km: number; h: [number, number][]; vista: { x: number; y: number; w: number; h: number } }) {
+export function Globo({ s, km, h, vista }: { s: Sobre; km: number; h: [number, number][]; vista: { x: number; y: number; w: number; h: number } }) {
   const [x, y] = [(s.x - vista.x) / vista.w, (s.y - vista.y) / vista.h];
   const alt = alturaEn(h, s.k);
   const falta = s.k - km;

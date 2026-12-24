@@ -31,9 +31,10 @@ K-Fitness lleva el plan de ejercicio de cada día, avisa de cuándo toca moverse
   los fallos en voz alta.
 - **Cinta de andar**: lee por Bluetooth velocidad, inclinación, distancia y tiempo, y en las sesiones guiadas la maneja. Con
   una cámara, solo cuenta si se te ve andar.
-- **Bicicleta estática**: resistencia y metros a mano.
+- **Bicicleta estática**: resistencia y metros a mano. Si no tienes, se quita en Ajustes y el plan no la propone.
 - **Rutas**: lo andado avanza por un mapa con relieve, satélite y perfil del terreno, y la cinta sigue sus cuestas. Vienen
-  los Caminos de Santiago y varias por Granada, y se pueden crear otras por sitios, en el mapa o con un GPX.
+  los Caminos de Santiago y varias por Granada, y se pueden crear otras por sitios, en el mapa o con un GPX. También en 3D, con
+  un vuelo por todo el camino.
 
 ### Salud y comida
 
@@ -68,12 +69,12 @@ un modelo local por Llama-Swap u Ollama, que se elige en Ajustes.
 ## Qué falta
 
 - Afinar la detección de los 28 ejercicios con grabaciones de personas.
-- Ideas: recorridos con Street View o en 3D.
+- Ideas: ver el recorrido en 3D, o con Street View, mientras se anda.
 
 ## Créditos
 
 Las rutas vienen de [Weight Tracker](https://github.com/yogeshdasa-droid/weight-tracker), con permiso de su autor. Trazado
-© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Caminos de Santiago: IGN y Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Alturas: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Mapas de satélite, topográfico y de calles: IGN, CC BY 4.0 [scne.es](https://www.scne.es) e [ign.es](https://www.ign.es). Terreno de Portugal: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, de COPERNICUS por la Unión Europea y la ESA. Lugares: GeoNames, CC BY 4.0. Mapas fuera de España: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), datos de OpenStreetMap, dibujados por el programa; satélite [EOxCloudless](https://cloudless.eox.at) de EOX, con datos modificados de Copernicus Sentinel 2025, CC BY-NC-SA 4.0; alturas de Copernicus DEM GLO-30. Para crear rutas: buscador [Nominatim](https://nominatim.org) y caminos a pie de [FOSSGIS](https://routing.openstreetmap.de), con datos de OpenStreetMap. Valores de los alimentos: USDA FoodData Central.
+© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright). Caminos de Santiago: IGN y Federación Española de Asociaciones de Amigos del Camino de Santiago, CC BY 4.0 [ign.es](https://www.ign.es). Alturas: Instituto Geográfico Nacional, CC BY 4.0 [scne.es](https://www.scne.es). Mapas de satélite, topográfico y de calles: IGN, CC BY 4.0 [scne.es](https://www.scne.es) e [ign.es](https://www.ign.es). Terreno de Portugal, y el de lejos en las rutas de fuera de España: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, de COPERNICUS por la Unión Europea y la ESA. Lugares: GeoNames, CC BY 4.0. Mapas fuera de España: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), datos de OpenStreetMap, dibujados por el programa; satélite [EOxCloudless](https://cloudless.eox.at) de EOX, con datos modificados de Copernicus Sentinel 2025, CC BY-NC-SA 4.0; alturas de Copernicus DEM GLO-30. Para crear rutas: buscador [Nominatim](https://nominatim.org) y caminos a pie de [FOSSGIS](https://routing.openstreetmap.de), con datos de OpenStreetMap. Valores de los alimentos: USDA FoodData Central.
 La detección de personas es de [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) y la de postura, de
 [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). Opcionales, para contar en 3D: [RF-DETR](https://github.com/roboflow/rf-detr)
 (Apache 2.0) e [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) (licencia SAM, sin uso comercial), que no se incluyen. El cuerpo del muñeco parte de la malla de
@@ -90,6 +91,7 @@ npm run tauri build
 
 Los mapas de satélite, topográfico y calles de las rutas no están en el repositorio: se bajan aparte, cerca de 1 GB, con
 `python scripts/mapas.py` (con `numpy` y `pillow`), y quedan en `bin/mapas`. Sin ellos solo sale el relieve.
+Con ellos puestos, el programa baja las alturas de la vista en 3D al abrirse: ocupan unos 20 MB.
 
 Deja el programa en `bin/K-Fitness.exe`. La web queda en el puerto 7110.
 

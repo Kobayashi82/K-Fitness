@@ -12,7 +12,7 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::stretch::Sore;
+use crate::{settings, stretch::Sore};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS injuries (
@@ -140,6 +140,15 @@ pub enum Ease {
     Flat,
 }
 
+/// ¿Se hace bici? En Ajustes → Cinta y bici se quita, y entonces no sale en ningún plan.
+pub fn bike(db: &Connection) -> bool {
+    settings::number(db, "no_bike") != Some(1)
+}
+
+pub fn set_bike(db: &Connection, on: bool) -> Result<()> {
+    settings::set(db, "no_bike", !on as i64)
+}
+
 /// Cómo está un día, para adaptar lo que toca.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hurt {
@@ -147,11 +156,14 @@ pub struct Hurt {
     now: Vec<(&'static str, u8)>,
     /// Curadas hace poco: unos días con cuidado.
     back: Vec<&'static str>,
+    /// No hace bici: no es una forma de hacer el cardio, ni cuando es la única que no carga lo que duele.
+    no_bike: bool,
 }
 
 impl Hurt {
-    pub fn on(list: &[Injury], day: NaiveDate) -> Hurt {
-        let mut h = Hurt::default();
+    /// `bike`: si hace bici ([`bike`]).
+    pub fn on(list: &[Injury], day: NaiveDate, bike: bool) -> Hurt {
+        let mut h = Hurt { no_bike: !bike, ..Hurt::default() };
         for i in list {
             let Some(p) = part(&i.part) else { continue };
             if i.on(day) {
@@ -181,7 +193,7 @@ impl Hurt {
 
     /// Las formas de hacer el cardio que le van, la mejor primero, y qué parte de los minutos. Ninguna: hoy no.
     pub fn cardio(&self) -> (Vec<&'static str>, f64) {
-        let mut ways = vec!["walk", "run", "bike"];
+        let mut ways = if self.no_bike { vec!["walk", "run"] } else { vec!["walk", "run", "bike"] };
         let mut share = 1.0f64;
         for (id, pain) in &self.now {
             let Some(p) = part(id) else { continue };
@@ -226,7 +238,7 @@ impl Hurt {
 }
 
 pub fn hurt(db: &Connection, user: i64, day: NaiveDate) -> Result<Hurt> {
-    Ok(Hurt::on(&all(db, user)?, day))
+    Ok(Hurt::on(&all(db, user)?, day, bike(db)))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -266,7 +278,7 @@ pub fn view(db: &Connection, user: i64, today: NaiveDate) -> Result<View> {
             Some(Now { part: p.id, name: p.name, pain: i.pain, since, ask, doctor: days >= LONG || (i.pain == 2 && days >= ASK[1]) })
         })
         .collect();
-    let hurt = Hurt::on(&list, today);
+    let hurt = Hurt::on(&list, today, bike(db));
     let back: BTreeSet<_> = hurt.back.iter().filter_map(|id| Some(part(id)?.name)).collect();
     Ok(View { now, back: back.into_iter().collect(), belt: hurt.belt(), ways: hurt.cardio().0, parts: PARTS.iter().map(|p| (p.id, p.name)).collect() })
 }

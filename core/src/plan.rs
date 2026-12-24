@@ -351,11 +351,12 @@ fn soften(f: &Fitness, tasks: Vec<Task>, sore: &Sore, level: i64, turn: usize, e
 struct Body {
     sore: Soreness,
     injuries: Vec<Injury>,
+    no_bike: bool,
 }
 
 impl Body {
     fn load(db: &Connection, user: i64) -> Result<Body> {
-        Ok(Body { sore: stretch::soreness(db, user)?, injuries: injury::all(db, user)? })
+        Ok(Body { sore: stretch::soreness(db, user)?, injuries: injury::all(db, user)?, no_bike: !injury::bike(db) })
     }
 }
 
@@ -426,7 +427,7 @@ fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all
                 tasks = soften(f, tasks, &sore, level, week as usize + d, easy);
                 mark(&mut tasks, date, all, pace);
             }
-            let hurt = Hurt::on(&body.injuries, date);
+            let hurt = Hurt::on(&body.injuries, date, !body.no_bike);
             if !hurt.none() && !tasks.is_empty() {
                 tasks = adapt(f, tasks, &hurt, &sore);
                 km(&mut tasks);
