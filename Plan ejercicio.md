@@ -58,7 +58,7 @@ K-Fitness/
   los minutos de ese día a su ritmo de andar, de medio en medio km. Hecho es llegar, al 100 %, en minutos o en km. La bici
   se pide siempre en minutos y cuenta según los minutos de ese día.
 - El ritmo de andar es el suyo de verdad: el de las cuatro semanas de antes (`walk::pace`), no uno fijo. Se mira al empezar
-  cada semana, para que lo ya propuesto no cambie a mitad.
+  cada semana, para que lo ya propuesto no cambie a mitad. Hasta que hay una hora andada, 4 km/h (`START_PACE`).
 - **Hecho** (`core/src/plan.rs`): primero el asistente (salud, molestias, tiempo y tres pruebas cortas); sin él no se propone
   nada. Da un escalón por zona: piernas, brazos, abdomen y espalda. Sube con cada semana cumplida, y al acabar una sesión
   cada zona sube o baja uno como mucho, según se diga que fue dura o fácil y según lo hecho (`plan::feedback`): menos del
@@ -509,19 +509,22 @@ Maqueta en `docs/maqueta.html` (el muñeco de ahí es el primero, plano). No deb
 El programa dice cuándo medirse, siempre a la misma hora y en las mismas condiciones, para que los datos se puedan
 comparar.
 
-- **Rutina de la mañana:** levantarse, ir al baño, sentarse 5 minutos, tomarse la tensión y pesarse. Antes de desayunar,
-  del café y del ejercicio.
+- **Rutina de la mañana:** levantarse, ir al baño, pesarse y, si toca, medirse la cintura; después, sentarse 5 minutos y
+  tomarse la tensión. Antes de desayunar, del café y del ejercicio.
 - **Peso:** cada mañana, con poca ropa o siempre la misma.
-- **Tensión:** la primera semana, mañana y noche, con dos tomas separadas por un minuto. Después, una mañana a la semana.
+- **Tensión:** dos mañanas a la semana (de lunes a domingo, con al menos dos días en medio), con dos tomas separadas por
+  un minuto. Hasta el 2026-12-24, la primera semana era mañana y noche, que es la pauta para saber si alguien la tiene alta.
   - Sentado, con la espalda apoyada, los pies en el suelo, el brazo a la altura del corazón y sin hablar.
-  - Se guardan la alta, la baja y el pulso. Cuenta la media, sin el primer día, no un valor suelto.
+  - Se guardan la alta, la baja y el pulso. Cuenta la media de las dos últimas semanas (sin el primer día de todos), no un
+    valor suelto.
   - Las tomas seguidas (a menos de 15 minutos una de otra) se enseñan como una, con su media: un punto en la gráfica y
     una línea en la lista, con las tomas debajo. Borrarla borra todas.
   - Media de 135/85 o más en casa: recomendar consultarlo con el médico.
   - 180/110 o más en reposo: ese día no se propone ejercicio. Repetir la toma y, si sigue así, consultarlo.
 - Si se salta una medición, no pasa nada: se espera a la siguiente, sin recuperarla a deshora.
-- El aviso de la mañana sale en el PC a partir de las 10:30. «Vamos» abre la guía de lo que toca, no el resumen: la tensión y,
-  por la mañana, detrás el peso (si ese día aún no) y la cintura una vez a la semana. Cada una se guarda por su lado.
+- El aviso sale en el PC a partir de las 10:30, una vez, y dice lo que toca. «Vamos» abre la guía y va llevando de una cosa a
+  otra (`ui/src/toca.ts`): el peso (si ese día aún no), la cintura una vez a la semana y la tensión. Pasa sola a la siguiente,
+  y cada una se puede saltar. De pie (peso y cintura) y sentado (tensión) se guardan por separado: la X de una no quita la otra.
 - El tensiómetro no tiene Bluetooth: se apuntan los números a mano.
 - Guía ilustrada paso a paso, con el muñeco: postura, manguito, esperas con cuenta atrás y báscula.
   - La X la cancela y quita lo apuntado en ella, también al final. Al acabar, «otra vez» lo quita y repite; «Hecho» lo deja.
@@ -611,6 +614,10 @@ el usuario, 2026-12-13).
   plan, ejercicio de 14 días, totales, silla, comida (hoy, 7 días, mañana), gustos, despensa y logros. Solo aconseja.
   Desde una receta, «Preguntar al coach» (2026-12-20): con cada pregunta va esa comida entera (`chat::dish`: ingredientes,
   pasos, lo que falta) y, si en su lugar va otra cosa, se le dice que es eso lo que se come.
+- **Hecho (2026-12-24): registro de fallos** (`app/src/log.rs`): `kfitness.log`, en la carpeta de los datos; al pasar de 1 MB
+  empieza otro y queda el anterior. Lo mismo no se repite en una hora. Un fallo interno queda apuntado con su sitio y no para lo
+  que está siempre en marcha (avisos, despertador, cinta, cámaras). Si falla una pantalla (`ui/src/Fallo.tsx`), lo dice en su
+  sitio, las demás siguen y queda apuntado también.
 - **Hecho (2026-12-16): exportar e importar** (Ajustes → Tus datos, `app/src/backup.rs`). Exportar: la base de datos entera
   (`.db`), con el diálogo de Windows para elegir dónde (o descargada en la web, `/datos/exportar`). Importar: solo en la ventana del PC, eligiendo la copia con el diálogo de Windows; guarda
   antes `kfitness-antes-importar-<fecha>.db` y reinicia el programa.

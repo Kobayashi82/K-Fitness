@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { type Cintura, diaDe, hora, isoDia, num, type Peso, type Tension, type User, logica } from "./api";
+import { queDia } from "./toca";
 
 /** Verde, amarillo o rojo: una pastilla que se lee igual sobre cualquier fondo de tarjeta. */
 type Nivel = "bien" | "ojo" | "mal";
@@ -81,7 +82,7 @@ export function DatosTension({ t }: { t: Tension }) {
       <strong className="num">{t.mean ? t.mean.join("/") : "–"}</strong>
       {t.level && <span className="semaforos"><Semaforo n={NIVEL_C[t.level]}>{NIVEL[t.level]}</Semaforo></span>}
       <small>{u ? `Última: ${u.systolic}/${u.diastolic}${u.pulse ? `, pulso ${u.pulse}` : ""} (${cuando(u.ts)})` : "Aún no te la has tomado"}</small>
-      <small>{t.due > 0 ? `Ahora toca: ${t.due === 1 ? "1 toma" : `${t.due} tomas`}` : "Ahora no toca"}</small>
+      <small>{t.due > 0 ? `Ahora toca: ${t.due === 1 ? "1 toma" : `${t.due} tomas`}` : `La próxima, ${queDia(t.next)}`}</small>
       <Barras margen={20} b={ult.map((r) => ({ v: r.systolic, dia: letra(r.ts), titulo: `${fecha(r.ts)}, ${hora(new Date(r.ts * 1000).getHours() * 60 + new Date(r.ts * 1000).getMinutes())}: ${r.systolic}/${r.diastolic}` }))} />
     </>
   );
@@ -100,7 +101,7 @@ export function DatosCintura({ c }: { c: Cintura }) {
       <strong className="num">{u ? num(u.cm) : "–"}{u && <i> cm</i>}</strong>
       {c.level && <span className="semaforos"><Semaforo n={NIVEL_C[c.level]}>{NIVEL_CINTURA[c.level]}</Semaforo></span>}
       {!u ? <small>Aún no te la has medido</small> : <small>{dif === null ? `Medida ${cuando(u.ts)}` : dif === 0 ? "Igual que la primera" : `${dif > 0 ? "+" : "−"}${num(Math.abs(dif))} cm desde la primera`}</small>}
-      <small>{c.due ? "Esta semana toca medirla" : "Ahora no toca"}</small>
+      <small>{c.due || !u ? "Esta semana toca medirla" : `La próxima, ${queDia(isoDia(new Date(logica(u.ts * 1000).getTime() + 7 * DIA * 1000)))}`}</small>
       <Barras margen={3} b={c.list.slice(-10).map((x) => ({ v: x.cm, dia: letra(x.ts), titulo: `${fecha(x.ts)}: ${num(x.cm)} cm` }))} />
     </>
   );

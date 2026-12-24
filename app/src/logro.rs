@@ -52,7 +52,7 @@ pub async fn run(app: AppHandle) {
         tokio::time::sleep(Duration::from_secs(2)).await;
         // La hora de cada logro se apunta siempre, también jugando: es cuando se consiguió, no cuando se avisa.
         let goals = {
-            let db = st.db.lock().unwrap();
+            let db = st.db.lock();
             let Ok(Some(u)) = crate::active_user(&db) else { continue };
             let Ok(mut goals) = walk::all(&db, u.id).and_then(|all| progress::goals(&db, u.id, &all, walk::today())) else { continue };
             let _ = progress::stamp(&db, u.id, &mut goals, crate::now());
@@ -62,7 +62,7 @@ pub async fn run(app: AppHandle) {
             continue;
         }
         let new = {
-            let db = st.db.lock().unwrap();
+            let db = st.db.lock();
             let Ok(Some(u)) = crate::active_user(&db) else { continue };
             let new = fresh(&db, u.id, &goals).unwrap_or_default();
             if !new.is_empty() {

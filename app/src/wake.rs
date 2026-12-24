@@ -2,12 +2,12 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Result, anyhow};
 use chrono::{Local, Timelike};
+use parking_lot::Mutex;
 use serde::Serialize;
 use kfitness_core::{
     alarm::{self, Action},
@@ -160,8 +160,8 @@ fn random(n: usize) -> usize {
 /// no se repite ninguna; otro día puede volver a salir la misma. La ventana la pide al empezar y al acabar cada una.
 pub fn song(app: &AppHandle) -> Result<Vec<u8>> {
     let st = app.state::<App>();
-    let list = alarm::load(&st.db.lock().unwrap()).music;
-    let mut ring = st.ring.lock().unwrap();
+    let list = alarm::load(&st.db.lock()).music;
+    let mut ring = st.ring.lock();
     if ring.songs.is_empty() {
         ring.songs = all_songs(&list);
     }
@@ -182,15 +182,15 @@ fn pick(songs: &mut Vec<PathBuf>) -> Option<PathBuf> {
 
 pub fn start(app: &AppHandle) -> Result<()> {
     let st = app.state::<App>();
-    let cfg = alarm::load(&st.db.lock().unwrap());
+    let cfg = alarm::load(&st.db.lock());
     {
-        let mut ring = st.ring.lock().unwrap();
+        let mut ring = st.ring.lock();
         if ring.since.is_some() {
             return Ok(());
         }
         ring.since = Some(now());
         ring.songs.clear();
-        ring.before = set_volume(cfg.volume as f32 / 100.0, false).inspect_err(|e| eprintln!("volumen: {e:#}")).ok();
+        ring.before = set_volume(cfg.volume as f32 / 100.0, false).inspect_err(|e| log!("volumen: {e:#}")).ok();
     }
     pc::wake_screen();
     WebviewWindowBuilder::new(app, "despertador", WebviewUrl::App("index.html#despertador".into()))
@@ -207,7 +207,7 @@ pub fn start(app: &AppHandle) -> Result<()> {
 pub fn stop(app: &AppHandle, snooze: bool) -> Result<()> {
     let st = app.state::<App>();
     let before = {
-        let mut ring = st.ring.lock().unwrap();
+        let mut ring = st.ring.lock();
         if ring.since.take().is_none() {
             return Ok(());
         }
@@ -220,9 +220,9 @@ pub fn stop(app: &AppHandle, snooze: bool) -> Result<()> {
     if let Some((level, mute)) = before
         && let Err(e) = set_volume(level, mute)
     {
-        eprintln!("volumen: {e:#}");
+        log!("volumen: {e:#}");
     }
-    settings::set(&st.db.lock().unwrap(), "snooze_until", if snooze { now() + SNOOZE } else { 0 })
+    settings::set(&st.db.lock(), "snooze_until", if snooze { now() + SNOOZE } else { 0 })
 }
 
 /// Buenos días: la ventana se abre ya en el resumen del día, sin pasar por Hoy.
@@ -232,9 +232,9 @@ pub fn greet(app: &AppHandle) {
 
 /// ¿Ha dormido? Hoy (desde las 5:00) ha pasado 3 horas o más sin tocar el PC, o lo ha encendido después de las 5.
 fn slept(idle: i64) -> bool {
-    static SLEPT: std::sync::Mutex<Option<chrono::NaiveDate>> = std::sync::Mutex::new(None);
+    static SLEPT: Mutex<Option<chrono::NaiveDate>> = Mutex::new(None);
     let today = kfitness_core::walk::today();
-    let mut s = SLEPT.lock().unwrap();
+    let mut s = SLEPT.lock();
     // El encendido cuenta si ha sido hoy, ya pasadas las 5.
     let booted_today = pc::just_booted() && chrono::Local::now().naive_local().hour() >= kfitness_core::walk::DAY_START_HOUR;
     if idle >= alarm::SLEEP || booted_today {
@@ -247,22 +247,24 @@ fn slept(idle: i64) -> bool {
 pub fn watch(app: AppHandle) {
     loop {
         std::thread::sleep(Duration::from_secs(5));
-        if let Err(e) = step(&app) {
-            eprintln!("despertador: {e:#}");
-        }
+        crate::log::guard(|| {
+            if let Err(e) = step(&app) {
+                log!("despertador: {e:#}");
+            }
+        });
     }
 }
 
 fn step(app: &AppHandle) -> Result<()> {
     let st = app.state::<App>();
-    let since = st.ring.lock().unwrap().since;
+    let since = st.ring.lock().since;
     if let Some(since) = since {
         return if now() - since > MAX_RING { stop(app, false) } else { Ok(()) };
     }
     let (idle, busy) = pc::seen();
     let pc = alarm::Pc { idle: pc::used_since_start().then_some(idle), fresh: pc::just_booted(), slept: slept(idle) };
     let action = {
-        let db = st.db.lock().unwrap();
+        let db = st.db.lock();
         let snooze = settings::number(&db, "snooze_until").unwrap_or(0);
         if snooze > 0 && now() >= snooze {
             settings::set(&db, "snooze_until", 0)?;

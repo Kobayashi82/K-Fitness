@@ -657,14 +657,9 @@ fn key(user: i64) -> String {
     format!("belt-level:{user}")
 }
 
-/// El de las sesiones guiadas, si ya ha hecho alguna.
-pub fn learned(db: &Connection, user: i64) -> Option<Level> {
-    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok())
-}
-
 /// Sin ninguna sesión guiada, se parte de lo que anda por su cuenta; y sin saberlo, de 4 km/h.
 pub fn level(db: &Connection, user: i64) -> Level {
-    learned(db, user).unwrap_or_else(|| {
+    settings::text(db, &key(user)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| {
         let own = walk::all(db, user).ok().and_then(|all| walk::pace(&all, walk::today() + chrono::Days::new(1)));
         Level { speed: own.unwrap_or(4.0), incline: 3.0, done: 0, run: run_start(), runs: 0, ground: 0.0 }
     })

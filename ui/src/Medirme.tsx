@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type Bascula, type Cintura, fechaHora, frase, horaLogica, invoke, logica, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
+import { type Bascula, type Cintura, fechaHora, frase, horaLogica, invoke, num, type Peso, reloj, type Tension, type User, usar, type VezTension } from "./api";
 import { useAtras } from "./atras";
 import Borrar from "./Borrar";
 import { FilaCorregible } from "./Corregir";
@@ -8,6 +8,7 @@ import PaginaPeso from "./PaginaPeso";
 import Figura from "./Figura";
 import { DatosCintura, DatosPeso, DatosTension } from "./DatosSalud";
 import { Accion, BotonSes } from "./platos";
+import { type Medicion, NOMBRE, queDia, queToca } from "./toca";
 import { useVerMas } from "./VerMas";
 
 type Paso = {
@@ -49,7 +50,10 @@ const CINTURA: Paso = {
 const FIN: Paso = { fig: "peso", titulo: "Hecho", puntos: [], fin: true };
 
 /** La tensión, por la mañana con lo de antes de empezar. */
-const guiaTension = () => (new Date().getHours() < 14 ? [ANTES, ...TENSION] : TENSION);
+const guiaTension = () => (horaLogica() < 14 ? [ANTES, ...TENSION] : TENSION);
+
+/** Segundos que se ve lo medido antes de pasar solo a lo siguiente. */
+const PASA_SOLO = 8;
 
 /** `toca`: todo lo que toque ahora, una guía detrás de otra. */
 type Que = "tension" | "peso" | "cintura" | "toca";
@@ -63,39 +67,41 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
   const [i, setI] = useState(0);
   // Las guías que quedan después de esta. Van sueltas, no en una: así la X de una no borra lo que se midió en otra.
   const [luego, setLuego] = useState<Paso[][]>([]);
-  useAtras(!!guia, () => setGuia(undefined));
-  // Al pesarse, si toca, también la cintura: es la misma hora y la misma condición (en ayunas).
-  const conPeso = () => (c?.due ? [PESO, CINTURA] : [PESO]);
+  const salir = () => (setLuego([]), setGuia(undefined));
+  useAtras(!!guia, salir);
+  // Al pesarse, si toca, también la cintura: es la misma hora y la misma condición (en ayunas). Y detrás, si toca, la tensión.
+  const pesarse = (): [Paso[], Paso[][]] => [c?.due ? [PESO, CINTURA] : [PESO], horaLogica() < 14 && t!.due > 0 ? [TENSION] : []];
   // Lo que había al empezar: lo demás es de esta guía, y la X o «otra vez» lo quitan.
   const antes = useRef<{ pesos: number[]; tomas: number[]; cintura: number[] }>(undefined);
   const [msg, setMsg] = useState("");
   const listo = !!t && !!pesos && !!c;
-  const empezar = (g: Paso[]) => {
+  const empezar = (g: Paso[], mas: Paso[][] = []) => {
     antes.current = { pesos: pesos!.map((x) => x.id), tomas: t!.readings.map((x) => x.ts), cintura: c!.list.map((x) => x.id) };
     setMsg("");
+    setLuego(mas);
     setGuia([...g, FIN]);
     setI(0);
   };
-  /** Lo que toca ahora: la tensión y, por la mañana, el peso (si hoy aún no) y la cintura una vez a la semana. */
+  /** Lo que toca ahora: primero, de pie, el peso y la cintura; después, la tensión. Lo de antes de empezar, al principio. */
   const loQueToca = () => {
-    const pesado = pesos!.some((p) => logica(p.timestamp * 1000).toDateString() === logica().toDateString());
-    const manana = horaLogica() < 14;
-    return [t!.due > 0 && guiaTension(), manana && (!pesado ? conPeso() : c!.due && [CINTURA])].filter((g): g is Paso[] => !!g);
+    const l = queToca(t!, pesos!, c!);
+    const dePie = [...(l.includes("peso") ? [PESO] : []), ...(l.includes("cintura") ? [CINTURA] : [])];
+    if (!l.includes("tension")) return dePie.length ? [dePie] : [];
+    return dePie.length ? [[ANTES, ...dePie], TENSION] : [guiaTension()];
   };
   // Si no toca nada (ya se ha medido), se queda en el resumen.
   const [mirado, setMirado] = useState(!ya);
   useEffect(() => {
     if (mirado || !listo) return;
-    const [g, ...mas] = ya === "toca" ? loQueToca() : [ya === "peso" ? conPeso() : ya === "cintura" ? [CINTURA] : guiaTension()];
-    if (g) empezar(g);
-    setLuego(mas);
+    const [g, ...mas] = ya === "toca" ? loQueToca() : [ya === "cintura" ? [CINTURA] : guiaTension()];
+    if (ya === "peso") empezar(...pesarse());
+    else if (g) empezar(g, mas);
     setMirado(true);
   }, [listo]);
   if (!t || !pesos || !c || !mirado) return null;
 
   if (guia) {
     const p = guia[i];
-    const cancela = () => (setLuego([]), setGuia(undefined));
     const seguir = () => setI(i + 1);
     const conTension = guia.some((x) => x.toma);
     /** Quita lo apuntado en esta guía. Se vuelve a pedir todo: la báscula puede haber guardado algo hace un momento. */
@@ -112,11 +118,17 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
       }
     };
     const otraVez = () => void descarta(() => setI(guia.findIndex((x) => x.toma || x.peso || x.cintura)));
+    const alSiguiente = () => empezar(luego[0], luego.slice(1));
+    /** Lo que viene después de este paso, y si en esta guía ya se ha apuntado algo. */
+    const sigue: Medicion | undefined = guia[i + 1]?.cintura ? "cintura" : luego.length > 0 ? "tension" : undefined;
+    const algo = pesos.some((x) => !antes.current!.pesos.includes(x.id)) || c.list.some((x) => !antes.current!.cintura.includes(x.id));
+    /** Sin medir esto, a lo que venga detrás. Si no se ha apuntado nada, no hay nada que enseñar al final. */
+    const salta = () => (guia[i + 1].fin && !algo ? alSiguiente() : seguir());
     return (
       <div className="guia">
         <div className="escena"><Figura key={p.fig} id={p.fig} marcas={!p.fin} /></div>
         <div className="texto">
-          <Accion ico="cerrar" className="cerrar-guia" titulo="Cancelar sin guardar" onClick={() => void descarta(cancela)} sinAyuda />
+          <Accion ico="cerrar" className="cerrar-guia" titulo="Cancelar sin guardar" onClick={() => void descarta(salir)} sinAyuda />
           {!p.fin && <p className="soft">Paso {i + 1} de {guia.length - 1}</p>}
           <h1>{p.titulo}</h1>
           {p.puntos.length > 0 && <ol>{p.puntos.map((x) => <li key={x}>{x}</li>)}</ol>}
@@ -125,19 +137,22 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
           {p.toma && <Toma key={i} user={user} fin={() => pedir().then(seguir)} />}
           {p.peso && <Pesar user={user} ultimo={pesos.at(-1)?.id} fin={() => pedirPesos().then(seguir)} />}
           {p.cintura && <Medir user={user} fin={() => pedirCintura().then(seguir)} />}
+          {(p.peso || p.cintura) && (sigue || algo) && <button className="enlace salta" onClick={salta}>{sigue ? `Hoy no, seguir con ${NOMBRE[sigue]}` : "Hoy no la mido"}</button>}
           {p.fin && conTension && t.current && <><p className="num crono">{t.current[0]}/{t.current[1]}</p><p>Es la media de ahora. Lo que cuenta es la de varios días.</p></>}
-          {p.fin && !conTension && <p className="num crono">{[guia.some((x) => x.peso) && pesos.length > 0 && `${num(pesos.at(-1)!.weight, 2)} kg`, guia.some((x) => x.cintura) && c.list.length > 0 && `${num(c.list.at(-1)!.cm)} cm`].filter(Boolean).join(" · ")}</p>}
+          {p.fin && !conTension && pesos.some((x) => !antes.current!.pesos.includes(x.id)) && <p className="num crono">{num(pesos.at(-1)!.weight, 2)} kg</p>}
+          {p.fin && !conTension && c.list.some((x) => !antes.current!.cintura.includes(x.id)) && <p className="num crono">{num(c.list.at(-1)!.cm)} cm</p>}
           {p.fin && conTension && <Mensajes t={t} />}
           {!p.espera && !p.toma && !p.peso && !p.cintura && !p.fin && <button className="go" onClick={seguir}>Listo</button>}
           {p.fin && (
             <>
-              <p className="soft">Ya está guardado. Con la X de arriba no se guarda.</p>
+              <p className="soft">Ya está guardado. Con la X de arriba no se guarda.{luego.length > 0 && <Sigue segundos={PASA_SOLO} fin={alSiguiente} />}</p>
               <div className="botones-ses resumen-ses">
                 <BotonSes ico="volver" texto={conTension ? "Tomármela otra vez" : guia.some((x) => x.peso) ? "Pesarme otra vez" : "Medirla otra vez"} onClick={otraVez} />
                 {luego.length > 0
-                  ? <BotonSes ico="empezar" texto={luego[0].some((x) => x.peso) ? "Ahora, el peso" : "Ahora, la cintura"} onClick={() => (empezar(luego[0]), setLuego(luego.slice(1)))} />
-                  : <BotonSes ico="listo" texto="Hecho" onClick={() => setGuia(undefined)} />}
+                  ? <BotonSes ico="empezar" texto="Ahora, la tensión" onClick={alSiguiente} />
+                  : <BotonSes ico="listo" texto="Hecho" onClick={salir} />}
               </div>
+              {luego.length > 0 && <button className="enlace salta" onClick={salir}>Dejarlo por ahora</button>}
             </>
           )}
           {msg && <p className="error" role="alert">{msg}</p>}
@@ -146,7 +161,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
     );
   }
 
-  if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar(conPeso())} recarga={pedirPesos} />;
+  if (solo === "peso") return <PaginaPeso user={user} pesos={pesos} pesarme={() => empezar(...pesarse())} recarga={pedirPesos} />;
   if (solo === "cintura") return <PaginaCintura c={c} medir={() => empezar([CINTURA])} borrar={(id) => invoke("delete_waist", { userId: user.id, id }).then(pedirCintura)} corregir={(id, cm) => invoke("fix_waist", { userId: user.id, id, cm }).then(pedirCintura)} />;
   if (solo === "tension") return <PaginaTension t={t} tomar={() => empezar(TENSION)} borrar={(v) => Promise.all(v.readings.map((r) => invoke("delete_pressure", { userId: user.id, ts: r.ts }))).then(pedir)}
     corregir={async (l) => { for (const r of l) await invoke("fix_pressure", { userId: user.id, ...r }); pedir(); }} />;
@@ -154,7 +169,7 @@ export default function Medirme({ user, solo, empezar: ya }: { user: User; solo?
     <>
       <h1>Resumen</h1>
       <div className="pie tres datos-salud">
-        <button onClick={() => empezar(conPeso())}><Figura id="peso" /><span><DatosPeso user={user} pesos={pesos} /><span className="hacer">Pesarme ahora</span></span></button>
+        <button onClick={() => empezar(...pesarse())}><Figura id="peso" /><span><DatosPeso user={user} pesos={pesos} /><span className="hacer">Pesarme ahora</span></span></button>
         <button onClick={() => empezar(guiaTension())}><Figura id="tension" /><span><DatosTension t={t} /><span className="hacer">Tomármela ahora</span></span></button>
         <button onClick={() => empezar([CINTURA])}><Figura id="cintura" /><span><DatosCintura c={c} /><span className="hacer">Medirla ahora</span></span></button>
       </div>
@@ -171,12 +186,12 @@ function PaginaTension({ t, tomar, borrar, corregir }: { t: Tension; tomar: () =
   return (
     <>
       <div className="cab con-boton">
-        <div><h1>Tensión</h1><p className="soft baja">{t.due > 0 ? "Ahora toca tomártela." : "Ahora no toca, pero puedes tomártela cuando quieras."}</p></div>
+        <div><h1>Tensión</h1><p className="soft baja">{t.due > 0 ? "Ahora toca tomártela." : `La próxima, ${queDia(t.next)}. Puedes tomártela cuando quieras.`}</p></div>
         <button className="go" onClick={tomar}>Tomármela</button>
       </div>
-      {t.mean && <div className="dato tension"><p className="num crono azul">{t.mean[0]}/{t.mean[1]}</p><p>Media de los últimos 7 días con tomas. {t.level && NIVEL[t.level]}</p></div>}
+      {t.mean && <div className="dato tension"><p className="num crono azul">{t.mean[0]}/{t.mean[1]}</p><p>Media de las dos últimas semanas con tomas. {t.level && NIVEL[t.level]}</p></div>}
       <Mensajes t={t} />
-      {t.readings.length === 0 ? <p className="baja">Aún no hay ninguna toma. La primera semana, mañana y noche; después, una mañana a la semana.</p> : (
+      {t.readings.length === 0 ? <p className="baja">Aún no hay ninguna toma. Con dos mañanas a la semana basta, con dos tomas seguidas cada vez.</p> : (
         <>
           <Grafica titulo="Evolución de la tensión" unidad="mmHg" series={[serie("Alta (SYS)", "var(--peso)", "systolic"), serie("Baja (DIA)", "var(--comida)", "diastolic")]}
             limites={[{ v: 135, texto: "135", color: "var(--peso)", zona: true }, { v: 85, texto: "85", color: "var(--comida)" }]}
@@ -274,6 +289,17 @@ function Espera({ segundos, fin }: { segundos: number; fin: () => void }) {
       <div className="espera"><p className="num crono">{reloj(quedan)}</p><Accion ico="saltar" titulo="Ya está, seguir" texto="Sin esperar a que acabe" onClick={fin} /></div>
     </>
   );
+}
+
+/** Pasa solo a lo siguiente: quien se acaba de bajar de la báscula no tiene el ratón a mano. */
+function Sigue({ segundos, fin }: { segundos: number; fin: () => void }) {
+  const [quedan, set] = useState(segundos);
+  useEffect(() => {
+    if (quedan <= 0) return fin();
+    const t = setTimeout(() => set(quedan - 1), 1000);
+    return () => clearTimeout(t);
+  }, [quedan]);
+  return <> Sigue solo en {Math.max(1, quedan)} s.</>;
 }
 
 function Toma({ user, fin }: { user: User; fin: () => void }) {

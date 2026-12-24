@@ -339,7 +339,7 @@ mod tests {
         assert_eq!((belt(2), belt(5)), (Ease::Mild, Ease::None));
         let (l, c) = (crate::guide::Level { speed: 4.7, incline: 3.0, done: 0, run: 7.0, runs: 0, ground: 0.0 }, crate::guide::Caps::default());
         let goal = crate::guide::Goal { km: false, amount: 30.0, run: false };
-        let (l1, c1) = crate::guide::careful(l.clone(), c, Ease::Flat);
+        let (l1, c1) = crate::guide::careful(l, c, Ease::Flat);
         // También con las cuestas de la ruta, y aunque suba un 15 %.
         for g in [crate::guide::build(&l1, c1, goal, 0).unwrap(), crate::guide::build_on(&l1, c1, goal, 0, "Ruta", |_| 15.0).unwrap()] {
             assert!(g.parts.iter().all(|p| p.incline == 0.0 && p.speed <= 4.7), "{:?}", g.parts);

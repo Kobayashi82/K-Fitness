@@ -190,11 +190,11 @@ function Barras({ d, dias, cuando }: { d: Datos; dias: number; cuando: string })
   };
   const nombre = (x: Datos["bars"][0], i: number) =>
     d.by === "day" ? (i === n - 1 ? "Hoy" : fecha(x.from).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" })) : d.by === "week" ? (i === n - 1 ? "Esta semana" : `Semana del ${diaCorto(x.from)}`) : mes(x.from, true);
-  const minutos = b.reduce((s, x) => s + total(x), 0);
   // Solo desde que hay algo apuntado: lo de antes no eran días sin hacer nada.
   const desde = llevando(d.since);
   const largo = Math.max(7, Math.min(dias || desde, desde));
-  const media = Math.round((minutos / largo) * 7);
+  // De los segundos, y no de las barras: van redondeadas, y no saldría lo mismo que en «Tiempo».
+  const media = Math.round((d.totals.seconds / 60 / largo) * 7);
   return (
     <section className="bloque barras-tiempo">
       <div className="cab">

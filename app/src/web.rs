@@ -111,7 +111,7 @@ fn percent_decode(s: &str) -> String {
     while i < b.len() {
         match b[i] {
             b'%' if i + 2 < b.len() => {
-                out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap_or(b'?'));
+                out.push(std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()).unwrap_or(b'?'));
                 i += 3;
             }
             b'+' => {
@@ -127,22 +127,35 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Se queda con el puerto. Si está ocupado (al abrir una versión nueva, la de antes aún se está cerrando), insiste.
+pub async fn listen(ip: Ipv4Addr, port: u16, what: &str) -> tokio::net::TcpListener {
+    loop {
+        match tokio::net::TcpListener::bind((ip, port)).await {
+            Ok(l) => return l,
+            Err(e) => log!("{what} no está disponible todavía: {e}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    }
+}
+
 pub async fn serve(app: AppHandle) {
     let router = Router::new().route("/api/{cmd}", post(api)).route("/voz/{voice}/{file}", get(voice)).route("/mapa/{*path}", get(map_tile)).route("/camara/K-Camara.apk", get(camera_app)).route("/camara/K-Camara-ligera.apk", get(camera_app)).route("/datos/exportar", get(export)).route("/informe.pdf", get(report)).fallback(asset).with_state(app);
     // KFITNESS_PORT: para una copia de pruebas, con la de verdad abierta.
     let port = std::env::var("KFITNESS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
-    let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await {
-        Ok(l) => axum::serve(l, router).await,
-        Err(e) => Err(e),
-    };
-    if let Err(e) = res {
-        eprintln!("la web no está disponible: {e}");
+    if let Err(e) = axum::serve(listen(Ipv4Addr::UNSPECIFIED, port, "la web").await, router).await {
+        log!("la web se ha parado: {e}");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_what_comes_in_the_address() {
+        assert_eq!(percent_decode("%7B%22a%22%3A1%7D+%C3%B1"), "{\"a\":1} ñ");
+        assert_eq!(percent_decode("%1ñ %zz %4"), "?\u{fffd} ? %4", "lo que no se entiende no rompe nada");
+    }
 
     #[test]
     fn old_phones_get_the_light_app() {

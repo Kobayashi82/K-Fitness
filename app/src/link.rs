@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
     sync::broadcast,
 };
 
@@ -213,13 +213,19 @@ async fn client(handle: AppHandle, stream: TcpStream) {
 }
 
 pub async fn serve(handle: AppHandle) {
-    let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, PORT)).await {
-        Ok(l) => l,
-        Err(e) => return eprintln!("el enlace con otros programas no está disponible: {e}"),
-    };
-    while let Ok((stream, _)) = listener.accept().await {
-        let _ = stream.set_nodelay(true);
-        tauri::async_runtime::spawn(client(handle.clone(), stream));
+    let listener = crate::web::listen(Ipv4Addr::LOCALHOST, PORT, "el enlace con otros programas").await;
+    loop {
+        match listener.accept().await {
+            Ok((stream, _)) => {
+                let _ = stream.set_nodelay(true);
+                tauri::async_runtime::spawn(client(handle.clone(), stream));
+            }
+            // Una conexión que se corta al entrar no puede dejar fuera a las siguientes.
+            Err(e) => {
+                log!("el enlace con otros programas: {e}");
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        }
     }
 }
 

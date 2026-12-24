@@ -8,15 +8,13 @@
 
 use std::{
     collections::HashMap,
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::Duration,
 };
 
 use anyhow::{Result, anyhow, bail};
 use kfitness_core::{menu, rewards, settings};
+use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -54,16 +52,16 @@ impl Default for Config {
     }
 }
 
-static CONFIG: std::sync::LazyLock<std::sync::RwLock<Config>> = std::sync::LazyLock::new(Default::default);
+static CONFIG: std::sync::LazyLock<RwLock<Config>> = std::sync::LazyLock::new(Default::default);
 
 pub fn config() -> Config {
-    CONFIG.read().unwrap().clone()
+    CONFIG.read().clone()
 }
 
 /// Al arrancar, lo guardado.
 pub fn load(db: &rusqlite::Connection) {
     if let Some(c) = kfitness_core::settings::text(db, KEY).and_then(|t| serde_json::from_str(&t).ok()) {
-        *CONFIG.write().unwrap() = c;
+        *CONFIG.write() = c;
     }
 }
 
@@ -82,7 +80,7 @@ pub fn save(db: &rusqlite::Connection, mut c: Config) -> Result<()> {
         bail!("esa prioridad no existe");
     }
     kfitness_core::settings::set_text(db, KEY, &serde_json::to_string(&c)?)?;
-    *CONFIG.write().unwrap() = c;
+    *CONFIG.write() = c;
     Ok(())
 }
 
@@ -203,11 +201,11 @@ pub struct Guesses {
 
 impl Guesses {
     fn set(&self, id: u64, g: Guess) {
-        self.jobs.lock().unwrap().insert(id, g);
+        self.jobs.lock().insert(id, g);
     }
 
     pub fn get(&self, id: u64) -> Option<Guess> {
-        self.jobs.lock().unwrap().get(&id).cloned()
+        self.jobs.lock().get(&id).cloned()
     }
 
     /// Empieza a calcular y devuelve el número con el que preguntar después.
@@ -219,23 +217,24 @@ impl Guesses {
         }
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         {
-            let mut jobs = self.jobs.lock().unwrap();
+            let mut jobs = self.jobs.lock();
             // Solo los últimos: no hace falta guardarlos.
             jobs.retain(|k, _| *k + 20 > id);
             jobs.insert(id, Guess::Working { step: "Preparando".into() });
         }
-        let known = saved(&handle.state::<crate::App>().db.lock().unwrap()).find(&text);
+        let known = saved(&handle.state::<crate::App>().db.lock()).find(&text);
         if let Some((items, title)) = known {
             self.set(id, Guess::Done { items, title });
             return Ok(id);
         }
         tauri::async_runtime::spawn(async move {
-            let mut res = guess(&text, &|s: &str| self.set(id, Guess::Working { step: s.into() })).await;
+            let said = text.clone();
+            let mut res = crate::log::guarded(async move { guess(&said, &|s: &str| self.set(id, Guess::Working { step: s.into() })).await }).await;
             if let Ok((items, title)) = &mut res
                 && !items.is_empty()
             {
                 let app = handle.state::<crate::App>();
-                let db = app.db.lock().unwrap();
+                let db = app.db.lock();
                 let mut s = saved(&db);
                 s.same_foods(&text, items);
                 s.add(&text, items, title);
@@ -594,11 +593,11 @@ pub struct Drafts {
 
 impl Drafts {
     fn set(&self, id: u64, d: Drafting) {
-        self.jobs.lock().unwrap().insert(id, d);
+        self.jobs.lock().insert(id, d);
     }
 
     pub fn get(&self, id: u64) -> Option<Drafting> {
-        self.jobs.lock().unwrap().get(&id).cloned()
+        self.jobs.lock().get(&id).cloned()
     }
 
     /// Empieza a escribirla y devuelve el número con el que preguntar después.
@@ -609,12 +608,12 @@ impl Drafts {
         }
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         {
-            let mut jobs = self.jobs.lock().unwrap();
+            let mut jobs = self.jobs.lock();
             jobs.retain(|k, _| *k + 20 > id);
             jobs.insert(id, Drafting::Working { step: "Preparando".into() });
         }
         tauri::async_runtime::spawn(async move {
-            let res = draft(&text, &|s: &str| self.set(id, Drafting::Working { step: s.into() })).await;
+            let res = crate::log::guarded(async move { draft(&text, &|s: &str| self.set(id, Drafting::Working { step: s.into() })).await }).await;
             self.set(id, match res {
                 Ok(recipe) => Drafting::Done { recipe },
                 Err(e) => Drafting::Error { error: format!("{e:#}") },

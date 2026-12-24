@@ -36,7 +36,7 @@ pub fn remember(app: &AppHandle) -> Result<()> {
         return Ok(());
     }
     let st = app.state::<App>();
-    let old = load(&st.db.lock().unwrap());
+    let old = load(&st.db.lock());
     let mut p = old.clone().unwrap_or_default();
     (p.maximized, p.fullscreen) = (w.is_maximized()?, w.is_fullscreen()?);
     if !p.maximized && !p.fullscreen {
@@ -44,14 +44,14 @@ pub fn remember(app: &AppHandle) -> Result<()> {
         (p.x, p.y, p.w, p.h) = (at.x, at.y, size.width, size.height);
     }
     if old.as_ref() != Some(&p) {
-        settings::set_text(&st.db.lock().unwrap(), KEY, &serde_json::to_string(&p)?)?;
+        settings::set_text(&st.db.lock(), KEY, &serde_json::to_string(&p)?)?;
     }
     Ok(())
 }
 
 /// Deja la ventana recién creada como estaba. Si ese monitor ya no está, se queda centrada.
 pub fn restore(app: &AppHandle, w: &WebviewWindow) -> Result<()> {
-    let Some(p) = load(&app.state::<App>().db.lock().unwrap()) else { return Ok(()) };
+    let Some(p) = load(&app.state::<App>().db.lock()) else { return Ok(()) };
     // Que se vea un buen trozo de la barra de título.
     let seen = w.available_monitors()?.iter().any(|m| {
         let a = m.work_area();
@@ -91,14 +91,14 @@ pub fn exercise(app: &AppHandle, on: bool) {
         Ok(())
     };
     if let Err(e) = res {
-        eprintln!("no se pudo cambiar la pantalla completa: {e}");
+        log!("no se pudo cambiar la pantalla completa: {e}");
     }
 }
 
 /// Lo mismo, para las sesiones que lleva la ventana.
 #[tauri::command]
 pub async fn exercise_fullscreen(handle: AppHandle, on: bool) {
-    if !on || wants_fullscreen(&handle.state::<App>().db.lock().unwrap()) {
+    if !on || wants_fullscreen(&handle.state::<App>().db.lock()) {
         exercise(&handle, on);
     }
 }

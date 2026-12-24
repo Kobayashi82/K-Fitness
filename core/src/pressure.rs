@@ -1,12 +1,14 @@
 //! Tensión arterial: tomas, media y cuándo toca medirse.
 //!
-//! Pauta: una semana inicial, mañana y noche, con dos tomas seguidas cada vez (la ESH recomienda de 3 a 7
-//! días). Después, una mañana a la semana. Orienta, no diagnostica.
+//! Pauta: dos mañanas a la semana, con dos tomas seguidas cada vez; basta para ver hacia dónde va. La de la ESH para
+//! saber si alguien la tiene alta (mañana y noche, de 3 a 7 días seguidos) la pide el médico. Orienta, no diagnostica.
 
 use anyhow::{Result, anyhow};
-use chrono::{Local, NaiveDate, TimeZone};
+use chrono::{Days, Local, NaiveDate, TimeZone};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
+
+use crate::menu::monday;
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS pressure (
@@ -44,7 +46,9 @@ pub enum Level {
     High,
 }
 
-pub const INITIAL_DAYS: i64 = 7;
+/// Días que se toma cada semana, de lunes a domingo, y cuántos pasan como poco de uno a otro.
+pub const DAYS_A_WEEK: usize = 2;
+pub const GAP: u64 = 3;
 pub const READINGS_EACH_TIME: usize = 2;
 
 fn check(r: &Reading) -> Result<()> {
@@ -127,32 +131,60 @@ pub fn slot(ts: i64) -> (NaiveDate, Moment) {
     (crate::walk::day_of(t), if crate::walk::minute_of(t) < 14 * 60 { Moment::Morning } else { Moment::Evening })
 }
 
-/// ¿Cuántas tomas faltan ahora? `readings`, por orden de fecha.
+/// Los días con tomas, sin repetir. `readings`, por orden de fecha.
+fn days(readings: &[Reading]) -> Vec<NaiveDate> {
+    let mut l: Vec<_> = readings.iter().map(|r| slot(r.ts).0).collect();
+    l.dedup();
+    l
+}
+
+/// Desde qué día toca otra vez, según los días en que se la ha tomado.
+fn next(days: &[NaiveDate]) -> Option<NaiveDate> {
+    let last = *days.last()?;
+    let monday = monday(last);
+    let after = last + Days::new(GAP);
+    let done = days.iter().filter(|d| **d >= monday).count();
+    Some(if done >= DAYS_A_WEEK { after.max(monday + Days::new(7)) } else { after })
+}
+
+/// ¿Cuántas tomas faltan ahora? Solo toca por la mañana. `readings`, por orden de fecha.
 pub fn due(readings: &[Reading], now: i64) -> usize {
     let (today, moment) = slot(now);
-    let done = readings.iter().filter(|r| slot(r.ts) == (today, moment)).count();
-    let missing = READINGS_EACH_TIME.saturating_sub(done);
-    let Some(first) = readings.first().map(|r| slot(r.ts).0) else { return missing };
-    if (today - first).num_days() < INITIAL_DAYS {
-        return missing;
-    }
     if moment == Moment::Evening {
         return 0;
     }
-    match readings.iter().rev().map(|r| slot(r.ts).0).find(|d| *d < today) {
-        Some(d) if (today - d).num_days() < 7 => 0,
-        _ => missing,
+    let done = readings.iter().filter(|r| slot(r.ts) == (today, moment)).count();
+    let mut before = days(readings);
+    before.retain(|d| *d < today);
+    if done == 0 && next(&before).is_some_and(|d| d > today) {
+        return 0;
     }
+    READINGS_EACH_TIME.saturating_sub(done)
 }
 
-/// Media, sin el primer día si hay al menos tres (los primeros valores suelen salir más altos).
+/// El día de la próxima vez: hoy, si esta mañana toca y aún no se la ha tomado.
+pub fn upcoming(readings: &[Reading], now: i64) -> NaiveDate {
+    let (today, moment) = slot(now);
+    let days = days(readings);
+    let soonest = if moment == Moment::Morning && !days.contains(&today) { today } else { today + Days::new(1) };
+    next(&days).map_or(soonest, |d| d.max(soonest))
+}
+
 pub fn mean(readings: &[Reading]) -> Option<(i32, i32)> {
-    let first = slot(readings.first()?.ts).0;
-    let mut days: Vec<_> = readings.iter().map(|r| slot(r.ts).0).collect();
-    days.dedup();
-    let used: Vec<_> = readings.iter().filter(|r| days.len() < 3 || slot(r.ts).0 != first).collect();
-    let avg = |f: fn(&Reading) -> i32| (used.iter().map(|r| f(r) as f64).sum::<f64>() / used.len() as f64).round() as i32;
-    Some((avg(|r| r.systolic), avg(|r| r.diastolic)))
+    let avg = |f: fn(&Reading) -> i32| (readings.iter().map(|r| f(r) as f64).sum::<f64>() / readings.len() as f64).round() as i32;
+    (!readings.is_empty()).then(|| (avg(|r| r.systolic), avg(|r| r.diastolic)))
+}
+
+/// Días que abarca la media que se enseña, contados desde la última toma: unas cuatro veces.
+pub const RECENT_DAYS: i64 = 14;
+
+/// La media que cuenta, la de las dos últimas semanas con tomas. El primer día de todos no entra si hay más de dos: los
+/// primeros valores suelen salir más altos.
+pub fn recent(readings: &[Reading]) -> Option<(i32, i32)> {
+    let last = readings.last()?.ts;
+    let days = days(readings);
+    let used: Vec<_> = readings.iter().filter(|r| r.ts > last - RECENT_DAYS * 86400 && (days.len() < 3 || slot(r.ts).0 != days[0])).copied().collect();
+    mean(&used)
 }
 
 pub fn level((systolic, diastolic): (i32, i32)) -> Level {
@@ -184,28 +216,48 @@ mod tests {
         Reading { ts, systolic, diastolic, pulse: None }
     }
 
-    #[test]
-    fn first_week_then_weekly() {
-        assert_eq!(due(&[], at(0, 8)), 2);
-        let mut v = vec![r(at(0, 8), 120, 75)];
-        assert_eq!(due(&v, at(0, 8) + 60), 1, "falta la segunda toma");
-        v.push(r(at(0, 8) + 60, 120, 75));
-        assert_eq!(due(&v, at(0, 9)), 0);
-        assert_eq!(due(&v, at(0, 21)), 2);
-        assert_eq!(due(&v, at(6, 21)), 2);
-        v.extend([r(at(6, 21), 120, 75), r(at(6, 21) + 60, 120, 75)]);
-        assert_eq!(due(&v, at(8, 8)), 0);
-        assert_eq!(due(&v, at(13, 8)), 2);
-        assert_eq!(due(&v, at(13, 21)), 0, "después de la primera semana, solo por la mañana");
-        v.push(r(at(13, 8), 120, 75));
-        assert_eq!(due(&v, at(13, 8) + 60), 1);
+    /// El 1 de marzo de 2027 es lunes.
+    fn day(d: u64) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2027, 3, 1).unwrap() + Days::new(d)
     }
 
     #[test]
-    fn mean_drops_first_day() {
-        assert_eq!(mean(&[]), None);
-        assert_eq!(mean(&[r(at(0, 8), 150, 95), r(at(1, 8), 130, 85)]), Some((140, 90)));
-        assert_eq!(mean(&[r(at(0, 8), 160, 99), r(at(1, 8), 120, 80), r(at(2, 8), 124, 78)]), Some((122, 79)));
+    fn two_mornings_a_week() {
+        assert_eq!(due(&[], at(0, 8)), 2);
+        assert_eq!(due(&[], at(0, 21)), 0, "por la noche no toca nunca");
+        assert_eq!((upcoming(&[], at(0, 8)), upcoming(&[], at(0, 21))), (day(0), day(1)));
+        let mut v = vec![r(at(0, 8), 120, 75)];
+        assert_eq!(due(&v, at(0, 8) + 60), 1, "falta la segunda toma");
+        v.push(r(at(0, 8) + 60, 120, 75));
+        assert_eq!((due(&v, at(0, 9)), due(&v, at(0, 21)), due(&v, at(1, 8)), due(&v, at(2, 8))), (0, 0, 0, 0));
+        assert_eq!(upcoming(&v, at(0, 9)), day(3));
+        // Lunes y jueves. Si el jueves se la salta, toca el viernes.
+        assert_eq!((due(&v, at(3, 8)), due(&v, at(3, 21)), due(&v, at(4, 8))), (2, 0, 2));
+        assert_eq!(upcoming(&v, at(3, 21)), day(4));
+        v.extend([r(at(3, 8), 120, 75), r(at(3, 8) + 60, 120, 75)]);
+        assert_eq!((due(&v, at(6, 8)), due(&v, at(7, 8))), (0, 2), "ya van dos esta semana: el lunes");
+        assert_eq!(upcoming(&v, at(4, 8)), day(7));
+    }
+
+    #[test]
+    fn extra_days_are_not_asked_again() {
+        // Lunes y martes, mañana y noche, por su cuenta: hasta el lunes, nada.
+        let v: Vec<_> = [at(0, 8), at(0, 21), at(1, 8), at(1, 21)].map(|t| r(t, 120, 75)).to_vec();
+        assert_eq!((due(&v, at(4, 8)), upcoming(&v, at(3, 14)), due(&v, at(7, 8))), (0, day(7), 2));
+        // El domingo, la segunda de su semana: tres días después, no el lunes.
+        let v = [r(at(3, 8), 120, 75), r(at(6, 8), 120, 75)];
+        assert_eq!(upcoming(&v, at(6, 9)), day(9));
+    }
+
+    #[test]
+    fn mean_of_the_last_weeks_without_the_very_first_day() {
+        assert_eq!((mean(&[]), recent(&[])), (None, None));
+        let mut v = vec![r(at(0, 8), 150, 95), r(at(3, 8), 130, 85)];
+        assert_eq!((mean(&v), recent(&v)), (Some((140, 90)), Some((140, 90))));
+        v.push(r(at(7, 8), 124, 79));
+        assert_eq!(recent(&v), Some((127, 82)));
+        v.push(r(at(20, 8), 120, 75));
+        assert_eq!(recent(&v), Some((122, 77)), "la del día 3 ya no cuenta");
     }
 
     #[test]

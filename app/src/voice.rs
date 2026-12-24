@@ -40,7 +40,7 @@ fn thirty() -> u8 {
 }
 
 pub fn load(app: &App) -> Voice {
-    let saved = settings::text(&app.db.lock().unwrap(), "voice").and_then(|s| serde_json::from_str(&s).ok());
+    let saved = settings::text(&app.db.lock(), "voice").and_then(|s| serde_json::from_str(&s).ok());
     let mut v = saved.unwrap_or(Voice { voz: String::new(), voces: vec![], nivel: 1, contar: true, volumen: 100, bajar: true, bajada: thirty() });
     v.voces = std::fs::read_dir(app.dir.join("voz")).into_iter().flatten().flatten().filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect();
@@ -60,7 +60,7 @@ pub fn save(app: &App, mut v: Voice) -> Result<()> {
         return Err(anyhow!("esos ajustes de voz no son válidos"));
     }
     v.voces.clear();
-    settings::set_text(&app.db.lock().unwrap(), "voice", &serde_json::to_string(&v)?)
+    settings::set_text(&app.db.lock(), "voice", &serde_json::to_string(&v)?)
 }
 
 /// Ruta de una frase. Solo nombres simples: nada que salga de la carpeta de las voces.
@@ -82,8 +82,8 @@ pub async fn record_missing(handle: AppHandle) {
                 std::process::Command::new("python").arg(script).args(["faltan", "--auto"]).env("KFITNESS_DATA", data).creation_flags(0x0800_0000).output()
             }).await;
             match done {
-                Ok(Ok(o)) if !o.status.success() => eprintln!("voces: {}", String::from_utf8_lossy(&o.stderr).trim()),
-                Ok(Err(e)) => eprintln!("voces: {e}"),
+                Ok(Ok(o)) if !o.status.success() => log!("voces: {}", String::from_utf8_lossy(&o.stderr).trim()),
+                Ok(Err(e)) => log!("voces: {e}"),
                 _ => {}
             }
         }

@@ -1,7 +1,7 @@
 //! La cinta: lo que se ve en directo, la sesión guiada y el paseo que se guarda al parar.
 
 use std::{
-    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
+    sync::{Arc, atomic::{AtomicBool, Ordering}},
     time::Duration,
 };
 
@@ -13,6 +13,7 @@ use kfitness_core::{
     treadmill::{self, Phase, Recorder, Seen, Walk},
 };
 use kfitness_devices::treadmill::{self as device, Event};
+use parking_lot::Mutex;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
@@ -63,12 +64,12 @@ impl Belt {
 
 /// Calorías de lo que se está andando, aún sin guardar.
 pub fn live_kcal(app: &App) -> f64 {
-    app.belt.state.lock().unwrap().recorder.walk.as_ref().map_or(0.0, |w| w.kcal)
+    app.belt.state.lock().recorder.walk.as_ref().map_or(0.0, |w| w.kcal)
 }
 
 /// ¿Se está andando en la cinta ahora mismo?
 pub fn moving(app: &App) -> bool {
-    app.belt.state.lock().unwrap().recorder.walk.as_ref().is_some_and(|w| w.speed > 0.0)
+    app.belt.state.lock().recorder.walk.as_ref().is_some_and(|w| w.speed > 0.0)
 }
 
 /// Una sesión cortada antes de acabar y ya cerrada: se puede seguir el mismo día donde se dejó.
@@ -84,7 +85,7 @@ fn left(db: &Connection) -> Option<Guide> {
 
 fn forget_left(db: &Connection) {
     if settings::text(db, "guide-left").is_some_and(|t| t != "null") && let Err(e) = settings::set_text(db, "guide-left", "null") {
-        eprintln!("no se pudo olvidar la sesión a medias: {e:#}");
+        log!("no se pudo olvidar la sesión a medias: {e:#}");
     }
 }
 
@@ -93,17 +94,17 @@ pub fn carry_on(handle: &AppHandle, app: &App) -> Cmd<()> {
     if !app.belt.on.load(Ordering::Relaxed) {
         return Err("la lectura de la cinta está desactivada en Ajustes".into());
     }
-    let mut g = left(&app.db.lock().unwrap()).ok_or("ya no está la sesión de antes")?;
+    let mut g = left(&app.db.lock()).ok_or("ya no está la sesión de antes")?;
     g.reopen(millis());
     {
-        let mut s = app.belt.state.lock().unwrap();
+        let mut s = app.belt.state.lock();
         if s.guide.as_ref().is_some_and(Guide::active) {
             return Err("ya hay una sesión en marcha".into());
         }
         s.guide = Some(g.clone());
         s.away = false;
     }
-    forget_left(&app.db.lock().unwrap());
+    forget_left(&app.db.lock());
     keep(app, Some(&g));
     stage(handle, app);
     Ok(())
@@ -111,12 +112,12 @@ pub fn carry_on(handle: &AppHandle, app: &App) -> Cmd<()> {
 
 pub fn info(app: &App, user: i64) -> Value {
     let (done, before) = {
-        let db = app.db.lock().unwrap();
+        let db = app.db.lock();
         (treadmill::pending(&db, user), left(&db))
     };
     let left = before.map(|g| json!({ "title": g.title, "goal": g.goal, "parts": g.real(), "part": g.part, "within": g.within(), "seconds": g.seconds, "meters": g.meters, "progress": g.progress() }));
     let on = app.belt.on.load(Ordering::Relaxed);
-    let s = app.belt.state.lock().unwrap();
+    let s = app.belt.state.lock();
     let guide = s.guide.as_ref().map(|g| {
         let usual = g.usual();
         json!({
@@ -129,13 +130,13 @@ pub fn info(app: &App, user: i64) -> Value {
 
 /// Para el enlace: si está conectada, lo último que ha marcado y si hay una sesión guiada que la está llevando.
 pub fn link_state(app: &App) -> (bool, Option<device::Data>, bool) {
-    let s = app.belt.state.lock().unwrap();
+    let s = app.belt.state.lock();
     (s.connected, s.last, s.guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Waiting | Stage::Taking | Stage::Going | Stage::Cooling | Stage::Paused)))
 }
 
 /// Una orden de otro programa (el enlace). Las comprobaciones las hace quien la manda.
 pub fn order(app: &App, o: device::Order) -> Cmd<()> {
-    let s = app.belt.state.lock().unwrap();
+    let s = app.belt.state.lock();
     if !s.connected {
         return Err("la cinta no está conectada".into());
     }
@@ -144,16 +145,16 @@ pub fn order(app: &App, o: device::Order) -> Cmd<()> {
 
 /// Suelta la cinta para que la use otro programa, o la vuelve a coger.
 pub fn set_on(app: &App, on: bool) -> Cmd<()> {
-    if !on && app.belt.state.lock().unwrap().guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Taking | Stage::Going | Stage::Cooling | Stage::Ending)) {
+    if !on && app.belt.state.lock().guide.as_ref().is_some_and(|g| matches!(g.state, Stage::Taking | Stage::Going | Stage::Cooling | Stage::Ending)) {
         return Err("hay una sesión en marcha: termínala antes".into());
     }
-    settings::set(&app.db.lock().unwrap(), "treadmill_off", !on as i64).map_err(err)?;
+    settings::set(&app.db.lock(), "treadmill_off", !on as i64).map_err(err)?;
     app.belt.on.store(on, Ordering::Relaxed);
     Ok(())
 }
 
 pub fn answer(app: &App, user: i64, ts: i64, keep: bool, fix: Option<(i64, f64)>) -> Cmd<()> {
-    treadmill::answer(&app.db.lock().unwrap(), user, ts, keep, fix).map_err(err)?;
+    treadmill::answer(&app.db.lock(), user, ts, keep, fix).map_err(err)?;
     app.together.changed();
     Ok(())
 }
@@ -176,7 +177,7 @@ pub fn on_route(db: &Connection) -> bool {
 
 /// Cómo sería la sesión, sin empezarla.
 pub fn preview(app: &App, user: i64, goal: Goal) -> Cmd<Guide> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     // Con una lesión, ni cuestas ni ratos rápidos, ni correr si no le conviene.
     let hurt = injury::hurt(&db, user, walk::today()).map_err(err)?;
     let (level, caps) = guide::careful(guide::level(&db, user), caps(&db), hurt.belt());
@@ -192,9 +193,9 @@ pub fn preview(app: &App, user: i64, goal: Goal) -> Cmd<Guide> {
 }
 
 fn keep(app: &App, g: Option<&Guide>) {
-    let saved = serde_json::to_string(&g).map_err(Into::into).and_then(|t| settings::set_text(&app.db.lock().unwrap(), "guide", &t));
+    let saved = serde_json::to_string(&g).map_err(Into::into).and_then(|t| settings::set_text(&app.db.lock(), "guide", &t));
     if let Err(e) = saved {
-        eprintln!("no se pudo guardar la sesión: {e:#}");
+        log!("no se pudo guardar la sesión: {e:#}");
     }
 }
 
@@ -205,9 +206,9 @@ pub fn go(handle: &AppHandle, app: &App, user: i64, goal: Goal) -> Cmd<()> {
     }
     let g = preview(app, user, goal)?;
     // Empezar otra deja la de antes.
-    forget_left(&app.db.lock().unwrap());
+    forget_left(&app.db.lock());
     {
-        let mut s = app.belt.state.lock().unwrap();
+        let mut s = app.belt.state.lock();
         if s.guide.as_ref().is_some_and(Guide::active) {
             return Err("ya hay una sesión en marcha".into());
         }
@@ -221,7 +222,7 @@ pub fn go(handle: &AppHandle, app: &App, user: i64, goal: Goal) -> Cmd<()> {
 
 /// Pone la sesión en la ventana del PC, aunque se haya pedido desde el móvil.
 fn stage(handle: &AppHandle, app: &App) {
-    if window::wants_fullscreen(&app.db.lock().unwrap()) {
+    if window::wants_fullscreen(&app.db.lock()) {
         let handle = handle.clone();
         std::thread::spawn(move || {
             show_main(&handle);
@@ -236,7 +237,7 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
     let t = millis();
     let mut cut = None;
     let (g, early) = {
-        let mut s = app.belt.state.lock().unwrap();
+        let mut s = app.belt.state.lock();
         let Some(g) = s.guide.as_mut() else { return Ok(()) };
         let before = g.state;
         match what {
@@ -261,9 +262,9 @@ pub fn guide_do(handle: &AppHandle, app: &App, what: &str) -> Cmd<()> {
         learn(app, g);
     }
     if let Some(left) = cut
-        && let Err(e) = serde_json::to_string(&left).map_err(Into::into).and_then(|t| settings::set_text(&app.db.lock().unwrap(), "guide-left", &t))
+        && let Err(e) = serde_json::to_string(&left).map_err(Into::into).and_then(|t| settings::set_text(&app.db.lock(), "guide-left", &t))
     {
-        eprintln!("no se pudo guardar la sesión a medias: {e:#}");
+        log!("no se pudo guardar la sesión a medias: {e:#}");
     }
     keep(app, g.as_ref());
     // Al terminarla, la ventana se queda con el resumen; se cierra al cerrarlo, al dejarla para luego o si se queda de otro día.
@@ -280,14 +281,14 @@ fn learn(app: &App, g: &Guide) {
     if g.seconds < 60.0 || g.learned {
         return;
     }
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let learn = |id| match injury::hurt(&db, id, walk::today())?.belt() {
         Ease::None => guide::learn(&db, id, g),
         // Lo que se hace con cuidado no dice cómo va cuando está bien.
         _ => Ok(()),
     };
     if let Err(e) = active_user(&db).and_then(|u| u.map_or(Ok(()), |u| learn(u.id))) {
-        eprintln!("no se pudo ajustar el nivel de la cinta: {e:#}");
+        log!("no se pudo ajustar el nivel de la cinta: {e:#}");
     }
 }
 
@@ -296,18 +297,18 @@ pub async fn watch(handle: AppHandle) {
     let (orders, orders_rx) = tokio::sync::mpsc::unbounded_channel();
     let on = {
         let app = handle.state::<App>();
-        app.belt.state.lock().unwrap().orders = Some(orders);
+        app.belt.state.lock().orders = Some(orders);
         app.belt.on.clone()
     };
     tauri::async_runtime::spawn(async move { device::watch(tx, orders_rx, &on).await });
     loop {
         let app = handle.state::<App>();
-        expire(&app);
-        match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
-            Ok(Some(ev)) => step(&handle, &app, Some(ev)),
+        crate::log::guard(|| expire(&app));
+        let ev = match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
             Ok(None) => return,
-            Err(_) => step(&handle, &app, None),
-        }
+            ev => ev.ok().flatten(),
+        };
+        crate::log::guard(|| step(&handle, &app, ev));
     }
 }
 
@@ -316,7 +317,7 @@ pub async fn watch(handle: AppHandle) {
 fn expire(app: &App) {
     let ms = millis();
     let old = {
-        let mut s = app.belt.state.lock().unwrap();
+        let mut s = app.belt.state.lock();
         let stale = s.guide.as_ref().is_some_and(|g| g.state == Stage::Parked);
         if !stale || s.recorder.walk.is_some() {
             return;
@@ -335,16 +336,16 @@ fn expire(app: &App) {
 fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
     let (t, ms) = (now(), millis());
     let weight = {
-        let db = app.db.lock().unwrap();
+        let db = app.db.lock();
         // Sin ninguna pesada, uno corriente: mejor que nada.
         active_user(&db).ok().flatten().and_then(|u| db::last_weight(&db, u.id).ok().flatten()).unwrap_or(70.0)
     };
     // Si una cámara ve la cinta y el ajuste lo pide, manda ella: la banda se mueve igual sin nadie encima. Apagado (lo normal
     // desde 2026-12-21: con poca luz dejó sin contar 15 minutos), cuenta lo que marca la cinta.
     let moving = matches!(&ev, Some(Event::Data(d)) if matches!(d.phase, device::Phase::Running | device::Phase::Stopping));
-    let camera = settings::number(&app.db.lock().unwrap(), "belt_camera") == Some(1);
+    let camera = settings::number(&app.db.lock(), "belt_camera") == Some(1);
     let seen_walking = (moving && camera).then(|| cameras::walking(handle, app)).flatten();
-    let mut s = app.belt.state.lock().unwrap();
+    let mut s = app.belt.state.lock();
     s.walking = seen_walking;
     let had = s.recorder.walk.is_some();
     let stage = s.guide.as_ref().map(|g| g.state);
@@ -414,8 +415,8 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
         finish(app, &w, !guided);
     }
     let Some((recorder, guide)) = copy else { return };
-    if let Err(e) = recorder.map_err(Into::into).and_then(|r| settings::set_text(&app.db.lock().unwrap(), "treadmill", &r)) {
-        eprintln!("no se pudo guardar el paseo en curso: {e:#}");
+    if let Err(e) = recorder.map_err(Into::into).and_then(|r| settings::set_text(&app.db.lock(), "treadmill", &r)) {
+        log!("no se pudo guardar el paseo en curso: {e:#}");
     }
     keep(app, guide.as_ref());
     if changed && let Some(g) = guide.as_ref().filter(|g| g.state == Stage::Done) {
@@ -424,11 +425,11 @@ fn step(handle: &AppHandle, app: &App, ev: Option<Event>) {
 }
 
 fn finish(app: &App, w: &Walk, notice: bool) {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let saved: Result<()> = active_user(&db).and_then(|u| u.map_or(Ok(()), |u| treadmill::record(&db, u.id, w, notice)));
     drop(db);
     match saved {
         Ok(()) => app.together.changed(),
-        Err(e) => eprintln!("no se pudo guardar el paseo: {e:#}"),
+        Err(e) => log!("no se pudo guardar el paseo: {e:#}"),
     }
 }

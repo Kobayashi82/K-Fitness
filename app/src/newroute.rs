@@ -8,7 +8,7 @@
 use std::{
     collections::BTreeMap,
     io::{Cursor, Read, Seek, SeekFrom},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -20,6 +20,7 @@ use kfitness_core::{
     terrain::{self, Bounds, Patch},
     vector,
 };
+use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -83,23 +84,23 @@ pub fn run(app: &App, cmd: &str, v: &Value) -> Option<Cmd<Value>> {
         }
         "route_get" => {
             let id: String = arg(v, "id")?;
-            out(made::all(&app.db.lock().unwrap()).into_iter().find(|m| m.id == id).ok_or("esa ruta ya no está")?)
+            out(made::all(&app.db.lock()).into_iter().find(|m| m.id == id).ok_or("esa ruta ya no está")?)
         }
         "route_save" => save(app, v),
         "route_accept" => accept(app, v),
-        "route_refuse" => out(made::refuse(&app.db.lock().unwrap(), &arg::<String>(v, "id")?, arg(v, "rev")?).map_err(err)?),
+        "route_refuse" => out(made::refuse(&app.db.lock(), &arg::<String>(v, "id")?, arg(v, "rev")?).map_err(err)?),
         "route_delete" => {
             let id: String = arg(v, "id")?;
-            made::remove(&app.db.lock().unwrap(), &id).map_err(err)?;
+            made::remove(&app.db.lock(), &id).map_err(err)?;
             // Los cuadros de los mapas se quedan: pueden servir a otra ruta.
-            app.routes.jobs.lock().unwrap().remove(&id);
+            app.routes.jobs.lock().remove(&id);
             app.together.changed();
             out(())
         }
         "route_set" => {
             let (id, share, maps): (String, Option<bool>, Option<bool>) = (arg(v, "id")?, arg(v, "share")?, arg(v, "maps")?);
             let set = |m: &mut Made| (m.share, m.maps) = (share.unwrap_or(m.share), maps.unwrap_or(m.maps));
-            made::change(&app.db.lock().unwrap(), &id, None, set).map_err(err)?;
+            made::change(&app.db.lock(), &id, None, set).map_err(err)?;
             app.routes.wake.notify_one();
             app.together.changed();
             out(())
@@ -108,7 +109,7 @@ pub fn run(app: &App, cmd: &str, v: &Value) -> Option<Cmd<Value>> {
             let (id, name): (String, String) = (arg(v, "id")?, arg(v, "name")?);
             let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
             // Con el suyo de siempre, ninguno.
-            out(made::change(&app.db.lock().unwrap(), &id, None, |m| m.alias = if name == m.name { String::new() } else { name }).map_err(err)?)
+            out(made::change(&app.db.lock(), &id, None, |m| m.alias = if name == m.name { String::new() } else { name }).map_err(err)?)
         }
         _ => Err(String::new()),
     };
@@ -117,8 +118,8 @@ pub fn run(app: &App, cmd: &str, v: &Value) -> Option<Cmd<Value>> {
 
 fn store(app: &App, m: Made) -> Cmd<Value> {
     let id = m.id.clone();
-    made::save(&app.db.lock().unwrap(), m).map_err(err)?;
-    app.routes.jobs.lock().unwrap().remove(&id);
+    made::save(&app.db.lock(), m).map_err(err)?;
+    app.routes.jobs.lock().remove(&id);
     app.routes.wake.notify_one();
     app.voices.notify_one();
     app.together.changed();
@@ -131,7 +132,7 @@ fn save(app: &App, v: &Value) -> Cmd<Value> {
     m.legs = m.legs.iter().map(|l| made::simplify(l, 5.0)).collect();
     // Solo valen las que se sacan aquí del trazado.
     (m.heights, m.places) = (vec![], vec![]);
-    let old = made::all(&app.db.lock().unwrap()).into_iter().find(|o| o.id == m.id);
+    let old = made::all(&app.db.lock()).into_iter().find(|o| o.id == m.id);
     match old {
         Some(o) if !o.by.is_empty() => return Err("esa ruta la ha hecho otra persona".into()),
         Some(o) => {
@@ -143,7 +144,7 @@ fn save(app: &App, v: &Value) -> Cmd<Value> {
             m.alias = o.alias;
         }
         None => {
-            m.id = format!("c-{}", db::random_hex(&app.db.lock().unwrap(), 6).map_err(err)?);
+            m.id = format!("c-{}", db::random_hex(&app.db.lock(), 6).map_err(err)?);
             m.rev = 1;
         }
     }
@@ -152,7 +153,7 @@ fn save(app: &App, v: &Value) -> Cmd<Value> {
 
 pub fn offers(app: &App, user: i64) -> Vec<made::Offer> {
     let cards = app.together.view().cards;
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     made::offers(&db, &cards, &share::state(&db, user).member)
 }
 
@@ -160,15 +161,15 @@ fn accept(app: &App, v: &Value) -> Cmd<Value> {
     let (user, id, maps): (i64, String, bool) = (arg(v, "userId")?, arg(v, "id")?, arg(v, "maps")?);
     let o = offers(app, user).into_iter().find(|o| o.id == id).ok_or("esa ruta ya no se comparte")?;
     // Al actualizarla, sigue con el nombre que yo le haya puesto.
-    let alias = made::all(&app.db.lock().unwrap()).into_iter().find(|m| m.id == id).map(|m| m.alias).unwrap_or_default();
+    let alias = made::all(&app.db.lock()).into_iter().find(|m| m.id == id).map(|m| m.alias).unwrap_or_default();
     store(app, Made { maps, alias, ..o.route })
 }
 
 /// Las propias, con lo que les falta.
 pub fn info(app: &App) -> Vec<Value> {
-    let jobs = app.routes.jobs.lock().unwrap().clone();
+    let jobs = app.routes.jobs.lock().clone();
     let job = |m: &Made| m.pending().then(|| jobs.get(&m.id).cloned().unwrap_or_default());
-    made::all(&app.db.lock().unwrap())
+    made::all(&app.db.lock())
         .iter()
         .filter(|m| !m.hidden)
         .map(|m| json!({ "id": m.id, "name": m.name, "rev": m.rev, "by": m.by, "share": m.share, "maps": m.maps, "ready": m.maps_done, "spain": m.spain, "relief": m.relief, "job": job(m) }))
@@ -266,14 +267,14 @@ async fn path(from: Point, to: Point) -> Result<Path> {
 pub async fn live_data(t: maps::Tile) -> Option<Vec<u8>> {
     type Once = Arc<OnceCell<Option<Vec<u8>>>>;
     static FLYING: Mutex<BTreeMap<maps::Tile, Once>> = Mutex::new(BTreeMap::new());
-    let cell = FLYING.lock().unwrap().entry(t).or_default().clone();
+    let cell = FLYING.lock().entry(t).or_default().clone();
     let got = cell.get_or_init(|| async {
         let d = world_data(t).await.ok().flatten()?;
         let keep = vec![(t, d.clone())];
         let _ = tokio::task::spawn_blocking(move || maps::keep("mundo", &keep)).await;
         Some(d)
     }).await.clone();
-    FLYING.lock().unwrap().remove(&t);
+    FLYING.lock().remove(&t);
     got
 }
 
@@ -305,12 +306,12 @@ async fn world_data((z, x, y): maps::Tile) -> Result<Option<Vec<u8>>> {
 pub async fn prepare(handle: AppHandle) {
     let app = handle.state::<App>();
     loop {
-        let failed: Vec<String> = app.routes.jobs.lock().unwrap().iter().filter(|(_, j)| !j.error.is_empty()).map(|(id, _)| id.clone()).collect();
-        let next = made::all(&app.db.lock().unwrap()).into_iter().find(|m| m.pending() && !failed.contains(&m.id));
+        let failed: Vec<String> = app.routes.jobs.lock().iter().filter(|(_, j)| !j.error.is_empty()).map(|(id, _)| id.clone()).collect();
+        let next = made::all(&app.db.lock()).into_iter().find(|m| m.pending() && !failed.contains(&m.id));
         if let Some(m) = next {
             if let Err(e) = one(&app, &m).await {
-                eprintln!("ruta {}: {e:#}", m.id);
-                app.routes.jobs.lock().unwrap().entry(m.id.clone()).or_default().error = format!("{e:#}");
+                log!("ruta {}: {e:#}", m.id);
+                app.routes.jobs.lock().entry(m.id.clone()).or_default().error = format!("{e:#}");
             }
             continue;
         }
@@ -318,22 +319,22 @@ pub async fn prepare(handle: AppHandle) {
             _ = app.routes.wake.notified() => {}
             _ = tokio::time::sleep(RETRY), if !failed.is_empty() => {}
         }
-        app.routes.jobs.lock().unwrap().retain(|_, j| j.error.is_empty());
+        app.routes.jobs.lock().retain(|_, j| j.error.is_empty());
     }
 }
 
 fn step(app: &App, id: &str, step: &'static str, done: usize, total: usize) {
-    app.routes.jobs.lock().unwrap().insert(id.into(), Job { step, done, total, error: String::new() });
+    app.routes.jobs.lock().insert(id.into(), Job { step, done, total, error: String::new() });
 }
 
 /// Un paso de una ruta, y vuelve: así siempre se sigue con lo último que se haya guardado.
 async fn one(app: &App, m: &Made) -> Result<()> {
-    let set = |f: &dyn Fn(&mut Made)| made::change(&app.db.lock().unwrap(), &m.id, Some(m.rev), f);
+    let set = |f: &dyn Fn(&mut Made)| made::change(&app.db.lock(), &m.id, Some(m.rev), f);
     if m.heights.is_empty() {
         let (heights, spain) = heights(app, m).await?;
         step(app, &m.id, "Buscando los pueblos", 0, 0);
         // Sin pueblos la ruta vale igual.
-        let places = if m.places.is_empty() { towns(app, m, spain).await.inspect_err(|e| eprintln!("pueblos de {}: {e:#}", m.id)).unwrap_or_default() } else { m.places.clone() };
+        let places = if m.places.is_empty() { towns(app, m, spain).await.inspect_err(|e| log!("pueblos de {}: {e:#}", m.id)).unwrap_or_default() } else { m.places.clone() };
         set(&|m| (m.heights, m.places, m.spain) = (heights.clone(), places.clone(), Some(spain)))?;
         app.voices.notify_one();
         app.together.changed();
@@ -369,7 +370,7 @@ async fn one(app: &App, m: &Made) -> Result<()> {
     } else if tiles(app, m).await? {
         set(&|m| m.maps_done = true)?;
     }
-    app.routes.jobs.lock().unwrap().remove(&m.id);
+    app.routes.jobs.lock().remove(&m.id);
     Ok(())
 }
 
@@ -665,7 +666,7 @@ async fn tiles(app: &App, m: &Made) -> Result<bool> {
         for part in want.chunks(60) {
             step(app, &m.id, "Bajando los mapas", done, total);
             // Si se ha quitado o cambiado mientras tanto, se deja.
-            if !made::all(&app.db.lock().unwrap()).iter().any(|x| x.id == m.id && x.rev == m.rev && x.maps && !x.hidden) {
+            if !made::all(&app.db.lock()).iter().any(|x| x.id == m.id && x.rev == m.rev && x.maps && !x.hidden) {
                 return Ok(false);
             }
             let (mut set, mut got, mut left) = (JoinSet::new(), Vec::new(), part.iter().copied());

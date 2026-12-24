@@ -11,6 +11,7 @@ import Compra, { EnCasaVista } from "./Compra";
 import Dia from "./Dia";
 import Entrenar from "./Entrenar";
 import Estirar from "./Estirar";
+import Fallo from "./Fallo";
 import Gente from "./Gente";
 import Historial, { HechoHoy } from "./Historial";
 import Inicio from "./Inicio";
@@ -120,6 +121,7 @@ export default function App() {
       {!asiste && <Pestanas vista={vista} ver={ver} />}
       <main>
         <Nuevos l={nuevos} ver={() => (vistos(), ver("logros"), setRecien(nuevos.map((l) => l.id)))} cerrar={vistos} />
+        <Fallo paso={`${vista}${vez}${asiste}`} inicio={() => ver("hoy")}>
         {asiste ? <Asistente user={user} cerrar={() => (sessionStorage.setItem("asistente-luego", "1"), setAsiste(false))} /> : <>
         {vista === "hoy" && <Inicio user={user} ver={ver} entrenar={(i) => ver("entrenar", i)} caminar={() => ver("cinta")} asistente={() => setAsiste(true)} />}
         {vista === "dia" && <Dia user={user} medir={() => ver("medirse")} comer={() => ver("comer")} entrenar={() => ver("entrenar")} />}
@@ -147,6 +149,7 @@ export default function App() {
           <Ajustes key={grupo} user={user} alGuardar={users.pedir} grupo={grupo} />
         )}
         </>}
+        </Fallo>
       </main>
     </>
   );

@@ -9,12 +9,13 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
 use kfitness_core::{made, terrain::Patch, vector};
+use parking_lot::Mutex;
 use rusqlite::{Connection, OpenFlags, params};
 
 pub const VIEWS: [&str; 3] = ["satelite", "topografico", "calles"];
@@ -171,12 +172,12 @@ pub fn check_data(gz: &[u8]) -> Result<()> {
 
 /// Los datos de un cuadro. `live`: si no está, se pide.
 fn data(t: Tile, live: bool) -> Option<Data> {
-    if let Some(d) = READ.lock().unwrap().get(&t) {
+    if let Some(d) = READ.lock().get(&t) {
         return Some(d.clone());
     }
     let gz = saved("mundo", t).or_else(|| live.then(|| tauri::async_runtime::block_on(crate::newroute::live_data(t))).flatten())?;
     let d = unpack(&gz).ok()?;
-    let mut l = READ.lock().unwrap();
+    let mut l = READ.lock();
     if l.len() > 250 {
         l.clear();
     }
@@ -185,7 +186,7 @@ fn data(t: Tile, live: bool) -> Option<Data> {
 }
 
 fn ground(id: &str) -> Option<Arc<Patch>> {
-    let mut g = GROUND.lock().unwrap();
+    let mut g = GROUND.lock();
     if g.as_ref().is_none_or(|g| g.0 != id) {
         *g = Some((id.into(), Arc::new(read_dem(id)?)));
     }
@@ -194,7 +195,7 @@ fn ground(id: &str) -> Option<Arc<Patch>> {
 
 /// Se ha vuelto a preparar una ruta.
 pub fn forget(id: &str) {
-    let mut g = GROUND.lock().unwrap();
+    let mut g = GROUND.lock();
     if g.as_ref().is_some_and(|g| g.0 == id) {
         *g = None;
     }

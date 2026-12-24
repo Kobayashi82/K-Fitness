@@ -3,11 +3,12 @@
 //! web (se descarga).
 
 use std::{
-    sync::{Mutex, mpsc},
+    sync::mpsc,
     time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow, bail};
+use parking_lot::Mutex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use webview2_com::{
@@ -26,7 +27,7 @@ static READY: Mutex<Option<mpsc::Sender<()>>> = Mutex::new(None);
 
 /// La página oculta avisa de que ya ha pintado el informe.
 pub fn ready() {
-    if let Some(tx) = READY.lock().unwrap().take() {
+    if let Some(tx) = READY.lock().take() {
         let _ = tx.send(());
     }
 }
@@ -38,7 +39,7 @@ fn encode(s: &str) -> String {
 
 /// `spec`: JSON con `days`, `parts` y `notes`, como lo manda la página.
 pub fn make(handle: &AppHandle, spec: &str) -> Result<Vec<u8>> {
-    let _one = BUSY.lock().unwrap();
+    let _one = BUSY.lock();
     if spec.len() > 8000 {
         bail!("las notas son demasiado largas");
     }
@@ -47,7 +48,7 @@ pub fn make(handle: &AppHandle, spec: &str) -> Result<Vec<u8>> {
         std::thread::sleep(Duration::from_millis(200));
     }
     let (tx, rx) = mpsc::channel();
-    *READY.lock().unwrap() = Some(tx);
+    *READY.lock() = Some(tx);
     let w = WebviewWindowBuilder::new(handle, LABEL, WebviewUrl::App(format!("index.html#informe-pdf={}", encode(spec)).into()))
         .title("Informe")
         .inner_size(900.0, 1200.0)
@@ -97,7 +98,7 @@ pub fn make(handle: &AppHandle, spec: &str) -> Result<Vec<u8>> {
         Ok(bytes)
     })();
     let _ = w.destroy();
-    *READY.lock().unwrap() = None;
+    *READY.lock() = None;
     res
 }
 

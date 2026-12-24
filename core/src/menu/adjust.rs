@@ -686,7 +686,7 @@ mod tests {
         assert_eq!(stock(), (700.0, 220.0, 1000.0));
         use_leftover(&c, u, &key, &day(0), "cena").unwrap();
         let custom = |meal: &str| get(&c, u, 0, meal).custom.unwrap();
-        assert_eq!(custom("cena").extra, [rare.clone()], "va también lo que no está en la tabla");
+        assert_eq!(custom("cena").extra, std::slice::from_ref(&rare), "va también lo que no está en la tabla");
         fix_custom(&c, u, &day(0), "cena", food(&[("lentejas", 150.0), ("patata", 100.0)])).unwrap();
         assert_eq!((get(&c, u, 0, "cena").leftover_of, get(&c, u, 0, "comida").free, custom("comida").items.len()), (Some(key.clone()), 0, 2));
         let id = eat(&c, u, "cena", "Lentejas", false);

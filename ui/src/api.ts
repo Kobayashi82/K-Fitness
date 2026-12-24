@@ -29,6 +29,8 @@ export type Medida = { id: number; ts: number; cm: number };
 export type Cintura = { list: Medida[]; due: boolean; height: number; ratio: number | null; level: "normal" | "borderline" | "high" | null; limits: [number, number] };
 export type Tension = {
   due: number;
+  /** El día de la próxima vez, «AAAA-MM-DD» (hoy, si toca esta mañana). */
+  next: string;
   readings: Toma[];
   sessions: VezTension[];
   mean: Par | null;

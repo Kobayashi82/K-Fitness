@@ -5,13 +5,11 @@
 //! Windows recuerda el volumen de cada aplicación, así que lo que se baja se apunta (texto `ducked`): si el programa se
 //! cerrara a media frase, al abrirse lo devuelve. Y si nadie dice que ha terminado, vuelve solo al cabo de un rato.
 
-use std::{
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use kfitness_core::settings;
+use parking_lot::Mutex;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -91,39 +89,42 @@ fn name(pid: u32) -> Option<String> {
 fn lower(level: f32) -> Result<Vec<Saved>> {
     let mut saved = Vec::new();
     for (id, v) in sessions()? {
+        // Una aplicación que se cierra justo ahora da error: las demás siguen, que si no se quedarían bajadas sin apuntar.
         // SAFETY: `v` es una interfaz válida y el nivel está entre 0 y 1.
         unsafe {
-            let volume = v.GetMasterVolume()?;
-            v.SetMasterVolume(volume * level, std::ptr::null())?;
-            saved.push(Saved { id, volume });
+            let Ok(volume) = v.GetMasterVolume() else { continue };
+            if v.SetMasterVolume(volume * level, std::ptr::null()).is_ok() {
+                saved.push(Saved { id, volume });
+            }
         }
     }
     Ok(saved)
 }
 
 fn restore(saved: &[Saved]) -> Result<()> {
+    let mut res = Ok(());
     for (id, v) in sessions()? {
         if let Some(s) = saved.iter().find(|s| s.id == id) {
             // SAFETY: como en `lower`.
-            unsafe { v.SetMasterVolume(s.volume.clamp(0.0, 1.0), std::ptr::null())? };
+            res = res.and(unsafe { v.SetMasterVolume(s.volume.clamp(0.0, 1.0), std::ptr::null()) });
         }
     }
-    Ok(())
+    Ok(res?)
 }
 
 fn remember(db: &Connection, saved: &[Saved]) {
     let text = if saved.is_empty() { String::new() } else { serde_json::to_string(saved).unwrap_or_default() };
     if let Err(e) = settings::set_text(db, KEY, &text) {
-        eprintln!("no se pudo apuntar el volumen de la música: {e:#}");
+        log!("no se pudo apuntar el volumen de la música: {e:#}");
     }
 }
 
 /// Al arrancar: si quedó algo bajado, se devuelve.
 pub fn recover(app: &App) {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let Some(saved) = settings::text(&db, KEY).and_then(|t| serde_json::from_str::<Vec<Saved>>(&t).ok()) else { return };
     if let Err(e) = restore(&saved) {
-        eprintln!("no se pudo devolver el volumen de la música: {e:#}");
+        log!("no se pudo devolver el volumen de la música: {e:#}");
     }
     remember(&db, &[]);
 }
@@ -133,7 +134,7 @@ pub fn set(handle: &AppHandle, seconds: f64) -> Result<()> {
     let app = handle.state::<App>();
     let until = Instant::now() + Duration::from_secs_f64(seconds.clamp(0.6, 120.0));
     {
-        let mut st = app.duck.state.lock().unwrap();
+        let mut st = app.duck.state.lock();
         match st.as_mut() {
             Some((u, _)) => *u = until,
             None if seconds > 0.0 => {
@@ -143,7 +144,7 @@ pub fn set(handle: &AppHandle, seconds: f64) -> Result<()> {
                     return Ok(());
                 }
                 let saved = lower(f32::from(v.bajada) / 100.0)?;
-                remember(&app.db.lock().unwrap(), &saved);
+                remember(&app.db.lock(), &saved);
                 *st = Some((until, saved));
             }
             None => return Ok(()),
@@ -161,13 +162,13 @@ fn watch(handle: AppHandle) {
     loop {
         std::thread::sleep(Duration::from_millis(200));
         let app = handle.state::<App>();
-        let mut st = app.duck.state.lock().unwrap();
+        let mut st = app.duck.state.lock();
         if st.as_ref().is_some_and(|(u, _)| Instant::now() >= *u) {
             let (_, saved) = st.take().expect("comprobado");
             if let Err(e) = restore(&saved) {
-                eprintln!("no se pudo devolver el volumen de la música: {e:#}");
+                log!("no se pudo devolver el volumen de la música: {e:#}");
             }
-            remember(&app.db.lock().unwrap(), &[]);
+            remember(&app.db.lock(), &[]);
         }
     }
 }

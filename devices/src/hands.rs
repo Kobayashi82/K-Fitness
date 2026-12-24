@@ -106,7 +106,7 @@ pub fn watch() {
             RegisterClassW(&c);
             let window = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, HWND_MESSAGE, std::ptr::null_mut(), module, std::ptr::null());
             if window.is_null() || !register(window) {
-                eprintln!("no se puede saber si se usa el ratón de verdad");
+                crate::log("no se puede saber si se usa el ratón de verdad");
                 return;
             }
             SetTimer(window, 1, 20_000, None);

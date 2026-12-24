@@ -9,7 +9,7 @@ use std::{
     io::{BufReader, Read, Write},
     path::PathBuf,
     net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpStream, UdpSocket},
-    sync::{Arc, Condvar, Mutex, OnceLock, atomic::{AtomicBool, Ordering::Relaxed}},
+    sync::{Arc, OnceLock, atomic::{AtomicBool, Ordering::Relaxed}},
     time::{Duration, Instant},
 };
 
@@ -17,6 +17,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use kfitness_core::{sitting, coach::{self, Coach}, moves::{self, Floor, Legs, Steps}, settings};
 use kfitness_pose::{Finder, Image, POINTS, People, Point, Smooth, Solids};
+use parking_lot::{Condvar, Mutex};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -90,7 +91,7 @@ struct Deep(Arc<Mutex<Load>>);
 impl Deep {
     /// Los da si están; si no, empieza a cargarlos y mientras tanto, nada.
     fn get(&self, gpu: bool) -> Option<Arc<Solids>> {
-        let mut l = self.0.lock().unwrap();
+        let mut l = self.0.lock();
         match &mut *l {
             Load::Ready(s, used) => {
                 *used = Instant::now();
@@ -106,10 +107,10 @@ impl Deep {
             let dir = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("modelos"))).unwrap_or_default();
             // Si la biblioteca se cae al cargar, que no se quede esperando para siempre.
             let got = std::panic::catch_unwind(|| Solids::new(&dir, gpu)).unwrap_or_else(|_| Err(anyhow!("no carga")));
-            *slot.lock().unwrap() = match got {
+            *slot.lock() = match got {
                 Ok(s) => Load::Ready(Arc::new(s), Instant::now()),
                 Err(e) => {
-                    eprintln!("cuerpo en 3D: {e:#}");
+                    log!("cuerpo en 3D: {e:#}");
                     Load::Failed(Instant::now())
                 }
             };
@@ -118,13 +119,13 @@ impl Deep {
     }
 
     fn fail(&self, why: &str) {
-        eprintln!("cuerpo en 3D: {why}");
-        *self.0.lock().unwrap() = Load::Failed(Instant::now());
+        log!("cuerpo en 3D: {why}");
+        *self.0.lock() = Load::Failed(Instant::now());
     }
 
     /// Suelta los modelos si hace rato que nadie los usa.
     fn tidy(&self) {
-        let mut l = self.0.lock().unwrap();
+        let mut l = self.0.lock();
         if matches!(&*l, Load::Ready(_, used) if used.elapsed() > SPARE) {
             *l = Load::None;
         }
@@ -189,7 +190,7 @@ const MOVED: Duration = Duration::from_secs(30 * 60);
 
 impl Live {
     fn wanted(&self) -> bool {
-        self.until.lock().unwrap().is_some_and(|t| t > Instant::now())
+        self.until.lock().is_some_and(|t| t > Instant::now())
     }
 }
 
@@ -216,16 +217,16 @@ impl Cameras {
     }
 
     fn get(&self, id: &str) -> Option<Camera> {
-        self.list.lock().unwrap().iter().find(|c| c.id == id).cloned()
+        self.list.lock().iter().find(|c| c.id == id).cloned()
     }
 
     fn people(&self) -> Option<People> {
-        self.people.get_or_init(|| People::new().inspect_err(|e| eprintln!("personas: {e:#}")).ok()).clone()
+        self.people.get_or_init(|| People::new().inspect_err(|e| log!("personas: {e:#}")).ok()).clone()
     }
 
     /// Los modelos se cargan la primera vez que hacen falta.
     fn finder(&self) -> Result<Finder> {
-        self.finder.get_or_init(|| Finder::new().inspect_err(|e| eprintln!("postura: {e:#}")).ok()).as_ref().map(Finder::another).context("no se pudo cargar el detector")
+        self.finder.get_or_init(|| Finder::new().inspect_err(|e| log!("postura: {e:#}")).ok()).as_ref().map(Finder::another).context("no se pudo cargar el detector")
     }
 }
 
@@ -295,12 +296,12 @@ impl Watch {
 
 /// Lo que se sabe de la silla. Sin cámara en el escritorio, nada.
 pub fn chair(app: &App) -> sitting::Chair {
-    app.cameras.watch.lock().unwrap().says(crate::now())
+    app.cameras.watch.lock().says(crate::now())
 }
 
 /// ¿Hay una cámara puesta para la silla?
 pub fn on_chair(app: &App) -> bool {
-    app.cameras.list.lock().unwrap().iter().any(|c| c.covers("escritorio"))
+    app.cameras.list.lock().iter().any(|c| c.covers("escritorio"))
 }
 
 /// Segundos que lleva la silla vacía, si es que lo está.
@@ -317,44 +318,48 @@ pub fn watch_chair(handle: AppHandle) {
     let mut asked = None::<i64>;
     loop {
         std::thread::sleep(Duration::from_millis(700));
-        let app = handle.state::<App>();
-        app.cameras.solid.tidy();
-        let Some(c) = app.cameras.list.lock().unwrap().iter().find(|c| c.covers("escritorio")).cloned() else {
-            *app.cameras.watch.lock().unwrap() = Watch::default();
-            continue;
-        };
-        let (now, (idle, _)) = (crate::now(), crate::pc::seen());
-        // Si está encendida por otra cosa (alguien la está viendo), se aprovecha.
-        let live = app.cameras.live.lock().unwrap().get(&c.id).cloned();
-        let looks = live.map(|l| std::mem::take(&mut l.view.lock().unwrap().looks)).unwrap_or_default();
-        let wants = {
-            let mut w = app.cameras.watch.lock().unwrap();
-            if !looks.is_empty() {
-                asked = None;
-                looks.into_iter().for_each(|x| w.saw(now, x));
-            } else if asked.is_some_and(|t| now - t > SILENT) {
-                // Si el móvil no está, se olvida lo que se sabía: manda el teclado.
-                *w = Watch { heard: Some(now), ..Watch::default() };
-            }
-            w.wants(now, idle)
-        } || app.tracker.lock().unwrap().promised(); // ha dicho que se levanta: a ver si es verdad
-        if wants {
-            asked.get_or_insert(now);
-            let _ = want(&handle, &app, &c.id);
-        } else {
-            asked = None;
+        crate::log::guard(|| look_at_chair(&handle, &mut asked));
+    }
+}
+
+fn look_at_chair(handle: &AppHandle, asked: &mut Option<i64>) {
+    let app = handle.state::<App>();
+    app.cameras.solid.tidy();
+    let Some(c) = app.cameras.list.lock().iter().find(|c| c.covers("escritorio")).cloned() else {
+        *app.cameras.watch.lock() = Watch::default();
+        return;
+    };
+    let (now, (idle, _)) = (crate::now(), crate::pc::seen());
+    // Si está encendida por otra cosa (alguien la está viendo), se aprovecha.
+    let live = app.cameras.live.lock().get(&c.id).cloned();
+    let looks = live.map(|l| std::mem::take(&mut l.view.lock().looks)).unwrap_or_default();
+    let wants = {
+        let mut w = app.cameras.watch.lock();
+        if !looks.is_empty() {
+            *asked = None;
+            looks.into_iter().for_each(|x| w.saw(now, x));
+        } else if asked.is_some_and(|t| now - t > SILENT) {
+            // Si el móvil no está, se olvida lo que se sabía: manda el teclado.
+            *w = Watch { heard: Some(now), ..Watch::default() };
         }
+        w.wants(now, idle)
+    } || app.tracker.lock().promised(); // ha dicho que se levanta: a ver si es verdad
+    if wants {
+        asked.get_or_insert(now);
+        let _ = want(handle, &app, &c.id);
+    } else {
+        *asked = None;
     }
 }
 
 /// Cambia la lista y la guarda.
 fn change(app: &App, f: impl FnOnce(&mut Vec<Camera>)) -> Cmd<()> {
     let text = {
-        let mut l = app.cameras.list.lock().unwrap();
+        let mut l = app.cameras.list.lock();
         f(&mut l);
         serde_json::to_string(&*l).map_err(err)?
     };
-    settings::set_text(&app.db.lock().unwrap(), "cameras", &text).map_err(err)
+    settings::set_text(&app.db.lock(), "cameras", &text).map_err(err)
 }
 
 /// La app de los móviles, junto al ejecutable: la deja ahí `scripts/tauri.mjs`. Versión y archivo.
@@ -382,19 +387,19 @@ pub fn update(app: &App, id: &str) -> Cmd<()> {
 pub fn info(app: &App) -> Value {
     let c = &app.cameras;
     let latest = package().map(|p| p.0);
-    let versions = c.versions.lock().unwrap().clone();
-    let list = c.list.lock().unwrap().clone();
+    let versions = c.versions.lock().clone();
+    let list = c.list.lock().clone();
     let chair = match chair(app) {
         sitting::Chair::Unknown => Value::Null,
         sitting::Chair::Taken => true.into(),
         sitting::Chair::Empty(_) => false.into(),
     };
-    let live = c.live.lock().unwrap();
+    let live = c.live.lock();
     let cameras: Vec<Value> = list
         .iter()
         .map(|x| {
             let mut v = json!(x);
-            let l = live.get(&x.id).map(|l| l.view.lock().unwrap());
+            let l = live.get(&x.id).map(|l| l.view.lock());
             // Antes de la 6 no saben actualizarse en un Xiaomi.
             let old = versions.get(&x.id).is_some_and(|v| *v < ENOUGH && latest.is_some_and(|l| *v < l));
             v["update"] = json!(if !old { "no" } else if versions[&x.id] >= ABLE { "yes" } else { "hand" });
@@ -407,7 +412,7 @@ pub fn info(app: &App) -> Value {
             v
         })
         .collect();
-    let found: Vec<Found> = c.found.lock().unwrap().iter().filter(|f| !list.iter().any(|x| x.id == f.id)).cloned().collect();
+    let found: Vec<Found> = c.found.lock().iter().filter(|f| !list.iter().any(|x| x.id == f.id)).cloned().collect();
     json!({ "cameras": cameras, "found": found, "searching": c.searching.load(Relaxed) })
 }
 
@@ -423,9 +428,9 @@ pub fn find(handle: &AppHandle, app: &App, addr: Option<String>) -> Cmd<()> {
         match search(addr) {
             Ok(l) => {
                 moved(&app, &l);
-                *app.cameras.found.lock().unwrap() = l;
+                *app.cameras.found.lock() = l;
             }
-            Err(e) => eprintln!("buscar cámaras: {e:#}"),
+            Err(e) => log!("buscar cámaras: {e:#}"),
         }
         app.cameras.searching.store(false, Relaxed);
     });
@@ -434,9 +439,9 @@ pub fn find(handle: &AppHandle, app: &App, addr: Option<String>) -> Cmd<()> {
 
 /// Pone al día la dirección, que el router puede haberles cambiado, y la versión.
 fn moved(app: &App, found: &[Found]) {
-    app.cameras.versions.lock().unwrap().extend(found.iter().map(|f| (f.id.clone(), f.version)));
+    app.cameras.versions.lock().extend(found.iter().map(|f| (f.id.clone(), f.version)));
     let news = |c: &Camera| found.iter().find(|f| f.id == c.id && f.addr != c.addr).map(|f| f.addr);
-    if app.cameras.list.lock().unwrap().iter().any(|c| news(c).is_some()) {
+    if app.cameras.list.lock().iter().any(|c| news(c).is_some()) {
         let _ = change(app, |l| l.iter_mut().for_each(|c| c.addr = news(c).unwrap_or(c.addr)));
     }
 }
@@ -495,7 +500,7 @@ pub fn save(app: &App, id: String, name: String, place: String, view: String) ->
     if !PLACES.contains(&place.as_str()) || !VIEWS.contains(&view.as_str()) {
         return Err("ese sitio o esa vista no existen".into());
     }
-    let addr = app.cameras.get(&id).map(|c| c.addr).or_else(|| app.cameras.found.lock().unwrap().iter().find(|f| f.id == id).map(|f| f.addr)).ok_or("Esa cámara ya no está: vuelve a buscarla.")?;
+    let addr = app.cameras.get(&id).map(|c| c.addr).or_else(|| app.cameras.found.lock().iter().find(|f| f.id == id).map(|f| f.addr)).ok_or("Esa cámara ya no está: vuelve a buscarla.")?;
     let new = Camera { id, name, place, view, addr };
     change(app, |l| match l.iter_mut().find(|c| c.id == new.id) {
         Some(c) => *c = new,
@@ -504,9 +509,9 @@ pub fn save(app: &App, id: String, name: String, place: String, view: String) ->
 }
 
 pub fn remove(app: &App, id: &str) -> Cmd<()> {
-    if let Some(l) = app.cameras.live.lock().unwrap().remove(id) {
+    if let Some(l) = app.cameras.live.lock().remove(id) {
         // Quien se ocupa de ella ve que ya no la quiere nadie y lo deja.
-        if let Some(t) = l.until.lock().unwrap().as_mut() { *t = Instant::now() }
+        if let Some(t) = l.until.lock().as_mut() { *t = Instant::now() }
     }
     change(app, |l| l.retain(|c| c.id != id))
 }
@@ -514,11 +519,15 @@ pub fn remove(app: &App, id: &str) -> Cmd<()> {
 /// La pide: si está apagada, la enciende. Hay que repetirlo, o se apaga sola.
 fn want(handle: &AppHandle, app: &App, id: &str) -> Cmd<Arc<Live>> {
     app.cameras.get(id).ok_or("esa cámara no existe")?;
-    let live = app.cameras.live.lock().unwrap().entry(id.into()).or_default().clone();
-    let idle = live.until.lock().unwrap().replace(Instant::now() + HOLD).is_none();
+    let live = app.cameras.live.lock().entry(id.into()).or_default().clone();
+    let idle = live.until.lock().replace(Instant::now() + HOLD).is_none();
     if idle {
         let (handle, live, id) = (handle.clone(), live.clone(), id.to_string());
-        std::thread::spawn(move || work(&handle, &live, &id));
+        std::thread::spawn(move || {
+            crate::log::guard(|| work(&handle, &live, &id));
+            // Si se ha roto por dentro, que se pueda volver a encender.
+            *live.until.lock() = None;
+        });
     }
     Ok(live)
 }
@@ -526,8 +535,8 @@ fn want(handle: &AppHandle, app: &App, id: &str) -> Cmd<Arc<Live>> {
 /// Lo último que ve, encendiéndola si hace falta. Sin `photo`, solo el esqueleto: gasta muchos menos datos.
 pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, photo: bool) -> Cmd<Value> {
     let live = want(handle, app, id)?;
-    *live.shown.lock().unwrap() = Some(Instant::now());
-    let v = live.view.lock().unwrap();
+    *live.shown.lock() = Some(Instant::now());
+    let v = live.view.lock();
     let new = v.n != after && v.stage == Stage::On;
     Ok(json!({
         "stage": v.stage, "n": v.n, "mirror": v.mirror, "turned": v.turned, "fps": v.fps, "delay": v.delay, "battery": v.battery, "heat": v.heat, "walking": v.walking, "chair": v.chair,
@@ -538,14 +547,14 @@ pub fn look(handle: &AppHandle, app: &App, id: &str, after: u64, photo: bool) ->
 
 /// Enciende las de un sitio y devuelve las que ya están viendo.
 fn at(handle: &AppHandle, app: &App, place: &str) -> Vec<(Camera, Arc<Live>)> {
-    let l: Vec<Camera> = app.cameras.list.lock().unwrap().iter().filter(|c| c.covers(place)).cloned().collect();
+    let l: Vec<Camera> = app.cameras.list.lock().iter().filter(|c| c.covers(place)).cloned().collect();
     l.into_iter().filter_map(|c| Some((want(handle, app, &c.id).ok()?, c))).map(|(l, c)| (c, l)).collect()
 }
 
 /// ¿Anda alguien en la cinta? Enciende su cámara. `None`: no hay cámara que la vea, o aún no lo sabe.
 pub fn walking(handle: &AppHandle, app: &App) -> Option<bool> {
     let seen: Vec<bool> = at(handle, app, "cinta").iter().filter_map(|(_, l)| {
-        let v = l.view.lock().unwrap();
+        let v = l.view.lock();
         v.walking.filter(|_| v.stage == Stage::On)
     }).collect();
     // Con que una lo vea, basta.
@@ -564,8 +573,8 @@ pub fn count(handle: &AppHandle, app: &App, exercise: &str, key: &str, run: bool
     l.sort_by_key(|(c, _)| c.view != "lateral");
     let (mut best, mut on) = (None, false);
     for (camera, live) in &l {
-        let on_now = live.view.lock().unwrap().stage == Stage::On;
-        let mut c = live.count.lock().unwrap();
+        let on_now = live.view.lock().stage == Stage::On;
+        let mut c = live.count.lock();
         if c.key != key {
             c.key = key.into();
             // Lo que ya se sabe de la persona vale para otra serie del mismo.
@@ -599,7 +608,7 @@ pub fn flip(app: &App, id: &str) -> Cmd<()> {
 
 /// `once`: un cuarto de vuelta, y se queda así. `auto`: manda el sensor del móvil. `keep`: deja de mandar, tal como está.
 pub fn turn(app: &App, id: &str, how: &str) -> Cmd<()> {
-    if app.cameras.versions.lock().unwrap().get(id).is_some_and(|v| *v < 5) {
+    if app.cameras.versions.lock().get(id).is_some_and(|v| *v < 5) {
         return Err("Actualiza antes K-Cámara en ese móvil.".into());
     }
     match how {
@@ -632,12 +641,12 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
         while live.wanted() {
             let Some(c) = app.cameras.get(id) else { break };
             {
-                let mut v = live.view.lock().unwrap();
+                let mut v = live.view.lock();
                 if v.stage != Stage::Lost { v.stage = Stage::Opening }
             }
             if let Err(e) = app.cameras.finder().and_then(|f| session(live, c.addr, f, app.cameras.people().filter(|_| c.covers("escritorio")), &app.cameras, c.place == "escritorio")) {
-                eprintln!("cámara {}: {e:#}", c.name);
-                let mut v = live.view.lock().unwrap();
+                log!("cámara {}: {e:#}", c.name);
+                let mut v = live.view.lock();
                 v.stage = Stage::Lost;
                 v.pose = None;
                 v.walking = None;
@@ -648,16 +657,16 @@ fn work(handle: &AppHandle, live: &Live, id: &str) {
             }
         }
         // Puede haberla pedido alguien justo ahora: se mira y se suelta de una vez.
-        let mut u = live.until.lock().unwrap();
+        let mut u = live.until.lock();
         if u.is_none_or(|t| t <= Instant::now()) || app.cameras.get(id).is_none() {
             *u = None;
-            let mut v = live.view.lock().unwrap();
+            let mut v = live.view.lock();
             v.stage = Stage::Off;
             v.pose = None;
             v.walking = None;
             v.chair = None;
             v.looks.clear();
-            *live.count.lock().unwrap() = Count::default();
+            *live.count.lock() = Count::default();
             v.jpeg = Arc::default();
             return;
         }
@@ -709,7 +718,7 @@ fn session(live: &Live, addr: Ipv4Addr, mut finder: Finder, people: Option<Peopl
     std::thread::scope(|t| {
         t.spawn(|| loop {
             let got = read_shot(&mut r);
-            let mut x = slot.0.lock().unwrap();
+            let mut x = slot.0.lock();
             let end = got.is_err();
             match got {
                 Ok(v) => x.0 = Some(v),
@@ -737,8 +746,8 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
     let (mut deep, mut slow) = (false, 0);
     while live.wanted() {
         let shot = {
-            let x = slot.0.lock().unwrap();
-            let (mut x, _) = slot.1.wait_timeout_while(x, Duration::from_millis(200), |x| x.0.is_none() && x.1.is_none()).unwrap();
+            let mut x = slot.0.lock();
+            slot.1.wait_while_for(&mut x, |x| x.0.is_none() && x.1.is_none(), Duration::from_millis(200));
             match (x.0.take(), x.1.take()) {
                 (_, Some(e)) => return Err(e),
                 (Some(s), None) => s,
@@ -750,13 +759,13 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         let (taken, sent) = (shot.data["captura"].as_i64().unwrap_or(0), shot.data["salida"].as_i64().unwrap_or(0));
         // Sin nadie delante, buscar cuesta más que seguir: con mirar dos veces por segundo basta.
         let wide = img.w as f32 / img.h as f32;
-        let empty = live.view.lock().unwrap().pose.is_none();
+        let empty = live.view.lock().pose.is_none();
         // En la del escritorio el esqueleto solo se saca para enseñarlo.
-        let idle = only && live.shown.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_secs(3));
+        let idle = only && live.shown.lock().is_none_or(|t| t.elapsed() > Duration::from_secs(3));
         // Los ejercicios que se cuentan en 3D, y la silla cuando alguien la está viendo (los de siempre, ahí, no ven el cuerpo),
         // con los modelos de la gráfica; lo demás, y mientras cargan, con los de siempre.
         let (solid, deep_count, record) = {
-            let c = live.count.lock().unwrap();
+            let c = live.count.lock();
             let asked = c.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
             let (deep, record) = (asked && coach::solid(&c.exercise), c.record.clone().filter(|_| asked));
             (only && !idle || deep || record.is_some(), deep, record)
@@ -782,7 +791,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
             // Los puntos de unos y otros no caen justo en el mismo sitio.
             (deep, smooth) = (body3.is_some(), Smooth::default());
         }
-        let floor = live.floor.lock().unwrap().filter(|f| f.1.elapsed() < MOVED).map(|f| f.0).unwrap_or_default();
+        let floor = live.floor.lock().filter(|f| f.1.elapsed() < MOVED).map(|f| f.0).unwrap_or_default();
         // Sin haberle visto de pie no se sabe dónde está el suelo: mientras, los puntos de siempre.
         let plain = if record.is_some() || joints.is_some() && solid && (floor.down().is_none() || !deep_count) { finder.find(&img)? } else { None };
         let found = if let Some(p) = body3 { p } else if idle || empty && !finder.unsure() && turn % 8 != 0 { None } else { finder.find(&img)? };
@@ -803,7 +812,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
                 }
             }));
             let someone = place.is_some() && !up;
-            let mut v = live.view.lock().unwrap();
+            let mut v = live.view.lock();
             v.chair = Some(someone);
             v.looks.push(someone);
             if v.looks.len() > 10 {
@@ -813,7 +822,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
         let body = pose.map(|p| p.map(|p| [p.x, p.y, p.seen]));
         steps.feed(taken as f64 / 1e9, body.as_ref(), wide);
         {
-            let mut c = live.count.lock().unwrap();
+            let mut c = live.count.lock();
             let (run, now) = (c.run, clock());
             if let Some(x) = &mut c.coach {
                 if let Some(s) = joints.as_ref().filter(|_| !deep_count) {
@@ -821,7 +830,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
                     x.floor = floor;
                     x.floor.learn(&Legs::of(s));
                     if x.floor != floor {
-                        *live.floor.lock().unwrap() = Some((x.floor, Instant::now()));
+                        *live.floor.lock() = Some((x.floor, Instant::now()));
                     }
                     x.feed(now, plain.map(|p| p.map(|p| [p.x, p.y, p.seen])).as_ref(), wide, run);
                 } else if let Some(s) = &joints {
@@ -831,7 +840,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
                     if !x.feed_solid(now, s, run) {
                         x.feed(now, plain.map(|p| p.map(|p| [p.x, p.y, p.seen])).as_ref(), wide, run);
                     } else if x.floor != floor {
-                        *live.floor.lock().unwrap() = Some((x.floor, Instant::now()));
+                        *live.floor.lock() = Some((x.floor, Instant::now()));
                     }
                 } else {
                     x.feed(now, body.as_ref(), wide, run);
@@ -839,7 +848,7 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
             }
         }
         if let Some(path) = record {
-            let c = live.count.lock().unwrap();
+            let c = live.count.lock();
             let line = json!({ "t": taken as f64 / 1e9, "exercise": c.exercise, "key": c.key, "run": c.run, "wide": wide, "solid": joints.map(|s| s.to_vec()), "image": plain.map(|p| p.map(|p| [p.x, p.y, p.seen]).to_vec()),
                 "n": c.coach.as_ref().map(|x| x.n), "faults": c.coach.as_ref().map(|x| x.faults), "fault": c.coach.as_ref().map(|x| x.fault), "hold": c.coach.as_ref().map(|x| x.hold) });
             drop(c);
@@ -848,10 +857,10 @@ fn watch(live: &Live, slot: &Slot, finder: &mut Finder, people: Option<&People>,
                 writeln!(std::fs::OpenOptions::new().create(true).append(true).open(&path)?, "{line}")
             };
             if let Err(e) = write() {
-                eprintln!("grabar puntos: {e}");
+                log!("grabar puntos: {e}");
             }
         }
-        let mut v = live.view.lock().unwrap();
+        let mut v = live.view.lock();
         if from.elapsed() >= Duration::from_secs(1) {
             v.fps = seen as f32 / from.elapsed().as_secs_f32();
             (seen, from) = (0, Instant::now());

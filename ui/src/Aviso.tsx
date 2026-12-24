@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
-import { type Agenda, ahoraMin, type Animado, type Cinta, hace, type Hoy, hora, horaLogica, invoke, type User, usar, cuanto, llevado, llevas, quedaCardio } from "./api";
+import { type Agenda, ahoraMin, type Animado, type Cinta, type Cintura, frase, hace, type Hoy, hora, invoke, type Peso, type Tension, type User, usar, cuanto, llevado, llevas, quedaCardio } from "./api";
 import { Avatar, cara } from "./Avatares";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
+import { enFrase, queToca } from "./toca";
 
+/** Los de levantarse, del nivel 1 al 3, y los segundos que duran en pantalla. */
 const TEXTOS = [
-  ["Toca medirse", "La tensión, el peso o, una vez a la semana, la cintura. Te voy guiando."],
   ["Llevas un buen rato sentado", "Levántate despacio y muévete al menos 5 minutos."],
   ["Sigues en la silla", "Levántate despacio y muévete al menos 5 minutos: una vuelta por casa, un vaso de agua."],
   ["Venga, arriba", "Camina al menos 5 minutos. Apoya los pies, espera un momento y levántate despacio."],
 ];
 
-/** Segundos que dura en pantalla cada aviso de levantarse. El de medirse (0) no se oculta: solo sale una vez. */
-const DURA = [0, 60, 120, 300];
+const DURA = [60, 120, 300];
 
 /** Cierra el aviso a los `segundos` (0, nunca), sin contar los que pasa el ratón encima. Cuenta como ignorado. */
 function useOcultar(segundos: number, cerrar = () => void invoke("open_measure", { go: false })) {
@@ -38,38 +38,69 @@ function useOcultar(segundos: number, cerrar = () => void invoke("open_measure",
   }, [segundos]);
 }
 
-/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio; 5, alguien me anima; 6, logro conseguido. */
 /** La X de arriba a la derecha. */
 const Cerrar = ({ titulo, onClick }: { titulo: string; onClick: () => void }) => (
   <button className="cerrar-aviso" aria-label={titulo} title={titulo} onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button>
 );
 
+/** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio; 5, alguien me anima; 6, logro conseguido. */
 export default function Aviso({ nivel }: { nivel: number }) {
   return nivel === 6 ? <AvisoLogro /> : nivel === 5 ? <AvisoAnimo /> : <AvisoNivel nivel={nivel} />;
 }
 
 function AvisoNivel({ nivel }: { nivel: number }) {
-  return nivel === 4 ? <AvisoRato /> : <AvisoSilla nivel={nivel} />;
+  return nivel === 4 ? <AvisoRato /> : nivel === 0 ? <AvisoMedir /> : <AvisoSilla nivel={nivel} />;
+}
+
+/** Toca medirse: qué y en qué orden. No se oculta solo, que sale una vez al día; si se mide mientras tanto, se va. */
+function AvisoMedir() {
+  const { data: users } = usar<User[]>("get_users");
+  return users?.[0] ? <Medidas user={users[0]} /> : null;
+}
+
+function Medidas({ user }: { user: User }) {
+  const { data: t } = usar<Tension>("get_pressure", { userId: user.id }, 5000);
+  const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id }, 5000);
+  const { data: c } = usar<Cintura>("get_waist", { userId: user.id }, 5000);
+  const toca = t && pesos && c ? queToca(t, pesos, c) : undefined;
+  const [habia, setHabia] = useState(false);
+  const fin = (go: boolean) => void invoke("open_measure", { go });
+  useEffect(() => {
+    if (toca?.length) setHabia(true);
+    else if (toca && habia) fin(false);
+  }, [toca?.length]);
+  if (!toca) return null;
+  return (
+    <div className="aviso n1">
+      <Cerrar titulo="Ahora no" onClick={() => fin(false)} />
+      <Figura key={toca[0]} id={toca[0] ?? "peso"} />
+      <div>
+        <h1>Toca medirse</h1>
+        <p>{toca.length ? frase(enFrase(toca)) : "Por hoy no hay más que medir."} Te voy guiando.</p>
+        <div className="fila">
+          <button className="go" onClick={() => fin(true)}>Vamos</button>
+          <button className="go b" onClick={() => fin(false)}>Ahora no</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function AvisoSilla({ nivel }: { nivel: number }) {
-  useOcultar(DURA[nivel] ?? 0);
+  useOcultar(DURA[nivel - 1] ?? 0);
   const { data: h } = usar<Hoy>("get_today");
-  const [titulo, texto] = h?.stayed ? ["No te has levantado", "Dijiste que sí, pero sigues en la silla. Venga, despacio y al menos 5 minutos."] : TEXTOS[nivel];
-  const medir = nivel === 0;
-  // De noche solo se avisa por la tensión.
-  const que = medir && horaLogica() >= 14 ? "La tensión, sentado y tranquilo. Te voy guiando." : texto;
-  const fin = (si: boolean) => (medir ? invoke("open_measure", { go: si }) : invoke("answer_alert", { stand: si }));
+  const [titulo, texto] = h?.stayed ? ["No te has levantado", "Dijiste que sí, pero sigues en la silla. Venga, despacio y al menos 5 minutos."] : TEXTOS[nivel - 1];
+  const fin = (stand: boolean) => void invoke("answer_alert", { stand });
   return (
-    <div className={`aviso n${nivel || 1}`}>
-      <Cerrar titulo={medir ? "Ahora no" : "En 10 minutos"} onClick={() => fin(false)} />
-      <Figura id={medir ? "tension" : "silla"} />
+    <div className={`aviso n${nivel}`}>
+      <Cerrar titulo="En 10 minutos" onClick={() => fin(false)} />
+      <Figura id="silla" />
       <div>
         <h1>{titulo}</h1>
-        <p>{que}</p>
+        <p>{texto}</p>
         <div className="fila">
-          <button className="go" onClick={() => fin(true)}>{medir ? "Vamos" : "Me levanto"}</button>
-          <button className="go b" onClick={() => fin(false)}>{medir ? "Ahora no" : "En 10 minutos"}</button>
+          <button className="go" onClick={() => fin(true)}>Me levanto</button>
+          <button className="go b" onClick={() => fin(false)}>En 10 minutos</button>
         </div>
       </div>
     </div>

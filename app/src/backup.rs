@@ -28,7 +28,7 @@ pub fn bytes(app: &App) -> Result<Vec<u8>> {
     let _ = std::fs::remove_file(&tmp);
     // Con la base de datos bloqueada, nadie escribe a medias mientras se copia.
     let res = {
-        let _db = app.db.lock().unwrap();
+        let _db = app.db.lock();
         db::copy(&app.dir.join(FILE), &tmp)
     };
     let out = res.and_then(|()| Ok(std::fs::read(&tmp)?));
@@ -104,13 +104,13 @@ pub fn import(handle: &AppHandle, from: &Path) -> Result<PathBuf> {
         return Err(e);
     }
     // El rato sentado en curso, a los datos de antes: es lo que hace «Salir».
-    let ended = app.tracker.lock().unwrap().close(crate::now());
+    let ended = app.tracker.lock().close(crate::now());
     crate::save_sitting(&app, ended);
     let live = app.dir.join(FILE);
     let saved = app.dir.join(format!("kfitness-antes-importar-{}.db", Local::now().format("%Y-%m-%d-%H%M%S")));
     db::copy(&live, &saved).context("no he podido guardar una copia de los datos de ahora: no cambio nada")?;
     {
-        let mut db = app.db.lock().unwrap();
+        let mut db = app.db.lock();
         // Se cierra la de ahora para poder cambiar el archivo.
         drop(std::mem::replace(&mut *db, Connection::open_in_memory()?));
         let moved = std::fs::copy(&tmp, &live).map(|_| ());
@@ -237,12 +237,15 @@ fn mirror(from: &Path, to: &Path) -> Result<u64> {
 
 /// Hace la copia ahora. Devuelve un resumen para enseñar.
 pub fn run_now(app: &App) -> Result<String> {
-    let a = auto(&app.db.lock().unwrap());
+    let a = auto(&app.db.lock());
     let root = Path::new(&a.dir).join("K-Fitness");
     let data = root.join("datos");
     std::fs::create_dir_all(&data).with_context(|| format!("no puedo escribir en {}", a.dir))?;
     let file = data.join(format!("kfitness-{}.db", Local::now().format("%Y-%m-%d-%H%M")));
-    std::fs::write(&file, bytes(app)?)?;
+    // Primero a un nombre provisional: con el disco lleno o desenchufado a medias, una copia rota contaría como buena y
+    // echaría a las demás.
+    let tmp = file.with_extension("copiando");
+    std::fs::write(&tmp, bytes(app)?).and_then(|()| std::fs::rename(&tmp, &file)).inspect_err(|_| drop(std::fs::remove_file(&tmp)))?;
     // Las más antiguas fuera.
     let mut old: Vec<_> = std::fs::read_dir(&data)?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("kfitness-") && n.to_string_lossy().ends_with(".db"))).collect();
     old.sort();
@@ -266,8 +269,8 @@ fn record(app: &App, res: &Result<String>) {
         Ok(t) => Last { at: crate::now(), ok: true, text: t.clone() },
         Err(e) => Last { at: crate::now(), ok: false, text: format!("{e:#}") },
     };
-    if let Err(e) = kfitness_core::settings::set_text(&app.db.lock().unwrap(), LAST, &serde_json::to_string(&l).unwrap_or_default()) {
-        eprintln!("no se pudo apuntar la copia: {e:#}");
+    if let Err(e) = kfitness_core::settings::set_text(&app.db.lock(), LAST, &serde_json::to_string(&l).unwrap_or_default()) {
+        log!("no se pudo apuntar la copia: {e:#}");
     }
 }
 
@@ -282,23 +285,26 @@ pub fn now_and_record(app: &App) -> Result<String> {
 pub fn watch(handle: AppHandle) {
     std::thread::sleep(std::time::Duration::from_secs(120));
     loop {
-        let app = handle.state::<App>();
-        let (a, l) = {
-            let db = app.db.lock().unwrap();
-            (auto(&db), last(&db))
-        };
-        let wait = match &l {
-            Some(l) if l.ok => a.every * 86400 - 1800,
-            Some(_) => 3600,
-            None => 0,
-        };
-        if a.on && crate::now() - l.as_ref().map_or(0, |l| l.at) >= wait {
-            let res = run_now(&app);
-            if let Err(e) = &res {
-                eprintln!("copia automática: {e:#}");
-            }
-            record(&app, &res);
-        }
+        crate::log::guard(|| if_due(&handle.state::<App>()));
         std::thread::sleep(std::time::Duration::from_secs(600));
+    }
+}
+
+fn if_due(app: &App) {
+    let (a, l) = {
+        let db = app.db.lock();
+        (auto(&db), last(&db))
+    };
+    let wait = match &l {
+        Some(l) if l.ok => a.every * 86400 - 1800,
+        Some(_) => 3600,
+        None => 0,
+    };
+    if a.on && crate::now() - l.as_ref().map_or(0, |l| l.at) >= wait {
+        let res = run_now(app);
+        if let Err(e) = &res {
+            log!("copia automática: {e:#}");
+        }
+        record(app, &res);
     }
 }

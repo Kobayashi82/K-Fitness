@@ -5,16 +5,14 @@
 //! La conversación se guarda (texto `chat`) y la respuesta va saliendo poco a poco: la página pregunta cada poco.
 
 use std::{
-    sync::{
-        Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 
 use anyhow::{Result, anyhow, bail};
 use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 use kfitness_core::{activity::Activity, agenda, db, menu, pressure, progress, settings, sitting, stretch, train, waist, walk};
+use parking_lot::Mutex;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -66,18 +64,18 @@ pub static JOBS: std::sync::LazyLock<Jobs> = std::sync::LazyLock::new(Jobs::defa
 
 impl Jobs {
     fn update(&self, id: u64, f: impl FnOnce(&mut Job)) {
-        if let Some(j) = self.now.lock().unwrap().as_mut().filter(|j| j.id == id) {
+        if let Some(j) = self.now.lock().as_mut().filter(|j| j.id == id) {
             f(j);
         }
     }
 
     pub fn get(&self, id: u64) -> Option<Job> {
-        self.now.lock().unwrap().clone().filter(|j| j.id == id)
+        self.now.lock().clone().filter(|j| j.id == id)
     }
 
     /// La que está en marcha, si la hay.
     pub fn running(&self) -> Option<Job> {
-        self.now.lock().unwrap().clone().filter(|j| j.state == "working")
+        self.now.lock().clone().filter(|j| j.state == "working")
     }
 }
 
@@ -96,7 +94,7 @@ pub fn messages(db: &Connection) -> Vec<Msg> {
     if all.last().is_some_and(|m| over(m.ts, crate::now())) {
         // Se borra de verdad, no solo deja de verse.
         if let Err(e) = settings::set_text(db, KEY, "[]") {
-            eprintln!("no se pudo borrar la conversación de ayer: {e:#}");
+            log!("no se pudo borrar la conversación de ayer: {e:#}");
         }
         return Vec::new();
     }
@@ -124,7 +122,7 @@ pub fn ask(handle: &AppHandle, user: i64, text: String, about: Option<About>) ->
         bail!("escribe la pregunta, en menos de 2000 letras");
     }
     let id = {
-        let mut now = JOBS.now.lock().unwrap();
+        let mut now = JOBS.now.lock();
         if now.as_ref().is_some_and(|j| j.state == "working") {
             bail!("todavía está contestando la anterior");
         }
@@ -134,7 +132,7 @@ pub fn ask(handle: &AppHandle, user: i64, text: String, about: Option<About>) ->
     };
     let app = handle.state::<App>();
     let start = || -> Result<_> {
-        let db = app.db.lock().unwrap();
+        let db = app.db.lock();
         let about = about.map(|a| dish(&db, user, &a)).transpose()?;
         push(&db, Msg { role: "user".into(), text, ts: crate::now(), about: about.as_ref().map(|a| a.0.clone()) })?;
         Ok((messages(&db), summary(&db, user), about.map(|a| a.1)))
@@ -149,11 +147,11 @@ pub fn ask(handle: &AppHandle, user: i64, text: String, about: Option<About>) ->
     };
     let handle = handle.clone();
     tauri::async_runtime::spawn(async move {
-        let res = answer(id, &history, &data, dish.as_deref()).await;
+        let res = crate::log::guarded(async move { answer(id, &history, &data, dish.as_deref()).await }).await;
         let app = handle.state::<App>();
         match res {
             Ok(t) => {
-                let saved = push(&app.db.lock().unwrap(), Msg { role: "assistant".into(), text: t.clone(), ts: crate::now(), about: None });
+                let saved = push(&app.db.lock(), Msg { role: "assistant".into(), text: t.clone(), ts: crate::now(), about: None });
                 JOBS.update(id, |j| match saved {
                     Ok(()) => (j.state, j.text) = ("done", t),
                     Err(e) => (j.state, j.step) = ("error", format!("no se ha podido guardar la respuesta: {e:#}")),
@@ -216,14 +214,16 @@ async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): 
         bail!("el modelo ha contestado con un error ({})", r.status());
     }
     JOBS.update(id, |j| j.step = "Contestando".into());
-    let (mut buf, mut text) = (String::new(), String::new());
+    // En bytes: un trozo puede acabar a mitad de una «é».
+    let (mut buf, mut text) = (Vec::new(), String::new());
     while let Some(chunk) = r.chunk().await? {
         if cut.load(Ordering::Relaxed) {
             bail!("GPU Swap ha cortado el turno; prueba otra vez");
         }
-        buf.push_str(&String::from_utf8_lossy(&chunk));
-        while let Some(nl) = buf.find('\n') {
-            let line: String = buf.drain(..=nl).collect();
+        buf.extend_from_slice(&chunk);
+        while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=nl).collect();
+            let line = String::from_utf8_lossy(&line);
             let Some(d) = line.trim().strip_prefix("data:").map(str::trim) else { continue };
             if d == "[DONE]" {
                 continue;
@@ -438,11 +438,9 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
         if r.is_empty() {
             return Ok("Aún no se la ha tomado.".into());
         }
-        let last = r.last().map_or(0, |x| x.ts);
-        let week: Vec<_> = r.iter().filter(|x| x.ts > last - 7 * 86400).copied().collect();
         let mut s = String::new();
-        if let Some(m) = pressure::mean(&week) {
-            s += &format!("Media de la última semana con tomas: {}/{} ({}). ", m.0, m.1, match pressure::level(m) {
+        if let Some(m) = pressure::recent(&r) {
+            s += &format!("Media de las dos últimas semanas con tomas: {}/{} ({}). ", m.0, m.1, match pressure::level(m) {
                 pressure::Level::Normal => "normal en casa",
                 pressure::Level::Borderline => "un poco por encima de lo ideal",
                 pressure::Level::High => "alta para tomas en casa: 135/85 o más",
@@ -451,8 +449,11 @@ pub fn summary(db: &Connection, user: i64) -> (String, String) {
         let ses = pressure::sessions(&r);
         let l: Vec<String> = ses.iter().rev().take(10).rev().map(|x| format!("{} {}/{}{}", Local.timestamp_opt(x.ts, 0).earliest().map_or(String::new(), |t| t.format("%d/%m %H:%M").to_string()), x.systolic, x.diastolic, x.pulse.map_or(String::new(), |p| format!(" pulso {p}")))).collect();
         s += &format!("Últimas veces: {}.", l.join("; "));
+        s += " Se la toma dos mañanas a la semana, con dos tomas seguidas.";
         if pressure::due(&r, now.timestamp()) > 0 {
-            s += " Ahora toca tomársela.";
+            s += " Ahora toca.";
+        } else {
+            s += &format!(" La próxima, el {}.", pressure::upcoming(&r, now.timestamp()).format("%d/%m"));
         }
         Ok(s)
     });

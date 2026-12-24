@@ -444,26 +444,23 @@ fn week_of(f: &Fitness, start: NaiveDate, level: i64, week: i64, easy: bool, all
 }
 
 /// Su ritmo de andar para una semana: el de lo andado antes de que empezara, para que lo ya hecho no cambie a mitad. Sin
-/// bastante andado, el de partida.
-fn pace_of(all: &[Activity], start: NaiveDate, start_pace: f64) -> f64 {
-    walk::pace(all, start).unwrap_or(start_pace)
+/// bastante andado, 4 km/h: no el de las sesiones guiadas, que cambia al acabar una, y con él lo que tocaba ese mismo día.
+fn pace_of(all: &[Activity], start: NaiveDate) -> f64 {
+    walk::pace(all, start).unwrap_or(START_PACE)
 }
 
-/// El de partida: el de las sesiones guiadas o, sin ninguna, 4 km/h.
-fn start_pace(db: &Connection, user: i64) -> f64 {
-    crate::guide::learned(db, user).map_or(4.0, |l| l.speed)
-}
+const START_PACE: f64 = 4.0;
 
 /// Semanas cumplidas (al menos el 60 %) antes de la número `n`. Las suaves no suben. La primera puede estar a medias: solo
 /// cuentan los días desde el asistente.
-fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], start_pace: f64, body: &Body) -> i64 {
+fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], body: &Body) -> i64 {
     let mut level = 0;
     for k in 0..n {
         if k % 4 == 3 {
             continue;
         }
         let start = first + Days::new(k as u64 * 7);
-        let days = week_of(f, start, level, k, false, all, pace_of(all, start, start_pace), body);
+        let days = week_of(f, start, level, k, false, all, pace_of(all, start), body);
         let counted = days.iter().filter(|d| d.date >= f.date).flat_map(|d| &d.tasks);
         let (yes, total) = counted.fold((0, 0), |(y, t), x| (y + x.done as i64, t + 1));
         if total >= 5 && yes * 10 >= total * 6 {
@@ -474,8 +471,8 @@ fn level(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], start_pace: f6
 }
 
 /// El nivel de la semana `n`. La suave repite el de la anterior: no es el momento de estrenar nada más difícil.
-fn level_for(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], start_pace: f64, body: &Body) -> i64 {
-    level(f, first, if n % 4 == 3 { n - 1 } else { n }, all, start_pace, body)
+fn level_for(f: &Fitness, first: NaiveDate, n: i64, all: &[Activity], body: &Body) -> i64 {
+    level(f, first, if n % 4 == 3 { n - 1 } else { n }, all, body)
 }
 
 /// Lo que toca un día concreto, con lo hecho marcado. `None` si falta el asistente o el plan aún no había empezado.
@@ -488,9 +485,8 @@ pub fn on(db: &Connection, user: i64, date: NaiveDate) -> Result<Option<Day>> {
     }
     let all = walk::all(db, user)?;
     let n = (start - first).num_days() / 7;
-    let pace = start_pace(db, user);
     let body = Body::load(db, user)?;
-    Ok(week_of(&f, start, level_for(&f, first, n, &all, pace, &body), n, n % 4 == 3, &all, pace_of(&all, start, pace), &body).into_iter().find(|d| d.date == date.to_string()))
+    Ok(week_of(&f, start, level_for(&f, first, n, &all, &body), n, n % 4 == 3, &all, pace_of(&all, start), &body).into_iter().find(|d| d.date == date.to_string()))
 }
 
 /// La semana de hoy, o `None` si falta el asistente.
@@ -502,9 +498,8 @@ pub fn week(db: &Connection, user: i64, today: NaiveDate) -> Result<Option<Week>
     let all = walk::all(db, user)?;
     let n = (now - first).num_days() / 7;
     let easy = n % 4 == 3;
-    let pace = start_pace(db, user);
     let body = Body::load(db, user)?;
-    let mut days = week_of(&f, now, level_for(&f, first, n, &all, pace, &body), n, easy, &all, pace_of(&all, now, pace), &body);
+    let mut days = week_of(&f, now, level_for(&f, first, n, &all, &body), n, easy, &all, pace_of(&all, now), &body);
     // Lo anterior al asistente no estaba pendiente.
     for d in days.iter_mut().filter(|d| d.date < f.date) {
         d.tasks.retain(|t| t.done);
@@ -580,10 +575,10 @@ mod tests {
             Activity { kind: "walk".into(), ts, seconds: min * 60, meters: Some(min as f64 * kmh * 1000.0 / 60.0), incline: None, resistance: None, sets: vec![], planned: false, source: "treadmill".into(), route: None, played: 0.0 }
         };
         let all = [walked(0, 40, 4.8), walked(1, 50, 4.8), walked(2, 5, 9.0)];
-        assert_eq!(pace_of(&all, mon(), 4.0), 4.0, "a mitad de semana no cambia");
-        assert_eq!(pace_of(&all, mon() + Days::new(7), 4.0), 4.8);
-        assert_eq!(pace_of(&all[..1], mon() + Days::new(7), 4.0), 4.0, "con 40 minutos no basta");
-        assert_eq!(pace_of(&all, mon() + Days::new(35), 4.0), 4.0, "lo de hace más de cuatro semanas ya no dice nada");
+        assert_eq!(pace_of(&all, mon()), 4.0, "a mitad de semana no cambia");
+        assert_eq!(pace_of(&all, mon() + Days::new(7)), 4.8);
+        assert_eq!(pace_of(&all[..1], mon() + Days::new(7)), 4.0, "con 40 minutos no basta");
+        assert_eq!(pace_of(&all, mon() + Days::new(35)), 4.0, "lo de hace más de cuatro semanas ya no dice nada");
     }
 
     #[test]
@@ -594,11 +589,11 @@ mod tests {
         let mut weeks = vec![];
         for k in 0..4 {
             let start = mon() + Days::new(k as u64 * 7);
-            let w = week_of(&f, start, level_for(&f, mon(), k, &all, 4.0, &Body::default()), k, k == 3, &[], 4.0, &Body::default());
+            let w = week_of(&f, start, level_for(&f, mon(), k, &all, &Body::default()), k, k == 3, &[], 4.0, &Body::default());
             all.extend(w.iter().enumerate().flat_map(|(d, x)| x.tasks.iter().map(move |t| did(start + Days::new(d as u64), t))));
             weeks.push(w);
         }
-        assert_eq!(level_for(&f, mon(), 4, &all, 4.0, &Body::default()), 3, "lo cumplido no se pierde");
+        assert_eq!(level_for(&f, mon(), 4, &all, &Body::default()), 3, "lo cumplido no se pierde");
         let work = |w: &[Day]| w.iter().flat_map(|d| &d.tasks).filter_map(|t| t.item.as_ref()).map(|i| i.sets * i.amount).sum::<i32>();
         let hardest = |w: &[Day], a: &str| w.iter().flat_map(|d| &d.tasks).filter_map(|t| LADDERS.iter().find(|l| l.0 == a)?.1.iter().position(|r| r.contains(&t.kind.as_str()))).max();
         assert!(work(&weeks[3]) < work(&weeks[2]) * 4 / 5, "{} y {}", work(&weeks[3]), work(&weeks[2]));
@@ -698,9 +693,9 @@ mod tests {
         let w = week_of(&f, mon(), 0, 0, false, &[], 4.0, &Body::default());
         let all: Vec<_> = w.iter().enumerate().flat_map(|(d, x)| x.tasks.iter().map(move |t| did(mon() + Days::new(d as u64), t))).collect();
         assert!(week_of(&f, mon(), 0, 0, false, &all, 4.0, &Body::default()).iter().flat_map(|d| &d.tasks).all(|t| t.done));
-        assert_eq!(level(&f, mon(), 1, &all, 4.0, &Body::default()), 1);
-        assert_eq!(level(&f, mon(), 1, &all[..5], 4.0, &Body::default()), 0);
-        assert_eq!(level(&f, mon(), 3, &all, 4.0, &Body::default()), 1);
+        assert_eq!(level(&f, mon(), 1, &all, &Body::default()), 1);
+        assert_eq!(level(&f, mon(), 1, &all[..5], &Body::default()), 0);
+        assert_eq!(level(&f, mon(), 3, &all, &Body::default()), 1);
     }
 
     #[test]

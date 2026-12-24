@@ -1,6 +1,9 @@
 // En release, sin consola.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[macro_use]
+mod log;
+
 mod backup;
 mod belt;
 mod cameras;
@@ -22,7 +25,7 @@ mod web;
 mod weekly;
 mod window;
 
-use std::{path::Path, sync::Mutex, time::Duration};
+use std::{path::Path, time::Duration};
 
 use anyhow::Result;
 use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
@@ -53,6 +56,7 @@ use kfitness_core::{
     walk,
 };
 use kfitness_devices::{hands, scale::{self, Event as Scale}};
+use parking_lot::Mutex;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -141,11 +145,11 @@ fn paused(db: &Connection) -> bool {
 
 fn get_today(app: &App) -> Cmd<Today> {
     let (seated, limit, present, next_in, promised, stayed) = {
-        let t = app.tracker.lock().unwrap();
+        let t = app.tracker.lock();
         (t.seated(now()), t.config.limit, t.present(), t.next_alert().map(|n| (n - now()).max(0)), t.promised(), t.stayed())
     };
     let out = cameras::chair_empty(app).filter(|_| present).map(|t| (sitting::OUT - t).max(0));
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let (from, to) = today();
     let (total, longest) = sitting::summary(&db, from, to).map_err(err)?;
     let current = seated.min(now() - from);
@@ -157,8 +161,8 @@ fn set_limit(app: &App, minutes: i64) -> Cmd<()> {
     if !(20..=120).contains(&minutes) {
         return Err("el aviso tiene que estar entre 20 y 120 minutos".into());
     }
-    settings::set(&app.db.lock().unwrap(), "limit", minutes * 60).map_err(err)?;
-    app.tracker.lock().unwrap().set_limit(minutes * 60);
+    settings::set(&app.db.lock(), "limit", minutes * 60).map_err(err)?;
+    app.tracker.lock().set_limit(minutes * 60);
     Ok(())
 }
 
@@ -176,12 +180,12 @@ async fn open_measure(handle: AppHandle, go: bool, view: Option<String>) -> Cmd<
 }
 
 fn set_paused(app: &App, paused: bool) -> Cmd<()> {
-    settings::set(&app.db.lock().unwrap(), "paused_until", if paused { today().1 } else { 0 }).map_err(err)
+    settings::set(&app.db.lock(), "paused_until", if paused { today().1 } else { 0 }).map_err(err)
 }
 
 fn answer_alert(handle: &AppHandle, app: &App, stand: bool) -> Cmd<()> {
     {
-        let mut t = app.tracker.lock().unwrap();
+        let mut t = app.tracker.lock();
         if stand { t.stood(now()) } else { t.snooze(now(), 10 * 60) }
     }
     if let Some(w) = handle.get_webview_window("aviso") {
@@ -191,18 +195,18 @@ fn answer_alert(handle: &AppHandle, app: &App, stand: bool) -> Cmd<()> {
 }
 
 fn get_users(app: &App) -> Cmd<Vec<User>> {
-    db::users(&app.db.lock().unwrap()).map_err(err)
+    db::users(&app.db.lock()).map_err(err)
 }
 
 fn save_user(app: &App, user: UserInput) -> Cmd<User> {
     if user.id.is_none() && !get_users(app)?.is_empty() {
         return Err("ya hay un perfil".into());
     }
-    db::save_user(&app.db.lock().unwrap(), &user).map_err(err)
+    db::save_user(&app.db.lock(), &user).map_err(err)
 }
 
 fn get_weights(app: &App, user_id: i64) -> Cmd<Vec<MeasurementView>> {
-    let all = db::measurements(&app.db.lock().unwrap()).map_err(err)?;
+    let all = db::measurements(&app.db.lock()).map_err(err)?;
     Ok(all.into_iter().filter(|m| m.user_id == Some(user_id)).collect())
 }
 
@@ -210,7 +214,7 @@ fn add_weight(app: &App, user_id: i64, weight: f64) -> Cmd<()> {
     if !(20.0..=300.0).contains(&weight) {
         return Err("ese peso no parece correcto".into());
     }
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     if let Some(a) = db::add_measurement(&db, now(), weight, 0, 0, "manual").map_err(err)? {
         db::assign(&db, a.id, Some(user_id)).map_err(err)?;
     }
@@ -222,6 +226,8 @@ fn add_weight(app: &App, user_id: i64, weight: f64) -> Cmd<()> {
 #[serde(rename_all = "camelCase")]
 struct Pressure {
     due: usize,
+    /// El día de la próxima vez (hoy, si toca esta mañana).
+    next: String,
     readings: Vec<Reading>,
     /// Las mismas, juntando las seguidas: es lo que se enseña.
     sessions: Vec<pressure::Session>,
@@ -233,20 +239,17 @@ struct Pressure {
 }
 
 fn get_pressure(app: &App, user_id: i64) -> Cmd<Pressure> {
-    let readings = pressure::all(&app.db.lock().unwrap(), user_id).map_err(err)?;
+    let readings = pressure::all(&app.db.lock(), user_id).map_err(err)?;
     let slot = pressure::slot(now());
     let these: Vec<_> = readings.iter().filter(|r| pressure::slot(r.ts) == slot).copied().collect();
-    // Para la media cuenta la última semana con tomas.
-    let last = readings.last().map_or(0, |r| r.ts);
-    let week: Vec<_> = readings.iter().filter(|r| r.ts > last - 7 * 86400).copied().collect();
-    let mean = pressure::mean(&week);
+    let mean = pressure::recent(&readings);
     let current = pressure::mean(&these);
     let sessions = pressure::sessions(&readings);
-    Ok(Pressure { due: pressure::due(&readings, now()), mean, level: mean.map(pressure::level), current, rest: current.is_some_and(pressure::rest_today), readings, sessions })
+    Ok(Pressure { due: pressure::due(&readings, now()), next: pressure::upcoming(&readings, now()).to_string(), mean, level: mean.map(pressure::level), current, rest: current.is_some_and(pressure::rest_today), readings, sessions })
 }
 
 fn add_pressure(app: &App, user_id: i64, systolic: i32, diastolic: i32, pulse: Option<i32>) -> Cmd<()> {
-    pressure::add(&app.db.lock().unwrap(), user_id, &Reading { ts: now(), systolic, diastolic, pulse }).map_err(err)?;
+    pressure::add(&app.db.lock(), user_id, &Reading { ts: now(), systolic, diastolic, pulse }).map_err(err)?;
     app.together.changed();
     Ok(())
 }
@@ -265,7 +268,7 @@ struct WaistView {
 }
 
 fn get_waist(app: &App, user_id: i64) -> Cmd<WaistView> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let user = db::users(&db).map_err(err)?.into_iter().find(|u| u.id == user_id).ok_or("ese perfil no existe")?;
     let list = waist::all(&db, user_id).map_err(err)?;
     let ratio = list.last().map(|w| waist::ratio(w.cm, user.height_cm));
@@ -293,14 +296,14 @@ fn goal_weight(db: &Connection, user: i64) -> Option<f64> {
 
 /// Hacia dónde va el peso.
 fn get_trend(app: &App, user: i64) -> Cmd<Value> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let scale: Vec<(i64, f64)> = db::measurements(&db).map_err(err)?.into_iter().filter(|m| m.user_id == Some(user)).map(|m| (m.timestamp, m.weight)).collect();
     let goal = goal_weight(&db, user);
     out(serde_json::json!({ "goal": goal, "trend": forecast::trend(&forecast::daily(&scale), kfitness_core::walk::today(), goal) }))
 }
 
 fn get_scale(app: &App) -> Scale {
-    app.scale.lock().unwrap().clone()
+    app.scale.lock().clone()
 }
 
 #[derive(Serialize)]
@@ -335,7 +338,7 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
     if !(0..=3).contains(&offset) {
         return Err("solo se ven esta semana y las tres siguientes".into());
     }
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let today = kfitness_core::walk::today();
     let monday = menu::monday(today) + Days::new(offset as u64 * 7);
     // Lo que repita un plato comido hace poco se cambia antes de enseñarlo.
@@ -352,7 +355,7 @@ fn get_menu(app: &App, user_id: i64, offset: i64) -> Cmd<Week> {
 /// Lo que hay que comprar: lo de la cesta y lo que falta para las comidas de hoy y los `days` - 1 días siguientes, sin
 /// lo ya comido hoy.
 fn get_to_buy(app: &App, user_id: i64, days: u64) -> Cmd<Vec<Line>> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let now = Local::now().naive_local();
     let today = walk::day_of(now);
     let skip: Vec<(String, String)> = agenda::eaten(&db, user_id, today).map_err(err)?.into_iter().map(|e| (today.to_string(), e.meal)).collect();
@@ -360,7 +363,7 @@ fn get_to_buy(app: &App, user_id: i64, days: u64) -> Cmd<Vec<Line>> {
 }
 
 fn get_shopping(app: &App, days: Option<Vec<String>>, meals: Option<Vec<String>>) -> Cmd<Vec<Line>> {
-    menu::shopping(&app.db.lock().unwrap(), Local::now().naive_local(), &days.unwrap_or_default(), &meals.unwrap_or_default()).map_err(err)
+    menu::shopping(&app.db.lock(), Local::now().naive_local(), &days.unwrap_or_default(), &meals.unwrap_or_default()).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -377,7 +380,7 @@ struct AlarmView {
 fn get_alarm(app: &App) -> AlarmView {
     let today = walk::today();
     let (alarm, away) = {
-        let db = app.db.lock().unwrap();
+        let db = app.db.lock();
         (alarm::load(&db), trip::now(&db, today).ok().flatten())
     };
     AlarmView { sources: wake::sources(&alarm.music), alarm, tomorrow: today + Days::new(1), away }
@@ -395,23 +398,23 @@ struct TripView {
 }
 
 fn get_trip(app: &App) -> Cmd<TripView> {
-    let (db, today) = (app.db.lock().unwrap(), walk::today());
+    let (db, today) = (app.db.lock(), walk::today());
     Ok(TripView { today, trip: trip::now(&db, today).map_err(err)?, void: trip::void(&db, today).map_err(err)?, hands: hands::last() })
 }
 
 /// Alguien usa el PC, la cinta o la báscula: si estaba de viaje, es que ha vuelto.
 fn seen_home(db: &Connection, how: &str) {
     match trip::seen_home(db, walk::today()) {
-        Ok(true) => println!("fin del viaje: {how}"),
+        Ok(true) => log!("fin del viaje: {how}"),
         Ok(false) => {}
-        Err(e) => eprintln!("viaje: {e:#}"),
+        Err(e) => log!("viaje: {e:#}"),
     }
 }
 
 /// Para despertar, el programa tiene que arrancar con Windows: al activarlo se deja puesto.
 fn set_alarm(handle: &AppHandle, app: &App, alarm: Alarm) -> Cmd<()> {
     wake::check_music(&alarm.music).map_err(err)?;
-    alarm::save(&app.db.lock().unwrap(), &alarm).map_err(err)?;
+    alarm::save(&app.db.lock(), &alarm).map_err(err)?;
     if alarm.enabled && !test_copy() {
         handle.autolaunch().enable().map_err(err)?;
     }
@@ -459,7 +462,7 @@ fn add_activity(app: &App, user_id: i64, n: NewActivity) -> Cmd<()> {
     if n.km.is_some_and(|k| !(0.0..=200.0).contains(&k)) || (n.kind != "bike" && speed > 25.0) {
         return Err("esos kilómetros no cuadran con el tiempo".into());
     }
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let walks = n.kind == "walk" || n.kind == "run";
     let a = Activity {
         // Andar o correr se distingue por la velocidad.
@@ -482,7 +485,7 @@ fn add_activity(app: &App, user_id: i64, n: NewActivity) -> Cmd<()> {
 }
 
 fn get_activities(app: &App, user_id: i64) -> Cmd<Value> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let all = walk::all(&db, user_id).map_err(err)?;
     let last: Vec<_> = all.iter().rev().take(60).collect();
     out(serde_json::json!({ "last": last, "achievements": progress::earned(&progress::goals(&db, user_id, &all, kfitness_core::walk::today()).map_err(err)?) }))
@@ -490,7 +493,7 @@ fn get_activities(app: &App, user_id: i64) -> Cmd<Value> {
 
 fn get_progress(app: &App, user_id: i64, days: u64) -> Cmd<Value> {
     let today = kfitness_core::walk::today();
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let all = walk::all(&db, user_id).map_err(err)?;
     let mut v = out(progress::stats(&db, &all, today, days.min(3650)).map_err(err)?)?;
     v["stretch"] = out(stretch::stats(&db, user_id, today, days.min(3650)).map_err(err)?)?;
@@ -541,7 +544,7 @@ fn goals(db: &Connection, user_id: i64) -> Cmd<Vec<progress::Goal>> {
 /// Las rutas con lo andado en cada una. El trazado, solo el de la actual: los demás no hacen falta.
 fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
     let (km, current, played) = {
-        let db = app.db.lock().unwrap();
+        let db = app.db.lock();
         (walk::progress(&walk::all(&db, user_id).map_err(err)?), walk::current(&db, user_id), walk::played_counts(&db))
     };
     let list: Vec<_> = walk::routes().iter().filter(|r| !r.hidden).map(|r| serde_json::json!({ "id": r.id, "name": r.name, "group": r.group, "len": r.len(), "km": km.get(r.id.as_str()).copied().unwrap_or(0.0) })).collect();
@@ -567,7 +570,7 @@ fn get_route(app: &App, user_id: i64) -> Cmd<Value> {
 }
 
 fn set_share(app: &App, user_id: i64, s: Share) -> Cmd<()> {
-    share::save(&app.db.lock().unwrap(), user_id, &s).map_err(err)?;
+    share::save(&app.db.lock(), user_id, &s).map_err(err)?;
     app.together.changed();
     Ok(())
 }
@@ -604,7 +607,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "answer_alert" => out(answer_alert(handle, app, arg(v, "stand")?)?),
         // «Al final no me levanto»: otro toque en la tarjeta de la silla.
         "cancel_stand" => {
-            app.tracker.lock().unwrap().unpromise();
+            app.tracker.lock().unpromise();
             out(())
         }
         "get_users" => out(get_users(app)?),
@@ -621,60 +624,60 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         )?),
         "get_waist" => out(get_waist(app, arg(v, "userId")?)?),
         "add_waist" => {
-            waist::add(&app.db.lock().unwrap(), arg(v, "userId")?, now(), arg(v, "cm")?).map_err(err)?;
+            waist::add(&app.db.lock(), arg(v, "userId")?, now(), arg(v, "cm")?).map_err(err)?;
             app.together.changed();
             out(())
         }
         "fix_waist" => {
-            waist::fix(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?, arg(v, "cm")?).map_err(err)?;
+            waist::fix(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?, arg(v, "cm")?).map_err(err)?;
             app.together.changed();
             out(())
         }
         "fix_pressure" => {
             let r = pressure::Reading { ts: arg(v, "ts")?, systolic: arg(v, "systolic")?, diastolic: arg(v, "diastolic")?, pulse: arg(v, "pulse")? };
-            pressure::fix(&app.db.lock().unwrap(), arg(v, "userId")?, &r).map_err(err)?;
+            pressure::fix(&app.db.lock(), arg(v, "userId")?, &r).map_err(err)?;
             app.together.changed();
             out(())
         }
         "fix_weight" => {
-            db::fix_measurement(&app.db.lock().unwrap(), arg(v, "id")?, arg(v, "weight")?).map_err(err)?;
+            db::fix_measurement(&app.db.lock(), arg(v, "id")?, arg(v, "weight")?).map_err(err)?;
             app.together.changed();
             out(())
         }
         "delete_waist" => {
-            waist::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
+            waist::delete(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
             app.together.changed();
             out(())
         }
         "get_backup" => {
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             out(serde_json::json!({ "auto": backup::auto(&db), "last": backup::last(&db) }))
         }
-        "set_backup" => out(backup::set_auto(&app.db.lock().unwrap(), &arg(v, "auto")?).map_err(err)?),
+        "set_backup" => out(backup::set_auto(&app.db.lock(), &arg(v, "auto")?).map_err(err)?),
         "backup_now" => out(backup::now_and_record(app).map_err(err)?),
         "get_ai" => out(ia::config()),
-        "get_chat" => out(serde_json::json!({ "messages": chat::messages(&app.db.lock().unwrap()), "job": chat::JOBS.running() })),
+        "get_chat" => out(serde_json::json!({ "messages": chat::messages(&app.db.lock()), "job": chat::JOBS.running() })),
         "chat_ask" => out(chat::ask(handle, arg(v, "userId")?, arg(v, "text")?, arg(v, "about")?).map_err(err)?),
         "chat_result" => out(chat::JOBS.get(arg(v, "id")?).ok_or("esa respuesta ya no está")?),
-        "chat_clear" => out(chat::clear(&app.db.lock().unwrap()).map_err(err)?),
+        "chat_clear" => out(chat::clear(&app.db.lock()).map_err(err)?),
         // Lo que recibe el coach: el resumen o, con `about`, lo de esa comida.
         "chat_context" => {
-            let (user, about, db): (i64, Option<chat::About>, _) = (arg(v, "userId")?, arg(v, "about")?, app.db.lock().unwrap());
+            let (user, about, db): (i64, Option<chat::About>, _) = (arg(v, "userId")?, arg(v, "about")?, app.db.lock());
             out(match about {
                 Some(a) => chat::dish(&db, user, &a).map_err(err)?.1,
                 None => chat::summary(&db, user).1,
             })
         }
         "get_trend" => get_trend(app, arg(v, "userId")?),
-        "get_weekly" => out(weekly::get(&app.db.lock().unwrap(), arg(v, "userId")?, false).map_err(err)?),
-        "weekly_seen" => out(weekly::seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "monday")?).map_err(err)?),
-        "get_report" => out(report::build(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "days")?).map_err(err)?),
-        "get_report_name" => out(settings::text(&app.db.lock().unwrap(), "report-name").unwrap_or_default()),
-        "set_report_name" => out(settings::set_text(&app.db.lock().unwrap(), "report-name", arg::<String>(v, "name")?.trim().chars().take(100).collect::<String>().as_str()).map_err(err)?),
-        "get_report_notes" => out(settings::text(&app.db.lock().unwrap(), "report-notes").unwrap_or_default()),
-        "set_report_notes" => out(settings::set_text(&app.db.lock().unwrap(), "report-notes", &arg::<String>(v, "text")?.chars().take(3000).collect::<String>()).map_err(err)?),
+        "get_weekly" => out(weekly::get(&app.db.lock(), arg(v, "userId")?, false).map_err(err)?),
+        "weekly_seen" => out(weekly::seen(&app.db.lock(), arg(v, "userId")?, &arg::<String>(v, "monday")?).map_err(err)?),
+        "get_report" => out(report::build(&app.db.lock(), arg(v, "userId")?, arg(v, "days")?).map_err(err)?),
+        "get_report_name" => out(settings::text(&app.db.lock(), "report-name").unwrap_or_default()),
+        "set_report_name" => out(settings::set_text(&app.db.lock(), "report-name", arg::<String>(v, "name")?.trim().chars().take(100).collect::<String>().as_str()).map_err(err)?),
+        "get_report_notes" => out(settings::text(&app.db.lock(), "report-notes").unwrap_or_default()),
+        "set_report_notes" => out(settings::set_text(&app.db.lock(), "report-notes", &arg::<String>(v, "text")?.chars().take(3000).collect::<String>()).map_err(err)?),
         "get_day_protein" => {
-            let (user, db) = (arg(v, "userId")?, app.db.lock().unwrap());
+            let (user, db) = (arg(v, "userId")?, app.db.lock());
             let (kcal, protein) = day_target(&db, user).map_err(err)?;
             out(kfitness_core::protein::day(&db, user, Local::now().naive_local(), protein, kcal).map_err(err)?)
         }
@@ -683,7 +686,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             if w.is_some_and(|w| !(30.0..=250.0).contains(&w)) {
                 return Err("ese peso no parece correcto".into());
             }
-            out(settings::set_text(&app.db.lock().unwrap(), &format!("goal-weight:{user}"), &w.map_or(String::new(), |w| w.to_string())).map_err(err)?)
+            out(settings::set_text(&app.db.lock(), &format!("goal-weight:{user}"), &w.map_or(String::new(), |w| w.to_string())).map_err(err)?)
         }
         "get_scale" => out(get_scale(app)),
         "get_treadmill" => Ok(belt::info(app, arg(v, "userId")?)),
@@ -703,20 +706,20 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "belt_carry_on" => out(belt::carry_on(handle, app)?),
         "belt_do" => out(belt::guide_do(handle, app, &arg::<String>(v, "what")?)?),
         "get_exercise" => {
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             out(serde_json::json!({ "fullscreen": window::wants_fullscreen(&db), "caps": belt::caps(&db), "route": settings::number(&db, "belt_route_off") != Some(1), "ground": belt::on_route(&db), "played": walk::played_counts(&db), "onRoute": kfitness_core::treadmill::on_a_route(&db), "camera": settings::number(&db, "belt_camera") == Some(1) }))
         }
-        "set_belt_caps" => out(belt::set_caps(&app.db.lock().unwrap(), arg(v, "caps")?)?),
-        "set_belt_ground" => out(settings::set(&app.db.lock().unwrap(), "belt_flat", !arg::<bool>(v, "on")? as i64).map_err(err)?),
+        "set_belt_caps" => out(belt::set_caps(&app.db.lock(), arg(v, "caps")?)?),
+        "set_belt_ground" => out(settings::set(&app.db.lock(), "belt_flat", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "set_route_played" => {
-            walk::set_played_counts(&app.db.lock().unwrap(), arg(v, "on")?).map_err(err)?;
+            walk::set_played_counts(&app.db.lock(), arg(v, "on")?).map_err(err)?;
             app.together.changed();
             out(())
         }
-        "set_belt_on_route" => out(kfitness_core::treadmill::set_on_a_route(&app.db.lock().unwrap(), arg(v, "on")?).map_err(err)?),
-        "set_belt_camera" => out(settings::set(&app.db.lock().unwrap(), "belt_camera", arg::<bool>(v, "on")? as i64).map_err(err)?),
-        "set_belt_route" => out(settings::set(&app.db.lock().unwrap(), "belt_route_off", !arg::<bool>(v, "on")? as i64).map_err(err)?),
-        "set_exercise_fullscreen" => out(settings::set(&app.db.lock().unwrap(), "exercise_window", !arg::<bool>(v, "on")? as i64).map_err(err)?),
+        "set_belt_on_route" => out(kfitness_core::treadmill::set_on_a_route(&app.db.lock(), arg(v, "on")?).map_err(err)?),
+        "set_belt_camera" => out(settings::set(&app.db.lock(), "belt_camera", arg::<bool>(v, "on")? as i64).map_err(err)?),
+        "set_belt_route" => out(settings::set(&app.db.lock(), "belt_route_off", !arg::<bool>(v, "on")? as i64).map_err(err)?),
+        "set_exercise_fullscreen" => out(settings::set(&app.db.lock(), "exercise_window", !arg::<bool>(v, "on")? as i64).map_err(err)?),
         "answer_walk" => {
             let fix: Option<(i64, f64)> = arg(v, "fix")?;
             out(belt::answer(app, arg(v, "userId")?, arg(v, "ts")?, arg(v, "keep")?, fix)?)
@@ -724,7 +727,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "get_menu" => out(get_menu(app, arg(v, "userId")?, arg(v, "offset")?)?),
         "menu_choose" | "menu_swap" | "menu_cook" | "menu_skip" | "menu_nobuy" => {
             let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let res = match cmd {
                 "menu_choose" => menu::choose(&db, user, &day, &meal, arg(v, "on")?),
                 "menu_swap" => menu::swap(&db, user, &day, &meal),
@@ -742,40 +745,40 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 (Some(d), Some(m)) => Some((d, m)),
                 _ => None,
             };
-            let res = menu::leftovers(&app.db.lock().unwrap(), user, &day, &meal, to.as_ref().map(|(d, m)| (d.as_str(), m.as_str())));
+            let res = menu::leftovers(&app.db.lock(), user, &day, &meal, to.as_ref().map(|(d, m)| (d.as_str(), m.as_str())));
             app.together.changed();
             out(res.map_err(err)?)
         }
         // La comida y la cena de un día, una por otra.
         "menu_exchange" => {
-            let res = menu::exchange(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "day")?);
+            let res = menu::exchange(&app.db.lock(), arg(v, "userId")?, &arg::<String>(v, "day")?);
             app.together.changed();
             out(res.map_err(err)?)
         }
         // Una ración de más, para otro día: antes de hacerla («el doble») o después («ha sobrado»).
         "menu_spare" => {
             let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
-            out(menu::spare(&app.db.lock().unwrap(), user, &day, &meal, arg(v, "on")?).map_err(err)?)
+            out(menu::spare(&app.db.lock(), user, &day, &meal, arg(v, "on")?).map_err(err)?)
         }
         // Sobras (`key`: «día|comida» de la que son): a una comida, o ya no quedan.
         "leftover_use" => {
             let (user, key, day, meal): (i64, String, String, String) = (arg(v, "userId")?, arg(v, "key")?, arg(v, "day")?, arg(v, "meal")?);
-            let res = menu::use_leftover(&app.db.lock().unwrap(), user, &key, &day, &meal);
+            let res = menu::use_leftover(&app.db.lock(), user, &key, &day, &meal);
             app.together.changed();
             out(res.map_err(err)?)
         }
-        "leftover_drop" => out(menu::drop_leftover(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "key")?).map_err(err)?),
+        "leftover_drop" => out(menu::drop_leftover(&app.db.lock(), arg(v, "userId")?, &arg::<String>(v, "key")?).map_err(err)?),
         // Platos por los que cambiar una comida.
         "get_options" => {
             let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let (kcal, _) = day_target(&db, user).map_err(err)?;
             out(menu::options(&db, user, &day, &meal, Local::now().naive_local(), kcal).map_err(err)?)
         }
         // Propone otra vez lo que queda de la semana, sin tocar lo elegido.
         "menu_remake" => {
             let (user, offset): (i64, u64) = (arg(v, "userId")?, arg(v, "offset")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let (kcal, _) = day_target(&db, user).map_err(err)?;
             let monday = menu::monday(kfitness_core::walk::today()) + Days::new(offset.min(3) * 7);
             let res = menu::remake(&db, user, monday, Local::now().naive_local(), kcal, now() as u64);
@@ -785,30 +788,30 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "menu_set" => {
             let (user, day, meal, recipe): (i64, String, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "recipe")?);
-            let res = menu::set_recipe(&app.db.lock().unwrap(), user, &day, &meal, &recipe);
+            let res = menu::set_recipe(&app.db.lock(), user, &day, &meal, &recipe);
             app.together.changed();
             out(res.map_err(err)?)
         }
         // La receta de una comida, o unas sobras, con algo de más, de menos o en otra cantidad; con `always`, también las próximas veces.
         "menu_adjust" => {
             let (user, day, meal, tweak): (i64, String, String, menu::Tweak) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "tweak")?);
-            let res = menu::adjust(&app.db.lock().unwrap(), user, &day, &meal, tweak, arg(v, "always")?, kfitness_core::walk::today());
+            let res = menu::adjust(&app.db.lock(), user, &day, &meal, tweak, arg(v, "always")?, kfitness_core::walk::today());
             app.together.changed();
             out(res.map_err(err)?)
         }
         // Cómo se llamaría con ese ajuste, para proponerlo.
         "menu_name" => {
             let (user, day, meal, tweak): (i64, String, String, menu::Tweak) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?, arg(v, "tweak")?);
-            out(menu::propose(&app.db.lock().unwrap(), user, &day, &meal, tweak).map_err(err)?)
+            out(menu::propose(&app.db.lock(), user, &day, &meal, tweak).map_err(err)?)
         }
         // La receta, otra vez como en el recetario.
         "recipe_plain" => {
-            let res = menu::set_always(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<String>(v, "recipe")?, None, kfitness_core::walk::today());
+            let res = menu::set_always(&app.db.lock(), arg(v, "userId")?, &arg::<String>(v, "recipe")?, None, kfitness_core::walk::today());
             app.together.changed();
             out(res.map_err(err)?)
         }
         "get_dislikes" => {
-            let d = menu::dislikes(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?;
+            let d = menu::dislikes(&app.db.lock(), arg(v, "userId")?).map_err(err)?;
             let foods: std::collections::HashMap<String, String> = menu::foods().into_iter().map(|f| (f.id, f.name)).collect();
             let name = |id: &String, r: bool| if r { menu::recipe(id).map(|x| x.nombre.clone()) } else { foods.get(id).cloned() }.unwrap_or_else(|| id.clone());
             out(serde_json::json!({
@@ -818,18 +821,18 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "set_dislike" => {
             let (user, kind, id, on): (i64, String, String, bool) = (arg(v, "userId")?, arg(v, "kind")?, arg(v, "id")?, arg(v, "on")?);
-            let res = menu::dislike(&app.db.lock().unwrap(), user, &kind, &id, on, kfitness_core::walk::today());
+            let res = menu::dislike(&app.db.lock(), user, &kind, &id, on, kfitness_core::walk::today());
             app.together.changed();
             out(res.map_err(err)?)
         }
         "get_foods" => out(menu::foods()),
-        "get_snacks" => out(snacks::load(&app.db.lock().unwrap())),
-        "set_snacks" => out(snacks::save(&app.db.lock().unwrap(), &arg::<Vec<snacks::Snack>>(v, "snacks")?).map_err(err)?),
-        "get_stock" => out(menu::stock(&app.db.lock().unwrap(), kfitness_core::walk::today()).map_err(err)?),
+        "get_snacks" => out(snacks::load(&app.db.lock())),
+        "set_snacks" => out(snacks::save(&app.db.lock(), &arg::<Vec<snacks::Snack>>(v, "snacks")?).map_err(err)?),
+        "get_stock" => out(menu::stock(&app.db.lock(), kfitness_core::walk::today()).map_err(err)?),
         "set_stock" => {
             let (key, name, amount): (String, Option<String>, Option<String>) = (arg(v, "key")?, arg(v, "name")?, arg(v, "amount")?);
             let (grams, bought, expires): (Option<f64>, Option<String>, Option<String>) = (arg(v, "grams")?, arg(v, "bought")?, arg(v, "expires")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             menu::set_stock(&db, &key, &name.unwrap_or_default(), &amount.unwrap_or_default(), grams, bought, expires).map_err(err)?;
             // Puesto en gramos o en envases: así se enseña después. Sin decirlo (− / +), se queda como estaba.
             if let (Some(item), Some(on)) = (key.strip_prefix("i:"), arg::<Option<bool>>(v, "inGrams")?) {
@@ -837,28 +840,28 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             }
             out(())
         }
-        "drop_stock" => out(menu::drop_stock(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
+        "drop_stock" => out(menu::drop_stock(&app.db.lock(), &arg::<String>(v, "key")?).map_err(err)?),
         "get_use_soon" => {
-            let (db, user) = (app.db.lock().unwrap(), arg(v, "userId")?);
+            let (db, user) = (app.db.lock(), arg(v, "userId")?);
             let (kcal, _) = day_target(&db, user).map_err(err)?;
             out(menu::use_up(&db, user, Local::now().naive_local(), kcal).map_err(err)?)
         }
         // La lista de recetas (Comida → Recetas) y las suyas.
         "get_recipes" => {
             let user: i64 = arg(v, "userId")?;
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let (kcal, _) = day_target(&db, user).map_err(err)?;
             out(menu::catalog(&db, user, Local::now().naive_local(), kcal).map_err(err)?)
         }
-        "get_my_recipe" => out(menu::get_mine(&app.db.lock().unwrap(), &arg::<String>(v, "id")?).map_err(err)?),
+        "get_my_recipe" => out(menu::get_mine(&app.db.lock(), &arg::<String>(v, "id")?).map_err(err)?),
         "save_recipe" => {
             let (id, recipe): (Option<String>, menu::Mine) = (arg(v, "id")?, arg(v, "recipe")?);
-            let res = menu::save_mine(&app.db.lock().unwrap(), id.as_deref(), recipe);
+            let res = menu::save_mine(&app.db.lock(), id.as_deref(), recipe);
             app.together.changed();
             out(res.map_err(err)?)
         }
         "drop_recipe" => {
-            let res = menu::drop_mine(&app.db.lock().unwrap(), &arg::<String>(v, "id")?, kfitness_core::walk::today());
+            let res = menu::drop_mine(&app.db.lock(), &arg::<String>(v, "id")?, kfitness_core::walk::today());
             app.together.changed();
             out(res.map_err(err)?)
         }
@@ -869,76 +872,76 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "food_guess_result" => out(ia::GUESSES.get(arg(v, "id")?).ok_or("ese cálculo ya no está")?),
         "get_shopping" => out(get_shopping(app, arg(v, "days")?, arg(v, "meals")?)?),
         // Cambiar lo que se compra de algo en la lista: `packs` envases, `null` para quitarlo, o `clear` para volver a lo que diga el menú.
-        "set_buy" => out(menu::set_buy(&app.db.lock().unwrap(), &arg::<String>(v, "item")?, arg(v, "packs")?, arg::<Option<bool>>(v, "grams")?.unwrap_or(false), arg::<Option<bool>>(v, "clear")?.unwrap_or(false), kfitness_core::walk::today()).map_err(err)?),
+        "set_buy" => out(menu::set_buy(&app.db.lock(), &arg::<String>(v, "item")?, arg(v, "packs")?, arg::<Option<bool>>(v, "grams")?.unwrap_or(false), arg::<Option<bool>>(v, "clear")?.unwrap_or(false), kfitness_core::walk::today()).map_err(err)?),
         // Apuntar algo a mano en la cesta: un alimento (`item`, en `packs` envases o, con `grams`, en gramos) o cualquier
         // otra cosa (`name` y `amount` escrita). `drop_buy` lo quita.
-        "add_buy" => out(menu::add_buy(&app.db.lock().unwrap(), arg::<Option<String>>(v, "item")?.as_deref(), &arg::<Option<String>>(v, "name")?.unwrap_or_default(), arg::<Option<f64>>(v, "packs")?.unwrap_or(0.0), arg::<Option<bool>>(v, "grams")?.unwrap_or(false), &arg::<Option<String>>(v, "amount")?.unwrap_or_default()).map_err(err)?),
-        "drop_buy" => out(menu::drop_buy(&app.db.lock().unwrap(), &arg::<String>(v, "key")?).map_err(err)?),
+        "add_buy" => out(menu::add_buy(&app.db.lock(), arg::<Option<String>>(v, "item")?.as_deref(), &arg::<Option<String>>(v, "name")?.unwrap_or_default(), arg::<Option<f64>>(v, "packs")?.unwrap_or(0.0), arg::<Option<bool>>(v, "grams")?.unwrap_or(false), &arg::<Option<String>>(v, "amount")?.unwrap_or_default()).map_err(err)?),
+        "drop_buy" => out(menu::drop_buy(&app.db.lock(), &arg::<String>(v, "key")?).map_err(err)?),
         "get_to_buy" => out(get_to_buy(app, arg(v, "userId")?, arg::<Option<u64>>(v, "days")?.unwrap_or(3))?),
-        "get_basket" => out(menu::basket(&app.db.lock().unwrap(), Local::now().naive_local()).map_err(err)?),
+        "get_basket" => out(menu::basket(&app.db.lock(), Local::now().naive_local()).map_err(err)?),
         "set_have" => {
             let (item, grams): (String, f64) = (arg(v, "item")?, arg(v, "grams")?);
-            out(menu::set_have(&app.db.lock().unwrap(), &item, grams, kfitness_core::walk::today()).map_err(err)?)
+            out(menu::set_have(&app.db.lock(), &item, grams, kfitness_core::walk::today()).map_err(err)?)
         }
         "get_alarm" => out(get_alarm(app)),
         "add_activity" => out(add_activity(app, arg(v, "userId")?, arg(v, "activity")?)?),
         "get_activities" => get_activities(app, arg(v, "userId")?),
         "get_progress" => get_progress(app, arg(v, "userId")?, arg(v, "days")?),
-        "get_goals" => out(goals(&app.db.lock().unwrap(), arg(v, "userId")?)?.into_iter().map(progress::Goal::veiled).collect::<Vec<_>>()),
+        "get_goals" => out(goals(&app.db.lock(), arg(v, "userId")?)?.into_iter().map(progress::Goal::veiled).collect::<Vec<_>>()),
         "new_goals" => {
-            let (user, db) = (arg(v, "userId")?, app.db.lock().unwrap());
+            let (user, db) = (arg(v, "userId")?, app.db.lock());
             out(progress::unseen(&db, user, &goals(&db, user)?).map_err(err)?)
         }
-        "get_wallet" => out(wallet(&app.db.lock().unwrap(), arg(v, "userId")?)?),
-        "get_shop" => out(rewards::shop(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
+        "get_wallet" => out(wallet(&app.db.lock(), arg(v, "userId")?)?),
+        "get_shop" => out(rewards::shop(&app.db.lock(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
         "get_rewards" => out(rewards::catalog().iter().map(|i| serde_json::json!({ "item": i, "price": rewards::price(i) })).collect::<Vec<_>>()),
         "reward_buy" => {
-            let (user, id, db): (i64, String, _) = (arg(v, "userId")?, arg(v, "item")?, app.db.lock().unwrap());
+            let (user, id, db): (i64, String, _) = (arg(v, "userId")?, arg(v, "item")?, app.db.lock());
             let w = wallet(&db, user)?;
             out(rewards::buy(&db, user, &id, now(), &w).map_err(err)?)
         }
         "joker_buy" => {
-            let (user, db): (i64, _) = (arg(v, "userId")?, app.db.lock().unwrap());
+            let (user, db): (i64, _) = (arg(v, "userId")?, app.db.lock());
             let w = wallet(&db, user)?;
             out(rewards::buy_joker(&db, user, now(), &w).map_err(err)?)
         }
         "reward_hide" => {
             let (user, id, on): (i64, String, bool) = (arg(v, "userId")?, arg(v, "item")?, arg(v, "on")?);
-            out(rewards::hide(&app.db.lock().unwrap(), user, &id, on).map_err(err)?)
+            out(rewards::hide(&app.db.lock(), user, &id, on).map_err(err)?)
         }
-        "reward_smash" => out(rewards::smash(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
-        "reward_eat" => out(rewards::eat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?, now()).map_err(err)?),
-        "seen_goals" => out(progress::mark_seen(&app.db.lock().unwrap(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),
+        "reward_smash" => out(rewards::smash(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "reward_eat" => out(rewards::eat(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?, now()).map_err(err)?),
+        "seen_goals" => out(progress::mark_seen(&app.db.lock(), arg(v, "userId")?, &arg::<Vec<String>>(v, "ids")?).map_err(err)?),
         "get_stretches" => out(stretch::all()),
         // Los que tocan: después de `done` (lo que se acaba de hacer) o, sin él, para hacerlos cuando sea.
         "propose_stretches" => {
             let done: Vec<String> = arg::<Option<Vec<String>>>(v, "done")?.unwrap_or_default();
             let incline: f64 = arg::<Option<f64>>(v, "incline")?.unwrap_or(0.0);
             let done: Vec<_> = done.into_iter().map(|k| (k, incline)).collect();
-            out(stretch::for_user(&app.db.lock().unwrap(), arg(v, "userId")?, &done, walk::today()).map_err(err)?)
+            out(stretch::for_user(&app.db.lock(), arg(v, "userId")?, &done, walk::today()).map_err(err)?)
         }
-        "get_stretch_offer" => out(stretch::offer(&app.db.lock().unwrap(), arg(v, "userId")?, now()).map_err(err)?),
-        "refuse_stretch" => out(stretch::refuse(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "since")?).map_err(err)?),
+        "get_stretch_offer" => out(stretch::offer(&app.db.lock(), arg(v, "userId")?, now()).map_err(err)?),
+        "refuse_stretch" => out(stretch::refuse(&app.db.lock(), arg(v, "userId")?, arg(v, "since")?).map_err(err)?),
         "add_stretch" => {
             let seconds: i64 = arg(v, "seconds")?;
             let items: Vec<(String, i64)> = arg(v, "items")?;
-            out(stretch::add(&app.db.lock().unwrap(), arg(v, "userId")?, (now() - seconds).max(today().0), seconds, &items).map_err(err)?)
+            out(stretch::add(&app.db.lock(), arg(v, "userId")?, (now() - seconds).max(today().0), seconds, &items).map_err(err)?)
         }
-        "get_stretch_history" => out(stretch::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
-        "delete_stretch" => out(stretch::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
-        "get_soreness" => out(stretch::sore(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
-        "set_soreness" => out(stretch::set_sore(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<stretch::Sore>(v, "areas")?).map_err(err)?),
-        "get_injuries" => out(injury::view(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today()).map_err(err)?),
-        "set_injury" => out(injury::set(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<String>(v, "part")?, arg(v, "pain")?).map_err(err)?),
-        "stop_injury" => out(injury::stop(&app.db.lock().unwrap(), arg(v, "userId")?, walk::today(), &arg::<String>(v, "part")?).map_err(err)?),
+        "get_stretch_history" => out(stretch::history(&app.db.lock(), arg(v, "userId")?).map_err(err)?),
+        "delete_stretch" => out(stretch::delete(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "get_soreness" => out(stretch::sore(&app.db.lock(), arg(v, "userId")?, walk::today()).map_err(err)?),
+        "set_soreness" => out(stretch::set_sore(&app.db.lock(), arg(v, "userId")?, walk::today(), &arg::<stretch::Sore>(v, "areas")?).map_err(err)?),
+        "get_injuries" => out(injury::view(&app.db.lock(), arg(v, "userId")?, walk::today()).map_err(err)?),
+        "set_injury" => out(injury::set(&app.db.lock(), arg(v, "userId")?, walk::today(), &arg::<String>(v, "part")?, arg(v, "pain")?).map_err(err)?),
+        "stop_injury" => out(injury::stop(&app.db.lock(), arg(v, "userId")?, walk::today(), &arg::<String>(v, "part")?).map_err(err)?),
         "get_burned" => {
             let live = belt::live_kcal(app);
-            out(agenda::burned(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local(), live).map_err(err)?)
+            out(agenda::burned(&app.db.lock(), arg(v, "userId")?, Local::now().naive_local(), live).map_err(err)?)
         }
-        "get_agenda" => out(agenda::get(&app.db.lock().unwrap(), arg(v, "userId")?, Local::now().naive_local()).map_err(err)?),
+        "get_agenda" => out(agenda::get(&app.db.lock(), arg(v, "userId")?, Local::now().naive_local()).map_err(err)?),
         "agenda_do" => {
             let (user, what, id): (i64, String, String) = (arg(v, "userId")?, arg(v, "what")?, arg(v, "id")?);
-            let (db, t) = (app.db.lock().unwrap(), Local::now().naive_local());
+            let (db, t) = (app.db.lock(), Local::now().naive_local());
             let r = match what.as_str() {
                 "later" => agenda::move_to(&db, user, t, &id, arg(v, "at")?),
                 "skip" => agenda::skip(&db, user, t, &id, true),
@@ -956,11 +959,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             }
             out(r.map_err(err)?)
         }
-        "set_hour" => out(agenda::set_hour(&app.db.lock().unwrap(), &arg::<String>(v, "id")?, arg(v, "at")?).map_err(err)?),
-        "get_hours" => out(agenda::hours(&app.db.lock().unwrap())),
+        "set_hour" => out(agenda::set_hour(&app.db.lock(), &arg::<String>(v, "id")?, arg(v, "at")?).map_err(err)?),
+        "get_hours" => out(agenda::hours(&app.db.lock())),
         "get_eaten" => {
             let (user, day): (i64, String) = (arg(v, "userId")?, arg(v, "day")?);
-            out(agenda::eaten(&app.db.lock().unwrap(), user, day.parse().map_err(err)?).map_err(err)?)
+            out(agenda::eaten(&app.db.lock(), user, day.parse().map_err(err)?).map_err(err)?)
         }
         "eat" => {
             let (user, meal, name): (i64, String, String) = (arg(v, "userId")?, arg(v, "meal")?, arg(v, "name")?);
@@ -968,7 +971,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             if !(0..=24 * 60).contains(&ago) {
                 return Err("¿cuándo?".into());
             }
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let ts = now() - ago * 60;
             let mut n = agenda::Amounts { kcal, protein: arg(v, "protein")?, carbs: arg(v, "carbs")?, fat: arg(v, "fat")?, fiber: arg(v, "fiber")? };
             // El plato del menú: lo que lleva sale de su receta.
@@ -999,7 +1002,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
                 return Err("¿cuándo?".into());
             }
             let custom = custom.clean().map_err(err)?;
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let tx = db.unchecked_transaction().map_err(err)?;
             menu::set_custom(&tx, user, &day, &meal, Some(custom.clone())).map_err(err)?;
             rewards::unreserve(&tx, user, &day, &meal).map_err(err)?;
@@ -1025,7 +1028,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         // Vuelve a la receta: quita la otra cosa y lo apuntado de ella.
         "menu_restore" => {
             let (user, day, meal): (i64, String, String) = (arg(v, "userId")?, arg(v, "day")?, arg(v, "meal")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let tx = db.unchecked_transaction().map_err(err)?;
             menu::set_custom(&tx, user, &day, &meal, None).map_err(err)?;
             rewards::unreserve(&tx, user, &day, &meal).map_err(err)?;
@@ -1040,7 +1043,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             let (user, food): (i64, menu::Custom) = (arg(v, "userId")?, arg(v, "food")?);
             let (id, day, meal): (Option<i64>, Option<String>, Option<String>) = (arg(v, "id")?, arg(v, "day")?, arg(v, "meal")?);
             let food = food.clean().map_err(err)?;
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let tx = db.unchecked_transaction().map_err(err)?;
             if let (Some(day), Some(meal)) = (&day, &meal) {
                 menu::fix_custom(&tx, user, day, meal, food.clone()).map_err(err)?;
@@ -1059,20 +1062,20 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             app.together.changed();
             out(())
         }
-        "uneat" => out(agenda::uneat(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
-        "get_plan" => out(agenda::week(&app.db.lock().unwrap(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
+        "uneat" => out(agenda::uneat(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "get_plan" => out(agenda::week(&app.db.lock(), arg(v, "userId")?, kfitness_core::walk::today()).map_err(err)?),
         "get_voice" => out(voice::load(app)),
         "set_voice" => out(voice::save(app, arg(v, "voice")?).map_err(err)?),
-        "assess" => out(plan::assess(&app.db.lock().unwrap(), arg(v, "userId")?, &arg(v, "answers")?, kfitness_core::walk::today()).map_err(err)?),
+        "assess" => out(plan::assess(&app.db.lock(), arg(v, "userId")?, &arg(v, "answers")?, kfitness_core::walk::today()).map_err(err)?),
         "session_feedback" => {
             let (user, list, feel): (i64, Vec<plan::Did>, i64) = (arg(v, "userId")?, arg(v, "did")?, arg(v, "feel")?);
-            out(plan::feedback(&app.db.lock().unwrap(), user, &list, feel, walk::today()).map_err(err)?)
+            out(plan::feedback(&app.db.lock(), user, &list, feel, walk::today()).map_err(err)?)
         }
-        "get_history" => out(activity::history(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
-        "get_trace" => out(activity::trace(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
+        "get_history" => out(activity::history(&app.db.lock(), arg(v, "userId")?).map_err(err)?),
+        "get_trace" => out(activity::trace(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?),
         "delete_activity" => {
             let (user, id): (i64, i64) = (arg(v, "userId")?, arg(v, "id")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             activity::delete(&db, user, id).and_then(|()| treadmill::forget(&db, user, id)).map_err(err)?;
             drop(db);
             app.together.changed();
@@ -1080,7 +1083,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         "fix_walk" => {
             let (user, id, seconds, km): (i64, i64, i64, f64) = (arg(v, "userId")?, arg(v, "id")?, arg(v, "seconds")?, arg(v, "km")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             activity::fix_walk(&db, user, id, seconds, km * 1000.0).and_then(|()| treadmill::forget(&db, user, id)).map_err(err)?;
             drop(db);
             app.together.changed();
@@ -1089,39 +1092,39 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "fix_activity" => {
             let (user, id): (i64, i64) = (arg(v, "userId")?, arg(v, "id")?);
             let (seconds, km, sets): (Option<i64>, Option<f64>, Option<Vec<i32>>) = (arg(v, "seconds")?, arg(v, "km")?, arg(v, "sets")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             activity::fix(&db, user, id, seconds, km.map(|k| k * 1000.0), sets).and_then(|()| treadmill::forget(&db, user, id)).map_err(err)?;
             drop(db);
             app.together.changed();
             out(())
         }
         "delete_weight" => {
-            db::delete_measurement(&app.db.lock().unwrap(), arg(v, "id")?).map_err(err)?;
+            db::delete_measurement(&app.db.lock(), arg(v, "id")?).map_err(err)?;
             app.together.changed();
             out(())
         }
         "delete_pressure" => {
-            pressure::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "ts")?).map_err(err)?;
+            pressure::delete(&app.db.lock(), arg(v, "userId")?, arg(v, "ts")?).map_err(err)?;
             app.together.changed();
             out(())
         }
         "get_exercises" => out(train::exercises()),
-        "get_sessions" => out(train::sessions(&app.db.lock().unwrap(), arg(v, "userId")?).map_err(err)?),
+        "get_sessions" => out(train::sessions(&app.db.lock(), arg(v, "userId")?).map_err(err)?),
         "save_session" => {
             let (user, session): (i64, Session) = (arg(v, "userId")?, arg(v, "session")?);
-            let id = train::save(&app.db.lock().unwrap(), user, &session).map_err(err)?;
+            let id = train::save(&app.db.lock(), user, &session).map_err(err)?;
             app.together.changed();
             out(id)
         }
         "delete_session" => {
-            train::delete(&app.db.lock().unwrap(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
+            train::delete(&app.db.lock(), arg(v, "userId")?, arg(v, "id")?).map_err(err)?;
             app.together.changed();
             out(())
         }
         "get_route" => get_route(app, arg(v, "userId")?),
         "set_route" => {
             let (user, id): (i64, String) = (arg(v, "userId")?, arg(v, "id")?);
-            walk::choose(&app.db.lock().unwrap(), user, &id).map_err(err)?;
+            walk::choose(&app.db.lock(), user, &id).map_err(err)?;
             app.together.changed();
             out(())
         }
@@ -1137,7 +1140,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         // Dónde vive alguien, elegido aquí porque lo suyo no estaba claro; sin sitio, vuelve a valer lo que manda.
         "set_home_fix" => {
             let (user, id, home): (i64, String, Option<kfitness_core::roads::Home>) = (arg(v, "userId")?, arg(v, "id")?, arg(v, "home")?);
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             let mut state = share::state(&db, user);
             match home {
                 Some(h) if h.valid() => state.fix.insert(id.to_lowercase(), h),
@@ -1162,7 +1165,7 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         }
         // El aviso se va solo: sigue en Hoy.
         "goal_alert" => {
-            let db = app.db.lock().unwrap();
+            let db = app.db.lock();
             out(active_user(&db).map_err(err)?.map(|u| logro::alert(&db, u.id)).unwrap_or_default())
         }
         "goal_alert_close" => {
@@ -1173,9 +1176,14 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
             close_cheer_window(handle);
             out(())
         }
+        // Una pantalla que ha fallado: se apunta para poder arreglarlo.
+        "ui_error" => {
+            log!("pantalla: {}", arg::<String>(v, "text")?.chars().take(600).collect::<String>());
+            out(())
+        }
         "get_trip" => out(get_trip(app)?),
-        "set_trip" => out(trip::set(&app.db.lock().unwrap(), walk::today(), arg(v, "from")?, arg(v, "until")?).map_err(err)?),
-        "stop_trip" => out(trip::stop(&app.db.lock().unwrap(), walk::today()).map_err(err)?),
+        "set_trip" => out(trip::set(&app.db.lock(), walk::today(), arg(v, "from")?, arg(v, "until")?).map_err(err)?),
+        "stop_trip" => out(trip::stop(&app.db.lock(), walk::today()).map_err(err)?),
         "set_alarm" => out(set_alarm(handle, app, arg(v, "alarm")?)?),
         "test_alarm" => out(wake::start(handle).map_err(err)?),
         "browse_music" => out(wake::browse(&arg::<Option<String>>(v, "dir")?.unwrap_or_default()).map_err(err)?),
@@ -1211,7 +1219,7 @@ async fn import_data(handle: AppHandle, path: String) -> Cmd<String> {
 /// Ajustes → IA, solo desde la ventana: uno de los campos es el programa que se arranca, y la web de la red no tiene contraseña.
 #[tauri::command]
 async fn set_ai(handle: AppHandle, ai: ia::Config) -> Cmd<()> {
-    ia::save(&handle.state::<App>().db.lock().unwrap(), ai).map_err(err)
+    ia::save(&handle.state::<App>().db.lock(), ai).map_err(err)
 }
 
 /// Probar la conexión con lo que hay en Ajustes → Coach, aunque no esté guardado.
@@ -1272,9 +1280,9 @@ fn set_autostart(handle: AppHandle, on: bool) -> Cmd<()> {
 
 fn save_sitting(app: &App, ev: Option<sitting::Event>) {
     if let Some(sitting::Event::Ended { start, end }) = ev {
-        let db = app.db.lock().unwrap();
+        let db = app.db.lock();
         if let Err(e) = sitting::save(&db, start, end).and_then(|_| settings::set_text(&db, SITTING_NOW, "")) {
-            eprintln!("no se pudo guardar el rato sentado: {e:#}");
+            log!("no se pudo guardar el rato sentado: {e:#}");
         }
     }
 }
@@ -1289,18 +1297,18 @@ fn keep_sitting(app: &App, last_kept: &mut i64) {
         return;
     }
     *last_kept = t;
-    let start = app.tracker.lock().unwrap().start();
+    let start = app.tracker.lock().start();
     let text = start.map_or(String::new(), |s| format!("{s},{t}"));
-    if let Err(e) = settings::set_text(&app.db.lock().unwrap(), SITTING_NOW, &text) {
-        eprintln!("no se pudo apuntar el rato en curso: {e:#}");
+    if let Err(e) = settings::set_text(&app.db.lock(), SITTING_NOW, &text) {
+        log!("no se pudo apuntar el rato en curso: {e:#}");
     }
 }
 
 /// Al arrancar: sigue el rato que quedó a medias o, si hace rato que se cerró, lo guarda como terminado.
 fn restore_sitting(app: &App) {
-    let text = settings::text(&app.db.lock().unwrap(), SITTING_NOW).unwrap_or_default();
+    let text = settings::text(&app.db.lock(), SITTING_NOW).unwrap_or_default();
     let Some((start, last)) = text.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))) else { return };
-    let ev = app.tracker.lock().unwrap().restore(start, last, now());
+    let ev = app.tracker.lock().restore(start, last, now());
     if ev.is_some() {
         save_sitting(app, ev);
     }
@@ -1332,28 +1340,24 @@ pub(crate) fn show_main_at(app: &AppHandle, view: Option<&str>) {
         .build();
     let shown = w.map_err(anyhow::Error::from).and_then(|w| {
         if let Err(e) = window::restore(app, &w) {
-            eprintln!("no se pudo colocar la ventana: {e:#}");
+            log!("no se pudo colocar la ventana: {e:#}");
         }
         w.show()?;
         Ok(w.set_focus()?)
     });
     if let Err(e) = shown {
-        eprintln!("no se pudo abrir la ventana: {e:#}");
+        log!("no se pudo abrir la ventana: {e:#}");
     }
 }
 
-/// ¿Toca medirse y aún no se ha avisado esta mañana o esta noche? Por la mañana, desde la hora de estar
-/// levantado; por la noche, desde las 21:30.
+/// ¿Toca medirse y aún no se ha avisado esta mañana? Desde la hora de estar levantado: el peso cada día, la tensión dos
+/// a la semana y la cintura una.
 fn measure_due(db: &Connection) -> Result<bool> {
     let t = Local::now();
     let minute = (t.hour() * 60 + t.minute()) as i64;
     let morning = settings::number(db, "morning").unwrap_or(MORNING);
-    let key = match minute {
-        m if m >= morning && m < 14 * 60 => 0,
-        m if m >= 21 * 60 + 30 => 1,
-        _ => return Ok(false),
-    } + t.num_days_from_ce() as i64 * 2;
-    if settings::number(db, "measure_notified") == Some(key) {
+    let today = t.num_days_from_ce() as i64;
+    if !(morning..14 * 60).contains(&minute) || settings::number(db, "measure_notified") == Some(today) {
         return Ok(false);
     }
     let Some(user) = active_user(db)? else { return Ok(false) };
@@ -1361,10 +1365,10 @@ fn measure_due(db: &Connection) -> Result<bool> {
     if trip::away(db, walk::today())? {
         return Ok(false);
     }
-    // La cintura, una mañana a la semana.
-    let due = pressure::due(&pressure::all(db, user.id)?, now()) > 0 || (key % 2 == 0 && waist::due(&waist::all(db, user.id)?, t.date_naive()));
+    let weighed = db::measurements(db)?.iter().any(|m| m.user_id == Some(user.id) && walk::day(m.timestamp) == walk::today());
+    let due = !weighed || pressure::due(&pressure::all(db, user.id)?, now()) > 0 || waist::due(&waist::all(db, user.id)?, walk::today());
     if due {
-        settings::set(db, "measure_notified", key)?;
+        settings::set(db, "measure_notified", today)?;
     }
     Ok(due)
 }
@@ -1437,87 +1441,98 @@ fn watch_sitting(app: AppHandle) {
     let mut kept = 0;
     loop {
         std::thread::sleep(TICK);
-        keep_sitting(app.state::<App>().inner(), &mut kept);
-        if let Err(e) = window::remember(&app) {
-            eprintln!("no se pudo guardar el sitio de la ventana: {e:#}");
+        log::guard(|| look_around(&app, started.elapsed(), &mut kept));
+    }
+}
+
+/// Una mirada: el rato sentado, y los avisos que toquen.
+fn look_around(app: &AppHandle, open: Duration, kept: &mut i64) {
+    keep_sitting(app.state::<App>().inner(), kept);
+    if let Err(e) = window::remember(app) {
+        log!("no se pudo guardar el sitio de la ventana: {e:#}");
+    }
+    let st = app.state::<App>();
+    let (idle, busy) = pc::seen();
+    // Jugando con BodyLink no se le pone nada encima del juego (su decisión): ya está andando. Recién abierto, se espera
+    // a que BodyLink se conecte y lo diga.
+    let playing = st.link.playing() || open < Duration::from_secs(20);
+    let quiet = {
+        let db = st.db.lock();
+        if hands::here() {
+            seen_home(&db, "se usa el PC");
+        } else if belt::moving(st.inner()) {
+            seen_home(&db, "se usa la cinta");
         }
-        let st = app.state::<App>();
-        let (idle, busy) = pc::seen();
-        // Jugando con BodyLink no se le pone nada encima del juego (su decisión): ya está andando. Recién abierto, se espera
-        // a que BodyLink se conecte y lo diga.
-        let playing = st.link.playing() || started.elapsed() < std::time::Duration::from_secs(20);
-        let (quiet, measure) = {
-            let db = st.db.lock().unwrap();
-            let quiet = paused(&db);
-            if hands::here() {
-                seen_home(&db, "se usa el PC");
-            } else if belt::moving(st.inner()) {
-                seen_home(&db, "se usa la cinta");
+        paused(&db)
+    };
+    // Lo que toca hacer y a qué hora. Si está ocupado a pantalla completa, jugando o no hay nadie, se espera.
+    let free = !quiet && !busy && !playing;
+    let plan = free && idle < 300 && {
+        let db = st.db.lock();
+        active_user(&db).ok().flatten().is_some_and(|u| agenda::notice(&db, u.id, Local::now().naive_local()).ok().flatten().is_some())
+    };
+    // Los avisos comparten ventana, y el de medirse sale una vez al día: no quita otro que se esté viendo, espera.
+    let measure = free && !plan && idle < 60 && app.get_webview_window("aviso").is_none() && measure_due(&st.db.lock()).unwrap_or(false);
+    if (plan || measure)
+        && let Err(e) = show_alert(app, if plan { 4 } else { 0 })
+    {
+        log!("no se pudo mostrar el aviso: {e:#}");
+    }
+    // Con K-Fitness delante no hace falta el aviso (su decisión): ya sale en Hoy, y en la cinta lo dice la voz.
+    let front = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+    if front {
+        st.together.take_cheer();
+    } else if free && (idle < 300 || belt::moving(st.inner())) && st.together.take_cheer()
+        && let Err(e) = show_cheer(app)
+    {
+        log!("no se pudo mostrar el aviso: {e:#}");
+    }
+    let chair = cameras::chair(st.inner());
+    let ev = st.tracker.lock().tick(now(), Seen { idle, busy, quiet, chair, camera: cameras::on_chair(st.inner()), walking: belt::moving(st.inner()) });
+    match ev {
+        Some(sitting::Event::Alert(level)) => {
+            if let Err(e) = show_alert(app, level) {
+                log!("no se pudo mostrar el aviso: {e:#}");
             }
-            (quiet, !quiet && !busy && !playing && idle < 60 && measure_due(&db).unwrap_or(false))
-        };
-        // Lo que toca hacer y a qué hora. Si está ocupado a pantalla completa, jugando o no hay nadie, se espera.
-        let plan = (!quiet && !busy && !playing && idle < 300).then(|| {
-            let db = st.db.lock().unwrap();
-            active_user(&db).ok().flatten().and_then(|u| agenda::notice(&db, u.id, Local::now().naive_local()).ok().flatten())
-        });
-        if let Some(Some(_)) = plan
-            && let Err(e) = show_alert(&app, 4)
-        {
-            eprintln!("no se pudo mostrar el aviso: {e:#}");
         }
-        if measure && let Err(e) = show_alert(&app, 0) {
-            eprintln!("no se pudo mostrar el aviso: {e:#}");
-        }
-        // Con K-Fitness delante no hace falta el aviso (su decisión): ya sale en Hoy, y en la cinta lo dice la voz.
-        let front = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
-        if front {
-            st.together.take_cheer();
-        } else if !quiet && !busy && !playing && (idle < 300 || belt::moving(st.inner())) && st.together.take_cheer()
-            && let Err(e) = show_cheer(&app)
-        {
-            eprintln!("no se pudo mostrar el aviso: {e:#}");
-        }
-        let chair = cameras::chair(st.inner());
-        let ev = st.tracker.lock().unwrap().tick(now(), Seen { idle, busy, quiet, chair, camera: cameras::on_chair(st.inner()), walking: belt::moving(st.inner()) });
-        match ev {
-            Some(sitting::Event::Alert(level)) => {
-                if let Err(e) = show_alert(&app, level) {
-                    eprintln!("no se pudo mostrar el aviso: {e:#}");
-                }
+        Some(_) => {
+            save_sitting(&st, ev);
+            // Ya se ha levantado: el aviso sobra.
+            if let Some(w) = app.get_webview_window("aviso") {
+                let _ = w.close();
             }
-            Some(_) => {
-                save_sitting(&st, ev);
-                // Ya se ha levantado: el aviso sobra.
-                if let Some(w) = app.get_webview_window("aviso") {
-                    let _ = w.close();
-                }
-            }
-            None => {}
         }
+        None => {}
     }
 }
 
 /// Guarda lo que llega de la báscula.
 async fn watch_scale(app: AppHandle, mut rx: tokio::sync::mpsc::UnboundedReceiver<Scale>) {
     while let Some(ev) = rx.recv().await {
-        let st = app.state::<App>();
-        let saved = match &ev {
-            Scale::Measured { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock().unwrap(), *timestamp, *weight, *r50, *r500, "live"),
-            Scale::Stored { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock().unwrap(), *timestamp, *weight, *r50, *r500, "stored"),
-            _ => Ok(None),
-        };
-        if matches!((&ev, &saved), (Scale::Measured { .. }, Ok(_))) {
-            seen_home(&st.db.lock().unwrap(), "se usa la báscula");
-        }
-        if matches!(saved, Ok(Some(_))) {
-            st.together.changed();
-        }
-        if let Err(e) = saved {
-            *st.scale.lock().unwrap() = Scale::Error { message: format!("no se pudo guardar la pesada: {e:#}") };
-        } else if !matches!(ev, Scale::Stored { .. }) {
-            *st.scale.lock().unwrap() = ev;
-        }
+        log::guard(|| weighed(&app.state::<App>(), ev));
+    }
+}
+
+fn weighed(st: &App, ev: Scale) {
+    let saved = match &ev {
+        Scale::Measured { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock(), *timestamp, *weight, *r50, *r500, "live"),
+        Scale::Stored { timestamp, weight, r50, r500 } => db::add_measurement(&st.db.lock(), *timestamp, *weight, *r50, *r500, "stored"),
+        _ => Ok(None),
+    };
+    if matches!((&ev, &saved), (Scale::Measured { .. }, Ok(_))) {
+        seen_home(&st.db.lock(), "se usa la báscula");
+    }
+    if matches!(saved, Ok(Some(_))) {
+        st.together.changed();
+    }
+    if let Scale::Error { message } = &ev {
+        log!("báscula: {message}");
+    }
+    if let Err(e) = saved {
+        log!("no se pudo guardar la pesada: {e:#}");
+        *st.scale.lock() = Scale::Error { message: format!("no se pudo guardar la pesada: {e:#}") };
+    } else if !matches!(ev, Scale::Stored { .. }) {
+        *st.scale.lock() = ev;
     }
 }
 
@@ -1555,7 +1570,9 @@ fn main() {
         .setup(|app| {
             // KFITNESS_DATA: otra carpeta de datos, para hacer pruebas.
             let dir = std::env::var_os("KFITNESS_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?;
-            let conn = open_db(&dir)?;
+            std::fs::create_dir_all(&dir)?;
+            log::start(&dir);
+            let conn = open_db(&dir).inspect_err(|e| log!("no se pudieron abrir los datos: {e:#}"))?;
             made::load(&conn);
             ia::load(&conn);
             let mut config = Config::default();
@@ -1593,7 +1610,7 @@ fn main() {
                     }
                     "quit" => {
                         let st = app.state::<App>();
-                        let ended = st.tracker.lock().unwrap().close(now());
+                        let ended = st.tracker.lock().close(now());
                         save_sitting(&st, ended);
                         app.exit(0);
                     }
@@ -1611,7 +1628,7 @@ fn main() {
             // Administrador de tareas), no se vuelve a poner.
             let auto = app.autolaunch();
             if !test_copy() && auto.is_enabled().unwrap_or(false) {
-                auto.enable().inspect_err(|e| eprintln!("arranque con Windows: {e:#}")).ok();
+                auto.enable().inspect_err(|e| log!("arranque con Windows: {e:#}")).ok();
             }
             if !std::env::args().any(|a| a == HIDDEN) {
                 show_main(app.handle());

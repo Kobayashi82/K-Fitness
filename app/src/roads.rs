@@ -113,7 +113,7 @@ async fn cities(app: &App) -> Result<String> {
 /// Repasa los caminos: busca lo que falte, traza los nuevos o los que han cambiado, y apunta lo andado.
 async fn update(app: &App) -> Result<()> {
     let (user, share, state, total, fam) = {
-        let db = app.db.lock().unwrap();
+        let db = app.db.lock();
         let Some(user) = crate::active_user(&db)? else { return Ok(()) };
         let (share, state) = (share::load(&db, user.id), share::state(&db, user.id));
         let all = walk::all(&db, user.id)?;
@@ -203,12 +203,12 @@ async fn update(app: &App) -> Result<()> {
                         }
                     }
                 }
-                Err(e) => eprintln!("caminos, ciudades: {e:#}"),
+                Err(e) => log!("caminos, ciudades: {e:#}"),
             }
         }
     }
     // Se guarda sobre lo último (mientras se buscaba, puede haber cambiado algo).
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let mut now = share::state(&db, user);
     now.found.extend(found);
     now.roads.extend(traced);
@@ -236,7 +236,7 @@ pub async fn run(app: AppHandle) {
     let (mut mine, mut theirs) = (st.together.watch(), st.together.arrivals());
     loop {
         if let Err(e) = update(&st).await {
-            eprintln!("caminos: {e:#}");
+            log!("caminos: {e:#}");
         }
         tokio::select! { _ = tokio::time::sleep(EVERY) => {}, _ = mine.changed() => {}, _ = theirs.changed() => {} }
         // Que se junten los cambios seguidos (cada tarjeta que llega es uno).

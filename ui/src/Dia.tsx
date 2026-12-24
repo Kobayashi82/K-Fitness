@@ -1,8 +1,10 @@
-import { type Agenda, COMO, type Como, cuanto, mediaPorDias, num, type Peso, type Plan, type Semana, type Tension, type User, usar, logica, type Comido, horaLogica, hoyIso } from "./api";
+import { type Agenda, type Cintura, COMO, type Como, cuanto, mediaPorDias, num, type Peso, type Plan, type Semana, type Tension, type User, usar, logica, type Comido, horaLogica, hoyIso } from "./api";
 import Figura from "./Figura";
 import { plato } from "./platos";
+import { enFrase, type Medicion, pesadoHoy, queToca } from "./toca";
 
 const DIA = 86400;
+const HACER: Record<Medicion, string> = { peso: "Pesarme", cintura: "Medirla", tension: "Tomármela" };
 
 /** Cuánto ha cambiado la media de la última semana con datos respecto a la anterior. */
 export function tendencia(pesos: Peso[]) {
@@ -19,26 +21,25 @@ export default function Dia({ user, medir, comer, entrenar }: { user: User; medi
   const { data: plan } = usar<Plan | null>("get_plan", { userId: user.id });
   const { data: a } = usar<Agenda | null>("get_agenda", { userId: user.id });
   const { data: pesos } = usar<Peso[]>("get_weights", { userId: user.id });
+  const { data: c } = usar<Cintura>("get_waist", { userId: user.id });
   const { data: comido } = usar<Comido[]>("get_eaten", { userId: user.id, day: hoyIso() });
-  if (!t || !s || !pesos || !comido || plan === undefined || a === undefined) return null;
+  if (!t || !c || !s || !pesos || !comido || plan === undefined || a === undefined) return null;
   const toca = plan?.days.find((x) => x.date === plan.today);
   const cardio = toca?.tasks.find((x) => !x.item);
   const d = logica();
   const manana = horaLogica() < 14;
   const hoy = s.meals.filter((m) => m.day === s.today && !m.skipped);
   const ten = tendencia(pesos);
-  const pesado = pesos.some((p) => logica(p.timestamp * 1000).toDateString() === d.toDateString());
-  // El peso solo vale por la mañana, en ayunas.
-  const pesa = manana && !pesado;
+  const mide = queToca(t, pesos, c);
   return (
     <div className="buenos">
       <div>
         <p className="soft">{d.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" })}</p>
         <h1>{manana ? "Buenos días" : horaLogica() < 21 ? "Buenas tardes" : "Buenas noches"}, {user.name}</h1>
         <section>
-          <h2>{t.due > 0 && pesa ? "Primero, la tensión y el peso" : t.due > 0 ? "Ahora toca la tensión" : pesa ? "Primero, el peso" : pesado ? "Ya te has medido" : "El peso, mañana"}</h2>
-          <p className="soft">{t.due > 0 || pesa ? (manana ? "Después de ir al baño y antes de desayunar." : "Sentado y tranquilo, sin prisa.") : pesado ? "Por hoy no hay más que medir." : "Al levantarte, después de ir al baño y antes de desayunar."}</p>
-          {(t.due > 0 || pesa) && <button className="go" onClick={medir}>{t.due > 0 && pesa ? "Tensión y peso" : pesa ? "Pesarme" : "Tomármela"}</button>}
+          <h2>{mide.length ? `Primero, ${enFrase(mide)}` : pesadoHoy(pesos) ? "Ya te has medido" : "El peso, mañana"}</h2>
+          <p className="soft">{mide.length ? "Después de ir al baño y antes de desayunar." : pesadoHoy(pesos) ? "Por hoy no hay más que medir." : "Al levantarte, después de ir al baño y antes de desayunar."}</p>
+          {mide.length > 0 && <button className="go" onClick={medir}>{mide.length > 1 ? "Medirme" : HACER[mide[0]]}</button>}
         </section>
         <section>
           <h2>{!plan ? "Tu plan de ejercicio" : toca?.tasks.length ? `${a?.away ? "De viaje. Si te apetece" : "Hoy toca"}: ${toca.title.toLowerCase()}` : "Hoy, descanso"}</h2>

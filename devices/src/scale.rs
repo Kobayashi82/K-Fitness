@@ -92,7 +92,11 @@ pub async fn watch(tx: UnboundedSender<Event>) {
 async fn watch_once(tx: &UnboundedSender<Event>) -> Result<()> {
     let central = adapter().await?;
     let _ = tx.send(Event::Searching);
-    let p = find_scale(&central).await?;
+    let Ok(found) = tokio::time::timeout(crate::AGAIN, find_scale(&central)).await else {
+        central.stop_scan().await.ok();
+        return Ok(());
+    };
+    let p = found?;
     let result = session(&p, tx).await;
     p.disconnect().await.ok();
     let _ = tx.send(Event::Disconnected);

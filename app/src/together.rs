@@ -2,10 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
@@ -17,6 +14,7 @@ use kfitness_core::{
     share::{self, Friend, Group, Share},
     walk,
 };
+use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -75,7 +73,7 @@ impl Together {
 
     /// Todos los grupos juntos: cada persona una vez, con los grupos en que está.
     pub fn view(&self) -> View {
-        let groups = self.groups.lock().unwrap();
+        let groups = self.groups.lock();
         let mut out = View { connected: !groups.is_empty() && groups.values().all(|v| v.connected), synced: groups.values().map(|v| v.synced).min().unwrap_or(0), ..View::default() };
         for (id, v) in groups.iter() {
             for f in &v.friends {
@@ -99,7 +97,7 @@ impl Together {
 
     /// Lo de un grupo.
     pub fn group(&self, id: &str) -> View {
-        self.groups.lock().unwrap().get(id).cloned().unwrap_or_default()
+        self.groups.lock().get(id).cloned().unwrap_or_default()
     }
 
     /// ¿Hay que avisar de un ánimo? Solo lo dice una vez.
@@ -108,7 +106,7 @@ impl Together {
     }
 
     fn fail(&self, group: &str, e: &anyhow::Error) {
-        let mut g = self.groups.lock().unwrap();
+        let mut g = self.groups.lock();
         let v = g.entry(group.into()).or_default();
         v.connected = false;
         v.error = format!("{e:#}");
@@ -127,7 +125,7 @@ struct Mine {
 
 /// Lo mío para un grupo; `None` si el grupo ya no está (o no hay perfil).
 fn mine(app: &App, group: &str) -> Result<Option<Mine>> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let Some(user) = crate::active_user(&db)? else { return Ok(None) };
     let share = share::load(&db, user.id);
     let Some(g) = share.groups.iter().find(|g| g.id == group).cloned() else { return Ok(None) };
@@ -145,7 +143,7 @@ fn mine(app: &App, group: &str) -> Result<Option<Mine>> {
 
 /// Los grupos que hay ahora.
 fn group_ids(app: &App) -> BTreeSet<String> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let Ok(Some(user)) = crate::active_user(&db) else { return BTreeSet::new() };
     share::load(&db, user.id).groups.into_iter().map(|g| g.id).collect()
 }
@@ -170,13 +168,13 @@ async fn call(http: &reqwest::Client, req: reqwest::RequestBuilder) -> Result<Va
 
 /// Guarda lo que ha llegado a un grupo y devuelve la versión, si el servidor las numera.
 fn receive(app: &App, m: &Mine, reply: &Value) -> Result<Option<i64>> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     // Se relee: un ánimo enviado mientras tanto no se puede perder.
     let mut state = share::state(&db, m.user);
     let before = state.cheers;
     let friends = share::receive(&reply["members"], &mut state);
     let cards = reply["members"].as_object().into_iter().flat_map(|m| m.values().cloned()).take(50).collect();
-    app.together.groups.lock().unwrap().insert(m.group.id.clone(), View { friends, cards, error: String::new(), connected: true, synced: Utc::now().timestamp_millis() });
+    app.together.groups.lock().insert(m.group.id.clone(), View { friends, cards, error: String::new(), connected: true, synced: Utc::now().timestamp_millis() });
     // Los ánimos y los logros, con todos los grupos; el camino de Londres a Lanjarón, con el suyo.
     let all_friends = app.together.view().friends;
     if state.cheers > before && share::cheered(&state, &all_friends, Utc::now()).iter().any(|c| c.show) {
@@ -201,7 +199,7 @@ pub async fn run(app: AppHandle) {
     loop {
         let ids = group_ids(&st);
         tasks.retain(|id, t| ids.contains(id) || !t.inner().is_finished());
-        st.together.groups.lock().unwrap().retain(|id, _| ids.contains(id));
+        st.together.groups.lock().retain(|id, _| ids.contains(id));
         for id in ids {
             if tasks.get(&id).is_none_or(|t| t.inner().is_finished()) {
                 tasks.insert(id.clone(), tauri::async_runtime::spawn(group_task(app.clone(), id)));
@@ -227,7 +225,7 @@ async fn group_task(app: AppHandle, id: String) {
                 if let Some((url, member)) = left.take() {
                     let _ = call(&http, http.delete(format!("{url}/{member}"))).await;
                 }
-                st.together.groups.lock().unwrap().remove(&id);
+                st.together.groups.lock().remove(&id);
                 return;
             }
             Err(e) => {
@@ -275,7 +273,7 @@ async fn round(http: &reqwest::Client, st: &App, id: &str, rx: &mut watch::Recei
 }
 
 pub fn cheer(app: &App, to: &str) -> Result<()> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let user = crate::active_user(&db)?.ok_or_else(|| anyhow!("no hay ningún perfil"))?;
     let mut state = share::state(&db, user.id);
     share::cheer(&mut state, to);
@@ -286,7 +284,7 @@ pub fn cheer(app: &App, to: &str) -> Result<()> {
 }
 
 pub fn close_cheers(app: &App) -> Result<()> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let user = crate::active_user(&db)?.ok_or_else(|| anyhow!("no hay ningún perfil"))?;
     let mut state = share::state(&db, user.id);
     share::close_cheers(&mut state);
@@ -296,7 +294,7 @@ pub fn close_cheers(app: &App) -> Result<()> {
 /// Todo lo que comparte una persona, al lado de lo mío.
 pub fn friend(app: &App, user: i64, id: &str) -> Result<Value> {
     let card = app.together.view().cards.iter().find(|c| c["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case(id))).cloned().ok_or_else(|| anyhow!("esa persona ya no está"))?;
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let height = db::users(&db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("no hay ningún perfil"))?.height_cm;
     let (all, today) = (walk::all(&db, user)?, kfitness_core::walk::today());
     let state = share::state(&db, user);
@@ -306,7 +304,7 @@ pub fn friend(app: &App, user: i64, id: &str) -> Result<Value> {
 /// Lo que se ve: las personas que no he ocultado, cada una con sus grupos visibles; y, para Ajustes, cada grupo con su
 /// estado y toda su gente, también la oculta.
 pub fn info(app: &App, user: i64) -> Value {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let (share, state) = (share::load(&db, user), share::state(&db, user));
     let height = db::users(&db).ok().and_then(|u| u.into_iter().find(|u| u.id == user)).map(|u| u.height_cm);
     let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, kfitness_core::walk::today())));
@@ -323,7 +321,7 @@ pub fn info(app: &App, user: i64) -> Value {
     }).collect();
     let road = state.family_group(&share.groups).map(|g| g.id.clone());
     let family: Vec<String> = state.family_group(&share.groups).map(|g| app.together.group(&g.id).friends.iter().map(|f| f.id.clone()).collect()).unwrap_or_default();
-    let total = crate::roads::total(&app.db.lock().unwrap(), user);
+    let total = crate::roads::total(&app.db.lock(), user);
     let roads = crate::roads::view(&share, &state, &friends, &v.cards, &family, total);
     json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "road": road, "roads": roads, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected, "synced": v.synced })
 }
@@ -331,7 +329,7 @@ pub fn info(app: &App, user: i64) -> Value {
 /// «Vuestra semana», el lunes: el duelo de la semana pasada, los km entre todos, cuánto os acercasteis en cada camino y los
 /// logros de cada uno. Solo con la gente que veo. Sale de lo que ya llega en las tarjetas.
 pub fn week(app: &App, user: i64) -> Result<Value> {
-    let db = app.db.lock().unwrap();
+    let db = app.db.lock();
     let (share, state) = (share::load(&db, user), share::state(&db, user));
     let height = db::users(&db)?.into_iter().find(|u| u.id == user).ok_or_else(|| anyhow!("no hay ningún perfil"))?.height_cm;
     let today = kfitness_core::walk::today();

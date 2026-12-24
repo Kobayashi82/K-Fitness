@@ -118,14 +118,15 @@ pub async fn watch(tx: UnboundedSender<Event>, mut orders: UnboundedReceiver<Ord
         if on.load(Ordering::Relaxed)
             && let Err(e) = session(&tx, &mut orders, on).await
         {
-            eprintln!("cinta: {e:#}");
+            crate::log(&format!("cinta: {e:#}"));
         }
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
 }
 
 async fn find(central: &Adapter, on: &AtomicBool) -> Result<Option<Peripheral>> {
-    while on.load(Ordering::Relaxed) {
+    let start = std::time::Instant::now();
+    while on.load(Ordering::Relaxed) && start.elapsed() < crate::AGAIN {
         for p in central.peripherals().await? {
             if p.properties().await?.and_then(|d| d.local_name).is_some_and(|n| n.starts_with(NAME)) {
                 return Ok(Some(p));
