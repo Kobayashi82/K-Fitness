@@ -7,12 +7,16 @@ import { type Camara, camino, type Camino, centro, encuadra, enCamino, enHistori
 import { type Colores, HAY_3D, Motor } from "./mapa3d/motor";
 
 type V3 = [number, number, number];
+/** La cámara, como se ha dejado a mano mientras se vuelve a ver: va con `quien`, a `d` metros, con él siempre en el mismo sitio de la
+ *  pantalla (`lado` y `frente`: lo que se separa de él el centro). `giro` y `alza`, solo si se han tocado; si no, van solos. */
+type Mano = { quien: string; d: number; lado: number; frente: number; giro?: number; alza?: number };
 /** Volver a ver lo andado. `s`: por dónde va, de los `pasos` de la historia; `van`, los km de cada uno ahí; `t`: segundos desde que
- *  se le ha dado; `de`: desde dónde llega la cámara, y `mira`, adonde mira (de alto, en metros de verdad). */
-type Vuelo = { h: Historia; s: number; va: boolean; t: number; van: Record<string, number>; de: Camara; mira?: Camara; queda: number; dicho: number };
+ *  se le ha dado; `de` y `e`: desde dónde llega la cámara, y hace cuánto; `mira`, cómo está (de alto, en metros de verdad). `corre`:
+ *  se está pintando. `rueda`: lo que falta por acercar, a un punto de la pantalla o a quien se sigue. */
+type Vuelo = { h: Historia; s: number; va: boolean; t: number; van: Record<string, number>; de: Camara; e: number; mira?: Camara; mano?: Mano; rueda?: { resto: number; x?: number; y?: number }; corre: boolean; queda: number; dicho: number };
 /** `alto`: en la ventana, para mover la página; lo demás, en el mapa. */
 type Dedo = { x: number; y: number; alto: number };
-type Gesto = { en: Map<number, Dedo>; movido: boolean; modo?: "gira" | "dos" | "tumba"; ancla?: P3; de?: [Dedo, Dedo] };
+type Gesto = { en: Map<number, Dedo>; movido: boolean; modo?: "gira" | "dos" | "tumba"; ancla?: P3; de?: [Dedo, Dedo]; /** Lo girado y lo tumbado desde que se ha tocado. */ giro: number; alza: number };
 
 const GRADO = Math.PI / 180;
 /** Lo tumbada que va la cámara: con la ruta entera, cerca de alguien y al recorrerla. */
@@ -66,7 +70,7 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
   // El relieve y los mapas dibujados aquí van con los colores del tema: el cielo, también.
   const deTema = vista === "relieve" || (fuera && vista !== "satelite");
   const [pista, setPista] = useState(() => Number(localStorage.getItem("mapa-3d-pista") ?? 0) < 3);
-  const [pasa, setPasa] = useState<{ h: Historia; s: number; va: boolean }>();
+  const [pasa, setPasa] = useState<{ h: Historia; s: number; va: boolean; mano: boolean }>();
   const vuelo = useRef<Vuelo>(undefined);
 
   // La ruta no cambia mientras se ve (la página pone otro mapa si cambia): se cuenta una vez.
@@ -199,8 +203,8 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
   const zoom = (f: number) => {
     const v = motor.current?.camara;
     if (!v) return;
+    if (vuelo.current) return rueda3d(motor.current!, vuelo.current, Math.log(f));
     const d = Math.max(minimo, v.d * f);
-    para();
     if (d >= (entera.current?.d ?? 1e6) * 0.97) return setCerca("");
     vuela({ ...v, d, z: (v.z / realce(v.d)) * realce(d), alza: Math.max(0.14, v.alza + alzaEn(d) - alzaEn(v.d)) }, 500);
     setCerca("mano");
@@ -214,25 +218,65 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     setPasa(undefined);
     paso(undefined);
   };
-  /** Detrás del que va delante y de los que lleva cerca, mirando hacia donde van. `dt` negativo: de golpe. */
+  const corre = (m: Motor, v: Vuelo, queda = 1.2) => {
+    v.queda = Math.max(v.queda, queda);
+    if (v.corre) return;
+    v.corre = true;
+    m.anda(pasea);
+  };
+  /** A quién se sigue: al que está más cerca, en la pantalla, de lo que se señala (o del centro); si hay duda, a mí. El de antes,
+   *  mientras siga por ahí. */
+  const aQuienSigue = (m: Motor, v: Vuelo, x?: number, y?: number) => {
+    const o = m.ojo, lejos = (id: string) => {
+      const [a, b] = enCamino(via, v.van[id]), s = enPantalla(o, [a, b, m.suelo(a, b)]);
+      return s[2] > 0 ? Math.hypot(s[0] - (x ?? o.w / 2), s[1] - (y ?? o.h / 2)) * (id === "yo" ? 0.5 : 1) : 1e6 + Math.hypot(m.camara.x - a, m.camara.y - b);
+    };
+    const q = Object.keys(v.van).reduce((a, b) => (lejos(b) < lejos(a) - 0.5 ? b : a));
+    return v.mano && lejos(v.mano.quien) < lejos(q) + 60 ? v.mano.quien : q;
+  };
+  /** Se ha movido la cámara sin pararlo: desde ahora va con quien se sigue, tal como ha quedado. */
+  const toma = (m: Motor, v: Vuelo, giro = false, alza = false, quien = aQuienSigue(m, v)) => {
+    const c = m.camara, [x, y] = enCamino(via, v.van[quien]), [dx, dy, s, k] = [c.x - x, c.y - y, Math.sin(c.giro), Math.cos(c.giro)];
+    v.mano = { quien, d: c.d, lado: dx * k - dy * s, frente: dx * s + dy * k, giro: giro || v.mano?.giro !== undefined ? c.giro : undefined, alza: alza || v.mano?.alza !== undefined ? c.alza : undefined };
+    v.mira = { ...c, z: c.z / realce(c.d) };
+    v.e = 9;
+    setTope(c.d <= minimo * 1.02);
+    corre(m, v);
+  };
+  /** Seguir a uno; sin decir a quién, otra vez la cámara sola. */
+  const sigue = (quien?: string) => {
+    const m = motor.current, v = vuelo.current;
+    if (!m || !v || (quien && v.van[quien] === undefined)) return;
+    v.mano = quien ? { quien, d: Math.max(minimo, Math.min(3200, m.camara.d)), lado: 0, frente: 0 } : undefined;
+    [v.mira, v.rueda, v.de, v.e] = [undefined, undefined, { ...m.camara }, 0];
+    setSobre(undefined);
+    setTope(false);
+    corre(m, v, 2.2);
+  };
+  const rueda3d = (m: Motor, v: Vuelo, mas: number, x?: number, y?: number) => {
+    v.rueda = { resto: (v.rueda?.resto ?? 0) + mas, x, y };
+    corre(m, v);
+  };
+  /** Detrás del que va delante y de los que lleva cerca, mirando hacia donde van; o como se haya dejado a mano. `dt` negativo: de golpe. */
   const camaraDe = (m: Motor, v: Vuelo, dt: number): Camara => {
-    const l = Object.values(v.van), va1 = Math.max(...l), o = m.ojo, base = Math.max(minimo, Math.min(3200, 900 + ritmo(v) * 4));
-    const pts = [...l.filter((k) => k > va1 - JUNTOS), Math.min(len, va1 + (0.08 * base) / 1500)].map((k) => enCamino(via, k));
+    const a = v.mira, M = v.mano, l = Object.values(v.van), o = m.ojo, k = M ? v.van[M.quien] : Math.max(...l), [px, py] = enCamino(via, k);
+    const va = (de: number | undefined, b: number, k: number) => (dt < 0 || de === undefined ? b : de + (b - de) * (1 - Math.exp(-dt * k)));
+    const base = Math.max(minimo, Math.min(3200, 900 + ritmo(v) * 4));
+    const pts = [...l.filter((q) => q > k - JUNTOS), Math.min(len, k + (0.08 * base) / 1500)].map((q) => enCamino(via, q));
     const [x0, x1, y0, y1] = [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
     // Lo lejos que hace falta para que quepan: en vertical, más.
-    const x = (x0 + x1) / 2, y = (y0 + y1) / 2, d = Math.max(base, Math.hypot(x1 - x0, y1 - y0) * 0.5 * Math.max(2.4, (2.6 * o.f) / o.w)), e = d / 1500;
-    const a = v.mira, [px, py] = enCamino(via, va1);
-    const va = (a: number, b: number, k: number) => (dt < 0 ? b : a + (b - a) * (1 - Math.exp(-dt * k)));
-    const giro = rumbo(via, va1, 0.3 * e, 1.1 * e), alto = m.alturas.en(x, y);
-    const c: Camara = a ? { x: va(a.x, x, 2.5), y: va(a.y, y, 2.5), z: va(a.z, alto, 1.8), d: va(a.d, d, 0.9), giro: va(a.giro, a.giro + vuelta(giro - a.giro), 1), alza: a.alza } : { x, y, z: alto, d, giro, alza: ALZA.vuelo };
-    const con = (alza: number): Camara => ({ ...c, z: c.z * realce(c.d), alza });
-    // Si hay un monte por medio, se mira desde más arriba.
-    let alza = ALZA.vuelo;
-    for (; alza < 1.05; alza += 0.09) {
+    const d = M?.d ?? va(a?.d, Math.max(base, Math.hypot(x1 - x0, y1 - y0) * 0.5 * Math.max(2.4, (2.6 * o.f) / o.w)), 0.9), e = d / 1500;
+    const hacia = M?.giro ?? rumbo(via, k, 0.3 * e, 1.1 * e), giro = a ? va(a.giro, a.giro + vuelta(hacia - a.giro), M?.giro === undefined ? 1 : 4) : hacia, [s, q] = [Math.sin(giro), Math.cos(giro)];
+    const x = M ? px + M.lado * q + M.frente * s : va(a?.x, (x0 + x1) / 2, 2.5), y = M ? py - M.lado * s + M.frente * q : va(a?.y, (y0 + y1) / 2, 2.5);
+    const c: Camara = { x, y, z: va(a?.z, m.alturas.en(x, y), 1.8), d, giro, alza: 0 };
+    const con = (alza: number): Camara => ({ ...c, z: c.z * realce(d), alza });
+    // Si hay un monte por medio, se mira desde más arriba; de lejos, también.
+    let alza = M?.alza ?? mezcla(ALZA.vuelo, ALZA.entera, M ? suave(Math.log(3200), Math.log(Math.max(9000, entera.current?.d ?? 9000)), Math.log(d)) : 0);
+    for (; M?.alza === undefined && alza < 1.05; alza += 0.09) {
       const q = ojo(con(alza), 100, 100);
-      if (q.en[2] > m.alturas.en(q.en[0], q.en[1]) * realce(c.d) + 70 && !m.tapado([px, py, m.alturas.en(px, py) * realce(c.d) + 30], q)) break;
+      if (q.en[2] > m.alturas.en(q.en[0], q.en[1]) * realce(d) + 70 && !m.tapado([px, py, m.alturas.en(px, py) * realce(d) + 30], q)) break;
     }
-    c.alza = a ? va(a.alza, alza, 1.6) : alza;
+    c.alza = M?.alza ?? va(a?.alza, alza, 1.6);
     v.mira = c;
     return con(c.alza);
   };
@@ -241,6 +285,7 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     if (!m || !v) return false;
     const fin = total(v.h);
     v.t += dt;
+    v.e += dt;
     if (v.va) {
       v.s = Math.min(fin, v.s + (ritmo(v) * dt * (quieto() ? 1 : suave(0.9, 2.6, v.t))) / 1000);
       v.queda = 1.5;
@@ -248,41 +293,63 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     } else v.queda -= dt;
     v.van = enHistoria(v.h, v.s).km;
     const a = camaraDe(m, v, dt);
-    m.camara = libra(m, v.t < 1.6 && !quieto() ? entre(v.de, a, suave(0, 1.6, v.t)) : a);
+    m.camara = libra(m, v.e < 1.6 && !quieto() ? entre(v.de, a, suave(0, 1.6, v.e)) : a);
+    const w = v.rueda;
+    if (w) {
+      const da = Math.abs(w.resto) < 0.002 || quieto() ? w.resto : w.resto * (1 - Math.exp(-dt * 13)), quien = aQuienSigue(m, v, w.x, w.y), [x, y] = enCamino(via, v.van[quien]);
+      w.resto -= da;
+      acerca(m, Math.exp(da), w.x === undefined ? [x, y, m.suelo(x, y)] : (m.bajo(w.x, w.y!) ?? [m.camara.x, m.camara.y, m.camara.z]));
+      if (!w.resto) v.rueda = undefined;
+      toma(m, v, false, false, quien);
+    }
     pintaAndado(m);
     v.dicho -= dt;
     if (v.dicho <= 0 || !v.va) {
       v.dicho = m.movil ? 0.25 : 0.12;
       paso(v.van);
-      setPasa((p) => (p && p.s === v.s && p.va === v.va && p.h === v.h ? p : { h: v.h, s: v.s, va: v.va }));
+      setPasa((p) => (p && p.s === v.s && p.va === v.va && p.h === v.h && p.mano === !!v.mano ? p : { h: v.h, s: v.s, va: v.va, mano: !!v.mano }));
     }
     if (v.va || v.queda > 0) return true;
-    // Al acabar, que se vea a todos: también a los que iban más atrás.
+    v.corre = false;
+    // Al acabar, que se vea a todos: también a los que iban más atrás. Si la cámara se ha puesto a mano, se queda como está.
     const l = Object.values(v.van);
-    if (v.s < fin || Math.min(...l) > Math.max(...l) - JUNTOS) return false;
+    if (v.mano || v.s < fin || Math.min(...l) > Math.max(...l) - JUNTOS) return false;
     vuela(aTodos(), 1800);
     return true;
   };
-  const arranca = (h: Historia, s: number, va = true) => {
+  /** Con el terreno, desde el principio hasta donde va el primero. */
+  const enlazaTodo = (h: Historia) => {
+    setCerca("mano");
+    enlaza([0, Math.min(len, Math.max(...Object.values(h.km).map((l) => l.at(-1)!)) * 1.04)], "mapa");
+  };
+  const arranca = (h: Historia, s: number, va = true, mano?: Mano) => {
     const m = motor.current;
     if (!m) return;
     tocado.current = true;
-    const v: Vuelo = { h, s, va, t: 0, van: enHistoria(h, s).km, de: { ...m.camara }, queda: 1.8, dicho: 0 };
+    const v: Vuelo = { h, s, va, t: 0, van: enHistoria(h, s).km, de: { ...m.camara }, e: 0, mano, corre: false, queda: 1.8, dicho: 0 };
     camaraDe(m, v, -1);
     vuelo.current = v;
     setSobre(undefined);
     setMira(undefined);
     setPista(false);
-    setCerca("mano");
-    enlaza([0, Math.min(len, Math.max(...Object.values(h.km).map((l) => l.at(-1)!)) * 1.04)], "mapa");
-    m.anda(pasea);
+    enlazaTodo(h);
+    corre(m, v);
   };
   /** Desde el principio hasta donde va cada uno; dándole otra vez, se para y sigue, y al acabar, vuelve a empezar. */
   const dale = () => {
-    const v = vuelo.current;
+    const v = vuelo.current, m = motor.current;
     if (v?.va) return void ((v.va = false), (v.queda = 0.5));
-    if (v && v.s < total(v.h) - 1e-6) return arranca(v.h, v.s);
+    if (m && v && v.s < total(v.h) - 1e-6) return (v.va = true), (v.t = 0.9), corre(m, v);
     arranca(historia(pasado, vivo.current.gente, len), 0);
+  };
+
+  const alNorte = () => {
+    const m = motor.current, v = vuelo.current;
+    if (!m) return;
+    if (!v) return vuela({ ...m.camara, giro: 0 }, 600);
+    toma(m, v, true);
+    v.mano!.giro = 0;
+    corre(m, v, 2);
   };
 
   // ---------- Lo que va encima: caras y nombres ----------
@@ -441,15 +508,15 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
   useEffect(() => {
     if (primera.current) return void (primera.current = false);
     if (cerca === "mano") return;
-    para();
+    // Elegir a alguien mientras se vuelve a ver: se le sigue, sin pararlo.
+    if (vuelo.current) return sigue(cerca && cerca !== "todos" ? cerca : undefined), enlazaTodo(vuelo.current.h);
     setTope(false);
     aMano.current = false;
     vuela(aQuien(cerca));
   }, [cerca]);
   const visto = useRef(enlace?.n);
   useEffect(() => {
-    if (enlace?.de !== "perfil" || enlace.n === visto.current || !motor.current) return;
-    para();
+    if (enlace?.de !== "perfil" || enlace.n === visto.current || !motor.current || vuelo.current) return;
     const [a, b] = enlace.k, v = motor.current.camara;
     if (b - a >= len - 1e-6) return vuela(aEntera(), 700);
     // Sin cambiar desde dónde se estaba mirando.
@@ -475,7 +542,7 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
   }, [grande]);
 
   // ---------- Los gestos ----------
-  const g = useRef<Gesto>({ en: new Map(), movido: false });
+  const g = useRef<Gesto>({ en: new Map(), movido: false, giro: 0, alza: 0 });
   const sitio = (e: { clientX: number; clientY: number }): Dedo => {
     const q = lienzo.current!.getBoundingClientRect();
     return { x: e.clientX - q.left, y: e.clientY - q.top, alto: e.clientY };
@@ -488,11 +555,11 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     const m = motor.current;
     if (!m || (e.deltaY > 0 && deLaPagina())) return;
     e.preventDefault();
-    para();
     tocado.current = true;
     setSobre(undefined);
     const { x, y } = sitio(e), p = m.bajo(x, y);
     const mas = Math.max(-150, Math.min(150, e.deltaMode ? e.deltaY * 33 : e.deltaY)) * 0.0021;
+    if (vuelo.current) return rueda3d(m, vuelo.current, mas, x, y);
     if (rueda.current && m.mueve) return void Object.assign(rueda.current, { resto: rueda.current.resto + mas, p, x, y });
     const s = (rueda.current = { resto: mas, p, x, y } as NonNullable<typeof rueda.current>);
     // Va llegando poco a poco, que la rueda da saltos.
@@ -528,7 +595,7 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
   const toca = (e: PE) => {
     const d = g.current;
     if (!motor.current) return;
-    if (!d.en.size) d.movido = false;
+    if (!d.en.size) [d.movido, d.giro, d.alza] = [false, 0, 0];
     if (!(e.target as Element).closest(".cara3d,.sitio3d")) setSobre(undefined);
     d.en.set(e.pointerId, sitio(e));
     coge(d);
@@ -547,13 +614,16 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
       setSobre(undefined);
     }
     capa.current!.setPointerCapture(e.pointerId);
+    const v = vuelo.current;
+    // Si se está moviendo solo, lo que hay ahora debajo de los dedos, y no lo que había al tocar.
+    if (v) d.ancla = ((l) => m.bajo(l.reduce((s, q) => s + q.x, 0) / l.length, l.reduce((s, q) => s + q.y, 0) / l.length))([...d.en.values()].slice(0, 2));
     d.en.set(e.pointerId, ahora);
     if (d.en.size === 1 && e.pointerType === "touch" && deLaPagina()) return scrollBy(0, antes.alto - ahora.alto);
-    para();
     setPista(false);
-    m.anda();
+    if (!v) m.anda();
+    const vira = (giro: number, alza: number, p?: P3) => (gira(m, giro, alza, p), (d.giro += giro), (d.alza += alza));
     if (d.en.size === 1) {
-      if (d.modo === "gira" || !d.ancla) gira(m, (ahora.x - antes.x) * 0.006, dy * 0.005);
+      if (d.modo === "gira" || !d.ancla) vira((ahora.x - antes.x) * 0.006, dy * 0.005);
       else lleva(m, d.ancla, ahora.x, ahora.y);
     } else {
       const [a, b] = [...d.en.values()], [a0, b0] = d.de!;
@@ -563,15 +633,17 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
         if (Math.max(Math.abs(ya), Math.abs(yb), abre) < 9) return;
         d.modo = ya * yb > 0 && Math.min(Math.abs(ya), Math.abs(yb)) > 4 && abre < 12 ? "tumba" : "dos";
       }
-      if (d.modo === "tumba") gira(m, 0, dy * 0.004);
+      if (d.modo === "tumba") vira(0, dy * 0.004);
       else {
         const otro = [...d.en].find(([id]) => id !== e.pointerId)![1], p = d.ancla ?? ([m.camara.x, m.camara.y, m.camara.z] as P3);
         const lejos = (q: Dedo) => Math.max(24, Math.hypot(q.x - otro.x, q.y - otro.y)), hacia = (q: Dedo) => Math.atan2(q.y - otro.y, q.x - otro.x);
         acerca(m, lejos(antes) / lejos(ahora), p);
-        gira(m, -vuelta(hacia(ahora) - hacia(antes)), 0, p);
+        vira(-vuelta(hacia(ahora) - hacia(antes)), 0, p);
         if (d.ancla) lleva(m, (d.ancla = [p[0], p[1], m.suelo(p[0], p[1])]), (a.x + b.x) / 2, (a.y + b.y) / 2);
       }
     }
+    // Al pellizcar siempre se gira un poco: no cuenta hasta que se nota.
+    if (v) return toma(m, v, Math.abs(d.giro) > 0.14, Math.abs(d.alza) > 0.05);
     avisa(false);
   };
   const suelta = (e: PE) => {
@@ -581,7 +653,8 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     if (d.movido && motor.current && !deLaPagina()) {
       asienta(motor.current);
       motor.current.pide();
-      avisa(true);
+      if (vuelo.current) toma(motor.current, vuelo.current);
+      else avisa(true);
     }
     // Después del clic con que acaba el arrastre, que no cuenta.
     setTimeout(() => (d.movido = d.en.size > 0 && d.movido));
@@ -611,10 +684,10 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     senalado.current = true;
     setMira(dos.k);
   };
-  /** Su globo, al pasar el ratón o al tocarlo. `de`: una persona, que lo tiene en la cara (mientras se mueven, no). */
+  /** Su globo, al pasar el ratón o al tocarlo. `de`: una persona, que lo tiene en la cara; mientras se mueven, tocarla es seguirla. */
   const pasaPor = (x: Omit<Sobre, "x" | "y">, de?: string) => {
     const pon = (e: PE | ME) => {
-      if (de && vuelo.current) return;
+      if (de && vuelo.current) return void (e.type === "click" && sigue(de));
       const q = capa.current!.getBoundingClientRect(), b = (e.currentTarget as Element).getBoundingClientRect(), f = de && caras.current.get(de);
       setSobre({ ...x, x: f ? f[0] : b.left + b.width / 2 - q.left, y: f ? f[1] - 16 : b.top + b.height / 2 - q.top });
     };
@@ -655,14 +728,14 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
       <div className="zoom">
         {boton("Acercar", () => zoom(0.5), "+", { disabled: tope })}
         {boton("Alejar", () => zoom(2), "−", { disabled: cerca === "" && !pasa })}
-        {boton("Poner el norte arriba", () => (para(), motor.current && vuela({ ...motor.current.camara, giro: 0 }, 600)), <svg ref={aguja} viewBox="0 0 24 24" width="24" height="24" aria-hidden><path d="M12 2.500 15.600 12H8.400z" fill="var(--fuerza)" /><path d="M12 21.500 8.400 12h7.200z" fill="currentColor" /></svg>)}
-        {gente.length > 1 && boton("Acercar a todos", () => setCerca(cerca === "todos" ? "" : "todos"), <svg viewBox="0 0 24 24" width="20" height="20" {...trazo}><circle cx="12" cy="7.500" r="3" /><circle cx="5.500" cy="10" r="2.300" /><circle cx="18.500" cy="10" r="2.300" /><path d="M7 20c0-3 2.200-5 5-5s5 2 5 5M1.500 19c0-2.300 1.700-3.800 4-3.800M22.500 19c0-2.300-1.700-3.800-4-3.800" /></svg>, { "aria-pressed": cerca === "todos" })}
+        {boton("Poner el norte arriba", alNorte, <svg ref={aguja} viewBox="0 0 24 24" width="24" height="24" aria-hidden><path d="M12 2.500 15.600 12H8.400z" fill="var(--fuerza)" /><path d="M12 21.500 8.400 12h7.200z" fill="currentColor" /></svg>)}
+        {(gente.length > 1 || pasa?.mano) && boton(!pasa ? "Acercar a todos" : pasa.mano ? "Volver a la cámara automática" : "Cámara automática", () => (pasa ? sigue() : setCerca(cerca === "todos" ? "" : "todos")), <svg viewBox="0 0 24 24" width="20" height="20" {...trazo}><circle cx="12" cy="7.500" r="3" /><circle cx="5.500" cy="10" r="2.300" /><circle cx="18.500" cy="10" r="2.300" /><path d="M7 20c0-3 2.200-5 5-5s5 2 5 5M1.500 19c0-2.300 1.700-3.800 4-3.800M22.500 19c0-2.300-1.700-3.800-4-3.800" /></svg>, { "aria-pressed": pasa ? !pasa.mano : cerca === "todos" })}
         {boton(grande ? "Volver a la página" : "Verlo en grande", () => setGrande(!grande), <svg viewBox="0 0 20 20" width="18" height="18" {...trazo}><path d={grande ? "M7 3v4H3M13 3v4h4M17 13h-4v4M3 13h4v4" : "M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"} /></svg>, { "aria-pressed": grande })}
       </div>
       <div className={`vuelo3d ${pasa ? "abierto" : ""}`}>
         {boton(pasa?.va ? "Parar" : !pasa ? (nuevo ? "Recorrer la ruta" : todos.length > 1 ? "Ver cómo habéis llegado hasta aquí" : "Ver cómo has llegado hasta aquí") : pasa.s < total(pasa.h) - 1e-6 ? "Seguir" : "Volver a empezar", dale, <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden><path d={pasa?.va ? "M7 5h3.500v14H7zM13.500 5H17v14h-3.500z" : "M8 5l11.500 7L8 19z"} /></svg>)}
         {pasa && antes && <>
-          <input type="range" min={0} max={total(pasa.h)} step={total(pasa.h) / 1000} value={pasa.s} aria-label="Por dónde vais" onChange={(e) => arranca(pasa.h, Number(e.target.value), false)} />
+          <input type="range" min={0} max={total(pasa.h)} step={total(pasa.h) / 1000} value={pasa.s} aria-label="Por dónde vais" onChange={(e) => arranca(pasa.h, Number(e.target.value), false, vuelo.current?.mano)} />
           <p>{antes.dia ? <><b>{diaDe(antes.dia).slice(0, 3)} {diaCorto(antes.dia)}</b> · <span>Tú, </span>km {num(voy)}{todos.length > 1 && <span> · {primero!.id === "yo" ? "Vas delante" : `${primero!.nombre} va delante, a ${num(antes.km[primero!.id] - voy)} km`}</span>}</>
             : <><b>km {num(voy)}</b> · {metros(alturaEn(heights, voy) ?? 0)}{luego && <span> · {luego.n}, a {num(luego.k - voy)} km</span>}</>}</p>
           {boton("Dejar de verlo", () => (para(), setCerca("")), <svg viewBox="0 0 24 24" width="20" height="20" {...trazo}><path d="M6 6l12 12M18 6 6 18" /></svg>)}

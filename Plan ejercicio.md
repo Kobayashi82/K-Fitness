@@ -610,6 +610,9 @@ el usuario, 2026-12-13).
     que lleva a menos de 5 km, y al final se ve a todos. Los días salen de `share::past`: los míos, de mis paseos; los de los demás,
     de los km por día de su tarjeta, que no dice en qué ruta, así que se cuentan hacia atrás desde el último. En una ruta en la que
     nadie ha andado, la recorre entera.
+    Mientras avanza se puede mover, acercar, girar y tumbar la cámara (lo pidió el usuario): sigue al que quede más cerca de lo que se
+    señala (en la duda, a uno mismo), o a quien se toque en el mapa o en la lista, y al final se queda como se dejó. El botón de la
+    gente la devuelve a la automática.
   - `ui/src/Mapa3D.tsx`, la vista (cámaras, gestos, vuelo y lo que va encima); `ui/src/mapa3d/`: `motor.ts` (qué teselas y con cuánto
     detalle), `sombreadores.ts`, `alturas.ts` y `cuentas.ts` (las cuentas, con pruebas en `ui/test/mapa3d.test.ts`).
   - Alturas: `bin/mapas/alturas.mbtiles`, unos 20 MB para todas las rutas, en `/mapa/alturas/z/x/y`. Las baja el programa solo
