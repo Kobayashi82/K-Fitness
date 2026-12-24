@@ -169,3 +169,34 @@ export const suave = (a: number, b: number, x: number) => {
 };
 /** Cuánto se agranda lo alto: de lejos, más, que si no las montañas parecen llanas. */
 export const realce = (d: number) => 1.3 + 1.1 * suave(Math.log(3000), Math.log(120000), Math.log(d));
+
+// ---- Lo andado, día a día ----
+
+/** Los días en que alguien avanzó y, de cada uno, los km que llevaba al acabarlos (`share::past`). */
+export type Pasado = { days: string[]; km: Record<string, number[]> };
+/** Para volver a verlo: de cada uno, los km al empezar y al acabar cada jornada. `pasos`, cuánto se ha visto al acabar cada una:
+ *  una jornada dura lo que anduvo el que más. */
+export type Historia = { dias: string[]; km: Record<string, number[]>; pasos: number[] };
+/** `gente`: cada uno con los km de ahora, que es donde acaba. Si nadie ha andado aún, la ruta entera (y sin días). */
+export function historia(p: Pasado | undefined, gente: { id: string; km: number }[], len: number): Historia {
+  const h: Historia = { dias: [], km: Object.fromEntries(gente.map((g) => [g.id, [0]])), pasos: [0] };
+  if (Math.max(...gente.map((g) => g.km)) < 0.3) return { dias: [], km: Object.fromEntries(gente.map((g, i) => [g.id, i ? [g.km, g.km] : [0, len]])), pasos: [0, len] };
+  const dias = p?.days.length ? p.days : [""];
+  dias.forEach((d, i) => {
+    const van = gente.map((g) => (i === dias.length - 1 ? g.km : Math.min(g.km, p?.km[g.id]?.[i] ?? (g.km * (i + 1)) / dias.length)));
+    const mas = Math.max(...van.map((k, j) => k - h.km[gente[j].id].at(-1)!));
+    // Un día en que no se movió nadie de los que se ven: se salta.
+    if (mas < 0.01 && i < dias.length - 1) return;
+    gente.forEach((g, j) => h.km[g.id].push(Math.max(van[j], h.km[g.id].at(-1)!)));
+    h.dias.push(d);
+    h.pasos.push(h.pasos.at(-1)! + Math.max(0, mas));
+  });
+  return h;
+}
+/** Por dónde iba cada uno, y qué día, cuando se lleva visto `s`. */
+export function enHistoria(h: Historia, s: number): { dia: string; km: Record<string, number> } {
+  let i = h.pasos.findIndex((p, i) => i && s < p);
+  if (i < 0) i = h.pasos.length - 1;
+  const t = Math.max(0, Math.min(1, (s - h.pasos[i - 1]) / (h.pasos[i] - h.pasos[i - 1] || 1)));
+  return { dia: h.dias[i - 1] ?? "", km: Object.fromEntries(Object.entries(h.km).map(([id, l]) => [id, l[i - 1] + (l[i] - l[i - 1]) * t])) };
+}

@@ -1,16 +1,15 @@
 import { type CSSProperties, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { num, puntosDe } from "./api";
+import { diaCorto, diaDe, num, puntosDe } from "./api";
 import { useAtras } from "./atras";
 import { Avatar, lugar } from "./Avatares";
-import Figura from "./Figura";
-import { piesEn } from "./figura/pinta";
 import { alturaEn, Boton3D, cuadroDe, type DelMapa, Globo, ICONOS, masFino, metros, quieto, SITIO, type Sobre, useAndado, VISTAS } from "./Mapa";
-import { type Camara, camino, type Camino, centro, encuadra, enCamino, enPantalla, indice, type Margen, ojo, type Ojo, type P3, rayo, realce, rumbo, suave, vuelta } from "./mapa3d/cuentas";
+import { type Camara, camino, type Camino, centro, encuadra, enCamino, enHistoria, enPantalla, type Historia, historia, indice, type Margen, ojo, type Ojo, type P3, type Pasado, rayo, realce, rumbo, suave, vuelta } from "./mapa3d/cuentas";
 import { type Colores, HAY_3D, Motor } from "./mapa3d/motor";
 
 type V3 = [number, number, number];
-/** El recorrido por el camino. `t`: segundos desde que se le ha dado; `de`: desde dónde llega la cámara. */
-type Vuelo = { km: number; hasta: number; va: boolean; t: number; de: Camara; giro: number; alza: number; alto: number; queda: number; dicho: number };
+/** Volver a ver lo andado. `s`: por dónde va, de los `pasos` de la historia; `van`, los km de cada uno ahí; `t`: segundos desde que
+ *  se le ha dado; `de`: desde dónde llega la cámara, y `mira`, adonde mira (de alto, en metros de verdad). */
+type Vuelo = { h: Historia; s: number; va: boolean; t: number; van: Record<string, number>; de: Camara; mira?: Camara; queda: number; dicho: number };
 /** `alto`: en la ventana, para mover la página; lo demás, en el mapa. */
 type Dedo = { x: number; y: number; alto: number };
 type Gesto = { en: Map<number, Dedo>; movido: boolean; modo?: "gira" | "dos" | "tumba"; ancla?: P3; de?: [Dedo, Dedo] };
@@ -20,8 +19,6 @@ const GRADO = Math.PI / 180;
 const ALZA = { entera: 50 * GRADO, cerca: 27 * GRADO, vuelo: 24 * GRADO };
 /** El hueco que se deja alrededor: arriba van las caras, y a la derecha, los botones. */
 const MARGEN: Margen = { arriba: 92, abajo: 62, izq: 64, der: 90 };
-/** Lo que mide de alto el lienzo de cada muñeco (bloques.css). */
-const MUNECO = 118;
 const mezcla = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** De un color de la página («var(--cardio)», «#e6b8ff») a los tres números de la gráfica. */
@@ -48,12 +45,15 @@ function entre(a: Camara, b: Camara, t: number, salto = 0): Camara {
   const d = Math.exp(mezcla(Math.log(a.d), Math.log(b.d), t)) * (1 + salto * Math.sin(Math.PI * t));
   return { x: mezcla(a.x, b.x, t), y: mezcla(a.y, b.y, t), z: mezcla(a.z / realce(a.d), b.z / realce(b.d), t) * realce(d), d, giro: a.giro + vuelta(b.giro - a.giro) * t, alza: mezcla(a.alza, b.alza, t) };
 }
-/** Metros por segundo al recorrerla: en un minuto lo que haya, sin ir ni a paso de tortuga ni en cohete. */
-const ritmo = (v: Vuelo) => Math.max(70, Math.min(900, (v.hasta * 1000) / 60));
+const total = (h: Historia) => h.pasos.at(-1)!;
+/** Metros por segundo: en un minuto lo que haya, sin ir ni a paso de tortuga ni en cohete. */
+const ritmo = (v: Vuelo) => Math.max(70, Math.min(900, (total(v.h) * 1000) / 60));
+/** Al volver a verlo, la cámara sigue al que va delante y a los que lleva a menos de estos km. */
+const JUNTOS = 5;
 
-/** El mapa en 3D: el terreno de verdad con las mismas vistas que el plano, y quien anda por él, de pie en su sitio.
- *  `anda`: ahora mismo, en la cinta. `plano`: volver al otro. */
-export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, fuera, propia, mira, setMira, enlace, enlaza, anda, plano }: DelMapa & { anda: boolean; plano: () => void }) {
+/** El mapa en 3D: el terreno de verdad con las mismas vistas que el plano, y la cara de quien anda por él, sobre su sitio.
+ *  `plano`: volver al otro. `pasado`: lo andado día a día, para volver a verlo; mientras, `paso` dice por dónde va cada uno. */
+export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCerca, vistas, fina, fuera, propia, mira, setMira, enlace, enlaza, plano, pasado, paso }: DelMapa & { plano: () => void; pasado?: Pasado; paso: (km?: Record<string, number>) => void }) {
   const marco = useRef<HTMLDivElement>(null), lienzo = useRef<HTMLCanvasElement>(null), capa = useRef<HTMLDivElement>(null), aguja = useRef<SVGSVGElement>(null);
   const motor = useRef<Motor>(undefined);
   const [falla, setFalla] = useState(!HAY_3D);
@@ -66,7 +66,7 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
   // El relieve y los mapas dibujados aquí van con los colores del tema: el cielo, también.
   const deTema = vista === "relieve" || (fuera && vista !== "satelite");
   const [pista, setPista] = useState(() => Number(localStorage.getItem("mapa-3d-pista") ?? 0) < 3);
-  const [pasa, setPasa] = useState<{ km: number; va: boolean; hasta: number }>();
+  const [pasa, setPasa] = useState<{ h: Historia; s: number; va: boolean }>();
   const vuelo = useRef<Vuelo>(undefined);
 
   // La ruta no cambia mientras se ve (la página pone otro mapa si cambia): se cuenta una vez.
@@ -207,77 +207,89 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     setTimeout(() => avisa(true), 560);
   };
 
-  // ---------- Recorrer el camino ----------
+  // ---------- Volver a ver lo andado ----------
   const para = () => {
     if (!vuelo.current) return;
     vuelo.current = undefined;
     setPasa(undefined);
-    setMira(undefined);
+    paso(undefined);
   };
-  /** Detrás de quien anda, mirando hacia donde va. `dt` negativo: de golpe. */
+  /** Detrás del que va delante y de los que lleva cerca, mirando hacia donde van. `dt` negativo: de golpe. */
   const camaraDe = (m: Motor, v: Vuelo, dt: number): Camara => {
-    const d = Math.max(minimo, Math.min(3200, 900 + ritmo(v) * 4)), e = d / 1500;
-    const [x, y] = enCamino(via, Math.min(len, v.km + 0.08 * e));
+    const l = Object.values(v.van), va1 = Math.max(...l), o = m.ojo, base = Math.max(minimo, Math.min(3200, 900 + ritmo(v) * 4));
+    const pts = [...l.filter((k) => k > va1 - JUNTOS), Math.min(len, va1 + (0.08 * base) / 1500)].map((k) => enCamino(via, k));
+    const [x0, x1, y0, y1] = [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
+    // Lo lejos que hace falta para que quepan: en vertical, más.
+    const x = (x0 + x1) / 2, y = (y0 + y1) / 2, d = Math.max(base, Math.hypot(x1 - x0, y1 - y0) * 0.5 * Math.max(2.4, (2.6 * o.f) / o.w)), e = d / 1500;
+    const a = v.mira, [px, py] = enCamino(via, va1);
     const va = (a: number, b: number, k: number) => (dt < 0 ? b : a + (b - a) * (1 - Math.exp(-dt * k)));
-    v.giro = va(v.giro, v.giro + vuelta(rumbo(via, v.km, 0.3 * e, 1.1 * e) - v.giro), 1);
-    v.alto = va(v.alto, m.alturas.en(x, y), 1.8);
-    const c = (alza: number): Camara => ({ x, y, z: v.alto * realce(d), d, giro: v.giro, alza });
+    const giro = rumbo(via, va1, 0.3 * e, 1.1 * e), alto = m.alturas.en(x, y);
+    const c: Camara = a ? { x: va(a.x, x, 2.5), y: va(a.y, y, 2.5), z: va(a.z, alto, 1.8), d: va(a.d, d, 0.9), giro: va(a.giro, a.giro + vuelta(giro - a.giro), 1), alza: a.alza } : { x, y, z: alto, d, giro, alza: ALZA.vuelo };
+    const con = (alza: number): Camara => ({ ...c, z: c.z * realce(c.d), alza });
     // Si hay un monte por medio, se mira desde más arriba.
     let alza = ALZA.vuelo;
     for (; alza < 1.05; alza += 0.09) {
-      const o = ojo(c(alza), 100, 100);
-      if (o.en[2] > m.alturas.en(o.en[0], o.en[1]) * realce(d) + 70 && !m.tapado([x, y, v.alto * realce(d) + 30], o)) break;
+      const q = ojo(con(alza), 100, 100);
+      if (q.en[2] > m.alturas.en(q.en[0], q.en[1]) * realce(c.d) + 70 && !m.tapado([px, py, m.alturas.en(px, py) * realce(c.d) + 30], q)) break;
     }
-    v.alza = va(v.alza, alza, 1.6);
-    return c(v.alza);
+    c.alza = a ? va(a.alza, alza, 1.6) : alza;
+    v.mira = c;
+    return con(c.alza);
   };
   const pasea = (dt: number) => {
     const m = motor.current, v = vuelo.current;
     if (!m || !v) return false;
+    const fin = total(v.h);
     v.t += dt;
     if (v.va) {
-      v.km = Math.min(v.hasta, v.km + (ritmo(v) * dt * (quieto() ? 1 : suave(0.9, 2.6, v.t))) / 1000);
+      v.s = Math.min(fin, v.s + (ritmo(v) * dt * (quieto() ? 1 : suave(0.9, 2.6, v.t))) / 1000);
       v.queda = 1.5;
-      if (v.km >= v.hasta) v.va = false;
+      if (v.s >= fin) v.va = false;
     } else v.queda -= dt;
+    v.van = enHistoria(v.h, v.s).km;
     const a = camaraDe(m, v, dt);
     m.camara = libra(m, v.t < 1.6 && !quieto() ? entre(v.de, a, suave(0, 1.6, v.t)) : a);
     pintaAndado(m);
     v.dicho -= dt;
     if (v.dicho <= 0 || !v.va) {
       v.dicho = m.movil ? 0.25 : 0.12;
-      setMira(v.km);
-      setPasa((p) => (p && p.km === v.km && p.va === v.va && p.hasta === v.hasta ? p : { km: v.km, va: v.va, hasta: v.hasta }));
+      paso(v.van);
+      setPasa((p) => (p && p.s === v.s && p.va === v.va && p.h === v.h ? p : { h: v.h, s: v.s, va: v.va }));
     }
-    return v.va || v.queda > 0;
+    if (v.va || v.queda > 0) return true;
+    // Al acabar, que se vea a todos: también a los que iban más atrás.
+    const l = Object.values(v.van);
+    if (v.s < fin || Math.min(...l) > Math.max(...l) - JUNTOS) return false;
+    vuela(aTodos(), 1800);
+    return true;
   };
-  const arranca = (km: number, hasta: number, va = true) => {
+  const arranca = (h: Historia, s: number, va = true) => {
     const m = motor.current;
     if (!m) return;
     tocado.current = true;
-    const v: Vuelo = { km, hasta, va, t: 0, de: { ...m.camara }, giro: 0, alza: 0, alto: 0, queda: 1.8, dicho: 0 };
+    const v: Vuelo = { h, s, va, t: 0, van: enHistoria(h, s).km, de: { ...m.camara }, queda: 1.8, dicho: 0 };
     camaraDe(m, v, -1);
     vuelo.current = v;
     setSobre(undefined);
+    setMira(undefined);
     setPista(false);
     setCerca("mano");
-    enlaza([0, hasta], "mapa");
+    enlaza([0, Math.min(len, Math.max(...Object.values(h.km).map((l) => l.at(-1)!)) * 1.04)], "mapa");
     m.anda(pasea);
   };
-  /** Lo andado, si es algo; y al llegar a donde voy, dándole otra vez, lo que queda. */
+  /** Desde el principio hasta donde va cada uno; dándole otra vez, se para y sigue, y al acabar, vuelve a empezar. */
   const dale = () => {
-    const v = vuelo.current, yo = vivo.current.gente[0].km;
-    if (!v) return arranca(0, yo > 0.3 ? yo : len);
-    if (v.va) return void ((v.va = false), (v.queda = 0.5));
-    if (v.km < v.hasta - 1e-6) return arranca(v.km, v.hasta);
-    arranca(v.hasta < len - 1e-6 ? v.hasta : 0, len);
+    const v = vuelo.current;
+    if (v?.va) return void ((v.va = false), (v.queda = 0.5));
+    if (v && v.s < total(v.h) - 1e-6) return arranca(v.h, v.s);
+    arranca(historia(pasado, vivo.current.gente, len), 0);
   };
 
-  // ---------- Lo que va encima: caras, muñecos y nombres ----------
+  // ---------- Lo que va encima: caras y nombres ----------
   const lado = useRef(new Map<string, number>()), anchos = useRef(new Map<string, number>());
   const caras = useRef(new Map<string, [number, number]>());
-  /** Lo que gira y se tumba cada muñeco. */
-  const posa = useRef(new Map<string, [number, number]>());
+  /** Dónde tiene cada uno la cara, respecto a su punto: el sitio, y lo que lleva andado hacia él. */
+  const puesto = useRef(new Map<string, { n: number; x: number; y: number }>());
   const coloca = (o: Ojo) => {
     const m = motor.current, e = capa.current;
     if (!m || !e) return;
@@ -291,45 +303,49 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     const fuera = (s: P3, por = 0) => s[2] <= 0 || s[0] < -por || s[0] > o.w + por || s[1] < -por || s[1] > o.h + por;
     const mueve = (h: HTMLElement, x: number, y: number) => void (h.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`);
     // Lo que ya está cogido (izquierda, arriba, ancho y alto): los botones y, después, las caras y los nombres.
-    const cogido = [[0, 0, 46 * (vistas.length + 2) + 14, 60], [o.w - 60, 0, 60, 240], [0, o.h - 62, vuelo.current ? o.w : 64, 62]];
+    const botones = [[0, 0, 46 * (vistas.length + 2) + 14, 60], [o.w - 60, 0, 60, 240], [0, o.h - 62, vuelo.current ? o.w : 64, 62]], cogido = [...botones];
     const cabe = (a: number[]) => a[0] > 4 && a[0] + a[2] < o.w - 4 && a[1] > 2 && a[1] + a[3] < o.h - 2 && cogido.every((b) => a[0] > b[0] + b[2] || a[0] + a[2] < b[0] || a[1] > b[1] + b[3] || a[1] + a[3] < b[1]);
 
-    // La gente, de delante a atrás: el muñeco en su sitio y la cara por encima, con su raya.
+    // La gente, de delante a atrás: un punto en su sitio y la cara por encima, con su raya.
     caras.current.clear();
-    const puestas: { x: number; y: number; cx: number; cy: number }[] = [];
-    const lista = gente.map((g) => ({ g, k: g.id === "yo" && vuelo.current ? vuelo.current.km : g.km })).map((x) => ({ ...x, ...en(x.k) })).sort((a, b) => a.s[2] - b.s[2]);
-    for (const [i, { g, k, p, s }] of lista.entries()) {
+    const puestas: { cx: number; cy: number }[] = [];
+    const lista = gente.map((g) => ({ g, k: vuelo.current?.van[g.id] ?? g.km })).map((x) => ({ ...x, ...en(x.k) })).sort((a, b) => a.s[2] - b.s[2]);
+    // El sitio para la cara, primero a mí.
+    for (const [i, { g, p, s }] of [...lista.entries()].sort((a, b) => Number(b[1].g.id === "yo") - Number(a[1].g.id === "yo"))) {
       const h = e.querySelector<HTMLElement>(`[data-quien="${CSS.escape(g.id)}"]`);
       if (!h) continue;
       h.hidden = fuera(s, 30);
-      if (h.hidden) continue;
-      // De lejos no se le vería: solo la cara.
-      const tam = s[2] < 24000 ? Math.max(0.5, Math.min(1, 0.36 + 1500 / s[2])) : 0;
-      const alza = Math.min(48, m.camara.alza / GRADO), pies = 1 - piesEn(alza);
-      posa.current.set(g.id, [(rumbo(via, k, 0.05, 0.25) - m.camara.giro) / GRADO - 90, alza]);
-      // Si van juntos, uno al lado del otro.
-      let x = s[0];
-      while (tam && puestas.some((q) => Math.abs(q.x - x) < 30 * tam && Math.abs(q.y - s[1]) < 40 * tam)) x += 34 * tam;
-      // La cara, encima; si ahí ya hay otra, a los lados o más arriba, donde quepa.
-      const alto = tam ? MUNECO * tam * (pies - 0.04) + 24 : 48;
-      const sitios = [[0, 0], [-46, 6], [46, 6], [-24, -46], [24, -46], [-70, -40], [70, -40], [0, -92]].map(([a, b]) => [x + a, s[1] - alto + b]);
+      if (h.hidden) {
+        puesto.current.delete(g.id);
+        continue;
+      }
+      // De cerca, más alta: que se vea el camino que tiene por delante.
+      const alto = 48 + 30 * (1 - suave(3000, 12000, s[2]));
+      // Si ahí ya hay otra o un botón, a los lados, más arriba o a su altura, donde quepa. Y si no estorba, donde estaba.
+      const sitios = [[0, 0], [-46, 6], [46, 6], [-24, -46], [24, -46], [-70, -40], [70, -40], [0, -92], [-48, alto - 4], [48, alto - 4]].map(([a, b]) => [s[0] + a, s[1] - alto + b]);
       const libre = (c: number[]) => puestas.every((q) => Math.abs(q.cx - c[0]) > 42 || Math.abs(q.cy - c[1]) > 44);
-      const [cx, cy] = sitios.find((c) => libre(c) && c[1] > 40 && c[0] > 22 && c[0] < o.w - 22) ?? sitios.find(libre) ?? sitios[0];
-      puestas.push({ x, y: s[1], cx, cy });
+      const bien = (c: number[]) => libre(c) && c[1] > 40 && c[0] > 22 && c[0] < o.w - 22 && botones.every((b) => c[0] + 20 < b[0] || c[0] - 20 > b[0] + b[2] || c[1] + 20 < b[1] || c[1] - 36 > b[1] + b[3]);
+      const antes = puesto.current.get(g.id), orden = sitios.map((c, n) => ({ c, n }));
+      const { c: [ax, ay], n } = orden.find(({ c, n }) => (!n || (vuelo.current && n === antes?.n)) && bien(c)) ?? orden.find(({ c }) => bien(c)) ?? orden.find(({ c }) => libre(c)) ?? orden[0];
+      // Va hacia su sitio poco a poco, que no salte al adelantarse unos a otros.
+      const pone = { n, x: ax - s[0], y: ay - s[1] };
+      if (antes && !quieto()) {
+        [pone.x, pone.y] = [mezcla(antes.x, pone.x, 0.2), mezcla(antes.y, pone.y, 0.2)];
+        if (Math.hypot(pone.x + s[0] - ax, pone.y + s[1] - ay) > 0.6) m.pide();
+        else [pone.x, pone.y] = [ax - s[0], ay - s[1]];
+      }
+      puesto.current.set(g.id, pone);
+      const [cx, cy] = [s[0] + pone.x, s[1] + pone.y];
+      puestas.push({ cx: ax, cy: ay });
       caras.current.set(g.id, [cx, cy]);
       mueve(h, s[0], s[1]);
       h.style.zIndex = String(200 - i);
-      h.style.setProperty("--dx", `${(x - s[0]).toFixed(1)}px`);
       h.style.setProperty("--cx", `${(cx - s[0]).toFixed(1)}px`);
       h.style.setProperty("--cy", `${(cy - s[1]).toFixed(1)}px`);
-      h.style.setProperty("--palo", `${Math.hypot(cx - x, cy - s[1]).toFixed(1)}px`);
-      h.style.setProperty("--tuerce", `${Math.atan2(cx - x, s[1] - cy).toFixed(3)}rad`);
+      h.style.setProperty("--palo", `${Math.hypot(cx - s[0], cy - s[1]).toFixed(1)}px`);
+      h.style.setProperty("--tuerce", `${Math.atan2(cx - s[0], s[1] - cy).toFixed(3)}rad`);
       h.classList.toggle("tapado", !vuelo.current && m.tapado(p, o));
-      const f = h.querySelector<HTMLElement>(".muneco3d")!;
-      f.hidden = !tam;
-      f.style.transformOrigin = `50% ${(MUNECO * pies).toFixed(1)}px`;
-      f.style.transform = `translate(-50%,${(-MUNECO * pies).toFixed(1)}px) scale(${(tam || 1).toFixed(3)})`;
-      cogido.push([cx - 26, cy - 42, 52, 64], [x - 14 * tam, cy, 28 * tam + 4, s[1] - cy + 4]);
+      cogido.push([cx - 26, cy - 42, 52, 64], [s[0] - 6, cy, 12, s[1] - cy + 6]);
     }
     // Las paradas y, donde quepan, los pueblos de paso.
     const sitios = [...e.querySelectorAll<HTMLElement>("[data-sitio]")].sort((a, b) => Number(b.dataset.parada) - Number(a.dataset.parada));
@@ -361,12 +377,12 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
   const pone = useRef(coloca);
   pone.current = coloca;
 
-  /** Hasta dónde llega el color de cada uno: el mío, al recorrerla, va creciendo. */
+  /** Hasta dónde llega el color de cada uno: al volver a verlo, va creciendo. */
   const tinta = useRef(new Map<string, V3>());
   const pintaAndado = (m: Motor) => {
     m.gente = vivo.current.gente.map((g) => {
       if (!tinta.current.has(g.color)) tinta.current.set(g.color, color(g.color));
-      return { km: g.id === "yo" && vuelo.current ? Math.min(g.km, vuelo.current.km) : g.km, color: tinta.current.get(g.color)! };
+      return { km: vuelo.current?.van[g.id] ?? g.km, color: tinta.current.get(g.color)! };
     });
   };
 
@@ -595,9 +611,10 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
     senalado.current = true;
     setMira(dos.k);
   };
-  /** Su globo, al pasar el ratón o al tocarlo. `de`: una persona, que lo tiene en la cara. */
+  /** Su globo, al pasar el ratón o al tocarlo. `de`: una persona, que lo tiene en la cara (mientras se mueven, no). */
   const pasaPor = (x: Omit<Sobre, "x" | "y">, de?: string) => {
     const pon = (e: PE | ME) => {
+      if (de && vuelo.current) return;
       const q = capa.current!.getBoundingClientRect(), b = (e.currentTarget as Element).getBoundingClientRect(), f = de && caras.current.get(de);
       setSobre({ ...x, x: f ? f[0] : b.left + b.width / 2 - q.left, y: f ? f[1] - 16 : b.top + b.height / 2 - q.top });
     };
@@ -606,8 +623,12 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
 
   if (falla)
     return <div className="mapa-caja"><div className="mapa sin-3d"><p>Este dispositivo no puede enseñar el mapa en 3D.</p><button className="go b" onClick={plano}>Volver al mapa plano</button></div></div>;
-  const sig = puntos.find((p) => p.parada && p.k > km)?.n;
-  const luego = pasa && puntos.find((p) => p.k > pasa.km + 0.02);
+  // Mientras se vuelve a ver, por dónde iba yo; y quién iba delante.
+  const antes = pasa && enHistoria(pasa.h, pasa.s), voy = antes?.km.yo ?? km;
+  const sig = puntos.find((p) => p.parada && p.k > voy)?.n;
+  const luego = puntos.find((p) => p.k > voy + 0.02);
+  const primero = antes && todos.reduce((a, b) => ((antes.km[b.id] ?? 0) > (antes.km[a.id] ?? 0) + 0.005 ? b : a));
+  const nuevo = todos.every((x) => x.km < 0.3);
   const boton = (t: string, haz: () => void, dibujo: ReactNode, mas: object = {}) => <button aria-label={t} title={t} onClick={haz} {...mas}>{dibujo}</button>;
   const trazo = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
   return (
@@ -615,12 +636,11 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
       <canvas ref={lienzo} className="mapa" role="img" aria-label={`Mapa en 3D de ${r.name}: vas por el kilómetro ${num(km)}`} />
       <div ref={capa} className={`capa3d ${cerca === "" && !pasa ? "" : "cerca"} ${listo ? "listo" : ""}`} onPointerDown={toca} onPointerMove={arrastra} onPointerUp={suelta} onPointerCancel={suelta} onLostPointerCapture={(e) => e.target === e.currentTarget && suelta(e)} onPointerLeave={(e) => void (e.pointerType === "mouse" && !g.current.en.size && deja())} onClickCapture={(e) => g.current.movido && e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         {puntos.map((p, i) => (
-          <span key={`${i}-${p.n}`} hidden className={`sitio3d ${p.parada ? "parada" : ""} ${p.n === sig ? "siguiente" : ""} ${km >= p.k ? "hecha" : ""} ${p.parada && p.k === len ? "fin" : ""}`} data-sitio={p.k} data-n={p.n} data-parada={p.parada ? 1 : 0} {...pasaPor({ n: p.n, k: p.k, parada: p.parada })}><i /><b>{p.n}</b></span>
+          <span key={`${i}-${p.n}`} hidden className={`sitio3d ${p.parada ? "parada" : ""} ${p.n === sig ? "siguiente" : ""} ${voy >= p.k ? "hecha" : ""} ${p.parada && p.k === len ? "fin" : ""}`} data-sitio={p.k} data-n={p.n} data-parada={p.parada ? 1 : 0} {...pasaPor({ n: p.n, k: p.k, parada: p.parada })}><i /><b>{p.n}</b></span>
         ))}
         {gente.map((x) => (
           <span key={x.id} hidden className="anda3d" data-quien={x.id} style={{ "--c": x.color } as CSSProperties}>
             <i /><u />
-            <span className="muneco3d"><Figura id="andar" vel={x.id === "yo" && (anda || pasa?.va || andado < km - 0.02) ? undefined : 0} camara={() => posa.current.get(x.id) ?? [0, 20]} /></span>
             <span className="cara3d" {...pasaPor({ n: x.nombre, k: x.km, parada: false, ...(x.id === "yo" ? { yo: true } : { otro: lugar(r.stops, x.km) }) }, x.id)}><b>{x.nombre}</b><Avatar icono={x.icono} color={x.color} /></span>
           </span>
         ))}
@@ -640,11 +660,12 @@ export default function Mapa3D({ r, places, heights, gente: todos, cerca, setCer
         {boton(grande ? "Volver a la página" : "Verlo en grande", () => setGrande(!grande), <svg viewBox="0 0 20 20" width="18" height="18" {...trazo}><path d={grande ? "M7 3v4H3M13 3v4h4M17 13h-4v4M3 13h4v4" : "M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"} /></svg>, { "aria-pressed": grande })}
       </div>
       <div className={`vuelo3d ${pasa ? "abierto" : ""}`}>
-        {boton(pasa?.va ? "Parar" : !pasa ? (km > 0.3 ? "Recorrer lo que llevas andado" : "Recorrer la ruta") : pasa.km < pasa.hasta - 1e-6 ? "Seguir" : pasa.hasta < len - 1e-6 ? "Seguir hasta el final" : "Volver a empezar", dale, <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden><path d={pasa?.va ? "M7 5h3.500v14H7zM13.500 5H17v14h-3.500z" : "M8 5l11.500 7L8 19z"} /></svg>)}
-        {pasa && <>
-          <input type="range" min={0} max={len} step={len / 1000} value={pasa.km} aria-label="Por dónde vas" onChange={(e) => arranca(Number(e.target.value), Math.max(pasa.hasta, Number(e.target.value)), false)} />
-          <p><b>km {num(pasa.km)}</b> · {metros(alturaEn(heights, pasa.km) ?? 0)}{luego && <span> · {luego.n}, a {num(luego.k - pasa.km)} km</span>}</p>
-          {boton("Dejar de recorrerla", () => (para(), setCerca("")), <svg viewBox="0 0 24 24" width="20" height="20" {...trazo}><path d="M6 6l12 12M18 6 6 18" /></svg>)}
+        {boton(pasa?.va ? "Parar" : !pasa ? (nuevo ? "Recorrer la ruta" : todos.length > 1 ? "Ver cómo habéis llegado hasta aquí" : "Ver cómo has llegado hasta aquí") : pasa.s < total(pasa.h) - 1e-6 ? "Seguir" : "Volver a empezar", dale, <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden><path d={pasa?.va ? "M7 5h3.500v14H7zM13.500 5H17v14h-3.500z" : "M8 5l11.500 7L8 19z"} /></svg>)}
+        {pasa && antes && <>
+          <input type="range" min={0} max={total(pasa.h)} step={total(pasa.h) / 1000} value={pasa.s} aria-label="Por dónde vais" onChange={(e) => arranca(pasa.h, Number(e.target.value), false)} />
+          <p>{antes.dia ? <><b>{diaDe(antes.dia).slice(0, 3)} {diaCorto(antes.dia)}</b> · <span>Tú, </span>km {num(voy)}{todos.length > 1 && <span> · {primero!.id === "yo" ? "Vas delante" : `${primero!.nombre} va delante, a ${num(antes.km[primero!.id] - voy)} km`}</span>}</>
+            : <><b>km {num(voy)}</b> · {metros(alturaEn(heights, voy) ?? 0)}{luego && <span> · {luego.n}, a {num(luego.k - voy)} km</span>}</>}</p>
+          {boton("Dejar de verlo", () => (para(), setCerca("")), <svg viewBox="0 0 24 24" width="20" height="20" {...trazo}><path d="M6 6l12 12M18 6 6 18" /></svg>)}
         </>}
       </div>
     </div>

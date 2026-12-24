@@ -48,8 +48,8 @@ function tramo(cerca: string, gente: Quien[], paradas: Lugar[], len: number): [n
 export type Enlace = { k: [number, number]; de: "mapa" | "perfil"; n: number };
 
 /** El terreno: la silueta de la ruta con sus cuestas, quién va por dónde y lo que queda por subir. `mira`, el kilómetro
- * que se señala aquí o en el mapa. */
-export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, mira, setMira, enlace, enlaza }: { ruta: string; h: Alturas; len: number; puntos: Lugar[]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; mira?: number; setMira: (k?: number) => void; enlace?: Enlace; enlaza: (k: [number, number], de: Enlace["de"]) => void }) {
+ * que se señala aquí o en el mapa. `paso`: por dónde iba cada uno, mientras se vuelve a ver en el mapa. */
+export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, mira, setMira, enlace, enlaza, paso }: { paso?: Record<string, number>; ruta: string; h: Alturas; len: number; puntos: Lugar[]; gente: Quien[]; cerca: string; setCerca: (c: string) => void; mira?: number; setMira: (k?: number) => void; enlace?: Enlace; enlaza: (k: [number, number], de: Enlace["de"]) => void }) {
   const caja = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(1000);
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
     return () => o.disconnect();
   }, []);
   const km = gente[0].km;
-  const andado = useAndado(ruta, km);
+  const ya = useAndado(ruta, km), andado = paso?.yo ?? ya;
   const paradas = useMemo(() => puntos.filter((p) => p.parada), [ruta, puntos.length]);
   // Adonde se ha llevado a mano (rueda, dedos o botones); al elegir a alguien, vuelve a lo suyo.
   const [mano, setMano] = useState<{ r: [number, number]; ya: boolean }>();
@@ -127,7 +127,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
   if (hi - lo < 80) [lo, hi] = [lo - (80 - hi + lo) / 2, hi + (80 - hi + lo) / 2];
   const x = (k: number) => ((k - k0) / (k1 - k0)) * W;
   // A qué altura va cada cara: si dos van muy juntas, una sube más.
-  const vis = gente.map((o) => ({ ...o, k: o.id === "yo" ? andado : o.km })).filter((o) => o.k >= k0 - 1e-6 && o.k <= k1 + 1e-6);
+  const vis = gente.map((o) => ({ ...o, k: o.id === "yo" ? andado : (paso?.[o.id] ?? o.km) })).filter((o) => o.k >= k0 - 1e-6 && o.k <= k1 + 1e-6);
   const px = (k: number) => (x(k) / W) * ancho;
   const palo = new Map<string, number>();
   for (const o of [...vis].sort((a, b) => px(a.k) - px(b.k))) {
@@ -239,7 +239,7 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
             <button aria-label="Alejar el terreno" title="Alejar" disabled={entera} onClick={() => zoom(2, undefined, false)}>−</button>
           </div>
       </div>
-      <div className="perfil-caja" ref={caja} style={{ height: H }}>
+      <div className={`perfil-caja ${paso ? "pasando" : ""}`} ref={caja} style={{ height: H }}>
         <svg className={entera ? "" : "cerca"} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={mueve} onPointerDown={toca} onPointerUp={suelta} onPointerCancel={suelta} onPointerLeave={(e) => (suelta(e), e.pointerType === "mouse" && setMira(undefined))} role="img" aria-label={`Perfil de la ruta: de ${metros(Math.min(...alts))} a ${metros(Math.max(...alts))}`}>
           <defs>
             <linearGradient id="perfil-luz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".34" /><stop offset=".55" stopColor="#fff" stopOpacity=".04" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
@@ -256,9 +256,9 @@ export default function Perfil({ ruta, h, len, puntos, gente, cerca, setCerca, m
           {mira !== undefined && en(mira) && <line x1={x(mira)} x2={x(mira)} y1={arriba - 18} y2={H} stroke="var(--paint)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
         </svg>
         {/* Fuera del SVG, para que no se estire con el dibujo. */}
-        {mira === undefined && !gente.some((o) => Math.abs(x(o.km) - x(cima.k)) < 60) && !(x(cima.k) > W - 140 && y(cima.m) < 90) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
+        {mira === undefined && !vis.some((o) => Math.abs(x(o.k) - x(cima.k)) < 60) && !(x(cima.k) > W - 140 && y(cima.m) < 90) && <span className="perfil-cima" style={{ ...sitio(cima.k, cima.m), "--tx": x(cima.k) < 60 ? "0%" : x(cima.k) > W - 60 ? "-100%" : "-50%" } as CSSProperties}>▲ {metros(cima.m)}</span>}
         {/* Cada cara, un poco por encima de la silueta, con una raya hasta su punto (como en el mapa). */}
-        {[...vis].reverse().map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.km)}, a ${metros(alturaEn(h, o.km) ?? lo)} de altura`} style={{ ...sitio(o.k, alturaEn(h, o.k) ?? lo), "--palo": `${palo.get(o.id)}px`, "--c": o.color } as CSSProperties}><Avatar icono={o.icono} color={o.color} /></span>)}
+        {[...vis].reverse().map((o) => <span key={o.id} className="perfil-cara" title={`${o.nombre}, km ${num(o.k)}, a ${metros(alturaEn(h, o.k) ?? lo)} de altura`} style={{ ...sitio(o.k, alturaEn(h, o.k) ?? lo), "--palo": `${palo.get(o.id)}px`, "--c": o.color } as CSSProperties}><Avatar icono={o.icono} color={o.color} /></span>)}
         {mira !== undefined && en(mira) && <>
           <i className="perfil-punto" style={sitio(mira, alturaEn(h, mira) ?? lo)} />
           <span className="perfil-dato" style={{ left: `${(x(mira) / W) * 100}%`, "--tx": x(mira) < 180 ? "-8%" : x(mira) > W - 180 ? "-92%" : "-50%" } as CSSProperties}><b>{metros(alturaEn(h, mira) ?? 0)}</b> km {num(mira)} · {g > 0 ? `sube al ${g} %` : g < 0 ? `baja al ${-g} %` : "llano"}{junto && Math.abs(junto.k - mira) < (k1 - k0) / 60 ? ` · ${junto.n}` : ""}</span>

@@ -603,8 +603,13 @@ el usuario, 2026-12-13).
 - **Rutas:** los kilómetros de la cinta avanzan por un recorrido real (Alpujarra, Camino de Santiago), con mapa y GPX. Mapa en `ui/src/Mapa.tsx`, con el relieve del IGN de fondo (`scripts/relieve_mapa.py <ruta>`; de momento, La Alpujarra).
 - **Hecho (2026-12-24): el recorrido en 3D.** Botón «3D» del mapa, con las cuatro vistas y en cualquier ruta, también las propias y
   las de fuera de España. Motor propio en WebGL2, sin librerías y sin conexión: las mismas teselas de los mapas puestas sobre las
-  alturas del terreno, el camino encima y el muñeco de cada uno en su sitio, visto desde donde mira la cámara. Va enlazado con «El
-  terreno», como el mapa plano. «Recorrer» vuela de la salida al final, con barra para ir a cualquier punto; y pantalla completa.
+  alturas del terreno, el camino encima y la cara de cada uno sobre su sitio (sin muñeco: lo quitó el usuario). Va enlazado con «El
+  terreno», como el mapa plano. Y pantalla completa.
+  - El botón de reproducir vuelve a ver lo andado entre todos (decisión del usuario): salen todos del principio, cada uno avanza los
+    días que anduvo, también en «El terreno», y acaba donde va cada uno, no en el destino. La cámara sigue al que va delante y a los
+    que lleva a menos de 5 km, y al final se ve a todos. Los días salen de `share::past`: los míos, de mis paseos; los de los demás,
+    de los km por día de su tarjeta, que no dice en qué ruta, así que se cuentan hacia atrás desde el último. En una ruta en la que
+    nadie ha andado, la recorre entera.
   - `ui/src/Mapa3D.tsx`, la vista (cámaras, gestos, vuelo y lo que va encima); `ui/src/mapa3d/`: `motor.ts` (qué teselas y con cuánto
     detalle), `sombreadores.ts`, `alturas.ts` y `cuentas.ts` (las cuentas, con pruebas en `ui/test/mapa3d.test.ts`).
   - Alturas: `bin/mapas/alturas.mbtiles`, unos 20 MB para todas las rutas, en `/mapa/alturas/z/x/y`. Las baja el programa solo

@@ -121,6 +121,8 @@ pub struct Road {
     pub base_theirs: f64,
     /// Su `famKm` la última vez: si vuelve a empezar de cero, lo andado no se pierde.
     pub last_theirs: f64,
+    /// Todo lo que había andado la última vez: dice si `famKm` baja porque ha empezado de nuevo o porque ha corregido un paseo.
+    pub last_total: Option<f64>,
     /// El día que nos juntamos, y lo que llevaba cada uno entonces.
     pub met: Option<String>,
     pub met_mine: f64,
@@ -160,13 +162,16 @@ impl Road {
         (mine, self.km - mine)
     }
 
-    /// Lo suyo de la tarjeta y lo mío: mira si nos hemos juntado o si ya estamos de vuelta.
-    pub fn step(&mut self, my_total: f64, their_fam: f64, today: &str) {
-        // Su contador ha vuelto a empezar (ha cambiado de grupo): lo andado se queda.
-        if their_fam + 0.5 < self.last_theirs {
+    /// Lo suyo de la tarjeta (`famKm` y `totalKm`) y lo mío: mira si nos hemos juntado o si ya estamos de vuelta.
+    pub fn step(&mut self, my_total: f64, their_fam: f64, their_total: f64, today: &str) {
+        let less = self.last_theirs - their_fam;
+        // Ha borrado o corregido un paseo: su total baja lo mismo, y esos km dejan de contar también aquí.
+        let fixed = self.last_total.is_some_and(|t| (t - their_total - less).abs() < 0.5) && their_total > 0.5;
+        // Su contador ha vuelto a empezar (ha cambiado de grupo, o lo ha borrado todo): lo andado se queda.
+        if less > 0.5 && !fixed {
             self.base_theirs = their_fam - (self.last_theirs - self.base_theirs);
         }
-        self.last_theirs = their_fam;
+        (self.last_theirs, self.last_total) = (their_fam, Some(their_total));
         let (m, t) = self.walked(my_total);
         if self.met.is_none() && self.km > 0.0 && m + t >= self.km {
             self.met = Some(today.into());
@@ -336,20 +341,33 @@ mod tests {
     fn there_and_back() {
         // Yo llevaba 100 km andados y él 20 cuando empezó un camino de 300.
         let mut r = Road::new(lanjaron(), home("Madrid", 40.42, -3.7), 300.0, vec![], false, 100.0, 20.0);
-        r.step(200.0, 120.0, "2027-01-01");
+        r.step(200.0, 120.0, 320.0, "2027-01-01");
         assert_eq!((r.progress(200.0).phase, r.progress(200.0).left), ("ida", 100.0));
         // Él cambia de grupo y su contador empieza de cero: lo suyo no se pierde.
-        r.step(200.0, 5.0, "2027-01-02");
+        r.step(200.0, 5.0, 325.0, "2027-01-02");
         assert_eq!(r.walked(200.0), (100.0, 100.0));
-        r.step(260.0, 45.0, "2027-01-03");
+        r.step(260.0, 45.0, 365.0, "2027-01-03");
         assert_eq!((r.met.as_deref(), r.met_mine, r.met_theirs), (Some("2027-01-03"), 160.0, 140.0));
         // De vuelta: a mí me tocan 160 km y a él 140.
         let p = r.progress(300.0);
         assert_eq!((p.phase, p.mine, p.mine_of, p.theirs_of), ("vuelta", 40.0, 160.0, 140.0));
-        r.step(420.0, 100.0, "2027-02-01");
+        r.step(420.0, 100.0, 420.0, "2027-02-01");
         assert!(r.back.is_none(), "él aún no ha vuelto");
-        r.step(420.0, 185.0, "2027-02-02");
+        r.step(420.0, 185.0, 505.0, "2027-02-02");
         assert_eq!((r.back.as_deref(), r.progress(500.0).phase), (Some("2027-02-02"), "hecho"));
+    }
+
+    #[test]
+    fn a_walk_they_delete_stops_counting() {
+        let mut r = Road::new(lanjaron(), home("Madrid", 40.42, -3.7), 300.0, vec![], false, 0.0, 0.0);
+        r.step(0.0, 26.9, 31.1, "2027-01-01");
+        // Borra un paseo de 1,82 km: su contador y su total bajan lo mismo.
+        r.step(0.0, 25.08, 29.28, "2027-01-02");
+        assert_eq!(r.progress(0.0).theirs, 25.08);
+        // Lo borra todo y empieza otra vez: lo que ya había andado aquí se queda.
+        r.step(0.0, 0.0, 0.0, "2027-01-03");
+        r.step(0.0, 2.0, 2.0, "2027-01-04");
+        assert!((r.progress(0.0).theirs - 27.08).abs() < 1e-9);
     }
 
     #[test]
@@ -365,11 +383,11 @@ mod tests {
     #[test]
     fn moving_keeps_what_was_walked() {
         let mut r = Road::new(lanjaron(), home("Berlín", 52.52, 13.4), 2300.0, vec![], false, 0.0, 0.0);
-        r.step(150.0, 100.0, "2027-01-01");
+        r.step(150.0, 100.0, 100.0, "2027-01-01");
         assert!(r.met.is_none());
         // Se muda a Granada: 50 km. Ya os llega, y os juntáis ese día.
         r.reshape(lanjaron(), home("Granada", 37.18, -3.6), 50.0, vec![], false);
-        r.step(150.0, 100.0, "2027-01-02");
+        r.step(150.0, 100.0, 100.0, "2027-01-02");
         assert_eq!((r.met.as_deref(), r.legs()), (Some("2027-01-02"), (30.0, 20.0)));
     }
 }

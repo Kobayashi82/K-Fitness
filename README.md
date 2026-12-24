@@ -33,8 +33,8 @@ K-Fitness lleva el plan de ejercicio de cada día, avisa de cuándo toca moverse
   una cámara, solo cuenta si se te ve andar.
 - **Bicicleta estática**: resistencia y metros a mano. Si no tienes, se quita en Ajustes y el plan no la propone.
 - **Rutas**: lo andado avanza por un mapa con relieve, satélite y perfil del terreno, y la cinta sigue sus cuestas. Vienen
-  los Caminos de Santiago y varias por Granada, y se pueden crear otras por sitios, en el mapa o con un GPX. También en 3D, con
-  un vuelo por todo el camino.
+  los Caminos de Santiago y varias por Granada, y se pueden crear otras por sitios, en el mapa o con un GPX. También en 3D, donde
+  se puede volver a ver, día a día, cómo ha llegado cada uno hasta donde va.
 
 ### Salud y comida
 

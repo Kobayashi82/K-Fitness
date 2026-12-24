@@ -1059,6 +1059,54 @@ pub fn friend(c: &Value) -> Option<Friend> {
     })
 }
 
+/// Cómo se ha andado una ruta entre todos: los días en que alguien avanzó y, de cada uno, los km que llevaba al acabarlos.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Past {
+    pub days: Vec<String>,
+    /// Lo mío, con «yo»; lo de los demás, con su id.
+    pub km: BTreeMap<String, Vec<f64>>,
+}
+
+/// Lo mío sale de mis paseos. Los demás mandan los km de cada día sin decir en qué ruta: se cuentan hacia atrás desde el último,
+/// primero los de la ruta por la que van. Lo que es de antes de sus días guardados se reparte por los días de antes.
+pub fn past(all: &[Activity], state: &State, friends: &[Friend], route: &str) -> Past {
+    let mut each: BTreeMap<String, (f64, BTreeMap<String, f64>)> = BTreeMap::new();
+    let mut mine = BTreeMap::new();
+    for a in all.iter().filter(|a| walk::is_walk(a) && a.route.as_deref() == Some(route) && a.route_meters() > 0.0) {
+        *mine.entry(walk::day(a.ts).to_string()).or_default() += a.route_meters() / 1000.0;
+    }
+    each.insert("yo".into(), (walk::progress(all).get(route).copied().unwrap_or(0.0), mine));
+    for f in friends {
+        let here = f.route == route;
+        let total = if here { f.km } else { f.routes.get(route).copied().unwrap_or(0.0) };
+        let (mut skip, mut left, mut days) = (if here { 0.0 } else { f.km }, total, BTreeMap::new());
+        for (day, v) in state.days_of(&f.id).into_iter().rev() {
+            let km = v.first().copied().unwrap_or(0.0);
+            let other = km.min(skip);
+            skip -= other;
+            let km = (km - other).min(left);
+            left -= km;
+            if km > 0.0 {
+                days.insert(day, km);
+            }
+        }
+        each.insert(f.id.clone(), (total, days));
+    }
+    each.retain(|_, (total, _)| *total > 0.0);
+    let days: Vec<String> = each.values().flat_map(|(_, d)| d.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let km = each.into_iter().map(|(id, (total, own))| {
+        let first = days.iter().position(|d| own.contains_key(d)).map_or(days.len(), |i| i + 1);
+        let before = (total - own.values().sum::<f64>()).max(0.0);
+        let mut sum = 0.0;
+        let km = days.iter().enumerate().map(|(i, d)| {
+            sum += own.get(d).copied().unwrap_or(0.0) + if i < first { before / first as f64 } else { 0.0 };
+            sum.min(total)
+        });
+        (id, km.collect())
+    });
+    Past { km: km.collect(), days }
+}
+
 /// Lo que llega del servidor: los demás, y los ánimos nuevos que me han mandado.
 pub fn receive(members: &Value, state: &mut State) -> Vec<Friend> {
     let mut out: Vec<Friend> = Vec::new();
@@ -1085,11 +1133,39 @@ pub fn receive(members: &Value, state: &mut State) -> Vec<Friend> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Local;
+    use chrono::{Local, TimeZone};
     use crate::{activity, db};
 
     fn me() -> State {
         State { member: "0123456789ab".into(), ..State::default() }
+    }
+
+    #[test]
+    fn how_the_route_was_walked() {
+        let at = |d: u32| Local.with_ymd_and_hms(2026, 12, d, 12, 0, 0).unwrap().timestamp();
+        let walk = |d: u32, km: f64, route: &str| Activity { kind: "walk".into(), ts: at(d), seconds: 600, meters: Some(km * 1000.0), incline: None, resistance: None, sets: vec![], planned: false, source: "manual".into(), route: Some(route.into()), played: 0.0 };
+        let all = [walk(21, 4.0, "alpujarra"), walk(21, 2.0, "alpujarra"), walk(22, 9.0, "caminito"), walk(24, 1.0, "alpujarra")];
+        let person = |id: &str, route: &str, km: f64, routes: &[(&str, f64)]| Friend {
+            routes: routes.iter().map(|(r, k)| (r.to_string(), *k)).collect(),
+            ..friend(&serde_json::json!({ "app": APP, "id": id, "route": { "id": route, "km": km } })).unwrap()
+        };
+        let mut s = me();
+        let days = |l: &[(u32, f64)]| l.iter().map(|(d, km)| (format!("2026-12-{d}"), vec![*km, 0.0])).collect::<BTreeMap<_, _>>();
+        // Sus últimos 7 km son de esta ruta; los del 20, de otra.
+        s.days.insert("aaaaaaaaaaaa".into(), days(&[(20, 4.0), (22, 3.0), (23, 4.0)]));
+        // Ahora va por otra: lo último es de allí.
+        s.days.insert("bbbbbbbbbbbb".into(), days(&[(21, 5.0), (22, 2.0), (23, 3.0)]));
+        // Le faltan días: lo de antes, repartido hasta el primero que se sabe.
+        s.days.insert("cccccccccccc".into(), days(&[(22, 1.0)]));
+        let l = [person("aaaaaaaaaaaa", "alpujarra", 7.0, &[("alpujarra", 7.0), ("caminito", 4.0)]), person("bbbbbbbbbbbb", "caminito", 3.0, &[("alpujarra", 7.0)]), person("cccccccccccc", "alpujarra", 5.0, &[]), person("dddddddddddd", "caminito", 5.0, &[])];
+        let p = past(&all, &s, &l, "alpujarra");
+        assert_eq!(p.days, ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]);
+        assert_eq!(p.km["yo"], [6.0, 6.0, 6.0, 7.0]);
+        assert_eq!(p.km["aaaaaaaaaaaa"], [0.0, 3.0, 7.0, 7.0]);
+        assert_eq!(p.km["bbbbbbbbbbbb"], [5.0, 7.0, 7.0, 7.0]);
+        assert_eq!(p.km["cccccccccccc"], [2.0, 5.0, 5.0, 5.0]);
+        assert!(!p.km.contains_key("dddddddddddd"), "nunca ha pasado por aquí");
+        assert_eq!(past(&[], &me(), &[], "alpujarra"), Past::default());
     }
 
     #[test]
@@ -1332,7 +1408,7 @@ mod tests {
         assert_eq!(get("road-met-1"), (None, 0.0));
         // Un camino de 1.200 km en el que nos juntamos: dos logros; la vuelta, aún no.
         let mut r = crate::roads::Road::new(crate::roads::lanjaron(), crate::roads::london(), 1200.0, vec![], false, 0.0, 0.0);
-        r.step(700.0, 600.0, "2027-03-20");
+        r.step(700.0, 600.0, 600.0, "2027-03-20");
         st.roads.insert("x".into(), r);
         st.record_roads(two);
         save_state(&c, 1, &st).unwrap();

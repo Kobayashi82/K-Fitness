@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aMetros, camino, centro, choca, desempaqueta, encuadra, enCamino, enPantalla, entreMuestras, LADO, ojo, type P2, type P3, rayo, rumbo, vuelta } from "../src/mapa3d/cuentas.ts";
+import { aMetros, camino, centro, choca, desempaqueta, encuadra, enCamino, enHistoria, enPantalla, entreMuestras, historia, LADO, ojo, type P2, type P3, rayo, rumbo, vuelta } from "../src/mapa3d/cuentas.ts";
 
 /** Lo mismo que hace `pack` en core/src/terrain.rs. */
 function empaqueta(v: number[]) {
@@ -76,4 +76,22 @@ test("el encuadre mete la ruta entera en su hueco", () => {
 test("el giro más corto", () => {
   assert.ok(Math.abs(vuelta(1.9 * Math.PI) + 0.1 * Math.PI) < 1e-9);
   assert.ok(Math.abs(vuelta(-7) - (2 * Math.PI - 7)) < 1e-9);
+});
+
+test("volver a ver lo andado: cada uno avanza sus días y acaba donde va", () => {
+  const p = { days: ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"], km: { yo: [6, 6, 6, 7], ana: [0, 3, 7, 7], otro: [9, 9, 20, 20] } };
+  // Con lo que se lleve ahora mismo en la cinta: el último día acaba en lo de ahora.
+  const h = historia(p, [{ id: "yo", km: 7.5 }, { id: "ana", km: 7 }], 40);
+  assert.deepEqual(h, { dias: p.days, km: { yo: [0, 6, 6, 6, 7.5], ana: [0, 0, 3, 7, 7] }, pasos: [0, 6, 9, 13, 14.5] });
+  assert.deepEqual(enHistoria(h, 0), { dia: "2026-12-21", km: { yo: 0, ana: 0 } });
+  assert.deepEqual(enHistoria(h, 7.5), { dia: "2026-12-22", km: { yo: 6, ana: 1.5 } });
+  // Al final, nadie va más allá de donde está: ni se llega al destino.
+  assert.deepEqual(enHistoria(h, 14.5), { dia: "2026-12-24", km: { yo: 7.5, ana: 7 } });
+  // Los días en que no se movió nadie de los que se ven no salen.
+  assert.deepEqual(historia(p, [{ id: "yo", km: 7 }], 40).dias, ["2026-12-21", "2026-12-24"]);
+  // De quien no se sabe por días, poco a poco.
+  assert.deepEqual(historia(p, [{ id: "yo", km: 7 }, { id: "x", km: 2 }], 40).km.x, [0, 0.5, 1, 1.5, 2]);
+  assert.deepEqual(historia(undefined, [{ id: "yo", km: 3 }], 40), { dias: [""], km: { yo: [0, 3] }, pasos: [0, 3] });
+  // Sin nada andado, la ruta entera.
+  assert.deepEqual(enHistoria(historia(undefined, [{ id: "yo", km: 0 }, { id: "ana", km: 0.1 }], 40), 40), { dia: "", km: { yo: 40, ana: 0.1 } });
 });

@@ -224,7 +224,7 @@ async fn update(app: &App) -> Result<()> {
             {
                 r.km = (km * 10.0).round() / 10.0;
             }
-            r.step(total, f.fam_km, &today);
+            r.step(total, f.fam_km, f.total_km, &today);
         }
     }
     now.record_roads(kfitness_core::walk::today());

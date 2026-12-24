@@ -307,7 +307,9 @@ pub fn info(app: &App, user: i64) -> Value {
     let db = app.db.lock();
     let (share, state) = (share::load(&db, user), share::state(&db, user));
     let height = db::users(&db).ok().and_then(|u| u.into_iter().find(|u| u.id == user)).map(|u| u.height_cm);
-    let mine = height.and_then(|h| Some(share::mine(&walk::all(&db, user).ok()?, h, &state, kfitness_core::walk::today())));
+    let all = walk::all(&db, user).unwrap_or_default();
+    let mine = height.map(|h| share::mine(&all, h, &state, kfitness_core::walk::today()));
+    let route = walk::current(&db, user);
     drop(db);
     let v = app.together.view();
     let friends: Vec<Friend> = v.friends.iter().filter(|f| share.shows(f)).map(|f| {
@@ -323,7 +325,7 @@ pub fn info(app: &App, user: i64) -> Value {
     let family: Vec<String> = state.family_group(&share.groups).map(|g| app.together.group(&g.id).friends.iter().map(|f| f.id.clone()).collect()).unwrap_or_default();
     let total = crate::roads::total(&app.db.lock(), user);
     let roads = crate::roads::view(&share, &state, &friends, &v.cards, &family, total);
-    json!({ "offers": crate::newroute::offers(app, user), "mine": mine, "met": state.met, "road": road, "roads": roads, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected, "synced": v.synced })
+    json!({ "offers": crate::newroute::offers(app, user), "past": share::past(&all, &state, &friends, &route.id), "mine": mine, "met": state.met, "road": road, "roads": roads, "icon": share.avatar(), "photo": share.photo(), "share": share, "groups": groups, "cheers": state.cheers, "cheered": share::cheered(&state, &friends, Utc::now()), "friends": friends, "error": v.error, "connected": v.connected, "synced": v.synced })
 }
 
 /// «Vuestra semana», el lunes: el duelo de la semana pasada, los km entre todos, cuánto os acercasteis en cada camino y los

@@ -169,7 +169,7 @@ Cada persona dice dónde vive (Ajustes → Juntos, el pueblo o la ciudad) y va e
 que veo hay un camino a pie de mi casa a la suya (`core/src/roads.rs`, `app/src/roads.rs`):
 
 - Andamos uno hacia el otro: lo mío es todo lo que ando desde que empieza; lo suyo, su `famKm` (si vuelve a cero, lo
-  andado se queda). Nos juntamos cuando la suma llega al largo; después viene la vuelta, cada uno a su casa.
+  andado se queda; si baja lo mismo que `totalKm`, es que ha corregido un paseo y baja también aquí). Nos juntamos cuando la suma llega al largo; después viene la vuelta, cada uno a su casa.
 - El trazado: el servicio a pie de FOSSGIS (`overview=simplified`); a más de 2.500 km en línea recta, o sin respuesta,
   en línea recta (y lo dice). Las ciudades de la barra: las más grandes a menos de 20 km del camino, del listado
   `cities15000` de GeoNames (se baja una vez a `lugares/`).

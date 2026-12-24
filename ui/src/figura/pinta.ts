@@ -19,8 +19,6 @@ export type Pedido = Opciones & {
   t?: () => number;
   marcas?: boolean;
   grande?: boolean;
-  /** Desde dónde se ve, en grados, si no es de lado como siempre: el giro y la altura. Así, siempre al mismo tamaño. */
-  camara?: () => [number, number];
   /** Solo lo que hay alrededor de un hueso, a tantos metros: para retocar (hoja.ts). */
   lupa?: [string, number];
 };
@@ -168,13 +166,6 @@ const proyecta = (p: V, m: Movimiento, giroMas = 0): V => {
   return [w[0] * k, w[1] * k, w[2]];
 };
 const MIRA: V = [0, 0.8, 0];
-/** Lo que ocupa de pie y andando, se mire desde donde se mire. */
-const SUELTO: Caja = [-0.62, -1, 0.62, 1.05];
-/** A qué altura de su lienzo tiene los pies, visto desde `alza` grados: para plantarlo en un punto. De 0, abajo, a 1. */
-export function piesEn(alza: number) {
-  const [s, c] = [Math.sin(alza * RAD), Math.cos(alza * RAD)];
-  return 0.035 + ((-0.8 * c * LEJOS) / (LEJOS + 0.8 * s) - SUELTO[1]) * (0.935 / (SUELTO[3] - SUELTO[1]));
-}
 const GORDO: Record<string, number> = { cabeza: 0.02, manoD: 0.07, manoI: 0.07, punteraD: 0.05, punteraI: 0.05, pecho: 0.12, cadera: 0.13, piernaD: 0.06, piernaI: 0.06, anteD: 0.05, anteI: 0.05, pieD: 0.07, pieI: 0.07, brazoD: 0.07, brazoI: 0.07 };
 function encuadra(id: string, m: Movimiento, op: Opciones): Caja {
   const clave = `${id}|${Math.round((op.cuesta ?? 0) / 3)}`;
@@ -285,7 +276,7 @@ export class Muneco {
     this.ultimo = h;
     // Encuadre: entero y apoyado abajo. Si cambia, se va acercando.
     const [w, al] = [this.sitio[2], this.sitio[3]];
-    let c = op.camara ? SUELTO : encuadra(op.id, m, op);
+    let c = encuadra(op.id, m, op);
     if (op.lupa) {
       const [x, y] = proyecta(h.p[hueso(op.lupa[0])], m);
       const r = op.lupa[1];
@@ -308,8 +299,7 @@ export class Muneco {
     const [x, y, w, al] = this.sitio;
     gl.viewport(x, y, w, al);
     gl.scissor(x, y, w, al);
-    const [gc, ac] = this.op.camara?.() ?? [m.camara?.[0] ?? 28, m.camara?.[1] ?? 9];
-    const cam = [(gc + vaiven) * RAD, ac * RAD];
+    const cam = [((m.camara?.[0] ?? 28) + vaiven) * RAD, (m.camara?.[1] ?? 9) * RAD];
     const suelo = m.suelo ?? 0;
     const comun = (u: Programa["u"]) => {
       gl.uniform4f(u.uGiro, Math.cos(cam[0]), Math.sin(cam[0]), Math.cos(cam[1]), Math.sin(cam[1]));

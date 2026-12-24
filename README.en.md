@@ -36,7 +36,8 @@ treadmill, weight and meals share a single history. It runs on the PC and, throu
   leaves it out.
 - **Routes**: what you walk moves you along a map with relief, satellite view and terrain profile, and the treadmill follows
   its slopes. The Caminos de Santiago and several routes around Granada are included, and you can create others from places,
-  on the map or from a GPX file. Also in 3D, with a flight along the whole path.
+  on the map or from a GPX file. Also in 3D, where you can replay, day by day, how everyone
+  got to where they are.
 
 ### Health and food
 
