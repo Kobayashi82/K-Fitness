@@ -13,7 +13,7 @@ use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NO
 use crate::App;
 
 /// La ventana del aviso: aparte de la de levantarse, para no quitarla.
-const LABEL: &str = "logro";
+pub const LABEL: &str = "logro";
 
 fn key(user: i64) -> String {
     format!("goals-notified:{user}")
@@ -96,7 +96,7 @@ pub fn close(app: &AppHandle, open: bool) {
 }
 
 /// Abajo a la derecha, como el aviso de levantarse, sin quitar el foco. Si ya está, se vuelve a cargar con los nuevos.
-fn show(app: &AppHandle) -> Result<()> {
+pub fn show(app: &AppHandle) -> Result<()> {
     if let Some(w) = app.get_webview_window(LABEL) {
         w.eval("location.reload()")?;
         return Ok(());

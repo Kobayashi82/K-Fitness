@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useAtras } from "./atras";
 import { ParaCual } from "./Aprovechar";
 import Borrar from "./Borrar";
+import { preguntarPor } from "./Coach";
 import { Buscar } from "./Combo";
 import { Accion, bocadoDe, Calculando, calcularTexto, Falta, NO_CALCULA, NOMBRES, TablaBocados } from "./platos";
 import { useRecuerda } from "./recuerda";
@@ -36,7 +37,7 @@ const pasa = (r: Receta, m: Record<Marca, boolean>) =>
   && (!m.veg || r.tags.some((t) => t === "vegetarian" || t === "vegan")) && (!m.mias || r.mine) && (m.nogusta || !r.disliked);
 
 /** Comida → Recetas: todas, con filtros, para verlas, ponerlas en el menú y añadir las tuyas. */
-export default function Recetas({ user }: { user: User }) {
+export default function Recetas({ user, coach }: { user: User; coach: () => void }) {
   const { data: l, error, pedir } = usar<Receta[]>("get_recipes", { userId: user.id });
   // Las comidas en las que se puede poner: lo que queda de esta semana y, a partir del viernes, la que viene.
   const { data: s0, pedir: p0 } = usar<Semana>("get_menu", { userId: user.id, offset: 0 });
@@ -101,7 +102,7 @@ export default function Recetas({ user }: { user: User }) {
             </button>
           ))}</div>
         )}
-        {r && <Ficha key={r.id} r={r} today={today} libres={libres} user={user} cambiado={todo} fallo={err} cerrar={() => abrir(undefined)}
+        {r && <Ficha key={r.id} r={r} today={today} libres={libres} user={user} coach={coach} cambiado={todo} fallo={err} cerrar={() => abrir(undefined)}
           editar={() => void invoke<MiReceta>("get_my_recipe", { id: r.id }).then((antes) => (abrir(undefined), setEdita({ id: r.id, antes })), err)} />}
       </div>
     </>
@@ -109,8 +110,8 @@ export default function Recetas({ user }: { user: User }) {
 }
 
 /** Una receta abierta: lo que lleva, cómo se hace y lo que se puede hacer con ella. */
-function Ficha({ r, today, libres, user, cambiado, fallo, cerrar, editar }: {
-  r: Receta; today: string; libres: Comida[]; user: User; cambiado: () => void; fallo: (e: unknown) => void; cerrar: () => void; editar: () => void;
+function Ficha({ r, today, libres, user, coach, cambiado, fallo, cerrar, editar }: {
+  r: Receta; today: string; libres: Comida[]; user: User; coach: () => void; cambiado: () => void; fallo: (e: unknown) => void; cerrar: () => void; editar: () => void;
 }) {
   const [poniendo, setPoniendo] = useState(false);
   const [gusto, setGusto] = useState(false);
@@ -137,6 +138,7 @@ function Ficha({ r, today, libres, user, cambiado, fallo, cerrar, editar }: {
       <h2>Cómo se hace</h2>
       <ol>{r.steps.map((p, i) => <li key={i}>{p}</li>)}</ol>
       <div className="fila acciones">
+        <Accion ico="coach" titulo="Preguntar al coach" texto="Sobre esta receta" onClick={() => preguntarPor({ recipe: r.id, name: r.name }, coach)} />
         <Accion ico="cambiar" pulsado={poniendo} titulo="Ponerla en el menú" texto="En lugar de lo que había en una comida" onClick={() => (setGusto(false), setPoniendo(!poniendo))} />
         {r.mine && <Accion ico="lapiz" titulo="Corregirla" texto="Lo que lleva, los pasos o el nombre" onClick={editar} />}
         {!r.disliked && <Accion ico="nogusta" pulsado={gusto} titulo="No me gusta" texto="No volverá a salir en el menú" onClick={() => (setPoniendo(false), setGusto(!gusto))} />}

@@ -529,6 +529,8 @@ comparar.
 - El aviso sale en el PC a partir de las 10:30, una vez, y dice lo que toca. «Vamos» abre la guía y va llevando de una cosa a
   otra (`ui/src/toca.ts`): el peso (si ese día aún no), la cintura una vez a la semana y la tensión. Pasa sola a la siguiente,
   y cada una se puede saltar. De pie (peso y cintura) y sentado (tensión) se guardan por separado: la X de una no quita la otra.
+- Las ventanitas de aviso crecen si el texto no cabe (2026-12-26): la página mide y pide el alto (`useAlto` en `Aviso.tsx`,
+  `fit_alert`). Para verlas sin esperar: `K-Fitness.exe --oculto --aviso=N` (0 a 6; 6, el último logro).
 - El tensiómetro no tiene Bluetooth: se apuntan los números a mano.
 - Guía ilustrada paso a paso, con el muñeco: postura, manguito, esperas con cuenta atrás y báscula.
   - La X la cancela y quita lo apuntado en ella, también al final. Al acabar, «otra vez» lo quita y repite; «Hecho» lo deja.
@@ -635,6 +637,7 @@ el usuario, 2026-12-13).
   plan, ejercicio de 14 días, totales, silla, comida (hoy, 7 días, mañana), gustos, despensa y logros. Solo aconseja.
   Desde una receta, «Preguntar al coach» (2026-12-20): con cada pregunta va esa comida entera (`chat::dish`: ingredientes,
   pasos, lo que falta) y, si en su lugar va otra cosa, se le dice que es eso lo que se come.
+  También desde Comida → Recetas (2026-12-26), esté o no en el menú (`chat::listed`).
 - **Hecho (2026-12-24): registro de fallos** (`app/src/log.rs`): `kfitness.log`, en la carpeta de los datos; al pasar de 1 MB
   empieza otro y queda el anterior. Lo mismo no se repite en una hora. Un fallo interno queda apuntado con su sitio y no para lo
   que está siempre en marcha (avisos, despertador, cinta, cámaras). Si falla una pantalla (`ui/src/Fallo.tsx`), lo dice en su

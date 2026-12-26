@@ -1,5 +1,5 @@
 // node scripts/pruebas/contraste.mjs <tema> [ancho] [parte]: recorre las vistas, abre tarjetas, formularios y desplegables, y apunta textos e iconos con poco contraste.
-// Entera tarda unos 3 minutos. Por partes (1 a 5, todas hacen falta), se pueden lanzar a la vez y tarda menos de uno.
+// Entera tarda unos 4 minutos. Por partes (1 a 6, todas hacen falta), se pueden lanzar a la vez y tarda menos de uno.
 // Antes: node scripts/pruebas/proxy.mjs y, en ui, KFITNESS_API=http://127.0.0.1:7310 npx vite --port 1431 (en http://localhost:1431). Con PRUEBA=1 comprueba que detecta un fallo puesto a propósito.
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
@@ -7,7 +7,7 @@ const [tema = "piscina", ancho = "1280", parte = "0"] = process.argv.slice(2);
 const port = 9600 + Math.floor(Math.random() * 5000);
 const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "kf-a-"))}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let tabs; for (let i = 0; i < 50; i++) { try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(200); } }
+let tabs; for (let i = 0; i < 100; i++) { try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(200); } }
 const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener("open", r));
 let id = 0; const wait = new Map();
 const errores = [];
@@ -151,6 +151,24 @@ await boton("Pausa"); await sleep(300); await pasa("estirar · pausa");
 await boton("Terminar"); await sleep(500); await pasa("estirar · fin");
 await ir("hoy"); await ev(`document.querySelector('.iconos-racha [aria-label^="Tengo agujetas"]')?.click()`); await sleep(300); await ev(`document.querySelectorAll(".zonas-agujetas button")[0]?.click()`); await sleep(200);
 await ev(`(() => { const b = document.querySelectorAll(".zonas-agujetas button")[1]; b?.click(); })()`); await sleep(200); await ev(`document.querySelectorAll(".zonas-agujetas button")[1]?.click()`); await sleep(300); await pasa("hoy · agujetas");
+}
+
+if (parte === "0" || parte === "6") {
+// Recetas: la lista, una abierta y el coach sobre ella. Y un premio de la tienda escrito como comida, en Comida y en el bloque de Hoy.
+const accion = (t) => ev(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label")?.startsWith(${JSON.stringify(t)}) || b.textContent.trim().startsWith(${JSON.stringify(t)})); b?.click(); return !!b; })()`);
+const premio = async (donde) => {
+  await ev(`(() => { const t = document.querySelector(".escribir-comida textarea"); if (!t) return; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "Galletas con pepitas"); t.dispatchEvent(new Event("input", { bubbles: true })); })()`); await sleep(400);
+  if (!(await ev(`!!document.querySelector(".premio-comido")`))) return void informe.push(`## ${donde}`, "no ha salido el premio");
+  await pasa(donde); await accion("No lo pago"); await sleep(200); await pasa(`${donde}, sin pagarlo`); await accion("Pagar") || await ev(`document.querySelector(".premio-comido .pagar").click()`); await sleep(200); await pasa(`${donde}, pagándolo`);
+};
+await ir("recetas"); await pasa("recetas");
+await ev(`document.querySelector(".opcion-plato")?.click()`); await sleep(700); await pasa("recetas · abierta");
+await accion("Preguntar al coach"); await sleep(900); await pasa("coach · sobre una receta");
+await ir("comer"); await accion("Algo fuera del menú"); await sleep(500); await premio("comer · premio");
+// A las 10:40 y sin nada comido, para que en Hoy haya una comida por delante sea la hora que sea.
+await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const D = Date, h = new D(D.now() - 4 * 3600000); h.setHours(10, 40, 0, 0); const mas = h - D.now(); window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + mas); } static now() { return D.now() + mas; } };
+  const f = window.fetch; window.fetch = async (u, o) => String(u).endsWith("/api/get_eaten") ? new Response("[]", { headers: { "Content-Type": "application/json" } }) : f(u, o); })()` });
+await cmd("Page.navigate", { url: "about:blank" }); await ir("hoy"); await accion("Comes algo distinto"); await sleep(500); await accion("Aún no lo has comido"); await sleep(200); await premio("hoy · premio");
 }
 
 console.log(informe.join("\n") || "sin avisos");

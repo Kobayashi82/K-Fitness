@@ -134,7 +134,7 @@ export default function App() {
         {vista === "comer" && <ComerDia key={`h${user.id}`} user={user} cual={0} coach={() => ver("coach")} />}
         {vista === "manana" && <ComerDia key={`m${user.id}`} user={user} cual={1} coach={() => ver("coach")} />}
         {vista === "semana" && <Comer key={user.id} user={user} coach={() => ver("coach")} />}
-        {vista === "recetas" && <Recetas key={user.id} user={user} />}
+        {vista === "recetas" && <Recetas key={user.id} user={user} coach={() => ver("coach")} />}
         {vista === "compra" && <Compra user={user} menu={() => ver("semana")} />}
         {vista === "encasa" && <EnCasaVista />}
         {(vista === "medirme" || vista === "tension" || vista === "peso" || vista === "cintura") && <Medirme key={vista + user.id + vez} user={user} solo={vista === "medirme" ? undefined : vista} />}

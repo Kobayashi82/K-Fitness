@@ -32,16 +32,17 @@ pub struct Msg {
     pub role: String,
     pub text: String,
     pub ts: i64,
-    /// La comida por la que pregunta, si es por una.
+    /// La comida o la receta por la que pregunta, si es por una.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
 }
 
-/// Una comida del menú por la que se pregunta.
+/// Por lo que se pregunta: una receta de la lista (Comida → Recetas) o una comida del menú.
 #[derive(Debug, Deserialize)]
-pub struct About {
-    pub day: String,
-    pub meal: String,
+#[serde(untagged)]
+pub enum About {
+    Recipe { recipe: String },
+    Meal { day: String, meal: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -133,7 +134,7 @@ pub fn ask(handle: &AppHandle, user: i64, text: String, about: Option<About>) ->
     let app = handle.state::<App>();
     let start = || -> Result<_> {
         let db = app.db.lock();
-        let about = about.map(|a| dish(&db, user, &a)).transpose()?;
+        let about = about.map(|a| subject(&db, user, &a)).transpose()?;
         push(&db, Msg { role: "user".into(), text, ts: crate::now(), about: about.as_ref().map(|a| a.0.clone()) })?;
         Ok((messages(&db), summary(&db, user), about.map(|a| a.1)))
     };
@@ -174,8 +175,9 @@ fíjate en la tendencia de varias semanas.
 - No empujes a bajar peso deprisa: más de un 1 % del peso a la semana durante varias semanas es demasiado.
 - La comida que propongas, de la que le gusta y sin lo que no le gusta (está en los datos). Alimentos y cantidades concretos.
 - No eres médico. Con síntomas (mareos, dolor en el pecho, falta de aire), medicinas o tensión alta, que lo consulte con su médico.
-- No puedes cambiar nada del programa: si hace falta, dile dónde está (secciones: Hoy; Ejercicio con Mi plan, Ejercicios, \
-Progreso e Historial; Ruta; Comida con Hoy, Mañana, Semana y Cesta; Salud con Resumen, Peso, Tensión y Cintura; Ajustes).
+- No puedes cambiar nada del programa: si hace falta, dile dónde está (secciones: Hoy; Ejercicio con Mi plan, Hoy, \
+Ejercicios e Historial; Comida con Hoy, Mañana, Semana, Recetas, Cesta y En casa; Salud con Resumen, Peso, Tensión, Cintura \
+e Informe; Ruta; Progreso con Estadísticas, Logros, Juntos y Tienda; Ajustes).
 - Respuestas cortas: de 2 a 5 frases, o una lista corta. Siempre en español de España, con coma en los decimales (67,9 kg).
 - Texto plano, con guiones para las listas: sin tablas, sin títulos y sin símbolos como ** o #.";
 
@@ -201,7 +203,7 @@ async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): 
         // Los modelos pequeños hacen más caso a lo que va en el último mensaje.
         if i + 1 == n && m.role == "user" {
             if let Some(d) = dish {
-                text = format!("Pregunto por esta comida:\n{d}\n\nMi pregunta: {text}");
+                text = format!("{d}\n\nMi pregunta: {text}");
             }
             text.push_str("\n\n(Contesta en español, corto y en texto plano.)");
         }
@@ -244,13 +246,46 @@ async fn stream(id: u64, http: &reqwest::Client, history: &[Msg], (name, data): 
     Ok(text)
 }
 
-/// Una comida del menú, para preguntar por ella: cómo se llama y todo lo que se sabe. Si en su lugar va otra cosa, manda
-/// esa, y la receta queda de referencia.
-pub fn dish(db: &Connection, user: i64, a: &About) -> Result<(String, String)> {
-    let day: NaiveDate = a.day.parse()?;
+/// Aquello por lo que se pregunta: cómo se llama y lo que se le cuenta al modelo.
+pub fn subject(db: &Connection, user: i64, a: &About) -> Result<(String, String)> {
+    match a {
+        About::Recipe { recipe } => listed(db, user, recipe).map(|(n, s)| (n, format!("Pregunto por esta receta:\n{s}"))),
+        About::Meal { day, meal } => dish(db, user, day, meal).map(|(n, s)| (n, format!("Pregunto por esta comida:\n{s}"))),
+    }
+}
+
+/// Una receta de la lista, esté o no en el menú: lo mismo que enseña su ficha.
+fn listed(db: &Connection, user: i64, id: &str) -> Result<(String, String)> {
     let (kcal, _) = crate::day_target(db, user)?;
-    let m = menu::week(db, user, menu::monday(day), kcal)?.into_iter().find(|m| m.day == a.day && m.recipe.comida == a.meal).ok_or_else(|| anyhow!("esa comida no está en el menú"))?;
-    let eaten: Vec<_> = agenda::eaten(db, user, day)?.into_iter().filter(|e| e.meal == a.meal).collect();
+    let r = menu::catalog(db, user, Local::now().naive_local(), kcal)?.into_iter().find(|r| r.choice.id == id).ok_or_else(|| anyhow!("esa receta ya no está"))?;
+    let c = r.choice;
+    let what = match c.meal.as_str() {
+        "comida" | "cena" => "una comida o una cena",
+        "desayuno" => "un desayuno",
+        _ => "una merienda",
+    };
+    let mut s = format!("Receta: {}. Es para {what}{}.\n", c.name, if r.mine { ", y la ha añadido a mano a su lista" } else { "" });
+    s += &match &r.next {
+        Some((day, meal)) => format!("La tiene puesta en el menú: {meal} del {}.\n", date(day.parse()?)),
+        None => "La está mirando en la lista de recetas: no la tiene puesta en el menú.\n".to_string(),
+    };
+    s += &format!("Una ración: {} kcal, {} g de proteína, {} g de hidratos, {} g de grasa, {} g de fibra. Se tarda {} minutos.\n", c.kcal, c.protein, r.carbs, r.fat, c.fiber, c.minutes);
+    s += &format!("Ingredientes para una persona: {}.\n", r.needs.join(", "));
+    s += &format!("Pasos: {}\n", r.steps.iter().enumerate().map(|(i, p)| format!("{}. {p}", i + 1)).collect::<Vec<_>>().join(" "));
+    s += &if c.missing.is_empty() { "Lo tiene todo en casa.".to_string() } else { format!("Le falta en casa: {}.", c.missing.join(", ").to_lowercase()) };
+    if r.disliked {
+        s += "\nHa marcado que no le gusta este plato o algo de lo que lleva.";
+    }
+    Ok((c.name, s))
+}
+
+/// Una comida del menú: cómo se llama y todo lo que se sabe. Si en su lugar va otra cosa, manda esa, y la receta queda de
+/// referencia.
+fn dish(db: &Connection, user: i64, on: &str, meal: &str) -> Result<(String, String)> {
+    let day: NaiveDate = on.parse()?;
+    let (kcal, _) = crate::day_target(db, user)?;
+    let m = menu::week(db, user, menu::monday(day), kcal)?.into_iter().find(|m| m.day == on && m.recipe.comida == meal).ok_or_else(|| anyhow!("esa comida no está en el menú"))?;
+    let eaten: Vec<_> = agenda::eaten(db, user, day)?.into_iter().filter(|e| e.meal == meal).collect();
     let has = |k: Option<i64>, p: Option<f64>, c: Option<f64>, f: Option<f64>, fi: Option<f64>| {
         let g = |x: Option<f64>, w: &str| x.map(|x| format!("{x:.0} g de {w}"));
         let l: Vec<String> = [k.map(|k| format!("{k} kcal")), g(p, "proteína"), g(c, "hidratos"), g(f, "grasa"), g(fi, "fibra")].into_iter().flatten().collect();
@@ -263,7 +298,7 @@ pub fn dish(db: &Connection, user: i64, a: &About) -> Result<(String, String)> {
         None => Vec::new(),
     };
     let state = if m.skipped { "se la salta" } else if !eaten.is_empty() { "ya la ha comido" } else if m.done { "ya está hecha" } else { "aún no la ha comido" };
-    let mut s = format!("Es {} del {} ({state}).\n", if a.meal == "desayuno" { "el desayuno".into() } else { format!("la {}", a.meal) }, date(day));
+    let mut s = format!("Es {} del {} ({state}).\n", if meal == "desayuno" { "el desayuno".into() } else { format!("la {meal}") }, date(day));
     let name = if other.is_empty() { m.recipe.nombre.clone() } else { other.iter().map(|o| o.0.as_str()).collect::<Vec<_>>().join(", ") };
     for (n, detail, what) in &other {
         s += &format!("LO QUE COME ES: {n}{} ({what}). La pregunta es sobre esto.\n", detail.as_ref().map_or(String::new(), |d| format!(", es decir: {d}")));
@@ -283,7 +318,7 @@ pub fn dish(db: &Connection, user: i64, a: &About) -> Result<(String, String)> {
         s += "La ha ajustado a su gusto: los ingredientes ya son los suyos, pero los pasos son los de la receta original.\n";
     }
     s += &format!("Pasos: {}", m.recipe.pasos.iter().enumerate().map(|(i, p)| format!("{}. {p}", i + 1)).collect::<Vec<_>>().join(" "));
-    if other.is_empty() && let Some(l) = menu::missing(db, Local::now().naive_local())?.get(&(a.day.clone(), a.meal.clone(), user)) {
+    if other.is_empty() && let Some(l) = menu::missing(db, Local::now().naive_local())?.get(&(on.to_string(), meal.to_string(), user)) {
         s += &if l.is_empty() { "\nLo tiene todo en casa.".to_string() } else { format!("\nLe falta en casa: {}.", l.join(", ").to_lowercase()) };
     }
     Ok((name, s))
@@ -687,6 +722,20 @@ mod tests {
         let a = Activity { kind: "sentadilla".into(), ts: 0, seconds: 60, meters: None, incline: None, resistance: None, sets: vec![4], planned: false, source: "camera".into(), route: None, played: 0.0 };
         assert!(activity(&a).ends_with("1 serie de 4 repeticiones"), "{}", activity(&a));
         assert!(activity(&Activity { sets: vec![10, 10, 8], ..a }).ends_with("3 series de 10, 10, 8 repeticiones"));
+    }
+
+    #[test]
+    fn a_recipe_of_the_list_goes_whole() {
+        let c = db::open(std::path::Path::new(":memory:")).unwrap();
+        let u = db::save_user(&c, &db::UserInput { id: None, name: "A".into(), sex: kfitness_core::body::Sex::Male, birth_date: "1990-01-01".into(), height_cm: 175.0, color: "#fff".into() }).unwrap().id;
+        let about = |v: Value| subject(&c, u, &serde_json::from_value(v).unwrap());
+        let (name, s) = about(json!({ "recipe": "curry_garbanzos" })).unwrap();
+        assert!(s.starts_with(&format!("Pregunto por esta receta:\nReceta: {name}.")), "{s}");
+        assert!(["g de proteína", "Ingredientes para una persona: ", "garbanzos", "Pasos: 1. ", "en casa"].iter().all(|x| s.contains(x)), "{s}");
+        assert!(about(json!({ "recipe": "no-existe" })).is_err());
+        // Una comida del menú sigue yendo por su día.
+        let today = kfitness_core::walk::today().to_string();
+        assert!(about(json!({ "day": today, "meal": "cena" })).unwrap().1.starts_with("Pregunto por esta comida:\nEs la cena"));
     }
 
     #[test]

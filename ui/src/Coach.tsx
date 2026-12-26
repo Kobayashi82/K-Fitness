@@ -3,8 +3,10 @@ import { frase, invoke, type User, usar } from "./api";
 import { Accion } from "./platos";
 
 type Msg = { role: "user" | "assistant"; text: string; ts: number; about?: string };
-/** La comida por la que se pregunta: viene de su receta. */
-type Sobre = { day: string; meal: string; name: string };
+/** Lo que se pregunta: una comida del menú (`day` y `meal`) o una receta de la lista (`recipe`). Viene de su ficha. */
+type Sobre = { name: string } & ({ day: string; meal: string } | { recipe: string });
+/** Abre el coach para preguntar por ella. */
+export const preguntarPor = (s: Sobre, abrir: () => void) => (sessionStorage.setItem("coach-comida", JSON.stringify(s)), abrir());
 type Job = { id: number; state: "working" | "done" | "error"; step: string; text: string };
 
 /** El coach: un robot. `piensa`, con la antena encendida y los ojos moviéndose. */
@@ -58,7 +60,7 @@ export default function Coach({ user }: { user: User }) {
   const enviar = (t: string) => {
     if (!t.trim() || job) return;
     setError("");
-    void invoke<number>("chat_ask", { userId: user.id, text: t, about: sobre ? { day: sobre.day, meal: sobre.meal } : null }).then((id) => {
+    void invoke<number>("chat_ask", { userId: user.id, text: t, about: sobre ? ("recipe" in sobre ? { recipe: sobre.recipe } : { day: sobre.day, meal: sobre.meal }) : null }).then((id) => {
       setTexto("");
       setJob({ id, state: "working", step: "Preparando", text: "" });
       void pedir();
@@ -83,7 +85,7 @@ export default function Coach({ user }: { user: User }) {
       {error && <p className="error" role="alert">{frase(error)}</p>}
       {sobre && <p className="sobre-comida"><span>Sobre: <b>{sobre.name}</b></span><Accion ico="cerrar" className="mini" titulo="Quitarla" texto="Preguntar por otra cosa" donde="arriba-dcha" onClick={() => setSobre(undefined)} /></p>}
       <form className="escribir" onSubmit={alEnviar}>
-        <textarea rows={2} autoFocus={!!sobre} value={texto} maxLength={2000} placeholder={sobre ? "Pregúntale por esta comida" : "Pregúntale lo que quieras"} aria-label="Tu pregunta" onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} />
+        <textarea rows={2} autoFocus={!!sobre} value={texto} maxLength={2000} placeholder={!sobre ? "Pregúntale lo que quieras" : "recipe" in sobre ? "Pregúntale por esta receta" : "Pregúntale por esta comida"} aria-label="Tu pregunta" onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} />
         <button className="go" disabled={!!job || !texto.trim()}>Enviar</button>
       </form>
       {mensajes.length > 0 && !job && <Nueva si={() => void invoke("chat_clear").then(pedir)} />}

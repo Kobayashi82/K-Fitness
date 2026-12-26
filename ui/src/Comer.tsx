@@ -8,6 +8,7 @@ import { type Alimento, type Aprovecha, type Comida, cualComida, comidaPasada, t
 import { useRecuerda } from "./recuerda";
 import { Ajustar } from "./Ajustar";
 import { Aprovechar, Opciones } from "./Aprovechar";
+import { preguntarPor } from "./Coach";
 
 const ORDEN = ["desayuno", "comida", "merienda", "cena"];
 
@@ -48,7 +49,7 @@ function Receta({ user, c, todas, today, cambiado, cerrar, semana, coach, ya = [
   // Lo que se come de verdad, si no es la receta: va arriba, y la receta queda plegada.
   const otra = c.custom ? [c.custom] : otraYa;
   const nombre = otra.length ? otra.map((x) => x.name).join(", ") : c.name;
-  const preguntar = () => (sessionStorage.setItem("coach-comida", JSON.stringify({ day: c.day, meal: c.meal, name: nombre })), coach());
+  const preguntar = () => preguntarPor({ day: c.day, meal: c.meal, name: nombre }, coach);
   const nutrientes = (n: Nutri) => (
     <p className="nutrientes">
       {([["protein", "proteína"], ["carbs", "hidratos"], ["fat", "grasa"], ["fiber", "fibra"]] as const).map(([k, t]) => n[k] !== null && <span key={k}><b>{Math.round(n[k])} g</b> {t}</span>)}

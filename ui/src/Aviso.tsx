@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { type Agenda, ahoraMin, type Animado, type Cinta, type Cintura, frase, hace, type Hoy, hora, invoke, type Peso, type Tension, type User, usar, cuanto, llevado, llevas, quedaCardio } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { type Agenda, ahoraMin, type Animado, type Cinta, type Cintura, enVentana, frase, hace, type Hoy, hora, invoke, type Peso, type Tension, type User, usar, cuanto, llevado, llevas, quedaCardio } from "./api";
 import { Avatar, cara } from "./Avatares";
 import Figura from "./Figura";
 import { type AjustesVoz, Locutor } from "./locutor";
@@ -45,7 +45,38 @@ const Cerrar = ({ titulo, onClick }: { titulo: string; onClick: () => void }) =>
 
 /** Ventana pequeña de aviso. Nivel 0: medirse; de 1 a 3: levantarse; 4, toca ejercicio; 5, alguien me anima; 6, logro conseguido. */
 export default function Aviso({ nivel }: { nivel: number }) {
-  return nivel === 6 ? <AvisoLogro /> : nivel === 5 ? <AvisoAnimo /> : <AvisoNivel nivel={nivel} />;
+  const caja = useRef<HTMLDivElement>(null);
+  useAlto(caja);
+  return <div ref={caja}>{nivel === 6 ? <AvisoLogro /> : nivel === 5 ? <AvisoAnimo /> : <AvisoNivel nivel={nivel} />}</div>;
+}
+
+/** La ventana crece si lo que dice el aviso no cabe (un logro con el texto largo, «Más tarde»…), y vuelve a su alto si sobra. */
+function useAlto(caja: { current: HTMLDivElement | null }) {
+  useEffect(() => {
+    if (!enVentana) return;
+    const base = innerHeight;
+    let puesto = base;
+    const mide = () => {
+      const aviso = caja.current?.querySelector<HTMLElement>(".aviso");
+      const texto = aviso?.querySelector<HTMLElement>(":scope>div:last-child");
+      if (!aviso || !texto) return;
+      const s = getComputedStyle(aviso);
+      const alto = Math.max(base, Math.ceil(texto.offsetHeight + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) + parseFloat(s.borderTopWidth) + parseFloat(s.borderBottomWidth)));
+      if (alto !== puesto) void invoke("fit_alert", { height: (puesto = alto) });
+    };
+    // El texto llega después de abrirse y cambia al tocarlo; el tamaño, también al cargarse la letra.
+    const tamano = new ResizeObserver(mide);
+    const cambia = () => {
+      tamano.disconnect();
+      const texto = caja.current?.querySelector(".aviso>div:last-child");
+      if (texto) tamano.observe(texto);
+      mide();
+    };
+    const dentro = new MutationObserver(cambia);
+    dentro.observe(caja.current!, { childList: true, subtree: true });
+    cambia();
+    return () => (dentro.disconnect(), tamano.disconnect());
+  }, []);
 }
 
 function AvisoNivel({ nivel }: { nivel: number }) {

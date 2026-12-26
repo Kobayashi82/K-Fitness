@@ -180,6 +180,25 @@ async fn open_measure(handle: AppHandle, go: bool, view: Option<String>) -> Cmd<
     Ok(())
 }
 
+/// Un aviso (`aviso`, `logro` o `animo`) dice lo alto que es lo que enseña, para que no se quede nada fuera: el texto
+/// cambia de uno a otro. Crece hacia arriba si está abajo, hacia abajo si está arriba, y hacia los dos lados en el centro.
+#[tauri::command]
+fn fit_alert(window: tauri::WebviewWindow, height: f64) -> Cmd<()> {
+    if !["aviso", logro::LABEL, "animo"].contains(&window.label()) {
+        return Ok(());
+    }
+    let (at, size) = (window.outer_position().map_err(err)?, window.inner_size().map_err(err)?);
+    let new = (height.clamp(100.0, 700.0) * window.scale_factor().map_err(err)?).ceil() as u32;
+    let more = new as i32 - size.height as i32;
+    if more == 0 {
+        return Ok(());
+    }
+    let center = window.url().is_ok_and(|u| u.fragment() == Some("aviso-3"));
+    let up = if window.label() == "animo" { 0 } else if center { more / 2 } else { more };
+    window.set_size(tauri::PhysicalSize::new(size.width, new)).map_err(err)?;
+    window.set_position(tauri::PhysicalPosition::new(at.x, at.y - up)).map_err(err)
+}
+
 fn set_paused(app: &App, paused: bool) -> Cmd<()> {
     settings::set(&app.db.lock(), "paused_until", if paused { today().1 } else { 0 }).map_err(err)
 }
@@ -662,11 +681,11 @@ pub(crate) fn run(handle: &AppHandle, cmd: &str, v: &Value) -> Cmd<Value> {
         "chat_ask" => out(chat::ask(handle, arg(v, "userId")?, arg(v, "text")?, arg(v, "about")?).map_err(err)?),
         "chat_result" => out(chat::JOBS.get(arg(v, "id")?).ok_or("esa respuesta ya no está")?),
         "chat_clear" => out(chat::clear(&app.db.lock()).map_err(err)?),
-        // Lo que recibe el coach: el resumen o, con `about`, lo de esa comida.
+        // Lo que recibe el coach: el resumen o, con `about`, lo de esa comida o receta.
         "chat_context" => {
             let (user, about, db): (i64, Option<chat::About>, _) = (arg(v, "userId")?, arg(v, "about")?, app.db.lock());
             out(match about {
-                Some(a) => chat::dish(&db, user, &a).map_err(err)?.1,
+                Some(a) => chat::subject(&db, user, &a).map_err(err)?.1,
                 None => chat::summary(&db, user).1,
             })
         }
@@ -1435,6 +1454,16 @@ fn show_cheer(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// Para ver un aviso sin esperar: `K-Fitness.exe --aviso=2`. Con 6, los últimos logros que salieron, sin campanitas.
+fn show_asked(app: &AppHandle) -> Result<()> {
+    match std::env::args().find_map(|a| a.strip_prefix("--aviso=").and_then(|n| n.parse().ok())) {
+        None => Ok(()),
+        Some(5) => show_cheer(app),
+        Some(6) => logro::show(app),
+        Some(level) => show_alert(app, level),
+    }
+}
+
 fn close_cheer_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("animo") {
         let _ = w.close();
@@ -1591,7 +1620,7 @@ fn main() {
             let cameras = cameras::Cameras::load(&conn);
             app.manage(App { belt, cameras, dir, db: Mutex::new(conn), tracker: Mutex::new(Tracker::new(config)), scale: Mutex::new(Scale::Searching), ring: Default::default(), together: Default::default(), routes: Default::default(), link: Default::default(), duck: Default::default(), voices: Default::default() });
 
-            // KFITNESS_PORT: una copia de pruebas con la de verdad abierta. Solo la web: ni icono, ni avisos, ni báscula, ni cinta.
+            // KFITNESS_PORT: una copia de pruebas con la de verdad abierta. Solo la web: ni icono, ni avisos (salvo con --aviso), ni báscula, ni cinta.
             // Tampoco se conecta con los demás, salvo con KFITNESS_GRUPO: mandaría su tarjeta en lugar de la de verdad.
             if std::env::var_os("KFITNESS_PORT").is_some() {
                 tauri::async_runtime::spawn(web::serve(app.handle().clone()));
@@ -1600,6 +1629,7 @@ fn main() {
                 }
                 tauri::async_runtime::spawn(roads::run(app.handle().clone()));
                 tauri::async_runtime::spawn(newroute::prepare(app.handle().clone()));
+                show_asked(app.handle())?;
                 return Ok(());
             }
 
@@ -1641,10 +1671,7 @@ fn main() {
             if !std::env::args().any(|a| a == HIDDEN) {
                 show_main(app.handle());
             }
-            // Para ver un aviso sin esperar: K-Fitness.exe --aviso=2
-            if let Some(level) = std::env::args().find_map(|a| a.strip_prefix("--aviso=").and_then(|n| n.parse().ok())) {
-                if level == 5 { show_cheer(app.handle())? } else { show_alert(app.handle(), level)? }
-            }
+            show_asked(app.handle())?;
             hands::watch();
             let handle = app.handle().clone();
             std::thread::spawn(move || watch_sitting(handle));
@@ -1676,7 +1703,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, duck, report_pdf, report_ready, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart, set_ai, ai_models, ai_test, report_print])
+        .invoke_handler(tauri::generate_handler![api, alarm_song, voice_clip, open_measure, fit_alert, duck, report_pdf, report_ready, pick_backup_dir, export_data, pick_backup, import_data, window::toggle_fullscreen, window::exercise_fullscreen, get_autostart, set_autostart, set_ai, ai_models, ai_test, report_print])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Fitness")
         .run(|_, e| {
